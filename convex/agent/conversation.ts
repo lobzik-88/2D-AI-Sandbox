@@ -198,11 +198,10 @@ function agentPrompts(
   if (otherAgent) {
     prompt.push(`About ${otherPlayer.name}: ${otherAgent.identity}`);
   }
-  if (process.env.LLM_PROVIDER === 'convex') {
-    prompt.push(
-      'Speak only as your character in one or two short spoken sentences. Let what you want shape your reply to the last thing they said. You can dodge, disagree, or change the subject. Skip polite recaps and offers of help unless they fit your character.',
-    );
-  }
+  prompt.push(
+    'Speak only as your character in one or two short spoken sentences. Let what you want shape your reply to the last thing they said. You can dodge, disagree, or change the subject. Skip polite recaps and offers of help unless they fit your character.',
+    'Always write your reply in Russian (на русском языке), even if the other person writes in another language. Keep your character\'s voice; transliterate names or terms that have no natural Russian form.',
+  );
   return prompt;
 }
 

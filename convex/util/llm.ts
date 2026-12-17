@@ -165,11 +165,15 @@ export async function chatCompletion(
         ...(await authHeaders(config)),
       },
 
-      body: JSON.stringify(
-        config.provider === 'convex' && body.model === 'openai/gpt-6-luna'
+      body: JSON.stringify({
+        ...(config.provider === 'convex' && body.model === 'openai/gpt-6-luna'
           ? { ...body, reasoning: { effort: 'none' } }
-          : body,
-      ),
+          : body),
+        // Gemma 4 26B A4B "thinks" by default; for NPC turns we want the answer only.
+        ...(process.env.LLM_DISABLE_THINKING === '1'
+          ? { chat_template_kwargs: { enable_thinking: false } }
+          : {}),
+      }),
     });
     if (!result.ok) {
       const error = await result.text();

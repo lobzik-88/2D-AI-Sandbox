@@ -267,6 +267,15 @@ export const conversationInputs = {
         throw new Error(`Invalid player ID: ${inviteeId}`);
       }
       console.log(`Starting ${playerId} ${inviteeId}...`);
+      // A human player can always start a conversation: drop any NPC-NPC (or other)
+      // conversation that the human or the invitee is currently in.
+      if (player.human) {
+        for (const existing of [...game.world.conversations.values()]) {
+          if (existing.participants.has(player.id) || existing.participants.has(invitee.id)) {
+            existing.stop(game, now);
+          }
+        }
+      }
       const { conversationId, error } = Conversation.start(game, now, player, invitee);
       if (!conversationId) {
         // TODO: pass it back to the client for them to show an error.

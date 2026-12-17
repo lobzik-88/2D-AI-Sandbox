@@ -7,6 +7,7 @@ import { useSendInput } from '../hooks/sendInput';
 import { Player } from '../../convex/aiTown/player';
 import { Conversation } from '../../convex/aiTown/conversation';
 import { toastOnError } from '../toasts';
+import { randomUUID } from '../uuid';
 
 export function MessageInput({
   worldId,
@@ -37,7 +38,7 @@ export function MessageInput({
       if (currentlyTyping || inflightUuid.current !== undefined) {
         return;
       }
-      inflightUuid.current = crypto.randomUUID();
+      inflightUuid.current = randomUUID();
       try {
         // Don't show a toast on error.
         await startTyping({
@@ -65,7 +66,7 @@ export function MessageInput({
     if (currentlyTyping && currentlyTyping.playerId === humanPlayer.id) {
       messageUuid = currentlyTyping.messageUuid;
     }
-    messageUuid = messageUuid || crypto.randomUUID();
+    messageUuid = messageUuid || randomUUID();
     try {
       await toastOnError(
         writeMessage({
@@ -95,7 +96,7 @@ export function MessageInput({
           contentEditable
           style={{ outline: 'none' }}
           tabIndex={0}
-          placeholder="Type here"
+          placeholder="Напиши здесь"
           onKeyDown={(e) => onKeyDown(e)}
         />
       </div>

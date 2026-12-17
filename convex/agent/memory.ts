@@ -44,7 +44,7 @@ export async function rememberConversation(
       role: 'user',
       content: `You are ${player.name}, and you just finished a conversation with ${otherPlayer.name}. I would
       like you to summarize the conversation from ${player.name}'s perspective, using first-person pronouns like
-      "I," and add if you liked or disliked this interaction.`,
+      "I," and add if you liked or disliked this interaction. Write the summary in Russian (на русском языке).`,
     },
   ];
   const authors = new Set<GameId<'players'>>();
@@ -355,6 +355,7 @@ async function reflectOnMemories(
     prompt.push(`Statement ${idx}: ${m.description}`);
   });
   prompt.push('What 3 high-level insights can you infer from the above statements?');
+  prompt.push('Write the text of each insight in Russian (на русском языке).');
   prompt.push(
     'Return in JSON format, where the key is a list of input statements that contributed to your insights and value is your insight. Make the response parseable by Typescript JSON.parse() function. DO NOT escape characters or include "\n" or white space in response.',
   );
