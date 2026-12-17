@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 import { useApp } from '@pixi/react';
 import { Player, SelectElement } from './Player.tsx';
+import { WorldItem } from './WorldItem.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { PixiStaticMap } from './PixiStaticMap.tsx';
 import PixiViewport from './PixiViewport.tsx';
@@ -124,6 +125,9 @@ export const PixiGame = (props: {
           onClick={props.setSelectedElement}
           historicalTime={props.historicalTime}
         />
+      ))}
+      {[...(props.game.world.items ?? [])].map((item) => (
+        <WorldItem key={item.id} item={item} tileDim={tileDim} />
       ))}
     </PixiViewport>
   );
