@@ -12,7 +12,7 @@ import { WorldMap, serializedWorldMap } from './worldMap';
 import { PlayerDescription, serializedPlayerDescription } from './playerDescription';
 import { Location, locationFields, playerLocation } from './location';
 import { runAgentOperation } from './agent';
-import { GameId, IdTypes, allocGameId } from './ids';
+import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import {
   AbstractGame,
@@ -158,6 +158,15 @@ export class Game extends AbstractGame {
     const handler = inputs[name]?.handler;
     if (!handler) {
       throw new Error(`Invalid input: ${name}`);
+    }
+    // Any input that names a human player counts as activity, so the human
+    // is not dropped by the idle timer while walking, typing or chatting.
+    const playerId = (args as { playerId?: GameId<'players'> }).playerId;
+    if (playerId) {
+      const player = this.world.players.get(parseGameId('players', playerId));
+      if (player?.human) {
+        player.lastInput = now;
+      }
     }
     return handler(this, now, args as any);
   }
