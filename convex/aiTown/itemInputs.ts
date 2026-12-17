@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { getItemType } from './itemTypes';
 import { playerId, parseGameId } from './ids';
 import { distance } from '../util/geometry';
 
@@ -59,6 +60,27 @@ export const itemInputs = {
           x: Math.floor(player.position.x),
           y: Math.floor(player.position.y),
         },
+      });
+      return null;
+    },
+  },
+
+  spawnItem: {
+    args: {
+      itemType: v.string(),
+      position: v.object({
+        x: v.number(),
+        y: v.number(),
+      }),
+    },
+    handler: (_game: ItemInputsGame, _now: number, args: { itemType: string; position: { x: number; y: number } }) => {
+      if (getItemType(args.itemType) === undefined) {
+        throw new Error(`Unknown item type: ${args.itemType}`);
+      }
+      _game.world.items.push({
+        id: _game.allocId('items'),
+        type: args.itemType,
+        position: args.position,
       });
       return null;
     },
