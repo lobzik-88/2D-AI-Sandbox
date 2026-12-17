@@ -54,6 +54,9 @@ export const serializedPlayer = {
   position: point,
   facing: vector,
   speed: v.number(),
+
+  inventory: v.optional(v.record(v.string(), v.number())),
+  gold: v.optional(v.number()),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
 
@@ -69,8 +72,11 @@ export class Player {
   facing: Vector;
   speed: number;
 
+  inventory: Record<string, number>;
+  gold: number;
+
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, gold } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -79,6 +85,8 @@ export class Player {
     this.position = position;
     this.facing = facing;
     this.speed = speed;
+    this.inventory = inventory ?? {};
+    this.gold = gold ?? 0;
   }
 
   tick(game: Game, now: number) {
@@ -249,7 +257,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, gold } = this;
     return {
       id,
       human,
@@ -259,7 +267,32 @@ export class Player {
       position,
       facing,
       speed,
+      inventory,
+      gold,
     };
+  }
+
+  addItem(itemType: string, count = 1): void {
+    if (!Number.isInteger(count) || count < 1) {
+      throw new RangeError('count must be a positive integer');
+    }
+    this.inventory[itemType] = (this.inventory[itemType] ?? 0) + count;
+  }
+
+  removeItem(itemType: string, count = 1): boolean {
+    if (!Number.isInteger(count) || count < 1) {
+      throw new RangeError('count must be a positive integer');
+    }
+    const current = this.inventory[itemType] ?? 0;
+    if (current < count) {
+      return false;
+    }
+    if (current === count) {
+      delete this.inventory[itemType];
+    } else {
+      this.inventory[itemType] = current - count;
+    }
+    return true;
   }
 }
 
