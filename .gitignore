@@ -42,3 +42,7 @@ dist
 
 convex-local*
 convex_local*
+
+# local GPU-window markers of the spike host
+.window-*
+.gemma-health
