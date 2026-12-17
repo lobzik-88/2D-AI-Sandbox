@@ -164,6 +164,24 @@ export const leaveWorld = mutation({
   },
 });
 
+export const CLIENT_INPUT_NAMES: ReadonlySet<string> = new Set([
+  'acceptInvite',
+  'leaveConversation',
+  'moveTo',
+  'rejectInvite',
+  'startConversation',
+  'startTyping',
+]);
+
+/**
+ * Throw if *name* is not callable from the browser.
+ */
+export function assertClientInputName(name: string): void {
+  if (!CLIENT_INPUT_NAMES.has(name)) {
+    throw new ConvexError(`Input ${name} is not allowed from the client`);
+  }
+}
+
 export const sendWorldInput = mutation({
   args: {
     engineId: v.id('engines'),
@@ -175,6 +193,7 @@ export const sendWorldInput = mutation({
     // if (!identity) {
     //   throw new Error(`Not logged in`);
     // }
+    assertClientInputName(args.name);
     return await engineInsertInput(ctx, args.engineId, args.name as any, args.args);
   },
 });
