@@ -1,7 +1,7 @@
 import { Player } from './player';
 import { itemInputs } from './itemInputs';
 
-const { pickUpItem, dropItem } = itemInputs;
+const { pickUpItem, dropItem, spawnItem } = itemInputs;
 
 interface MiniGame {
   world: {
@@ -87,5 +87,26 @@ describe('dropItem', () => {
     expect(() => dropItem.handler(game, 0, { playerId: 'p:1', itemType: 'gem' }))
       .toThrow("Player doesn't have item: gem");
     expect(player.inventory).toEqual({ bread: 1 });
+  });
+});
+
+describe('spawnItem', () => {
+  it('appends an item with a fresh id and the given type/position', () => {
+    const game = makeGame();
+    spawnItem.handler(game, 0, { itemType: 'bread', position: { x: 10, y: 10 } });
+    expect(game.world.items).toHaveLength(1);
+    const item = game.world.items[0];
+    expect(item.type).toBe('bread');
+    expect(item.position).toEqual({ x: 10, y: 10 });
+    expect(item.id).toBe('i:99');
+  });
+
+  it('throws when item type is unknown and adds nothing', () => {
+    const game = makeGame();
+    expect(game.world.items).toHaveLength(0);
+    expect(() =>
+      spawnItem.handler(game, 0, { itemType: 'unicorn', position: { x: 5, y: 5 } }),
+    ).toThrow('Unknown item type: unicorn');
+    expect(game.world.items).toHaveLength(0);
   });
 });

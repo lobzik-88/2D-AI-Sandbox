@@ -7,6 +7,7 @@ import { insertInput } from './aiTown/insertInput';
 import { Id } from './_generated/dataModel';
 import { createEngine } from './aiTown/main';
 import { ENGINE_ACTION_DURATION } from './constants';
+import { STARTER_ITEMS } from './aiTown/starterItems';
 import { detectMismatchedLLMProvider } from './util/llm';
 
 const init = mutation({
@@ -79,6 +80,9 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     objectTiles: map.objmap,
     animatedSprites: map.animatedsprites,
   });
+  for (const s of STARTER_ITEMS) {
+    await insertInput(ctx, worldStatus.worldId, 'spawnItem', s);
+  }
   await ctx.scheduler.runAfter(0, internal.aiTown.main.runStep, {
     worldId,
     generationNumber: engine.generationNumber,
