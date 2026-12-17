@@ -95,7 +95,14 @@ export const agentInputs = {
       const conversationId = parseGameId('conversations', args.conversationId);
       const conversation = game.world.conversations.get(conversationId);
       if (!conversation) {
-        throw new Error(`Couldn't find conversation: ${conversationId}`);
+        // The conversation was stopped while this message was being generated
+        // (e.g. a human started a new one). Clear the operation and drop the reply
+        // instead of leaving the agent stuck until ACTION_TIMEOUT.
+        if (agent.inProgressOperation?.operationId === args.operationId) {
+          delete agent.inProgressOperation;
+        }
+        console.debug(`Conversation ${conversationId} is gone; dropping message from ${agentId}`);
+        return null;
       }
       if (
         !agent.inProgressOperation ||

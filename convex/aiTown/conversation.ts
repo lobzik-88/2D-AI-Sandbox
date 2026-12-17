@@ -272,8 +272,28 @@ export const conversationInputs = {
       if (player.human) {
         for (const existing of [...game.world.conversations.values()]) {
           if (existing.participants.has(player.id) || existing.participants.has(invitee.id)) {
+            // Cancel in-flight agent work (LLM message / memory summary) and pending
+            // "remember" flags for the stopped conversation, otherwise the NPC would
+            // stay busy for up to ACTION_TIMEOUT before accepting the new invite.
+            for (const pid of existing.participants.keys()) {
+              const agent = [...game.world.agents.values()].find((a) => a.playerId === pid);
+              if (agent) {
+                if (agent.toRemember === existing.id) {
+                  delete agent.toRemember;
+                }
+                delete agent.inProgressOperation;
+              }
+            }
             existing.stop(game, now);
           }
+        }
+        // A free NPC may be busy with an LLM summary/activity; drop that work so it
+        // can accept the invite on its next tick instead of waiting for the model.
+        const inviteeAgent = [...game.world.agents.values()].find(
+          (a) => a.playerId === invitee.id,
+        );
+        if (inviteeAgent) {
+          delete inviteeAgent.inProgressOperation;
         }
       }
       const { conversationId, error } = Conversation.start(game, now, player, invitee);

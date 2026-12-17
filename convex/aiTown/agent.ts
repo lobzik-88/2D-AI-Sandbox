@@ -87,6 +87,28 @@ export class Agent {
       });
       return;
     }
+    // Accept or reject an invite right away, before remembering past conversations,
+    // so a fresh invite (especially from a human) is not delayed by memory summaries.
+    if (conversation && member && member.status.kind === 'invited') {
+      const [otherPlayerId] = [...conversation.participants.entries()].find(
+        ([id]) => id !== player.id,
+      )!;
+      const otherPlayer = game.world.players.get(otherPlayerId)!;
+      // Accept a conversation with another agent with some probability and with
+      // a human unconditionally.
+      if (otherPlayer.human || Math.random() < INVITE_ACCEPT_PROBABILITY) {
+        console.log(`Agent ${player.id} accepting invite from ${otherPlayer.id}`);
+        conversation.acceptInvite(game, player);
+        // Stop moving so we can start walking towards the other player.
+        if (player.pathfinding) {
+          delete player.pathfinding;
+        }
+      } else {
+        console.log(`Agent ${player.id} rejecting invite from ${otherPlayer.id}`);
+        conversation.rejectInvite(game, now, player);
+      }
+      return;
+    }
     // Check to see if we have a conversation we need to remember.
     if (this.toRemember) {
       // Fire off the action to remember the conversation.
@@ -105,22 +127,6 @@ export class Agent {
         ([id]) => id !== player.id,
       )!;
       const otherPlayer = game.world.players.get(otherPlayerId)!;
-      if (member.status.kind === 'invited') {
-        // Accept a conversation with another agent with some probability and with
-        // a human unconditionally.
-        if (otherPlayer.human || Math.random() < INVITE_ACCEPT_PROBABILITY) {
-          console.log(`Agent ${player.id} accepting invite from ${otherPlayer.id}`);
-          conversation.acceptInvite(game, player);
-          // Stop moving so we can start walking towards the other player.
-          if (player.pathfinding) {
-            delete player.pathfinding;
-          }
-        } else {
-          console.log(`Agent ${player.id} rejecting invite from ${otherPlayer.id}`);
-          conversation.rejectInvite(game, now, player);
-        }
-        return;
-      }
       if (member.status.kind === 'walkingOver') {
         // Leave a conversation if we've been waiting for too long.
         if (member.invited + INVITE_TIMEOUT < now) {
