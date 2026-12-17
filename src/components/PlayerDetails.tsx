@@ -8,6 +8,7 @@ import { toastOnError } from '../toasts';
 import { useSendInput } from '../hooks/sendInput';
 import { Player } from '../../convex/aiTown/player';
 import { GameId } from '../../convex/aiTown/ids';
+import { ITEM_TYPES } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 
 export default function PlayerDetails({
@@ -233,6 +234,27 @@ export default function PlayerDetails({
           )}
         </p>
       </div>
+      {player.gold > 0 && (
+        <div className="desc my-2">
+          <p>Золото: {player.gold}</p>
+        </div>
+      )}
+      {Object.keys(player.inventory).length > 0 && (
+        <div className="desc my-2">
+          <ul className="text-base">
+            {Object.entries(player.inventory).map(([typeId, count]) => {
+              const itemType = ITEM_TYPES.find((it) => it.id === typeId);
+              const emoji = itemType?.emoji ?? typeId;
+              const name = itemType?.name ?? typeId;
+              return (
+                <li key={typeId} className="leading-tight">
+                  {emoji} {name} ×{count}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {!isMe && playerConversation && playerStatus?.kind === 'participating' && (
         <Messages
           worldId={worldId}
