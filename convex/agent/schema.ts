@@ -27,6 +27,9 @@ export const memoryFields = {
       type: v.literal('reflection'),
       relatedMemoryIds: v.array(v.id('memories')),
     }),
+    v.object({
+      type: v.literal('observation'),
+    }),
   ),
 };
 export const memoryTables = {
