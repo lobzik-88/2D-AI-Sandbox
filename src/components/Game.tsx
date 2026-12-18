@@ -15,12 +15,15 @@ import { useServerGame } from '../hooks/serverGame.ts';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
+type GroundItem = { id: string; type: string; position: { x: number; y: number } };
+
 export default function Game() {
   const convex = useConvex();
   const [selectedElement, setSelectedElement] = useState<{
     kind: 'player';
     id: GameId<'players'>;
   }>();
+  const [selectedGroundItem, setSelectedGroundItem] = useState<GroundItem | null>(null);
   const [gameWrapperRef, { width, height }] = useElementSize();
 
   const worldStatus = useQuery(api.world.defaultWorldStatus);
@@ -60,17 +63,33 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                     height={height}
                     historicalTime={historicalTime}
                     setSelectedElement={setSelectedElement}
+                    onGroundItemClick={setSelectedGroundItem}
                   />
                 </ConvexProvider>
               </Stage>
             </div>
           </div>
+          {/* Overlay for ground-item selection — rendered on top of the canvas */}
+          {selectedGroundItem && (
+            <button
+              className="absolute top-2 right-2 z-40 bg-brown-800 text-brown-100 px-3 py-1 rounded border border-brown-600 text-sm"
+              onClick={() => setSelectedGroundItem(null)}
+            >
+              ✕
+            </button>
+          )}
         </div>
         {/* Right column area */}
         <div
           className="flex flex-col overflow-y-auto shrink-0 px-4 py-6 sm:px-6 lg:w-96 xl:pr-6 border-t-8 sm:border-t-0 sm:border-l-8 border-brown-900  bg-brown-800 text-brown-100"
           ref={scrollViewRef}
         >
+          <InventoryPanel
+            worldId={worldId}
+            game={game}
+            selectedGroundItem={selectedGroundItem}
+            onCloseGroundItem={() => setSelectedGroundItem(null)}
+          />
           <PlayerDetails
             worldId={worldId}
             engineId={engineId}
