@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
@@ -11,12 +11,14 @@ import type { Inventory, InventoryCell } from '../../convex/aiTown/inventory';
 import { getPlayerToken } from '../playerToken';
 
 // ------------------------------------------------------------------
-// Selection state
+// Types
 // ------------------------------------------------------------------
 type Selection =
   | { kind: 'cell'; index: number }
   | { kind: 'slot'; slot: EquipmentSlot }
   | null;
+
+type GroundItem = { id: string; type: string; position: { x: number; y: number } };
 
 // ------------------------------------------------------------------
 // Visual styles
@@ -27,9 +29,9 @@ const SLOT_SIZE = 'w-10 h-10 sm:w-12 sm:h-12';
 const SLOT_FLEX = 'flex items-center justify-center rounded border border-brown-700 bg-brown-700 cursor-pointer select-none';
 const GRID_CELL = 'aspect-square rounded border border-brown-700 bg-brown-700 flex items-center justify-center cursor-pointer select-none relative';
 const BADGE = 'absolute bottom-0 right-0 bg-amber-600 text-white text-xs rounded-full px-1 min-w-[16px] h-4 flex items-center justify-center';
-const PORTRAIT = 'w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center rounded-lg border-2 border-brown-600 bg-brown-900 text-4xl';
 
-type GroundItem = { id: string; type: string; position: { x: number; y: number } };
+// Centre cell (emoji + outfit)
+const CENTRE_CELL = 'w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center rounded border-2 border-brown-600 bg-brown-900 cursor-pointer select-none relative';
 
 // ------------------------------------------------------------------
 // Button styles  (pixel-font rectangular buttons)
@@ -62,21 +64,64 @@ export default function InventoryPanel({
   const equipItem = useMutation(api.world.humanEquipItem);
   const unequipItem = useMutation(api.world.humanUnequipItem);
   const pickUpItem = useMutation(api.world.humanPickUpItem);
+  const humanSetName = useMutation(api.world.humanSetName);
 
   const [selected, setSelected] = useState<Selection>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // Get current player from game state (must be before any rename callbacks that use it)
+  const { currentPlayer, currentPlayerId } = useCurrentPlayer(game, humanTokenIdentifier);
+
+  // --- Rename state ---
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  const startRename = useCallback(() => {
+    const name =
+      currentPlayerId != null
+        ? (game.playerDescriptions.get(currentPlayerId)?.name ?? 'Игрок')
+        : 'Игрок';
+    setRenameValue(name);
+    setRenaming(true);
+  }, [game.playerDescriptions, currentPlayerId]);
+
+  const commitRename = useCallback(async () => {
+    const trimmed = renameValue.trim();
+    if (!trimmed) return;
+    try {
+      await humanSetName({ worldId, token: getPlayerToken(), name: trimmed });
+    } catch (err) {
+      console.warn('Rename failed:', err);
+    }
+    setRenaming(false);
+  }, [humanSetName, worldId, renameValue]);
+
+  const cancelRename = useCallback(() => {
+    setRenaming(false);
+  }, []);
+
   // Close selection on Escape key
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelected(null);
+      if (e.key === 'Escape') {
+        setSelected(null);
+        // If renaming, cancel on Escape
+        if (renaming) {
+          setRenaming(false);
+        }
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, []);
+  }, [renaming]);
 
-  // Get current player from game state
-  const { currentPlayer, currentPlayerId } = useCurrentPlayer(game, humanTokenIdentifier);
+  // Focus input when rename starts
+  useEffect(() => {
+    if (renaming) {
+      renameInputRef.current?.focus();
+    }
+  }, [renaming]);
 
   // --- Cell / slot click handlers ---
   const handleCellClick = (index: number) => {
@@ -184,6 +229,55 @@ export default function InventoryPanel({
 
   const player = currentPlayer;
 
+  // Player name for the header
+  const playerName =
+    currentPlayerId != null
+      ? (game.playerDescriptions.get(currentPlayerId)?.name ?? 'Игрок')
+      : 'Игрок';
+
+  // Build a map from slot to index in EQUIPMENT_SLOTS for easy lookup
+  const slotIndex = new Map(EQUIPMENT_SLOTS.map((s, i) => [s.slot, i]));
+
+  // --- Render helper: a single Diablo-2-style equipment cell ---
+  const renderEquipSlot = (slot: EquipmentSlot, fill: boolean) => {
+    if (!fill) {
+      const info = EQUIPMENT_SLOTS.find((s) => s.slot === slot);
+      return (
+        <div
+          key={slot}
+          className={`${SLOT_FLEX} ${SLOT_SIZE} opacity-40`}
+          title={info?.name ?? slot}
+        >
+          <span className="text-lg sm:text-xl">{info?.emoji ?? ''}</span>
+        </div>
+      );
+    }
+
+    const equippedItemType = player.equipment[slot];
+    const equipped = getItemType(equippedItemType ?? '');
+    const hasItem = !!equippedItemType;
+    const isSelected = selected?.kind === 'slot' && selected.slot === slot;
+    const info = EQUIPMENT_SLOTS.find((s) => s.slot === slot);
+
+    return (
+      <div
+        key={slot}
+        className={`${SLOT_FLEX} ${SLOT_SIZE} ${hasItem ? 'bg-brown-600 border-amber-600' : 'opacity-60'} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
+        title={info?.name ?? slot}
+        onClick={() => handleSlotClick(slot)}
+      >
+        <span className="text-lg sm:text-xl">
+          {hasItem ? (equipped?.emoji ?? equippedItemType) : (info?.emoji ?? '')}
+        </span>
+      </div>
+    );
+  };
+
+  // --- Centre cell: emoji + outfit ---
+  const outfitEquipped = !!player.equipment['outfit'];
+  const outfitItemType = outfitEquipped ? getItemType(player.equipment['outfit'] ?? '') : undefined;
+  const isCentreSelected = selected?.kind === 'slot' && selected.slot === 'outfit';
+
   return (
     <div
       ref={panelRef}
@@ -225,46 +319,71 @@ export default function InventoryPanel({
         </div>
       )}
 
-      {/* Heading + gold */}
-      <h2 className="bg-brown-700 p-2 font-display text-2xl sm:text-4xl tracking-wider shadow-solid text-center mb-2">
-        Инвентарь
-      </h2>
-      <p className="text-center text-sm mb-3">
-        Золото: {player.gold}
-      </p>
+      {/* Heading: player name (with rename) + gold */}
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="font-display text-2xl sm:text-4xl tracking-wider shadow-solid">
+          {renaming ? (
+            <div className="flex items-center gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+              <input
+                ref={renameInputRef}
+                className="bg-brown-700 border border-brown-500 text-brown-100 font-display text-2xl sm:text-4xl tracking-wider px-1 py-0 rounded outline-none w-40"
+                defaultValue={renameValue}
+                maxLength={20}
+                onKeyDown={(e: React.KeyboardEvent) => {
+                  if (e.key === 'Enter') commitRename();
+                }}
+              />
+              <button className="text-sm font-display bg-amber-700 px-1 rounded hover:bg-amber-600" onClick={commitRename}>OK</button>
+              <button className="text-sm font-display bg-brown-600 px-1 rounded hover:bg-brown-500" onClick={cancelRename}>Отмена</button>
+            </div>
+          ) : (
+            <span className="text-center">{playerName}</span>
+          )}
+        </h2>
+        <div className="flex items-center gap-2">
+          {/* Rename pencil */}
+          {!renaming && (
+            <button
+              className="text-brown-300 hover:text-amber-400 text-sm ml-2"
+              title="Сменить имя"
+              onClick={() => startRename()}
+            >
+              ✏️
+            </button>
+          )}
+          <span className="text-sm">Золото: {player.gold}</span>
+        </div>
+      </div>
 
-      {/* Top block: portrait + equipment slots */}
-      <div className="flex items-center justify-center gap-3 mb-3">
-        {/* Portrait */}
-        <div className={PORTRAIT}>
-          <span>🧍</span>
-        </div>
-        {/* Player name */}
-        <div className="text-sm text-brown-300 max-w-[80px] truncate">
-          {currentPlayerId ? (game.playerDescriptions.get(currentPlayerId)?.name ?? 'Игрок') : 'Игрок'}
-        </div>
+      {/* Diablo-2-style equipment grid: 3×3 */}
+      <div className="grid grid-cols-3 gap-1 justify-items-center items-center mb-3">
+        {/* Row 1: empty, hat, empty */}
+        <div />
+        {renderEquipSlot('hat', true)}
+        <div />
 
-        {/* Equipment slots: 2 rows × 3 cols */}
-        <div className="grid grid-cols-3 gap-1">
-          {EQUIPMENT_SLOTS.map(({ slot, name, emoji }) => {
-            const equippedItemType = player.equipment[slot];
-            const equipped = getItemType(equippedItemType ?? '');
-            const hasItem = !!equippedItemType;
-            const isSelected = selected?.kind === 'slot' && selected.slot === slot;
-            return (
-              <div
-                key={slot}
-                className={`${SLOT_FLEX} ${SLOT_SIZE} ${hasItem ? 'bg-brown-600 border-amber-600' : 'opacity-60'} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
-                title={name}
-                onClick={() => handleSlotClick(slot)}
-              >
-                <span className="text-lg sm:text-xl">
-                  {hasItem ? (equipped?.emoji ?? equippedItemType) : emoji}
-                </span>
-              </div>
-            );
-          })}
+        {/* Row 2: leftHand, centre (emoji + outfit), rightHand */}
+        {renderEquipSlot('leftHand', true)}
+        {/* Centre cell — outfit slot with emoji portrait */}
+        <div
+          className={`${CENTRE_CELL} ${isCentreSelected ? 'ring-2 ring-amber-500' : ''}`}
+          title="Одежда"
+          onClick={() => handleSlotClick('outfit')}
+        >
+          <span className="text-4xl sm:text-5xl">🧍</span>
+          {/* Outfit corner badge */}
+          {outfitEquipped && (
+            <span className="absolute top-1 right-1 text-lg" title={outfitItemType?.name ?? 'Одежда'}>
+              {outfitItemType?.emoji ?? '👕'}
+            </span>
+          )}
         </div>
+        {renderEquipSlot('rightHand', true)}
+
+        {/* Row 3: mittens, sandals, empty */}
+        {renderEquipSlot('mittens', true)}
+        {renderEquipSlot('sandals', true)}
+        <div />
       </div>
 
       {/* 6×6 grid */}
