@@ -164,6 +164,54 @@ export const leaveWorld = mutation({
   },
 });
 
+function latestHumanPlayer(world: { players: { id: any; human?: string }[] }) {
+  return [...world.players].reverse().find((p) => p.human !== undefined);
+}
+
+export const humanPickUpItem = mutation({
+  args: { worldId: v.id('worlds'), itemId: v.string() },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'pickUpItem', { playerId: human.id, itemId: args.itemId });
+  },
+});
+
+export const humanDropItem = mutation({
+  args: { worldId: v.id('worlds'), itemType: v.string() },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'dropItem', { playerId: human.id, itemType: args.itemType });
+  },
+});
+
+export const humanEquipItem = mutation({
+  args: { worldId: v.id('worlds'), cellIndex: v.number() },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'equipItem', { playerId: human.id, cellIndex: args.cellIndex });
+  },
+});
+
+export const humanUnequipItem = mutation({
+  args: { worldId: v.id('worlds'), slot: v.string() },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'unequipItem', { playerId: human.id, slot: args.slot });
+  },
+});
+
 export const CLIENT_INPUT_NAMES: ReadonlySet<string> = new Set([
   'acceptInvite',
   'leaveConversation',
