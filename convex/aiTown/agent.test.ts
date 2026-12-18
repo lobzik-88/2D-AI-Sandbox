@@ -1,6 +1,4 @@
 import { Agent } from './agent';
-import { serializedAgent } from './agent';
-import { parseGameId } from './ids';
 import { Player } from './player';
 import { AbstractGame } from '../engine/abstractGame';
 import type { Value } from 'convex/values';
@@ -23,14 +21,21 @@ class FakeGame extends AbstractGame {
     players: Map<string, any>;
     conversations: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
+    playerConversation(_player: any): any { return undefined; };
   };
 
   constructor() {
-    super({ _id: 'eng-0' as any });
+    super({
+      _id: 'eng-0' as any,
+      _creationTime: Date.now(),
+      running: true,
+      generationNumber: 1,
+    } as any);
     this.world = {
       players: new Map(),
       conversations: new Map(),
       items: [],
+      playerConversation: () => undefined,
     };
   }
 
@@ -65,7 +70,6 @@ describe('Agent plan consumption', () => {
 
     const plan = JSON.stringify([{ type: 'wait', seconds: 3 }]);
     const agent = new Agent({
-      ...serializedAgent,
       id: 'a:1' as any,
       playerId: 'p:1',
       inProgressOperation: undefined,
@@ -93,7 +97,6 @@ describe('Agent plan consumption', () => {
 
     const plan = JSON.stringify([{ type: 'move', x: 5, y: 10 }]);
     const agent = new Agent({
-      ...serializedAgent,
       id: 'a:2' as any,
       playerId: 'p:1',
       inProgressOperation: undefined,
@@ -130,7 +133,6 @@ describe('Agent plan consumption', () => {
       { type: 'wait', seconds: 5 },
     ]);
     const agent = new Agent({
-      ...serializedAgent,
       id: 'a:3' as any,
       playerId: 'p:1',
       inProgressOperation: undefined,
@@ -158,7 +160,6 @@ describe('Agent plan consumption', () => {
 
     const plan = JSON.stringify([{ type: 'wait', seconds: 3 }]);
     const agent = new Agent({
-      ...serializedAgent,
       id: 'a:4' as any,
       playerId: 'p:1',
       inProgressOperation: undefined,
