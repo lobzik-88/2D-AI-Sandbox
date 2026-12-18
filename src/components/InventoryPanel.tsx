@@ -8,6 +8,7 @@ import { ServerGame } from '../hooks/serverGame';
 import { distance } from '../../convex/util/geometry';
 import type { Player } from '../../convex/aiTown/player';
 import type { Inventory, InventoryCell } from '../../convex/aiTown/inventory';
+import { getPlayerToken } from '../playerToken';
 
 // ------------------------------------------------------------------
 // Selection state
@@ -54,7 +55,7 @@ export default function InventoryPanel({
   selectedGroundItem: GroundItem | null;
   onCloseGroundItem?: () => void;
 }) {
-  const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId });
+  const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId, token: getPlayerToken() });
 
   // All hooks must run unconditionally, before any early return (React rules of hooks).
   const dropItem = useMutation(api.world.humanDropItem);
@@ -116,7 +117,7 @@ export default function InventoryPanel({
     if (dist > 1.5) {
       return; // show "далеко" instead of calling
     }
-    await pickUpItem({ worldId, itemId: selectedGroundItem.id });
+    await pickUpItem({ worldId, itemId: selectedGroundItem.id, token: getPlayerToken() });
     onCloseGroundItem?.();
   };
 
@@ -137,13 +138,13 @@ export default function InventoryPanel({
       <div className="mt-3 grid grid-cols-2 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
         <button
           className={BTN_CLASS}
-          onClick={action(() => dropItem({ worldId, itemType: cell.itemType }))}
+          onClick={action(() => dropItem({ worldId, itemType: cell.itemType, token: getPlayerToken() }))}
         >
           Выбросить
         </button>
         <button
           className={`${BTN_CLASS} ${canEquip ? '' : `${BTN_DISABLED}`}`}
-          onClick={canEquip ? action(() => equipItem({ worldId, cellIndex: selected.index })) : undefined}
+          onClick={canEquip ? action(() => equipItem({ worldId, cellIndex: selected.index, token: getPlayerToken() })) : undefined}
           disabled={!canEquip}
           title={!canEquip ? 'Не предмет экипировки' : undefined}
         >
@@ -169,7 +170,7 @@ export default function InventoryPanel({
       <div className="mt-3" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
         <button
           className={BTN_CLASS}
-          onClick={action(() => unequipItem({ worldId, slot: selected.slot }))}
+          onClick={action(() => unequipItem({ worldId, slot: selected.slot, token: getPlayerToken() }))}
         >
           Снять
         </button>
