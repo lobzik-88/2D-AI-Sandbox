@@ -1,0 +1,288 @@
+import type { AgentPerception } from './perception';
+
+export const MAX_ACTIONS_PER_PLAN = 4;
+
+// ---------------------------------------------------------------------------
+// Action types
+// ---------------------------------------------------------------------------
+
+export type AgentAction =
+  | { type: 'wait'; seconds: number }
+  | { type: 'move'; x: number; y: number }
+  | { type: 'pick_up'; itemId: string }
+  | { type: 'drop'; itemType: string }
+  | { type: 'record_thought'; text: string };
+
+const KNOWN_TYPES: Set<string> = new Set([
+  'wait',
+  'move',
+  'pick_up',
+  'drop',
+  'record_thought',
+]);
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+/**
+ * Try to extract a JSON array or { "actions": [...] } from raw text.
+ * Returns the first JSON value found (array or object).
+ */
+function extractJson(raw: string): unknown | null {
+  // 1) Try parsing the whole string as JSON
+  try {
+    return JSON.parse(raw);
+  } catch {
+    // not top-level JSON
+  }
+
+  // 2) Look for [ ... ] or { ... } blocks
+  const candidates: string[] = [];
+  // Match [...] blocks
+  const arrayRe = /\[([\s\S]*?)\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = arrayRe.exec(raw)) !== null) {
+    candidates.push(m[0]);
+  }
+  // Match { ... } blocks (simple balanced brace counting)
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] !== '{') continue;
+    let depth = 0;
+    for (let j = i; j < raw.length; j++) {
+      if (raw[j] === '{') depth++;
+      else if (raw[j] === '}') {
+        depth--;
+        if (depth === 0) {
+          candidates.push(raw.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
+    }
+  }
+
+  for (const c of candidates) {
+    try {
+      return JSON.parse(c);
+    } catch {
+      // skip
+    }
+  }
+
+  return null;
+}
+
+/** Validate a single parsed action candidate and return typed action or error */
+function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok: false; error: string } {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    return { ok: false, error: 'action entry is not an object' };
+  }
+
+  const obj: Record<string, unknown> = entry as Record<string, unknown>;
+  const type = typeof obj.type === 'string' ? obj.type : '';
+
+  if (!KNOWN_TYPES.has(type)) {
+    return { ok: false, error: `unknown action type "${type}"` };
+  }
+
+  switch (type) {
+    case 'wait': {
+      const s = obj.seconds;
+      if (typeof s !== 'number' || !Number.isFinite(s)) {
+        return { ok: false, error: 'wait.seconds must be a finite number' };
+      }
+      if (s < 1 || s > 60) {
+        return { ok: false, error: `wait.seconds must be 1..60, got ${s}` };
+      }
+      return { ok: true, action: { type: 'wait', seconds: s } };
+    }
+
+    case 'move': {
+      const x = obj.x;
+      const y = obj.y;
+      if (typeof x !== 'number' || !Number.isFinite(x)) {
+        return { ok: false, error: 'move.x must be a finite number' };
+      }
+      if (typeof y !== 'number' || !Number.isFinite(y)) {
+        return { ok: false, error: 'move.y must be a finite number' };
+      }
+      return { ok: true, action: { type: 'move', x, y } };
+    }
+
+    case 'pick_up': {
+      const id = obj.itemId;
+      if (typeof id !== 'string' || id.length === 0) {
+        return { ok: false, error: 'pick_up.itemId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'pick_up', itemId: id } };
+    }
+
+    case 'drop': {
+      const t = obj.itemType;
+      if (typeof t !== 'string' || t.length === 0) {
+        return { ok: false, error: 'drop.itemType must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'drop', itemType: t } };
+    }
+
+    case 'record_thought': {
+      const txt = obj.text;
+      if (typeof txt !== 'string' || txt.length === 0) {
+        return { ok: false, error: 'record_thought.text must be a non-empty string' };
+      }
+      if (txt.length > 300) {
+        return { ok: false, error: `record_thought.text must be ≤ 300 chars, got ${txt.length}` };
+      }
+      return { ok: true, action: { type: 'record_thought', text: txt } };
+    }
+
+    default: {
+      // unreachable
+      return { ok: false, error: `unknown action type "${type}"` };
+    }
+  }
+}
+
+/**
+ * Parse agent actions from raw text.
+ * Accepts: a bare JSON array, an object { "actions": [...] }, or JSON
+ * embedded in prose / markdown fences.
+ * Returns only well-formed entries (up to MAX_ACTIONS_PER_PLAN).
+ */
+export function parseAgentActions(raw: string): { actions: AgentAction[]; errors: string[] } {
+  const errors: string[] = [];
+  const valid: AgentAction[] = [];
+  const parsed = extractJson(raw);
+
+  if (parsed === null) {
+    errors.push('no valid JSON array or object found in input');
+    return { actions: [], errors };
+  }
+
+  let entries: unknown[] = [];
+  if (Array.isArray(parsed)) {
+    entries = parsed;
+  } else if (parsed && typeof parsed === 'object' && 'actions' in parsed) {
+    const val = (parsed as Record<string, unknown>)['actions'];
+    if (Array.isArray(val)) {
+      entries = val;
+    } else {
+      errors.push('top-level object has non-array "actions"');
+    }
+  } else {
+    errors.push('JSON did not resolve to an array or { actions: [...] }');
+  }
+
+  let validBeyondLimit = false;
+
+  for (const entry of entries) {
+    const result = tryParseEntry(entry);
+    if (result.ok) {
+      if (valid.length >= MAX_ACTIONS_PER_PLAN) {
+        validBeyondLimit = true;
+        continue; // count it but don't push
+      }
+      valid.push(result.action);
+    } else {
+      errors.push(`invalid entry: ${result.error}`);
+    }
+  }
+
+  if (validBeyondLimit) {
+    errors.push(`too many actions (max ${MAX_ACTIONS_PER_PLAN})`);
+  }
+
+  return { actions: valid.slice(0, MAX_ACTIONS_PER_PLAN), errors };
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Validate a single action against the agent's perception snapshot.
+ * Returns an error string or `undefined` if the action is allowed.
+ */
+export function validateAgentAction(
+  action: AgentAction,
+  perception: AgentPerception,
+  opts?: { mapWidth?: number; mapHeight?: number },
+): string | undefined {
+  const mapWidth = opts?.mapWidth ?? perception.map.width;
+  const mapHeight = opts?.mapHeight ?? perception.map.height;
+
+  switch (action.type) {
+    case 'wait': {
+      if (action.seconds < 1 || action.seconds > 60) {
+        return `wait requires seconds 1..60, got ${action.seconds}`;
+      }
+      return undefined;
+    }
+
+    case 'move': {
+      if (!Number.isInteger(action.x) || !Number.isInteger(action.y)) {
+        return 'move needs integer tile coordinates';
+      }
+      if (action.x < 0 || action.x >= mapWidth) {
+        return `move x=${action.x} out of bounds [0, ${mapWidth})`;
+      }
+      if (action.y < 0 || action.y >= mapHeight) {
+        return `move y=${action.y} out of bounds [0, ${mapHeight})`;
+      }
+      return undefined;
+    }
+
+    case 'pick_up': {
+      const visibleIds = new Set(perception.visible.items.map((i) => i.id));
+      if (!visibleIds.has(action.itemId)) {
+        return `item "${action.itemId}" is not visible`;
+      }
+      return undefined;
+    }
+
+    case 'drop': {
+      const inv = perception.self.inventory;
+      if (!inv[action.itemType] || inv[action.itemType] <= 0) {
+        return `you don't have ${action.itemType}`;
+      }
+      return undefined;
+    }
+
+    case 'record_thought': {
+      if (action.text.length === 0) {
+        return 'record_thought.text must be non-empty';
+      }
+      if (action.text.length > 300) {
+        return `record_thought.text must be ≤ 300 chars, got ${action.text.length}`;
+      }
+      return undefined;
+    }
+
+    default: {
+      return `unknown action type "${(action as AgentAction).type}"`;
+    }
+  }
+}
+
+/**
+ * Validate all actions against perception. Keeps valid ones, rejects the rest.
+ */
+export function validateAgentActions(
+  actions: AgentAction[],
+  perception: AgentPerception,
+): { valid: AgentAction[]; rejected: { action: AgentAction; reason: string }[] } {
+  const valid: AgentAction[] = [];
+  const rejected: { action: AgentAction; reason: string }[] = [];
+
+  for (const action of actions) {
+    const reason = validateAgentAction(action, perception);
+    if (reason) {
+      rejected.push({ action, reason });
+    } else {
+      valid.push(action);
+    }
+  }
+
+  return { valid, rejected };
+}
