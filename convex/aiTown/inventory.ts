@@ -91,7 +91,7 @@ export function addItemsToInventory(
   // Second pass: fill empty cells
   for (let i = 0; i < result.length && remaining > 0; i++) {
     if (result[i] == null) {
-      const add = Math.min(1, remaining);
+      const add = Math.min(limit, remaining);
       result[i] = { itemType, count: add };
       remaining -= add;
     }
