@@ -1,0 +1,273 @@
+import {
+  parseAgentActions,
+  validateAgentAction,
+  validateAgentActions,
+  MAX_ACTIONS_PER_PLAN,
+  type AgentAction,
+} from './agentActions';
+import type { AgentPerception } from './perception';
+
+// ---------------------------------------------------------------------------
+// Helper: build a minimal perception snapshot
+// ---------------------------------------------------------------------------
+
+function makePerception(overrides: Partial<AgentPerception> = {}): AgentPerception {
+  return {
+    self: {
+      id: 'p:1',
+      position: { x: 15, y: 30 },
+      inventory: { bread: 2, apple: 1 },
+      gold: 10,
+      ...overrides.self,
+    },
+    map: { width: 60, height: 40, ...overrides.map },
+    landmarks: [],
+    visionRadius: 12,
+    visible: {
+      items: [
+        { id: 'item-1', type: 'bread', name: 'Bread', emoji: '🍞', distance: 0 },
+        { id: 'item-2', type: 'apple', name: 'Apple', emoji: '🍎', distance: 2.5 },
+      ],
+      agents: [],
+      ...overrides.visible,
+    },
+    ...overrides,
+  };
+}
+
+// ===========================================================================
+// parseAgentActions — unit tests
+// ===========================================================================
+
+describe('parseAgentActions', () => {
+  it(`MAX_ACTIONS_PER_PLAN is ${MAX_ACTIONS_PER_PLAN}`, () => {
+    expect(MAX_ACTIONS_PER_PLAN).toBe(4);
+  });
+
+  it('parses a bare JSON array', () => {
+    const raw = JSON.stringify([
+      { type: 'move', x: 10, y: 20 },
+      { type: 'wait', seconds: 5 },
+    ]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([
+      { type: 'move', x: 10, y: 20 },
+      { type: 'wait', seconds: 5 },
+    ]);
+  });
+
+  it('parses { "actions": [...] }', () => {
+    const raw = JSON.stringify({ actions: [{ type: 'wait', seconds: 10 }] });
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'wait', seconds: 10 }]);
+  });
+
+  it('extracts JSON array from fenced code block', () => {
+    const raw = '```\n[\n  {"type": "move", "x": 5, "y": 5}\n]\n```';
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'move', x: 5, y: 5 }]);
+  });
+
+  it('extracts JSON from Russian prose', () => {
+    const raw = 'Я вижу хлеб и хочу его взять. План действий: [{"type": "pick_up", "itemId": "item-1"}, {"type": "wait", "seconds": 3}] Затем я подожду.';
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([
+      { type: 'pick_up', itemId: 'item-1' },
+      { type: 'wait', seconds: 3 },
+    ]);
+  });
+
+  it('garbage input → empty actions + error', () => {
+    const result = parseAgentActions('hello world!');
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
+  it('bad entries are skipped with error, good ones kept', () => {
+    const raw = JSON.stringify([
+      { type: 'move', x: 1, y: 2 },
+      { type: 'wait', seconds: -1 },
+      { type: 'move', x: 3, y: 4 },
+    ]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBe(1);
+    expect(result.actions).toHaveLength(2);
+    expect(result.actions[0]).toEqual({ type: 'move', x: 1, y: 2 });
+    expect(result.actions[1]).toEqual({ type: 'move', x: 3, y: 4 });
+  });
+
+  it('unknown type → error and skip', () => {
+    const raw = JSON.stringify([{ type: 'teleport', x: 99, y: 99 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBe(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('5 valid entries → first 4 kept + "too many" error', () => {
+    const entries = Array.from({ length: 5 }, (_, i) => ({ type: 'wait', seconds: 1 + i }));
+    const raw = JSON.stringify(entries);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toHaveLength(4);
+    expect(result.errors).toContainEqual(expect.stringContaining('too many actions'));
+  });
+
+  it('bad fields per type', () => {
+    const cases = [
+      { input: { type: 'wait', seconds: 0 }, expectErr: true },
+      { input: { type: 'wait', seconds: 61 }, expectErr: true },
+      { input: { type: 'wait', seconds: NaN }, expectErr: true },
+      { input: { type: 'move', x: 5.5, y: 5 }, expectErr: false }, // move allows non-integers in parse
+      { input: { type: 'pick_up', itemId: '' }, expectErr: true },
+      { input: { type: 'drop', itemType: '' }, expectErr: true },
+      { input: { type: 'record_thought', text: '' }, expectErr: true },
+      { input: { type: 'record_thought', text: 'x'.repeat(301) }, expectErr: true },
+    ];
+
+    for (const c of cases) {
+      const raw = JSON.stringify([c.input]);
+      const result = parseAgentActions(raw);
+      if (c.expectErr) {
+        expect(result.errors.length).toBeGreaterThanOrEqual(1);
+        expect(result.actions).toEqual([]);
+      } else {
+        // non-integer move coords are accepted by parser
+        expect(result.errors).toEqual([]);
+      }
+    }
+  });
+});
+
+// ===========================================================================
+// validateAgentAction — unit tests
+// ===========================================================================
+
+describe('validateAgentAction', () => {
+  const perception = makePerception();
+
+  it('wait 1..60 ok', () => {
+    expect(validateAgentAction({ type: 'wait', seconds: 1 }, perception)).toBeUndefined();
+    expect(validateAgentAction({ type: 'wait', seconds: 60 }, perception)).toBeUndefined();
+  });
+
+  it('wait 0 or 61 → error', () => {
+    expect(validateAgentAction({ type: 'wait', seconds: 0 }, perception)).toBeDefined();
+    expect(validateAgentAction({ type: 'wait', seconds: 61 }, perception)).toBeDefined();
+  });
+
+  it('move (5,5) ok', () => {
+    expect(validateAgentAction({ type: 'move', x: 5, y: 5 }, perception)).toBeUndefined();
+  });
+
+  it('move (64,5) out of bounds → error', () => {
+    const reason = validateAgentAction({ type: 'move', x: 64, y: 5 }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('out of bounds');
+  });
+
+  it('move (5.5, 5) non-integer → error', () => {
+    const reason = validateAgentAction({ type: 'move', x: 5.5, y: 5 }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('integer tile coordinates');
+  });
+
+  it('move negative → error', () => {
+    const reason = validateAgentAction({ type: 'move', x: -1, y: 0 }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('out of bounds');
+  });
+
+  it('pick_up visible item id → ok', () => {
+    expect(validateAgentAction({ type: 'pick_up', itemId: 'item-1' }, perception)).toBeUndefined();
+  });
+
+  it('pick_up unknown id → error', () => {
+    const reason = validateAgentAction({ type: 'pick_up', itemId: 'item-999' }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('is not visible');
+  });
+
+  it('drop item in inventory → ok', () => {
+    expect(validateAgentAction({ type: 'drop', itemType: 'bread' }, perception)).toBeUndefined();
+    expect(validateAgentAction({ type: 'drop', itemType: 'apple' }, perception)).toBeUndefined();
+  });
+
+  it('drop item not in inventory → error', () => {
+    const reason = validateAgentAction({ type: 'drop', itemType: 'sword' }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain("you don't have sword");
+  });
+
+  it('record_thought ok (≤ 300 chars)', () => {
+    expect(validateAgentAction({ type: 'record_thought', text: 'hello' }, perception)).toBeUndefined();
+    expect(validateAgentAction({ type: 'record_thought', text: 'x'.repeat(300) }, perception)).toBeUndefined();
+  });
+
+  it("record_thought '' → error", () => {
+    const reason = validateAgentAction({ type: 'record_thought', text: '' }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('non-empty');
+  });
+
+  it('record_thought 301 chars → error', () => {
+    const reason = validateAgentAction({ type: 'record_thought', text: 'x'.repeat(301) }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('≤ 300');
+  });
+
+  it('custom map bounds', () => {
+    const small = makePerception({ map: { width: 10, height: 10 } });
+    expect(validateAgentAction({ type: 'move', x: 9, y: 9 }, small)).toBeUndefined();
+    expect(validateAgentAction({ type: 'move', x: 10, y: 0 }, small)).toBeDefined();
+  });
+});
+
+// ===========================================================================
+// validateAgentActions — unit tests
+// ===========================================================================
+
+describe('validateAgentActions', () => {
+  const perception = makePerception();
+
+  it('all valid → valid list, empty rejected', () => {
+    const actions: AgentAction[] = [
+      { type: 'wait', seconds: 1 },
+      { type: 'move', x: 5, y: 5 },
+    ];
+    const result = validateAgentActions(actions, perception);
+    expect(result.valid).toEqual(actions);
+    expect(result.rejected).toEqual([]);
+  });
+
+  it('mix of valid and rejected', () => {
+    const actions: AgentAction[] = [
+      { type: 'move', x: 5, y: 5 },
+      { type: 'pick_up', itemId: 'item-999' },
+      { type: 'wait', seconds: 2 },
+      { type: 'drop', itemType: 'sword' },
+    ];
+    const result = validateAgentActions(actions, perception);
+    expect(result.valid).toHaveLength(2);
+    expect(result.valid[0]).toEqual({ type: 'move', x: 5, y: 5 });
+    expect(result.valid[1]).toEqual({ type: 'wait', seconds: 2 });
+    expect(result.rejected).toHaveLength(2);
+    expect(result.rejected[0].action).toEqual({ type: 'pick_up', itemId: 'item-999' });
+    expect(result.rejected[0].reason).toContain('is not visible');
+    expect(result.rejected[1].action).toEqual({ type: 'drop', itemType: 'sword' });
+    expect(result.rejected[1].reason).toContain("you don't have");
+  });
+
+  it('all rejected', () => {
+    const actions: AgentAction[] = [
+      { type: 'move', x: 100, y: 100 },
+      { type: 'pick_up', itemId: 'ghost' },
+      { type: 'drop', itemType: 'nothing' },
+    ];
+    const result = validateAgentActions(actions, perception);
+    expect(result.valid).toEqual([]);
+    expect(result.rejected).toHaveLength(3);
+  });
+});
