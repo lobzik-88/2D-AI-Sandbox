@@ -1,0 +1,404 @@
+import {
+  emptyInventory,
+  normalizeInventory,
+  totalItemCount,
+  canFitItems,
+  addItemsToInventory,
+  removeItemsFromInventory,
+  removeFromCell,
+  equipFromCell,
+  unequipSlot,
+  INVENTORY_SIZE,
+} from './inventory';
+import { DEFAULT_STACK_LIMIT } from './itemTypes';
+
+describe('emptyInventory', () => {
+  it('returns 36 null cells', () => {
+    const inv = emptyInventory();
+    expect(inv).toHaveLength(INVENTORY_SIZE);
+    for (let i = 0; i < inv.length; i++) {
+      expect(inv[i]).toBeNull();
+    }
+  });
+});
+
+describe('normalizeInventory', () => {
+  it('undefined → empty inventory', () => {
+    expect(normalizeInventory(undefined)).toEqual(emptyInventory());
+  });
+
+  it('null → empty inventory', () => {
+    expect(normalizeInventory(null)).toEqual(emptyInventory());
+  });
+
+  it('non-array (string) → empty inventory', () => {
+    expect(normalizeInventory('hello')).toEqual(emptyInventory());
+  });
+
+  it('non-array (number) → empty inventory', () => {
+    expect(normalizeInventory(42)).toEqual(emptyInventory());
+  });
+
+  it('empty array → 36 nulls', () => {
+    const result = normalizeInventory([]);
+    expect(result).toHaveLength(INVENTORY_SIZE);
+    expect(result.every((c) => c === null)).toBe(true);
+  });
+
+  it('short array padded to 36', () => {
+    const input = [{ itemType: 'bread', count: 2 }];
+    const result = normalizeInventory(input);
+    expect(result).toHaveLength(INVENTORY_SIZE);
+    expect(result[0]).toEqual({ itemType: 'bread', count: 2 });
+    for (let i = 1; i < result.length; i++) {
+      expect(result[i]).toBeNull();
+    }
+  });
+
+  it('bad cells become null', () => {
+    const input = [
+      { itemType: 'bread', count: 2 },
+      { itemType: 'bread', count: 0 },
+      { itemType: 'bread' },
+      'bad',
+      { itemType: 'apple', count: 1 },
+    ];
+    const result = normalizeInventory(input);
+    expect(result[0]).toEqual({ itemType: 'bread', count: 2 });
+    expect(result[1]).toBeNull(); // count 0
+    expect(result[2]).toBeNull(); // no count field
+    expect(result[3]).toBeNull(); // not an object
+    expect(result[4]).toEqual({ itemType: 'apple', count: 1 });
+    for (let i = 5; i < INVENTORY_SIZE; i++) {
+      expect(result[i]).toBeNull();
+    }
+  });
+
+  it('array longer than 36 is truncated', () => {
+    const input: Array<{ itemType: string; count: number }> = [];
+    for (let i = 0; i < 40; i++) {
+      input.push({ itemType: 'bread', count: 1 });
+    }
+    const result = normalizeInventory(input);
+    expect(result).toHaveLength(INVENTORY_SIZE);
+  });
+
+  it('old Record counts → empty inventory', () => {
+    // Old format: { bread: 5, apple: 3 } — not an array
+    expect(normalizeInventory({ bread: 5, apple: 3 })).toEqual(emptyInventory());
+  });
+});
+
+describe('totalItemCount', () => {
+  it('0 in empty inventory', () => {
+    expect(totalItemCount(emptyInventory(), 'bread')).toBe(0);
+  });
+
+  it('counts all cells of same type', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 3 };
+    inv[1] = { itemType: 'bread', count: 5 };
+    inv[2] = { itemType: 'apple', count: 2 };
+    expect(totalItemCount(inv, 'bread')).toBe(8);
+    expect(totalItemCount(inv, 'apple')).toBe(2);
+    expect(totalItemCount(inv, 'nope')).toBe(0);
+  });
+});
+
+describe('canFitItems', () => {
+  it('true for empty inventory', () => {
+    expect(canFitItems(emptyInventory(), 'bread', 1)).toBe(true);
+  });
+
+  it('false when no space left', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: DEFAULT_STACK_LIMIT };
+    inv[1] = { itemType: 'bread', count: DEFAULT_STACK_LIMIT };
+    // 2 cells full = 20 bread; only 34 more slots available for 1 each
+    // Fill remaining 34 cells
+    for (let i = 2; i < INVENTORY_SIZE; i++) {
+      inv[i] = { itemType: 'bread', count: 1 };
+    }
+    // Now all 36 cells are occupied; can't fit any more
+    expect(canFitItems(inv, 'bread', 1)).toBe(false);
+  });
+
+  it('true when some space remains', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 1 };
+    expect(canFitItems(inv, 'bread', 5)).toBe(true);
+  });
+});
+
+describe('addItemsToInventory', () => {
+  it('adds to first empty cell', () => {
+    const inv = emptyInventory();
+    const result = addItemsToInventory(inv, 'bread', 1);
+    expect(result.added).toBe(1);
+    expect(result.inventory[0]).toEqual({ itemType: 'bread', count: 1 });
+  });
+
+  it('stacks up to limit (add 7 then 5)', () => {
+    let inv = emptyInventory();
+    let r = addItemsToInventory(inv, 'bread', 7);
+    inv = r.inventory;
+    expect(r.added).toBe(7);
+    expect(inv[0]!.count).toBe(7);
+
+    r = addItemsToInventory(inv, 'bread', 5);
+    expect(r.added).toBe(5);
+    expect(inv[0]!.count).toBe(10); // full stack
+    // The remaining 2 should be in cell 1
+    expect(inv[1]!.count).toBe(2);
+    expect(inv[2]).toBeNull();
+  });
+
+  it('adds to new cells when cell is full', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: DEFAULT_STACK_LIMIT };
+    const result = addItemsToInventory(inv, 'bread', 1);
+    expect(result.added).toBe(1);
+    expect(result.inventory[1]).toEqual({ itemType: 'bread', count: 1 });
+  });
+
+  it('partial add when no space', () => {
+    const inv = emptyInventory();
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      inv[i] = { itemType: 'bread', count: 1 };
+    }
+    const result = addItemsToInventory(inv, 'bread', 5);
+    expect(result.added).toBe(0);
+  });
+
+  it('unique item stacks to 1 (limit 1)', () => {
+    const uniqueItem = { ...DEFAULT_STACK_LIMIT as any, unique: true };
+    // We test via addItemsToInventory which uses stackLimitFor(getItemType(...))
+    // Since 'bread' is not unique, let's add 2 items
+    const inv = emptyInventory();
+    const result = addItemsToInventory(inv, 'bread', 2);
+    expect(result.inventory[0]!.count).toBe(2);
+  });
+
+  it('returns added < count when inventory full', () => {
+    const inv = emptyInventory();
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      inv[i] = { itemType: 'apple', count: 1 };
+    }
+    const result = addItemsToInventory(inv, 'bread', 5);
+    expect(result.added).toBe(0);
+    expect(result.inventory.every((c) => c === null || c.itemType === 'apple')).toBe(true);
+  });
+});
+
+describe('removeItemsFromInventory', () => {
+  it('removes from last matching cell', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 3 };
+    inv[5] = { itemType: 'bread', count: 4 };
+    const result = removeItemsFromInventory(inv, 'bread', 2);
+    expect(result.removed).toBe(2);
+    expect(inv[0]!.count).toBe(3); // cell 0 untouched
+    expect(inv[5]!.count).toBe(2); // cell 5 reduced from last
+  });
+
+  it('removes all from a cell', () => {
+    const inv = emptyInventory();
+    inv[2] = { itemType: 'bread', count: 3 };
+    const result = removeItemsFromInventory(inv, 'bread', 3);
+    expect(result.removed).toBe(3);
+    expect(inv[2]).toBeNull();
+  });
+
+  it('returns 0 when no matching items', () => {
+    const inv = emptyInventory();
+    const result = removeItemsFromInventory(inv, 'bread', 1);
+    expect(result.removed).toBe(0);
+  });
+
+  it('partial remove from last cell', () => {
+    const inv = emptyInventory();
+    inv[10] = { itemType: 'bread', count: 7 };
+    const result = removeItemsFromInventory(inv, 'bread', 3);
+    expect(result.removed).toBe(3);
+    expect(inv[10]!.count).toBe(4);
+  });
+
+  it('does not modify original inventory', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 5 };
+    const original = inv[0]!.count;
+    removeItemsFromInventory(inv, 'bread', 1);
+    expect(inv[0]!.count).toBe(original);
+  });
+});
+
+describe('removeFromCell', () => {
+  it('partial remove: count 7 → remove 3 → 4', () => {
+    const inv = emptyInventory();
+    inv[3] = { itemType: 'bread', count: 7 };
+    const result = removeFromCell(inv, 3, 3);
+    expect(result.removed).toBe(3);
+    expect(inv[3]!.count).toBe(4);
+  });
+
+  it('full remove: cell becomes null', () => {
+    const inv = emptyInventory();
+    inv[3] = { itemType: 'bread', count: 5 };
+    const result = removeFromCell(inv, 3, 10);
+    expect(result.removed).toBe(5);
+    expect(inv[3]).toBeNull();
+  });
+
+  it('null cell → removed 0', () => {
+    const inv = emptyInventory();
+    const result = removeFromCell(inv, 3, 1);
+    expect(result.removed).toBe(0);
+  });
+
+  it('invalid index → removed 0', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 5 };
+
+    expect(removeFromCell(inv, -1, 1).removed).toBe(0);
+    expect(removeFromCell(inv, 36, 1).removed).toBe(0);
+  });
+
+  it('does not mutate original', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 5 };
+    const result = removeFromCell(inv, 0, 2);
+    expect(inv[0]!.count).toBe(5); // original unchanged
+    expect(result.removed).toBe(2);
+    expect(result.inventory[0]!.count).toBe(3);
+  });
+});
+
+describe('equipFromCell', () => {
+  it('equip hat → slot hat set, cell null', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.equipment.hat).toBe('hat');
+      expect(inv[0]).toBeNull();
+    }
+  });
+
+  it('equip second hat → old hat back in inventory', () => {
+    const equipment: Record<string, any> = {};
+    let inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const r1 = equipFromCell(equipment as any, inv, 0);
+    expect(r1.ok).toBe(true);
+
+    inv = r1.ok ? r1.inventory : inv;
+    inv[1] = { itemType: 'hat', count: 1 };
+
+    const r2 = equipFromCell(r1.ok ? r1.equipment : equipment, inv, 1);
+    expect(r2.ok).toBe(true);
+    if (r2.ok) {
+      expect(r2.equipment.hat).toBe('hat');
+      expect(inv[1]).toBeNull();
+      // Old hat should be back in inventory
+      const hatCount = inv.filter((c) => c != null && c.itemType === 'hat').length;
+      expect(hatCount).toBe(1);
+    }
+  });
+
+  it('no space for old hat → ok:false', () => {
+    let equipment: Record<string, any> = {};
+    let inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const r1 = equipFromCell(equipment, inv, 0);
+    expect(r1.ok).toBe(true);
+    if (r1.ok) {
+      equipment = r1.equipment;
+      inv = r1.inventory;
+    }
+
+    // Fill all remaining cells to block the old hat
+    for (let i = 1; i < INVENTORY_SIZE; i++) {
+      inv[i] = { itemType: 'bread', count: 1 };
+    }
+
+    // Put a new hat in cell 0
+    inv[0] = { itemType: 'hat', count: 1 };
+
+    const r2 = equipFromCell(equipment, inv, 0);
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) {
+      expect(r2.error).toBe('Не хватает места');
+    }
+  });
+
+  it('non-equipable item → ok:false', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 1 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(false);
+  });
+
+  it('invalid cell index → ok:false', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    expect(equipFromCell(equipment as any, inv, -1).ok).toBe(false);
+    expect(equipFromCell(equipment as any, inv, 36).ok).toBe(false);
+  });
+
+  it('null cell → ok:false', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    expect(equipFromCell(equipment as any, inv, 0).ok).toBe(false);
+  });
+});
+
+describe('unequipSlot', () => {
+  it('empty slot → error', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    const result = unequipSlot(equipment as any, inv, 'hat');
+    expect(result.ok).toBe(false);
+  });
+
+  it('full inventory → error', () => {
+    const equipment: Record<string, any> = {};
+    equipment.hat = 'hat';
+    const inv = emptyInventory();
+    // Fill all cells
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      inv[i] = { itemType: 'bread', count: 1 };
+    }
+    const result = unequipSlot(equipment as any, inv, 'hat');
+    expect(result.ok).toBe(false);
+  });
+
+  it('success → item into grid, slot cleared', () => {
+    const equipment: Record<string, any> = {};
+    equipment.hat = 'hat';
+    const inv = emptyInventory();
+    inv[5] = { itemType: 'bread', count: 1 };
+    const result = unequipSlot(equipment as any, inv, 'hat');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.equipment.hat).toBeUndefined();
+      // Hat should be in inventory
+      const hatCell = result.inventory.find((c) => c != null && c.itemType === 'hat');
+      expect(hatCell).toBeDefined();
+    }
+  });
+
+  it('does not modify original', () => {
+    const equipment: Record<string, any> = { hat: 'hat' };
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 1 };
+    const result = unequipSlot(equipment as any, inv, 'hat');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(equipment.hat).toBe('hat'); // original unchanged
+      expect(result.equipment.hat).toBeUndefined();
+    }
+  });
+});

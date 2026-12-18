@@ -1,0 +1,213 @@
+import { EquipmentSlot } from './itemTypes';
+import { stackLimitFor, getItemType } from './itemTypes';
+
+export const INVENTORY_COLS = 6;
+export const INVENTORY_ROWS = 6;
+export const INVENTORY_SIZE = 36;
+
+export interface InventoryCell {
+  itemType: string;
+  count: number;
+}
+
+export type Inventory = (InventoryCell | null)[]; // length 36, row-major y * 6 + x
+
+export type Equipment = Partial<Record<EquipmentSlot, string>>; // slot -> itemType
+
+export function emptyInventory(): Inventory {
+  return new Array<InventoryCell | null>(INVENTORY_SIZE).fill(null);
+}
+
+export function normalizeInventory(value: unknown): Inventory {
+  if (!Array.isArray(value)) {
+    return emptyInventory();
+  }
+
+  const cells: (InventoryCell | null)[] = [];
+  for (const cell of value) {
+    if (
+      cell != null &&
+      typeof cell === 'object' &&
+      typeof (cell as any).itemType === 'string' &&
+      typeof (cell as any).count === 'number' &&
+      (cell as any).count > 0
+    ) {
+      cells.push({ itemType: (cell as any).itemType, count: (cell as any).count });
+    } else {
+      cells.push(null);
+    }
+  }
+
+  // Truncate to 36
+  while (cells.length > INVENTORY_SIZE) {
+    cells.pop();
+  }
+
+  // Pad to 36
+  while (cells.length < INVENTORY_SIZE) {
+    cells.push(null);
+  }
+
+  return cells as Inventory;
+}
+
+export function totalItemCount(inv: Inventory, itemType: string): number {
+  let total = 0;
+  for (const cell of inv) {
+    if (cell != null && cell.itemType === itemType) {
+      total += cell.count;
+    }
+  }
+  return total;
+}
+
+export function canFitItems(inv: Inventory, itemType: string, count: number = 1): boolean {
+  const newInv = addItemsToInventory(inv, itemType, count);
+  return newInv.added === count;
+}
+
+export function addItemsToInventory(
+  inv: Inventory,
+  itemType: string,
+  count: number = 1,
+): { inventory: Inventory; added: number } {
+  const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
+  let remaining = count;
+  const limit = stackLimitFor(getItemType(itemType));
+
+  // First pass: fill existing cells of the same type
+  for (let i = 0; i < result.length && remaining > 0; i++) {
+    const cell = result[i];
+    if (cell != null && cell.itemType === itemType) {
+      const space = limit - cell.count;
+      if (space > 0) {
+        const add = Math.min(space, remaining);
+        cell.count += add;
+        remaining -= add;
+      }
+    }
+  }
+
+  // Second pass: fill empty cells
+  for (let i = 0; i < result.length && remaining > 0; i++) {
+    if (result[i] == null) {
+      const add = Math.min(1, remaining);
+      result[i] = { itemType, count: add };
+      remaining -= add;
+    }
+  }
+
+  return { inventory: result, added: count - remaining };
+}
+
+export function removeItemsFromInventory(
+  inv: Inventory,
+  itemType: string,
+  count: number = 1,
+): { inventory: Inventory; removed: number } {
+  const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
+  let toRemove = count;
+
+  // Find all matching indices
+  const indices: number[] = [];
+  for (let i = 0; i < result.length; i++) {
+    if (result[i] != null && result[i]!.itemType === itemType) {
+      indices.push(i);
+    }
+  }
+
+  // Remove from the last matching cell backwards
+  for (let k = indices.length - 1; k >= 0 && toRemove > 0; k--) {
+    const idx = indices[k];
+    const cell = result[idx]!;
+    const remove = Math.min(cell.count, toRemove);
+    cell.count -= remove;
+    toRemove -= remove;
+    if (cell.count === 0) {
+      result[idx] = null;
+    }
+  }
+
+  return { inventory: result, removed: count - toRemove };
+}
+
+export function removeFromCell(
+  inv: Inventory,
+  index: number,
+  count: number = 1,
+): { inventory: Inventory; removed: number } {
+  if (index < 0 || index >= INVENTORY_SIZE || inv[index] == null) {
+    return { inventory: inv.map((cell) => (cell != null ? { ...cell } : null)), removed: 0 };
+  }
+
+  const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
+  const cell = result[index]!;
+  const remove = Math.min(cell.count, count);
+  cell.count -= remove;
+  if (cell.count === 0) {
+    result[index] = null;
+  }
+  return { inventory: result, removed: remove };
+}
+
+export function equipFromCell(
+  equipment: Equipment,
+  inv: Inventory,
+  cellIndex: number,
+): { ok: true; equipment: Equipment; inventory: Inventory } | { ok: false; error: string } {
+  if (cellIndex < 0 || cellIndex >= INVENTORY_SIZE || inv[cellIndex] == null) {
+    return { ok: false, error: 'Invalid cell' };
+  }
+
+  const cell = inv[cellIndex]!;
+  const itemType = getItemType(cell.itemType);
+  if (itemType == null || itemType.equipSlot == null) {
+    return { ok: false, error: 'Cannot equip this item' };
+  }
+
+  const slot = itemType.equipSlot;
+  const newEquipment = { ...equipment };
+  const oldItemType = slot in equipment ? (equipment[slot] as string) : null;
+
+  // If slot is occupied, check if old item can fit after removing 1 from the cell
+  if (oldItemType != null) {
+    const reducedInv = removeFromCell(inv, cellIndex, 1);
+    if (!canFitItems(reducedInv.inventory, oldItemType, 1)) {
+      return { ok: false, error: 'Не хватает места' };
+    }
+  }
+
+  // Perform the equip
+  const newInv = removeFromCell(inv, cellIndex, 1);
+
+  if (oldItemType != null) {
+    const added = addItemsToInventory(newInv.inventory, oldItemType, 1);
+    newInv.inventory = added.inventory;
+  }
+
+  newEquipment[slot] = cell.itemType;
+
+  return { ok: true, equipment: newEquipment, inventory: newInv.inventory };
+}
+
+export function unequipSlot(
+  equipment: Equipment,
+  inv: Inventory,
+  slot: EquipmentSlot,
+): { ok: true; equipment: Equipment; inventory: Inventory } | { ok: false; error: string } {
+  if (!(slot in equipment)) {
+    return { ok: false, error: 'Slot is empty' };
+  }
+
+  const itemType = equipment[slot] as string;
+
+  if (!canFitItems(inv, itemType, 1)) {
+    return { ok: false, error: 'Инвентарь полон' };
+  }
+
+  const newEquipment = { ...equipment };
+  delete newEquipment[slot];
+
+  const added = addItemsToInventory(inv, itemType, 1);
+  return { ok: true, equipment: newEquipment, inventory: added.inventory };
+}

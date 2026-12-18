@@ -1,15 +1,15 @@
-import { ITEM_TYPES, getItemType } from './itemTypes';
+import { ITEM_TYPES, getItemType, stackLimitFor, DEFAULT_STACK_LIMIT } from './itemTypes';
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 10 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(10);
+  it('has exactly 14 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(14);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(10);
+    expect(unique.size).toBe(14);
   });
 
   it('every item has non-empty name, emoji, description and value > 0', () => {
@@ -22,9 +22,24 @@ describe('ITEM_TYPES catalog', () => {
   });
 
   it('every item kind is in the union', () => {
-    const validKinds: Set<string> = new Set(['food', 'tool', 'material', 'treasure']);
+    const validKinds: Set<string> = new Set(['food', 'tool', 'material', 'treasure', 'gear']);
     for (const item of ITEM_TYPES) {
       expect(validKinds.has(item.kind)).toBe(true);
+    }
+  });
+
+  it('gear items have equipSlot set', () => {
+    const gear = ITEM_TYPES.filter((i) => i.kind === 'gear');
+    expect(gear).toHaveLength(4);
+    for (const item of gear) {
+      expect(item.equipSlot).toBeDefined();
+    }
+  });
+
+  it('non-gear items have no equipSlot', () => {
+    const nonGear = ITEM_TYPES.filter((i) => i.kind !== 'gear');
+    for (const item of nonGear) {
+      expect(item.equipSlot).toBeUndefined();
     }
   });
 });
@@ -40,6 +55,29 @@ describe('getItemType', () => {
 
   it('returns undefined for unknown id', () => {
     expect(getItemType('nope')).toBeUndefined();
+  });
+
+  it('returns gear item with equipSlot', () => {
+    const hat = getItemType('hat');
+    expect(hat).toBeDefined();
+    expect(hat!.id).toBe('hat');
+    expect(hat!.kind).toBe('gear');
+    expect(hat!.equipSlot).toBe('hat');
+  });
+});
+
+describe('stackLimitFor', () => {
+  it('returns DEFAULT_STACK_LIMIT for regular item', () => {
+    expect(stackLimitFor(getItemType('bread'))).toBe(DEFAULT_STACK_LIMIT);
+  });
+
+  it('returns 1 for unique item', () => {
+    const uniqueItem = { ...getItemType('bread')!, unique: true };
+    expect(stackLimitFor(uniqueItem as any)).toBe(1);
+  });
+
+  it('returns DEFAULT_STACK_LIMIT for undefined', () => {
+    expect(stackLimitFor(undefined)).toBe(DEFAULT_STACK_LIMIT);
   });
 });
 
