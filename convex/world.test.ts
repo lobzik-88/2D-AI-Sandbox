@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import {
   CLIENT_INPUT_NAMES,
   assertClientInputName,
+  normalizeHumanName,
 } from './world';
 
 describe('CLIENT_INPUT_NAMES', () => {
@@ -40,5 +41,28 @@ describe('assertClientInputName', () => {
   it('throws a ConvexError for a forbidden input name', () => {
     expect(() => assertClientInputName('spawnItem')).toThrow(ConvexError);
     expect(() => assertClientInputName('spawnItem')).toThrow('spawnItem');
+  });
+});
+
+describe('normalizeHumanName', () => {
+  it('trims whitespace', () => {
+    expect(normalizeHumanName('  Анна ')).toBe('Анна');
+  });
+
+  it('rejects empty string', () => {
+    expect(() => normalizeHumanName('')).toThrow(ConvexError);
+    expect(() => normalizeHumanName('   ')).toThrow(ConvexError);
+  });
+
+  it('rejects 21 characters', () => {
+    expect(() => normalizeHumanName('a'.repeat(21))).toThrow(ConvexError);
+  });
+
+  it('accepts 20 characters', () => {
+    expect(normalizeHumanName('a'.repeat(20))).toBe('a'.repeat(20));
+  });
+
+  it('rejects names with control characters / newlines', () => {
+    expect(() => normalizeHumanName('a\nb')).toThrow(ConvexError);
   });
 });

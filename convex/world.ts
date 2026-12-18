@@ -9,6 +9,7 @@ import {
   WORLD_HEARTBEAT_INTERVAL,
 } from './constants';
 import { playerId } from './aiTown/ids';
+import { SerializedPlayer } from './aiTown/player';
 import { kickEngine, startEngine, stopEngine } from './aiTown/main';
 import { engineInsertInput } from './engine/abstractGame';
 
@@ -94,31 +95,39 @@ export const restartDeadWorlds = internalMutation({
   },
 });
 
+export function normalizeHumanName(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 20) {
+    throw new ConvexError('Недопустимое имя');
+  }
+  // Reject control characters (U+0000–U+001F, U+007F, U+0080–U+009F) and newlines
+  if (/[\x00-\x1F\x7F-\x85\x0A\x0D]/.test(trimmed)) {
+    throw new ConvexError('Недопустимое имя');
+  }
+  return trimmed;
+}
+
 export const userStatus = query({
   args: {
     worldId: v.id('worlds'),
+    token: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    // const identity = await ctx.auth.getUserIdentity();
-    // if (!identity) {
-    //   return null;
-    // }
-    // return identity.tokenIdentifier;
-    return DEFAULT_NAME;
+    return args.token ?? DEFAULT_NAME;
   },
 });
 
 export const joinWorld = mutation({
   args: {
     worldId: v.id('worlds'),
+    token: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // const identity = await ctx.auth.getUserIdentity();
     // if (!identity) {
     //   throw new ConvexError(`Not logged in`);
     // }
-    // const name =
-    //   identity.givenName || identity.nickname || (identity.email && identity.email.split('@')[0]);
+    const identity = args.token ?? DEFAULT_NAME;
     const name = DEFAULT_NAME;
 
     // if (!name) {
@@ -128,13 +137,11 @@ export const joinWorld = mutation({
     if (!world) {
       throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     }
-    // const { tokenIdentifier } = identity;
     return await insertInput(ctx, world._id, 'join', {
       name,
       character: characters[Math.floor(Math.random() * characters.length)].name,
       description: `${DEFAULT_NAME} — живой игрок-человек в городке.`,
-      // description: `${identity.givenName} is a human player`,
-      tokenIdentifier: DEFAULT_NAME,
+      tokenIdentifier: identity,
     });
   },
 });
@@ -142,19 +149,19 @@ export const joinWorld = mutation({
 export const leaveWorld = mutation({
   args: {
     worldId: v.id('worlds'),
+    token: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // const identity = await ctx.auth.getUserIdentity();
     // if (!identity) {
     //   throw new Error(`Not logged in`);
     // }
-    // const { tokenIdentifier } = identity;
     const world = await ctx.db.get(args.worldId);
     if (!world) {
       throw new Error(`Invalid world ID: ${args.worldId}`);
     }
-    // const existingPlayer = world.players.find((p) => p.human === tokenIdentifier);
-    const existingPlayer = world.players.find((p) => p.human === DEFAULT_NAME);
+    const identity = args.token ?? DEFAULT_NAME;
+    const existingPlayer = world.players.find((p: { human?: string }) => p.human === identity);
     if (!existingPlayer) {
       return;
     }
@@ -169,46 +176,105 @@ function latestHumanPlayer(world: { players: { id: any; human?: string }[] }) {
 }
 
 export const humanPickUpItem = mutation({
-  args: { worldId: v.id('worlds'), itemId: v.string() },
+  args: { worldId: v.id('worlds'), itemId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
-    const human = latestHumanPlayer(world);
-    if (!human) throw new ConvexError('No human player in the world');
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : undefined;
+    if (!human) {
+      const latest = latestHumanPlayer(world);
+      if (!latest) throw new ConvexError('No human player in the world');
+      return await insertInput(ctx, args.worldId, 'pickUpItem', { playerId: latest.id, itemId: args.itemId });
+    }
     return await insertInput(ctx, args.worldId, 'pickUpItem', { playerId: human.id, itemId: args.itemId });
   },
 });
 
 export const humanDropItem = mutation({
-  args: { worldId: v.id('worlds'), itemType: v.string() },
+  args: { worldId: v.id('worlds'), itemType: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
-    const human = latestHumanPlayer(world);
-    if (!human) throw new ConvexError('No human player in the world');
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : undefined;
+    if (!human) {
+      const latest = latestHumanPlayer(world);
+      if (!latest) throw new ConvexError('No human player in the world');
+      return await insertInput(ctx, args.worldId, 'dropItem', { playerId: latest.id, itemType: args.itemType });
+    }
     return await insertInput(ctx, args.worldId, 'dropItem', { playerId: human.id, itemType: args.itemType });
   },
 });
 
 export const humanEquipItem = mutation({
-  args: { worldId: v.id('worlds'), cellIndex: v.number() },
+  args: { worldId: v.id('worlds'), cellIndex: v.number(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
-    const human = latestHumanPlayer(world);
-    if (!human) throw new ConvexError('No human player in the world');
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : undefined;
+    if (!human) {
+      const latest = latestHumanPlayer(world);
+      if (!latest) throw new ConvexError('No human player in the world');
+      return await insertInput(ctx, args.worldId, 'equipItem', { playerId: latest.id, cellIndex: args.cellIndex });
+    }
     return await insertInput(ctx, args.worldId, 'equipItem', { playerId: human.id, cellIndex: args.cellIndex });
   },
 });
 
 export const humanUnequipItem = mutation({
-  args: { worldId: v.id('worlds'), slot: v.string() },
+  args: { worldId: v.id('worlds'), slot: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
-    const human = latestHumanPlayer(world);
-    if (!human) throw new ConvexError('No human player in the world');
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : undefined;
+    if (!human) {
+      const latest = latestHumanPlayer(world);
+      if (!latest) throw new ConvexError('No human player in the world');
+      return await insertInput(ctx, args.worldId, 'unequipItem', { playerId: latest.id, slot: args.slot });
+    }
     return await insertInput(ctx, args.worldId, 'unequipItem', { playerId: human.id, slot: args.slot });
+  },
+});
+
+export const humanSetName = mutation({
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()), name: v.string() },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) {
+      throw new ConvexError('Invalid world ID');
+    }
+    const human = args.token
+      ? world.players.find((p: { human?: string }) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) {
+      throw new ConvexError('No human player in the world');
+    }
+    const name = normalizeHumanName(args.name);
+    const description = `${name} — живой игрок-человек в городке.`;
+    const descRow = await ctx.db
+      .query('playerDescriptions')
+      .withIndex('worldId', (q) => q.eq('worldId', args.worldId))
+      .filter((q) => q.eq(q.field('playerId'), human.id))
+      .first();
+    if (descRow) {
+      await ctx.db.patch(descRow._id, { name, description });
+    } else {
+      await ctx.db.insert('playerDescriptions', {
+        worldId: args.worldId,
+        playerId: human.id,
+        name,
+        description,
+        character: '',
+      });
+    }
+    return name;
   },
 });
 
