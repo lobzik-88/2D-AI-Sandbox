@@ -31,9 +31,10 @@ export class Agent {
     operationId: string;
     started: number;
   };
+  plan?: string;
 
   constructor(serialized: SerializedAgent) {
-    const { id, lastConversation, lastInviteAttempt, inProgressOperation } = serialized;
+    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan } = serialized;
     const playerId = parseGameId('players', serialized.playerId);
     this.id = parseGameId('agents', id);
     this.playerId = playerId;
@@ -44,6 +45,7 @@ export class Agent {
     this.lastConversation = lastConversation;
     this.lastInviteAttempt = lastInviteAttempt;
     this.inProgressOperation = inProgressOperation;
+    this.plan = plan;
   }
 
   tick(game: Game, now: number) {
@@ -84,6 +86,8 @@ export class Agent {
           .map((p) => p.serialize()),
         agent: this.serialize(),
         map: game.worldMap.serialize(),
+        items: game.world.items,
+        players: [...game.world.players.values()].map((p) => p.serialize()),
       });
       return;
     }
@@ -267,6 +271,7 @@ export class Agent {
       lastConversation: this.lastConversation,
       lastInviteAttempt: this.lastInviteAttempt,
       inProgressOperation: this.inProgressOperation,
+      plan: this.plan,
     };
   }
 }
@@ -284,6 +289,7 @@ export const serializedAgent = {
       started: v.number(),
     }),
   ),
+  plan: v.optional(v.string()),
 };
 export type SerializedAgent = ObjectType<typeof serializedAgent>;
 

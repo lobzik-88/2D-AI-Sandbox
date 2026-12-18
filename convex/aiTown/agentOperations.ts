@@ -20,7 +20,12 @@ import { distance } from '../util/geometry';
 import { insertInput } from './insertInput';
 import { api, internal } from '../_generated/api';
 import { sleep } from '../util/sleep';
-import { serializedPlayer } from './player';
+import { serializedPlayer, Player } from './player';
+import { serializedWorldItem } from './world';
+import { buildPerception } from './perception';
+import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
+import { serializePlan } from './agentPlan';
+import { chatCompletion } from '../util/llm';
 
 export const agentRememberConversation = internalAction({
   args: {
@@ -105,6 +110,8 @@ export const agentDoSomething = internalAction({
     map: v.object(serializedWorldMap),
     otherFreePlayers: v.array(v.object(serializedPlayer)),
     operationId: v.string(),
+    items: v.array(v.object(serializedWorldItem)),
+    players: v.array(v.object(serializedPlayer)),
   },
   handler: async (ctx, args) => {
     const { player, agent } = args;
@@ -132,7 +139,32 @@ export const agentDoSomething = internalAction({
         });
         return;
       } else {
-        // TODO: have LLM choose the activity & emoji
+        // LLM-based decision
+        const players = args.players.map((p: any) => new Player(p));
+        const perception = buildPerception({
+          map,
+          players,
+          items: args.items,
+          selfId: player.id,
+        });
+        const { content } = await chatCompletion({
+          messages: buildDecisionMessages(perception),
+          max_tokens: 400,
+        });
+        const { valid } = parseDecisionReply(content, perception);
+        if (valid.length > 0) {
+          await ctx.runMutation(api.aiTown.main.sendInput, {
+            worldId: args.worldId,
+            name: 'finishDecideActions',
+            args: {
+              operationId: args.operationId,
+              agentId: agent.id,
+              plan: serializePlan(valid),
+            },
+          });
+          return;
+        }
+        // Fallback: random activity when LLM returns nothing valid
         const activity = ACTIVITIES[Math.floor(Math.random() * ACTIVITIES.length)];
         await sleep(Math.random() * 1000);
         await ctx.runMutation(api.aiTown.main.sendInput, {
