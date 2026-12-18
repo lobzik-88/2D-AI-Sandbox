@@ -147,6 +147,23 @@ export const agentDoSomething = internalAction({
           items: args.items,
           selfId: player.id,
         });
+
+        // Auto-observation: remember newly seen items (das-22)
+        let seen: string[] = [];
+        try {
+          const a = JSON.parse(agent.seenItems ?? '[]');
+          if (Array.isArray(a)) seen = a.filter((x: unknown) => typeof x === 'string') as string[];
+        } catch {}
+        const fresh = perception.visible.items.filter((it) => !seen.includes(it.id)).slice(0, 2);
+        for (const it of fresh) {
+          await rememberObservation(ctx, {
+            agentId: agent.id as GameId<'agents'>,
+            playerId: player.id as GameId<'players'>,
+            description: `Вижу рядом ${it.name} (${it.type})`,
+          });
+        }
+        const nextSeen = JSON.stringify([...seen, ...fresh.map((it) => it.id)].slice(-50));
+
         const { content } = await chatCompletion({
           messages: buildDecisionMessages(perception),
           max_tokens: 400,
@@ -169,6 +186,7 @@ export const agentDoSomething = internalAction({
               operationId: args.operationId,
               agentId: agent.id,
               plan: serializePlan(valid),
+              seenItems: nextSeen,
             },
           });
           return;
