@@ -21,6 +21,24 @@ export type MemoryOfType<T extends MemoryType> = Omit<Memory, 'data'> & {
   data: Extract<Memory['data'], { type: T }>;
 };
 
+export async function rememberObservation(
+  ctx: ActionCtx,
+  args: { agentId: GameId<'agents'>; playerId: GameId<'players'>; description: string },
+): Promise<void> {
+  const description = args.description.trim().slice(0, 300);
+  if (!description) return;
+  const { embedding } = await fetchEmbedding(description);
+  await ctx.runMutation(selfInternal.insertMemory, {
+    agentId: args.agentId,
+    playerId: args.playerId,
+    description,
+    importance: 3,
+    lastAccess: Date.now(),
+    data: { type: 'observation' },
+    embedding,
+  });
+}
+
 export async function rememberConversation(
   ctx: ActionCtx,
   worldId: Id<'worlds'>,

@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internalAction, internalMutation, internalQuery } from '../_generated/server';
 import { WorldMap, serializedWorldMap } from './worldMap';
-import { rememberConversation } from '../agent/memory';
+import { rememberConversation, rememberObservation } from '../agent/memory';
 import { GameId, agentId, conversationId, playerId } from './ids';
 import {
   continueConversationMessage,
@@ -152,6 +152,15 @@ export const agentDoSomething = internalAction({
           max_tokens: 400,
         });
         const { valid } = parseDecisionReply(content, perception);
+        for (const action of valid) {
+          if (action.type === 'record_thought') {
+            await rememberObservation(ctx, {
+              agentId: agent.id as GameId<'agents'>,
+              playerId: player.id as GameId<'players'>,
+              description: action.text,
+            });
+          }
+        }
         if (valid.length > 0) {
           await ctx.runMutation(api.aiTown.main.sendInput, {
             worldId: args.worldId,
