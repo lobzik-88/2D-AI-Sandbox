@@ -128,6 +128,7 @@ export const agentInputs = {
       operationId: v.string(),
       agentId: v.id('agents'),
       plan: v.string(),
+      seenItems: v.optional(v.string()),
     },
     handler: (game, now, args) => {
       const agentId = parseGameId('agents', args.agentId);
@@ -144,6 +145,7 @@ export const agentInputs = {
       }
       delete agent.inProgressOperation;
       agent.plan = args.plan;
+      if (args.seenItems !== undefined) agent.seenItems = args.seenItems;
       return null;
     },
   }),
