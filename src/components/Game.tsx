@@ -90,6 +90,14 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             selectedGroundItem={selectedGroundItem}
             onCloseGroundItem={() => setSelectedGroundItem(null)}
           />
+          <PlayerDetails
+            worldId={worldId}
+            engineId={engineId}
+            game={game}
+            playerId={selectedElement?.id}
+            setSelectedElement={setSelectedElement}
+            scrollViewRef={scrollViewRef}
+          />
         </div>
       </div>
     </>
