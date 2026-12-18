@@ -21,7 +21,7 @@ class FakeGame extends AbstractGame {
     players: Map<string, any>;
     conversations: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
-    playerConversation(_player: any): any { return undefined; };
+    playerConversation: (player: any) => any;
   };
 
   constructor() {
