@@ -19,6 +19,7 @@ import { MutationCtx } from '../_generated/server';
 import { distance } from '../util/geometry';
 import { internal } from '../_generated/api';
 import { movePlayer } from './movement';
+import { parseStoredPlan, shiftPlan, serializePlan } from './agentPlan';
 
 export class Agent {
   id: GameId<'agents'>;
@@ -63,6 +64,49 @@ export class Agent {
     }
     const conversation = game.world.playerConversation(player);
     const member = conversation?.participants.get(player.id);
+
+    // --- Plan consumption (das-20) ---
+    if (!conversation && !this.inProgressOperation) {
+      const doingActivityNow = player.activity && player.activity.until > now;
+      if (player.pathfinding || doingActivityNow) {
+        return;
+      }
+      const next = shiftPlan(parseStoredPlan(this.plan));
+      if (next) {
+        switch (next.action.type) {
+          case 'wait':
+            player.activity = { description: 'ждёт', emoji: '⏳', until: now + next.action.seconds * 1000 };
+            break;
+          case 'move':
+            movePlayer(game, now, player, { x: next.action.x, y: next.action.y });
+            break;
+          case 'pick_up':
+            try {
+              game.handleInput(now, 'pickUpItem', { playerId: player.id, itemId: next.action.itemId });
+            } catch {
+              // item not found or too far — ignore
+            }
+            break;
+          case 'drop':
+            try {
+              game.handleInput(now, 'dropItem', { playerId: player.id, itemType: next.action.itemType });
+            } catch {
+              // don't have that item — ignore
+            }
+            break;
+          case 'record_thought':
+            player.activity = {
+              description: next.action.text.slice(0, 60),
+              emoji: '💭',
+              until: now + 5000,
+            };
+            break;
+        }
+        this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
+        return;
+      }
+    }
+    // --- End plan consumption ---
 
     const recentlyAttemptedInvite =
       this.lastInviteAttempt && now < this.lastInviteAttempt + CONVERSATION_COOLDOWN;
