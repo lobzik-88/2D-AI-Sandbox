@@ -57,12 +57,12 @@ export default function Home() {
         </Unauthenticated>
       </div> */}
 
-      <div className="w-full lg:h-screen min-h-screen relative isolate overflow-hidden lg:p-8 shadow-2xl flex flex-col justify-start">
-        <h1 className="mx-auto text-4xl p-3 sm:text-8xl lg:text-9xl font-bold font-display leading-none tracking-wide game-title w-full text-left sm:text-center sm:w-auto">
+      <div className="w-full lg:h-screen min-h-screen relative isolate overflow-hidden lg:p-3 shadow-2xl flex flex-col justify-start">
+        <h1 className="mx-auto text-4xl p-3 sm:text-8xl lg:text-8xl font-bold font-display leading-none tracking-wide game-title w-full text-left sm:text-center sm:w-auto">
           2D AI Sandbox
         </h1>
 
-        <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto my-4 text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
+        <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-1 text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
           Городок, где живут и общаются ИИ-персонажи.
           {/* <Unauthenticated>
             <div className="my-1.5 sm:my-0" />
@@ -73,7 +73,7 @@ export default function Home() {
 
         <Game />
 
-        <footer className="justify-end bottom-0 left-0 w-full flex items-center mt-4 gap-3 p-6 flex-wrap pointer-events-none">
+        <footer className="justify-end bottom-0 left-0 w-full flex items-center mt-1 gap-3 p-2 flex-wrap pointer-events-none">
           <div className="flex gap-4 flex-grow pointer-events-none">
             <FreezeButton />
             <MusicButton />
