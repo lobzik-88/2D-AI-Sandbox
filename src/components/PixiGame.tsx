@@ -108,6 +108,10 @@ export const PixiGame = (props: {
         onpointerup={onMapPointerUp}
         onpointerdown={onMapPointerDown}
       />
+      {/* Ground items render under the characters: they lie on the floor. */}
+      {[...(props.game.world.items ?? [])].map((item) => (
+        <WorldItem key={item.id} item={item} tileDim={tileDim} />
+      ))}
       {players.map(
         (p) =>
           // Only show the path for the human player in non-debug mode.
@@ -125,9 +129,6 @@ export const PixiGame = (props: {
           onClick={props.setSelectedElement}
           historicalTime={props.historicalTime}
         />
-      ))}
-      {[...(props.game.world.items ?? [])].map((item) => (
-        <WorldItem key={item.id} item={item} tileDim={tileDim} />
       ))}
     </PixiViewport>
   );
