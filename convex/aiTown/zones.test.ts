@@ -1,5 +1,6 @@
 import { ZONES, findZoneAt } from '../../data/zones';
 import { WorldMap } from './worldMap';
+import { objmap } from '../../data/gentle.js';
 
 describe('ZONES', () => {
   test('has 6 entries', () => {
@@ -132,5 +133,83 @@ describe('WorldMap zones', () => {
     const roundtrip = new WorldMap(serialized as never);
     expect(roundtrip.zones).toHaveLength(6);
     expect(roundtrip.getZoneAt(15, 30)?.id).toBe('garden');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ZONES vs map tiles — zones must stay on walkable tiles (objmap)
+// ---------------------------------------------------------------------------
+
+const mapWidth = objmap[0].length;
+const mapHeight = objmap[0][0].length;
+
+/** A tile is blocked when any object layer has a non-–1 value at [x][y]. */
+function isBlocked(x: number, y: number): boolean {
+  return objmap.some(layer => layer[x][y] !== -1);
+}
+
+describe('ZONES vs map tiles', () => {
+  test('map dimensions cover all zone bounds', () => {
+    for (const z of ZONES) {
+      const maxX = z.bounds.x + z.bounds.width;
+      const maxY = z.bounds.y + z.bounds.height;
+      expect(maxX).toBeLessThan(mapWidth);
+      expect(maxY).toBeLessThan(mapHeight);
+    }
+  });
+
+  test('every zone has at least one walkable tile', () => {
+    for (const z of ZONES) {
+      const { x, y, width, height } = z.bounds;
+      let walkable = 0;
+      for (let ix = x; ix <= x + width; ix++) {
+        for (let iy = y; iy <= y + height; iy++) {
+          if (!isBlocked(ix, iy)) walkable++;
+        }
+      }
+      expect(walkable).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('non-water zone centres are walkable', () => {
+    for (const z of ZONES) {
+      if (z.kind === 'water') continue;
+      const cx = z.bounds.x + Math.floor(z.bounds.width / 2);
+      const cy = z.bounds.y + Math.floor(z.bounds.height / 2);
+      expect(isBlocked(cx, cy)).toBe(false);
+    }
+  });
+
+  test('non-water zones: blocked tiles ≤ 25 % of all tiles in bounds', () => {
+    for (const z of ZONES) {
+      if (z.kind === 'water') continue;
+      const { x, y, width, height } = z.bounds;
+      let total = 0, blocked = 0;
+      for (let ix = x; ix <= x + width; ix++) {
+        for (let iy = y; iy <= y + height; iy++) {
+          total++;
+          if (isBlocked(ix, iy)) blocked++;
+        }
+      }
+      const ratio = blocked / total;
+      expect(ratio).toBeLessThanOrEqual(0.25);
+    }
+  });
+
+  test('water zone: ≥ 10 % walkable tiles (shore)', () => {
+    const water = ZONES.find(z => z.kind === 'water');
+    expect(water).toBeDefined();
+    if (!water) return;
+
+    const { x, y, width, height } = water.bounds;
+    let total = 0, walkable = 0;
+    for (let ix = x; ix <= x + width; ix++) {
+      for (let iy = y; iy <= y + height; iy++) {
+        total++;
+        if (!isBlocked(ix, iy)) walkable++;
+      }
+    }
+    const ratio = walkable / total;
+    expect(ratio).toBeGreaterThanOrEqual(0.1);
   });
 });
