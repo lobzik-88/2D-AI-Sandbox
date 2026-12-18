@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation } from './_generated/server';
 import { internal } from './_generated/api';
+import { insertInput } from './aiTown/insertInput';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -57,5 +58,29 @@ export const updateProfiles = mutation({
       updated.push(u.name);
     }
     return updated;
+  },
+});
+
+// Local sandbox helper: spawn ground items through the normal spawnItem
+// input (the same path `init` seeds STARTER_ITEMS with). Handy for stacking
+// and pick-up tests: `convex run admin:spawnItems '{"items":[...]}'`.
+export const spawnItems = mutation({
+  args: {
+    items: v.array(
+      v.object({
+        itemType: v.string(),
+        position: v.object({ x: v.number(), y: v.number() }),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) {
+      throw new Error('No world');
+    }
+    for (const item of args.items) {
+      await insertInput(ctx, ws.worldId, 'spawnItem', item);
+    }
+    return `scheduled ${args.items.length} spawnItem inputs`;
   },
 });
