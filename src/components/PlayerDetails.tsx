@@ -239,19 +239,21 @@ export default function PlayerDetails({
           <p>Золото: {player.gold}</p>
         </div>
       )}
-      {Object.keys(player.inventory).length > 0 && (
+      {player.inventory.some(cell => cell != null) && (
         <div className="desc my-2">
           <ul className="text-base">
-            {Object.entries(player.inventory).map(([typeId, count]) => {
-              const itemType = ITEM_TYPES.find((it) => it.id === typeId);
-              const emoji = itemType?.emoji ?? typeId;
-              const name = itemType?.name ?? typeId;
-              return (
-                <li key={typeId} className="leading-tight">
-                  {emoji} {name} ×{count}
-                </li>
-              );
-            })}
+            {player.inventory
+              .filter((cell): cell is NonNullable<typeof cell> => cell != null)
+              .map((cell) => {
+                const itemType = ITEM_TYPES.find((it) => it.id === cell.itemType);
+                const emoji = itemType?.emoji ?? cell.itemType;
+                const name = itemType?.name ?? cell.itemType;
+                return (
+                  <li key={cell.itemType} className="leading-tight">
+                    {emoji} {name} ×{cell.count}
+                  </li>
+                );
+              })}
           </ul>
         </div>
       )}
