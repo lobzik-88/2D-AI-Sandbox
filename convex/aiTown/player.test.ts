@@ -1,7 +1,8 @@
 import { Player, serializedPlayer } from './player';
+import { INVENTORY_SIZE } from './inventory';
 
 describe('Player default state', () => {
-  it('has empty inventory and zero gold', () => {
+  it('has 36 null inventory cells and empty equipment', () => {
     const p = new Player({
       id: 'p:1',
       lastInput: 0,
@@ -9,7 +10,11 @@ describe('Player default state', () => {
       facing: { dx: 1, dy: 0 },
       speed: 0,
     });
-    expect(p.inventory).toEqual({});
+    expect(p.inventory).toHaveLength(INVENTORY_SIZE);
+    for (const cell of p.inventory) {
+      expect(cell).toBeNull();
+    }
+    expect(p.equipment).toEqual({});
     expect(p.gold).toBe(0);
   });
 
@@ -22,218 +27,72 @@ describe('Player default state', () => {
       speed: 0,
     });
     const s = p.serialize();
-    expect(s.inventory).toEqual({});
+    expect(s.inventory).toHaveLength(INVENTORY_SIZE);
+    for (const cell of s.inventory!) {
+      expect(cell).toBeNull();
+    }
+    expect(s.equipment).toEqual({});
     expect(s.gold).toBe(0);
   });
 });
 
 describe('Player roundtrip with inventory and gold', () => {
-  it('preserves inventory and gold through serialize/unserialize', () => {
+  it('preserves inventory grid and equipment through serialize/unserialize', () => {
+    const inventory = new Array(INVENTORY_SIZE).fill(null);
+    inventory[0] = { itemType: 'bread', count: 2 };
+    inventory[5] = { itemType: 'hat', count: 1 };
     const s = {
       id: 'p:1',
       lastInput: 0,
       position: { x: 0, y: 0 },
       facing: { dx: 1, dy: 0 },
       speed: 0,
-      inventory: { bread: 2, gem: 1 },
+      inventory,
+      equipment: { hat: 'hat' },
       gold: 7,
     };
     const p = new Player(s);
-    expect(p.inventory).toEqual({ bread: 2, gem: 1 });
+    expect(p.inventory[0]).toEqual({ itemType: 'bread', count: 2 });
+    expect(p.inventory[5]).toEqual({ itemType: 'hat', count: 1 });
+    expect(p.equipment.hat).toBe('hat');
     expect(p.gold).toBe(7);
 
     const s2 = p.serialize();
-    expect(s2.inventory).toEqual({ bread: 2, gem: 1 });
+    expect(s2.inventory![0]).toEqual({ itemType: 'bread', count: 2 });
+    expect(s2.inventory![5]).toEqual({ itemType: 'hat', count: 1 });
+    expect(s2.equipment!.hat).toBe('hat');
     expect(s2.gold).toBe(7);
 
     const p2 = new Player(s2);
-    expect(p2.inventory).toEqual({ bread: 2, gem: 1 });
+    expect(p2.inventory[0]).toEqual({ itemType: 'bread', count: 2 });
+    expect(p2.equipment.hat).toBe('hat');
     expect(p2.gold).toBe(7);
   });
 });
 
-describe('Player.addItem', () => {
-  it('adds a new item type', () => {
+describe('Player with old record-shaped inventory', () => {
+  it('converts old record inventory to empty grid (no crash)', () => {
     const p = new Player({
       id: 'p:1',
       lastInput: 0,
       position: { x: 0, y: 0 },
       facing: { dx: 1, dy: 0 },
       speed: 0,
-    });
-    p.addItem('bread');
-    expect(p.inventory).toEqual({ bread: 1 });
-  });
-
-  it('increments an existing item type', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    p.addItem('bread', 2);
-    p.addItem('bread');
-    expect(p.inventory).toEqual({ bread: 3 });
-  });
-
-  it('adds different item types independently', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    p.addItem('bread', 2);
-    p.addItem('gem', 1);
-    expect(p.inventory).toEqual({ bread: 2, gem: 1 });
-  });
-
-  it('throws RangeError for count 0', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    expect(() => p.addItem('bread', 0)).toThrow(RangeError);
-  });
-
-  it('throws RangeError for negative count', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    expect(() => p.addItem('bread', -1)).toThrow(RangeError);
-  });
-
-  it('throws RangeError for non-integer count (1.5)', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    expect(() => p.addItem('bread', 1.5)).toThrow(RangeError);
-  });
-});
-
-describe('Player.removeItem', () => {
-  it('subtracts from existing count', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    p.addItem('bread', 3);
-    const result = p.removeItem('bread', 1);
-    expect(result).toBe(true);
-    expect(p.inventory).toEqual({ bread: 2 });
-  });
-
-  it('deletes the key when count equals current', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    p.addItem('bread', 1);
-    const result = p.removeItem('bread', 1);
-    expect(result).toBe(true);
-    expect('bread' in p.inventory).toBe(false);
-    expect(p.inventory).toEqual({});
-  });
-
-  it('returns false when not enough items and leaves inventory unchanged', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    p.addItem('bread', 1);
-    const result = p.removeItem('bread', 5);
-    expect(result).toBe(false);
-    expect(p.inventory).toEqual({ bread: 1 });
-  });
-
-  it('returns false for unknown item type', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    const result = p.removeItem('unknown');
-    expect(result).toBe(false);
-  });
-
-  it('removes the last one via addItem then removeItem', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    p.addItem('bread');
-    p.addItem('gem', 2);
-    p.removeItem('bread', 1);
-    expect('bread' in p.inventory).toBe(false);
-    expect(p.inventory).toEqual({ gem: 2 });
-  });
-
-  it('throws RangeError for count 0', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    expect(() => p.removeItem('bread', 0)).toThrow(RangeError);
-  });
-
-  it('throws RangeError for negative count', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    expect(() => p.removeItem('bread', -1)).toThrow(RangeError);
-  });
-
-  it('throws RangeError for non-integer count (1.5)', () => {
-    const p = new Player({
-      id: 'p:1',
-      lastInput: 0,
-      position: { x: 0, y: 0 },
-      facing: { dx: 1, dy: 0 },
-      speed: 0,
-    });
-    expect(() => p.removeItem('bread', 1.5)).toThrow(RangeError);
+      inventory: { bread: 2, gem: 1 } as any,
+    } as any);
+    // normalizeInventory receives a non-array → returns empty grid
+    expect(p.inventory).toHaveLength(INVENTORY_SIZE);
+    for (const cell of p.inventory) {
+      expect(cell).toBeNull();
+    }
   });
 });
 
 describe('serializedPlayer schema', () => {
-  it('includes inventory and gold fields', () => {
+  it('includes inventory, equipment, and gold fields', () => {
     const keys = Object.keys(serializedPlayer);
     expect(keys).toContain('inventory');
+    expect(keys).toContain('equipment');
     expect(keys).toContain('gold');
   });
 });

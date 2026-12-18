@@ -15,6 +15,7 @@ import { stopPlayer, findRoute, blocked, movePlayer } from './movement';
 import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
+import { Inventory, Equipment, normalizeInventory } from './inventory';
 
 const pathfinding = v.object({
   destination: point,
@@ -55,7 +56,15 @@ export const serializedPlayer = {
   facing: vector,
   speed: v.number(),
 
-  inventory: v.optional(v.record(v.string(), v.number())),
+  inventory: v.optional(v.array(v.union(v.object({ itemType: v.string(), count: v.number() }), v.null()))),
+  equipment: v.optional(v.object({
+    hat: v.optional(v.string()),
+    outfit: v.optional(v.string()),
+    sandals: v.optional(v.string()),
+    leftHand: v.optional(v.string()),
+    rightHand: v.optional(v.string()),
+    mittens: v.optional(v.string()),
+  })),
   gold: v.optional(v.number()),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
@@ -72,11 +81,12 @@ export class Player {
   facing: Vector;
   speed: number;
 
-  inventory: Record<string, number>;
+  inventory: Inventory;
+  equipment: Equipment;
   gold: number;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, gold } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -85,7 +95,15 @@ export class Player {
     this.position = position;
     this.facing = facing;
     this.speed = speed;
-    this.inventory = inventory ?? {};
+    this.inventory = normalizeInventory(inventory);
+    this.equipment = {
+      hat: equipment?.hat,
+      outfit: equipment?.outfit,
+      sandals: equipment?.sandals,
+      leftHand: equipment?.leftHand,
+      rightHand: equipment?.rightHand,
+      mittens: equipment?.mittens,
+    };
     this.gold = gold ?? 0;
   }
 
@@ -257,7 +275,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, gold } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold } = this;
     return {
       id,
       human,
@@ -268,31 +286,9 @@ export class Player {
       facing,
       speed,
       inventory,
+      equipment,
       gold,
     };
-  }
-
-  addItem(itemType: string, count = 1): void {
-    if (!Number.isInteger(count) || count < 1) {
-      throw new RangeError('count must be a positive integer');
-    }
-    this.inventory[itemType] = (this.inventory[itemType] ?? 0) + count;
-  }
-
-  removeItem(itemType: string, count = 1): boolean {
-    if (!Number.isInteger(count) || count < 1) {
-      throw new RangeError('count must be a positive integer');
-    }
-    const current = this.inventory[itemType] ?? 0;
-    if (current < count) {
-      return false;
-    }
-    if (current === count) {
-      delete this.inventory[itemType];
-    } else {
-      this.inventory[itemType] = current - count;
-    }
-    return true;
   }
 }
 
