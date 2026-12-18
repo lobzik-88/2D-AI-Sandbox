@@ -1,0 +1,174 @@
+import { buildPerception, AGENT_VISION_RADIUS, type AgentPerception, type PerceptionItem, type PerceptionAgent } from './perception';
+import { WorldMap } from './worldMap';
+import { Player } from './player';
+import { ZONES } from '../../data/zones';
+import { emptyInventory } from './inventory';
+
+function makeSerializedWorldMap(): import('./worldMap').SerializedWorldMap {
+  return {
+    width: 60,
+    height: 40,
+    tileSetUrl: 'tileset.png',
+    tileSetDimX: 256,
+    tileSetDimY: 256,
+    tileDim: 16,
+    bgTiles: [],
+    objectTiles: [],
+    animatedSprites: [],
+    zones: ZONES,
+  };
+}
+
+function makePlayer(idStr: string, x: number, y: number): Player {
+  return new Player({
+    id: idStr,
+    position: { x, y },
+    facing: { dx: 1, dy: 0 },
+    speed: 0,
+    lastInput: 0,
+    inventory: emptyInventory(),
+    equipment: {},
+    gold: 10,
+  });
+}
+
+describe('perception', () => {
+  const map = new WorldMap(makeSerializedWorldMap());
+  const self = makePlayer('p:1', 15, 30); // inside garden zone
+  const nearbyAgent = makePlayer('p:2', 16, 31); // ~1.41 tiles away
+  const farAgent = makePlayer('p:3', 50, 50);   // ~44.72 tiles away
+  const human = makePlayer('p:4', 20, 28);      // ~7.28 tiles away, human
+  (human as any).human = 'human-1';
+
+  const players: Player[] = [self, nearbyAgent, farAgent, human];
+
+  const items: import('./perception').WorldItem[] = [
+    { id: 'item-1', type: 'bread', position: { x: 15, y: 30 } },   // dist 0
+    { id: 'item-2', type: 'apple', position: { x: 17, y: 32 } },   // dist ~3.16
+    { id: 'item-3', type: 'hammer', position: { x: 50, y: 50 } },  // dist ~40.31 — outside default radius
+  ];
+
+  const names = { 'p:2': 'Алёна', 'p:3': 'Борис', 'p:4': 'Человек' };
+
+  it('returns self with correct zone, activity, inventory and gold', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+
+    expect(result.self.id).toBe('p:1');
+    expect(result.self.position).toEqual({ x: 15, y: 30 });
+    expect(result.self.zoneId).toBe('garden');
+    expect(result.self.inventory).toEqual({});
+    expect(result.self.gold).toBe(10);
+  });
+
+  it('includes activity when set on self', () => {
+    self.activity = { description: 'Собирание ягод', emoji: '🍓', until: 9999999999999 };
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    expect(result.self.activity).toBe('Собирание ягод');
+    self.activity = undefined;
+  });
+
+  it('includes landmarks from all zones', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    expect(result.landmarks).toHaveLength(6);
+    const zoneIds = result.landmarks.map((l) => l.id);
+    expect(zoneIds).toContain('garden');
+    expect(zoneIds).toContain('pond');
+    expect(zoneIds).toContain('home');
+    expect(zoneIds).toContain('kitchen');
+    expect(zoneIds).toContain('workshop');
+    expect(zoneIds).toContain('shop');
+  });
+
+  it('includes items within radius sorted by distance asc', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+
+    expect(result.visible.items).toHaveLength(2); // bread (0) and apple (3.16)
+
+    const bread = result.visible.items[0] as PerceptionItem;
+    expect(bread.id).toBe('item-1');
+    expect(bread.type).toBe('bread');
+    expect(bread.name).toBe('Bread');
+    expect(bread.emoji).toBe('🍞');
+    expect(bread.distance).toBe(0);
+
+    const apple = result.visible.items[1] as PerceptionItem;
+    expect(apple.id).toBe('item-2');
+    expect(apple.type).toBe('apple');
+    expect(apple.name).toBe('Apple');
+    expect(apple.emoji).toBe('🍎');
+    expect(apple.distance).toBeCloseTo(2.83);
+  });
+
+  it('excludes items outside radius', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    const hammer = result.visible.items.find((i) => i.type === 'hammer');
+    expect(hammer).toBeUndefined();
+  });
+
+  it('falls back to raw type name and "?" emoji for unknown item type', () => {
+    const unknownItem = { id: 'item-x', type: 'mystery-gizmo', position: { x: 15, y: 30 } };
+    const result = buildPerception({ map, players: [...players], items: [...items, unknownItem], selfId: 'p:1', names });
+    const mystery = result.visible.items.find((i) => i.type === 'mystery-gizmo');
+    expect(mystery).toBeDefined();
+    expect(mystery!.name).toBe('mystery-gizmo');
+    expect(mystery!.emoji).toBe('?');
+  });
+
+  it('includes nearby agents sorted by distance, excludes self and far agents', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+
+    expect(result.visible.agents).toHaveLength(2); // nearbyAgent (1.41) and human (7.28)
+
+    const agent1 = result.visible.agents[0] as PerceptionAgent;
+    expect(agent1.id).toBe('p:2');
+    expect(agent1.name).toBe('Алёна');
+    expect(agent1.distance).toBeCloseTo(1.41);
+
+    const agent2 = result.visible.agents[1] as PerceptionAgent;
+    expect(agent2.id).toBe('p:4');
+    expect(agent2.name).toBe('Человек');
+    expect(agent2.distance).toBeCloseTo(7.28);
+
+    // far agent excluded
+    const far = result.visible.agents.find((a) => a.id === 'p:3');
+    expect(far).toBeUndefined();
+
+    // self not in visible.agents
+    const selfInVisible = result.visible.agents.find((a) => a.id === 'p:1');
+    expect(selfInVisible).toBeUndefined();
+  });
+
+  it('includes activity description from nearby agent', () => {
+    nearbyAgent.activity = { description: 'Пьёт чай', emoji: '☕', until: 9999999999999 };
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    const agent = result.visible.agents.find((a) => a.id === 'p:2');
+    expect(agent!.activity).toBe('Пьёт чай');
+    nearbyAgent.activity = undefined;
+  });
+
+  it('respects custom visionRadius', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names, visionRadius: 2 });
+
+    expect(result.visionRadius).toBe(2);
+
+    // Only bread at dist 0 should be visible; apple at ~3.16 is outside
+    expect(result.visible.items).toHaveLength(1);
+    expect(result.visible.items[0].type).toBe('bread');
+
+    // Only nearbyAgent at ~1.41 should be visible; human at ~7.28 is outside
+    expect(result.visible.agents).toHaveLength(1);
+    expect(result.visible.agents[0].id).toBe('p:2');
+  });
+
+  it('throws when selfId is not found', () => {
+    expect(() =>
+      buildPerception({ map, players, items, selfId: 'p:999', names }),
+    ).toThrow("Player p:999 not found");
+  });
+
+  it('respects map dimensions', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    expect(result.map.width).toBe(60);
+    expect(result.map.height).toBe(40);
+  });
+});
