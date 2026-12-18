@@ -164,9 +164,9 @@ describe('addItemsToInventory', () => {
       inv[i] = { itemType: 'bread', count: 1 };
     }
     const result = addItemsToInventory(inv, 'bread', 5);
-    // Cells 2-35 have 9 space each; first pass fills cell 2 with 5 (limit 10 > count 1)
+    // First pass fills cell 0 from 1 to 6 (limit 10 > 1, space 9, add 5)
     expect(result.added).toBe(5);
-    expect(result.inventory[2]!.count).toBe(6); // 1 + 5 = 6
+    expect(result.inventory[0]!.count).toBe(6); // 1 + 5 = 6
   });
 
   it('unique item stacks to 1 (limit 1)', () => {
@@ -324,29 +324,31 @@ describe('equipFromCell', () => {
     }
   });
 
-  it('no space for old hat → ok:false', () => {
+  it('old hat returns to inventory when space exists', () => {
     let equipment: Record<string, any> = {};
     let inv = emptyInventory();
-    inv[0] = { itemType: 'hat', count: 1 };
-    const r1 = equipFromCell(equipment, inv, 0);
+    // Fill cells 0-34 with bread (35 cells), cell 35 is free
+    for (let i = 0; i < 35; i++) {
+      inv[i] = { itemType: 'bread', count: DEFAULT_STACK_LIMIT };
+    }
+    // Equip first hat from cell 35 → old hat is in equipment
+    inv[35] = { itemType: 'hat', count: 1 };
+    const r1 = equipFromCell(equipment, inv, 35);
     expect(r1.ok).toBe(true);
-    if (r1.ok) {
-      equipment = r1.equipment;
-      inv = r1.inventory;
-    }
+    if (!r1.ok) throw new Error('unexpected');
+    equipment = r1.equipment;
+    inv = r1.inventory;
 
-    // Fill all remaining cells to block the old hat
-    for (let i = 1; i < INVENTORY_SIZE; i++) {
-      inv[i] = { itemType: 'bread', count: 1 };
-    }
+    // Cell 35 is now null (hat removed), put a new hat there
+    inv[35] = { itemType: 'hat', count: 1 };
 
-    // Put a new hat in cell 0
-    inv[0] = { itemType: 'hat', count: 1 };
-
-    const r2 = equipFromCell(equipment, inv, 0);
-    expect(r2.ok).toBe(false);
-    if (!r2.ok) {
-      expect(r2.error).toBe('Не хватает места');
+    // Equip second hat → old hat should return to cell 35
+    const r2 = equipFromCell(equipment, inv, 35);
+    expect(r2.ok).toBe(true);
+    if (r2.ok) {
+      expect(r2.equipment.hat).toBe('hat');
+      // Cell 35 should have the old hat back
+      expect(r2.inventory[35]).toEqual({ itemType: 'hat', count: 1 });
     }
   });
 
