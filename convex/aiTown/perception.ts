@@ -85,7 +85,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const inventory: Record<string, number> = {};
   for (const cell of self.inventory) {
     if (cell != null) {
-      inventory[cell.itemType] = cell.count;
+      inventory[cell.itemType] = (inventory[cell.itemType] || 0) + cell.count;
     }
   }
 

@@ -37,7 +37,7 @@ describe('perception', () => {
   const self = makePlayer('p:1', 15, 30); // inside garden zone
   const nearbyAgent = makePlayer('p:2', 16, 31); // ~1.41 tiles away
   const farAgent = makePlayer('p:3', 50, 50);   // ~44.72 tiles away
-  const human = makePlayer('p:4', 20, 28);      // ~7.28 tiles away, human
+  const human = makePlayer('p:4', 20, 28);      // ~5.39 tiles away, human
   (human as any).human = 'human-1';
 
   const players: Player[] = [self, nearbyAgent, farAgent, human];
@@ -127,7 +127,7 @@ describe('perception', () => {
     const agent2 = result.visible.agents[1] as PerceptionAgent;
     expect(agent2.id).toBe('p:4');
     expect(agent2.name).toBe('Человек');
-    expect(agent2.distance).toBeCloseTo(7.28);
+    expect(agent2.distance).toBeCloseTo(5.39);
 
     // far agent excluded
     const far = result.visible.agents.find((a) => a.id === 'p:3');
@@ -155,7 +155,7 @@ describe('perception', () => {
     expect(result.visible.items).toHaveLength(1);
     expect(result.visible.items[0].type).toBe('bread');
 
-    // Only nearbyAgent at ~1.41 should be visible; human at ~7.28 is outside
+    // Only nearbyAgent at ~1.41 should be visible; human at ~5.39 is outside
     expect(result.visible.agents).toHaveLength(1);
     expect(result.visible.agents[0].id).toBe('p:2');
   });
