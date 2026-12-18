@@ -2,6 +2,8 @@ export type ItemKind = 'food' | 'tool' | 'material' | 'treasure' | 'gear';
 
 export type EquipmentSlot = 'hat' | 'outfit' | 'sandals' | 'leftHand' | 'rightHand' | 'mittens';
 
+export type StatName = 'speed';
+
 export interface ItemType {
   id: string;
   name: string;
@@ -11,6 +13,7 @@ export interface ItemType {
   value: number;
   unique?: boolean;
   equipSlot?: EquipmentSlot;
+  statModifiers?: Partial<Record<StatName, number>>;
 }
 
 export const EQUIPMENT_SLOTS: { slot: EquipmentSlot; name: string; emoji: string }[] = [
@@ -41,7 +44,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'gem', name: 'Gem', kind: 'treasure', emoji: '💎', description: 'A sparkling gemstone', value: 20 },
   { id: 'hat', name: 'Шляпа', kind: 'gear', emoji: '🎩', description: 'A wide-brimmed hat', value: 5, equipSlot: 'hat' },
   { id: 'outfit', name: 'Одежда', kind: 'gear', emoji: '👕', description: 'A comfortable outfit', value: 8, equipSlot: 'outfit' },
-  { id: 'sandals', name: 'Сандалии', kind: 'gear', emoji: '🩴', description: 'Light sandals', value: 4, equipSlot: 'sandals' },
+  { id: 'sandals', name: 'Сандалии', kind: 'gear', emoji: '🩴', description: 'Light sandals', value: 4, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
   { id: 'mittens', name: 'Варежки', kind: 'gear', emoji: '🧤', description: 'Warm mittens', value: 4, equipSlot: 'mittens' },
 ];
 
