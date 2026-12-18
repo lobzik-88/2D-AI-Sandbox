@@ -195,11 +195,12 @@ export function unequipSlot(
   inv: Inventory,
   slot: EquipmentSlot,
 ): { ok: true; equipment: Equipment; inventory: Inventory } | { ok: false; error: string } {
-  if (!(slot in equipment)) {
+  const equippedItem = equipment[slot];
+  if (!equippedItem) {
     return { ok: false, error: 'Slot is empty' };
   }
 
-  const itemType = equipment[slot] as string;
+  const itemType = equippedItem;
 
   if (!canFitItems(inv, itemType, 1)) {
     return { ok: false, error: 'Инвентарь полон' };
