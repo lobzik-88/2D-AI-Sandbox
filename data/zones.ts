@@ -71,13 +71,13 @@ export const ZONES: Zone[] = [
     name: 'Мастерская',
     description: 'Мастерская для создания инструментов и предметов.',
     kind: 'craft',
-    bounds: { x: 10, y: 21, width: 6, height: 6 },
+    bounds: { x: 10, y: 22, width: 6, height: 5 },
   },
   {
     id: 'shop',
     name: 'Лавка',
     description: 'Лавка, где жители могут обменяться товарами.',
     kind: 'shop',
-    bounds: { x: 52, y: 20, width: 8, height: 8 },
+    bounds: { x: 53, y: 20, width: 7, height: 8 },
   },
 ];
