@@ -1,0 +1,136 @@
+import { ZONES, findZoneAt } from '../../data/zones';
+import { WorldMap } from './worldMap';
+
+describe('ZONES', () => {
+  test('has 6 entries', () => {
+    expect(ZONES).toHaveLength(6);
+  });
+
+  test('all zones have unique ids', () => {
+    const ids = ZONES.map((z) => z.id);
+    const unique = new Set(ids);
+    expect(unique.size).toBe(ids.length);
+  });
+
+  test('all zones have non-empty name and description', () => {
+    for (const z of ZONES) {
+      expect(z.name.length).toBeGreaterThan(0);
+      expect(z.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('all kinds are valid', () => {
+    const validKinds = new Set([
+      'garden',
+      'water',
+      'craft',
+      'shop',
+      'home',
+    ] as const);
+    for (const z of ZONES) {
+      expect(validKinds.has(z.kind)).toBe(true);
+    }
+  });
+
+  test('all zones have width and height > 0', () => {
+    for (const z of ZONES) {
+      expect(z.bounds.width).toBeGreaterThan(0);
+      expect(z.bounds.height).toBeGreaterThan(0);
+    }
+  });
+
+  test('all zones fit inside 64x48 map', () => {
+    for (const z of ZONES) {
+      expect(z.bounds.x + z.bounds.width).toBeLessThanOrEqual(64);
+      expect(z.bounds.y + z.bounds.height).toBeLessThanOrEqual(48);
+    }
+  });
+
+  test('no two zones overlap', () => {
+    for (let i = 0; i < ZONES.length; i++) {
+      for (let j = i + 1; j < ZONES.length; j++) {
+        const a = ZONES[i].bounds;
+        const b = ZONES[j].bounds;
+        // Inclusive overlap check
+        const overlap =
+          a.x <= b.x + b.width &&
+          b.x <= a.x + a.width &&
+          a.y <= b.y + b.height &&
+          b.y <= a.y + a.height;
+        expect(overlap).toBe(false);
+      }
+    }
+  });
+});
+
+describe('findZoneAt', () => {
+  test('(12,28) returns garden', () => {
+    const result = findZoneAt(ZONES, 12, 28);
+    expect(result?.id).toBe('garden');
+  });
+
+  test('centre of each zone returns that zone', () => {
+    for (const z of ZONES) {
+      const cx = z.bounds.x + Math.floor(z.bounds.width / 2);
+      const cy = z.bounds.y + Math.floor(z.bounds.height / 2);
+      const result = findZoneAt(ZONES, cx, cy);
+      expect(result?.id).toBe(z.id);
+    }
+  });
+
+  test('(1,1) returns undefined', () => {
+    const result = findZoneAt(ZONES, 1, 1);
+    expect(result).toBeUndefined();
+  });
+});
+
+describe('WorldMap zones', () => {
+  const minimalSerialized = {
+    width: 64,
+    height: 48,
+    tileSetUrl: '',
+    tileSetDimX: 0,
+    tileSetDimY: 0,
+    tileDim: 32,
+    bgTiles: [],
+    objectTiles: [],
+    animatedSprites: [],
+  };
+
+  test('builds with no zones → zones=[], getZoneAt undefined', () => {
+    const map = new WorldMap(minimalSerialized);
+    expect(map.zones).toHaveLength(0);
+    expect(map.getZoneAt(15, 30)).toBeUndefined();
+  });
+
+  test('builds with zones → getZoneAt and getZoneById work', () => {
+    const map = new WorldMap({
+      ...minimalSerialized,
+      zones: ZONES as never[],
+    });
+    expect(map.zones).toHaveLength(6);
+
+    const garden = map.getZoneAt(15, 30);
+    expect(garden?.id).toBe('garden');
+
+    const pond = map.getZoneById('pond');
+    expect(pond?.id).toBe('pond');
+
+    const missing = map.getZoneById('nonexistent');
+    expect(missing).toBeUndefined();
+  });
+
+  test('serialize().zones round-trips', () => {
+    const map = new WorldMap({
+      ...minimalSerialized,
+      zones: ZONES as never[],
+    });
+    const serialized = map.serialize();
+    expect(serialized.zones).toBeDefined();
+    expect(serialized.zones).toHaveLength(6);
+
+    const roundtrip = new WorldMap(serialized as never);
+    expect(roundtrip.zones).toHaveLength(6);
+    expect(roundtrip.getZoneAt(15, 30)?.id).toBe('garden');
+  });
+});
