@@ -11,7 +11,7 @@ type MenuSlot = { kind: 'slot'; slot: string };
 type MenuState = MenuCell | MenuSlot | null;
 
 const PANEL_CLASS =
-  'bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-3';
+  'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-3';
 const SLOT_SIZE = 'w-10 h-10 sm:w-12 sm:h-12';
 const SLOT_FLEX = 'flex items-center justify-center rounded border border-brown-700 bg-brown-700 cursor-pointer select-none';
 const GRID_CELL = 'aspect-square rounded border border-brown-700 bg-brown-700 flex items-center justify-center cursor-pointer select-none relative';
@@ -32,21 +32,8 @@ export default function InventoryPanel({
   onCloseGroundItem?: () => void;
 }) {
   const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId });
-  const humanPlayer = [...game.world.players.values()].find(
-    (p) => p.human === humanTokenIdentifier,
-  );
 
-  if (!humanPlayer) {
-    return null;
-  }
-
-  const player = game.world.players.get(humanPlayer.id);
-  if (!player) {
-    return null;
-  }
-
-  const playerName = game.playerDescriptions.get(humanPlayer.id)?.name ?? 'Игрок';
-
+  // All hooks must run unconditionally, before any early return (React rules of hooks).
   const dropItem = useMutation(api.world.humanDropItem);
   const equipItem = useMutation(api.world.humanEquipItem);
   const unequipItem = useMutation(api.world.humanUnequipItem);
@@ -70,6 +57,18 @@ export default function InventoryPanel({
       };
     }
   }, [menu]);
+
+  const humanPlayer = [...game.world.players.values()].find(
+    (p) => p.human === humanTokenIdentifier,
+  );
+  if (!humanPlayer) {
+    return null;
+  }
+  const player = game.world.players.get(humanPlayer.id);
+  if (!player) {
+    return null;
+  }
+  const playerName = game.playerDescriptions.get(humanPlayer.id)?.name ?? 'Игрок';
 
   const handleCellClick = (index: number) => {
     const cell = player.inventory[index];
