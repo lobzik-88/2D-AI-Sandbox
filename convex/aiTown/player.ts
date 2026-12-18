@@ -16,6 +16,7 @@ import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
 import { Inventory, Equipment, normalizeInventory } from './inventory';
+import { getItemType, StatName } from './itemTypes';
 
 const pathfinding = v.object({
   destination: point,
@@ -272,6 +273,12 @@ export class Player {
       conversation.stop(game, now);
     }
     game.world.players.delete(this.id);
+  }
+
+  statModifier(stat: StatName): number {
+    return Object.values(this.equipment).reduce((sum, itemType) => {
+      return sum + (getItemType(itemType)?.statModifiers?.[stat] ?? 0);
+    }, 0);
   }
 
   serialize(): SerializedPlayer {

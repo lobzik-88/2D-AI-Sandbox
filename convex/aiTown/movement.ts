@@ -94,11 +94,12 @@ export function findRoute(game: Game, now: number, player: Player, destination: 
         continue;
       }
       const remaining = manhattanDistance(position, destination);
+      const speed = movementSpeed + player.statModifier('speed');
       const path = {
         position,
         facing,
         // Movement speed is in tiles per second.
-        t: current.t + (segmentLength / movementSpeed) * 1000,
+        t: speed > 0 ? current.t + (segmentLength / speed) * 1000 : current.t + Number.MAX_VALUE,
         length,
         cost: length + remaining,
         prev: current,

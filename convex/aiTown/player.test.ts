@@ -88,6 +88,55 @@ describe('Player with old record-shaped inventory', () => {
   });
 });
 
+describe('Player statModifier', () => {
+  it('returns 0 for player with no equipment', () => {
+    const p = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+    });
+    expect(p.statModifier('speed')).toBe(0);
+  });
+
+  it('returns 0.15 for player wearing sandals', () => {
+    const p = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      equipment: { sandals: 'sandals' },
+    });
+    expect(p.statModifier('speed')).toBe(0.15);
+  });
+
+  it('returns 0 for player wearing hat (no speed modifier)', () => {
+    const p = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      equipment: { hat: 'hat' },
+    });
+    expect(p.statModifier('speed')).toBe(0);
+  });
+
+  it('returns 0 for unknown itemType in equipment', () => {
+    const p = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      equipment: { sandals: 'nonexistent-item' },
+    });
+    expect(p.statModifier('speed')).toBe(0);
+  });
+});
+
 describe('serializedPlayer schema', () => {
   it('includes inventory, equipment, and gold fields', () => {
     const keys = Object.keys(serializedPlayer);
