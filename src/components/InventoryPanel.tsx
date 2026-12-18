@@ -31,10 +31,12 @@ const PORTRAIT = 'w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center rou
 type GroundItem = { id: string; type: string; position: { x: number; y: number } };
 
 // ------------------------------------------------------------------
-// Button styles
+// Button styles  (pixel-font rectangular buttons)
 // ------------------------------------------------------------------
 const BTN_CLASS =
-  'px-2 py-1 text-sm rounded text-white cursor-pointer whitespace-nowrap';
+  'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-1 '
+  + 'whitespace-normal break-words text-center w-full rounded-none '
+  + 'bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
 const BTN_DISABLED =
   'opacity-50 cursor-not-allowed';
 
@@ -132,7 +134,7 @@ export default function InventoryPanel({
     const canEquip = itemType?.equipSlot != null;
 
     return (
-      <div className="mt-3 grid grid-cols-4 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+      <div className="mt-3 grid grid-cols-2 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
         <button
           className={BTN_CLASS}
           onClick={action(() => dropItem({ worldId, itemType: cell.itemType }))}
@@ -145,7 +147,7 @@ export default function InventoryPanel({
           disabled={!canEquip}
           title={!canEquip ? 'Не предмет экипировки' : undefined}
         >
-          Экипировать
+          Надеть
         </button>
         <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title="Скоро">
           Использовать
@@ -164,9 +166,9 @@ export default function InventoryPanel({
     if (!equipped) return null;
 
     return (
-      <div className="mt-3 flex gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+      <div className="mt-3" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
         <button
-          className={`${BTN_CLASS} flex-1`}
+          className={BTN_CLASS}
           onClick={action(() => unequipItem({ worldId, slot: selected.slot }))}
         >
           Снять
@@ -200,11 +202,11 @@ export default function InventoryPanel({
           {!pickupInRange && (
             <div className="text-xs text-amber-400 mb-1">Далеко — подойди ближе</div>
           )}
-          <div className="flex gap-2">
+          <div className="flex gap-1">
             <button
-              className={`flex-1 text-left px-2 py-1 text-sm rounded ${
+              className={`${BTN_CLASS} ${
                 pickupInRange
-                  ? 'bg-amber-600 hover:bg-amber-500 text-white cursor-pointer'
+                  ? 'bg-amber-600 hover:bg-amber-500 border-amber-800 text-white'
                   : 'bg-brown-600 text-brown-400 cursor-not-allowed'
               }`}
               onClick={handlePickUp}
@@ -213,7 +215,7 @@ export default function InventoryPanel({
               Подобрать
             </button>
             <button
-              className="px-2 py-1 text-sm rounded bg-brown-600 hover:bg-brown-500 text-brown-200 cursor-pointer"
+              className={`${BTN_CLASS} bg-brown-600 hover:bg-brown-500 text-brown-200`}
               onClick={() => onCloseGroundItem?.()}
             >
               Отмена
