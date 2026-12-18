@@ -4,6 +4,7 @@ import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
+import { distance } from '../../convex/util/geometry';
 
 type MenuCell = { kind: 'cell'; index: number };
 type MenuSlot = { kind: 'slot'; slot: string };
@@ -17,12 +18,18 @@ const GRID_CELL = 'aspect-square rounded border border-brown-700 bg-brown-700 fl
 const BADGE = 'absolute bottom-0 right-0 bg-amber-600 text-white text-xs rounded-full px-1 min-w-[16px] h-4 flex items-center justify-center';
 const PORTRAIT = 'w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center rounded-lg border-2 border-brown-600 bg-brown-900 text-4xl';
 
+type GroundItem = { id: string; type: string; position: { x: number; y: number } };
+
 export default function InventoryPanel({
   worldId,
   game,
+  selectedGroundItem,
+  onCloseGroundItem,
 }: {
   worldId: Id<'worlds'>;
   game: ServerGame;
+  selectedGroundItem: GroundItem | null;
+  onCloseGroundItem?: () => void;
 }) {
   const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId });
   const humanPlayer = [...game.world.players.values()].find(
@@ -43,6 +50,7 @@ export default function InventoryPanel({
   const dropItem = useMutation(api.world.humanDropItem);
   const equipItem = useMutation(api.world.humanEquipItem);
   const unequipItem = useMutation(api.world.humanUnequipItem);
+  const pickUpItem = useMutation(api.world.humanPickUpItem);
 
   const [menu, setMenu] = useState<MenuState>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -86,12 +94,65 @@ export default function InventoryPanel({
     setMenu(null);
   };
 
+  // --- Ground item pickup ---
+  const handlePickUp = async () => {
+    if (!selectedGroundItem) return;
+    if (!player) return;
+    const dist = distance(player.position, selectedGroundItem.position);
+    if (dist > 1.5) {
+      return; // show "далеко" instead of calling
+    }
+    await pickUpItem({ worldId, itemId: selectedGroundItem.id });
+    onCloseGroundItem?.();
+  };
+
+  // Ground item distance for display
+  const pickupDistance = selectedGroundItem && player
+    ? distance(player.position, selectedGroundItem.position)
+    : Infinity;
+  const pickupInRange = pickupDistance <= 1.5;
+
   return (
     <div
       ref={panelRef}
       className={PANEL_CLASS}
       onClick={(e) => e.stopPropagation()}
     >
+      {/* Ground item selection dropdown */}
+      {selectedGroundItem && (
+        <div
+          className="mb-3 rounded border border-brown-600 bg-brown-700 p-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="text-sm font-semibold mb-2 flex items-center gap-1">
+            <span>{getItemType(selectedGroundItem.type)?.emoji ?? '?'}</span>
+            <span>{getItemType(selectedGroundItem.type)?.name ?? selectedGroundItem.type}</span>
+          </div>
+          {!pickupInRange && (
+            <div className="text-xs text-amber-400 mb-1">Далеко — подойди ближе</div>
+          )}
+          <div className="flex gap-2">
+            <button
+              className={`flex-1 text-left px-2 py-1 text-sm rounded ${
+                pickupInRange
+                  ? 'bg-amber-600 hover:bg-amber-500 text-white cursor-pointer'
+                  : 'bg-brown-600 text-brown-400 cursor-not-allowed'
+              }`}
+              onClick={handlePickUp}
+              disabled={!pickupInRange}
+            >
+              Подобрать
+            </button>
+            <button
+              className="px-2 py-1 text-sm rounded bg-brown-600 hover:bg-brown-500 text-brown-200 cursor-pointer"
+              onClick={() => onCloseGroundItem?.()}
+            >
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Heading + gold */}
       <h2 className="bg-brown-700 p-2 font-display text-2xl sm:text-4xl tracking-wider shadow-solid text-center mb-2">
         Инвентарь

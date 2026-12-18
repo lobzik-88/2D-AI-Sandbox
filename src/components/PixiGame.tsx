@@ -9,6 +9,7 @@ import { Viewport } from 'pixi-viewport';
 import { Id } from '../../convex/_generated/dataModel';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api.js';
+import { SerializedWorldItem } from '../../convex/aiTown/world.ts';
 import { useSendInput } from '../hooks/sendInput.ts';
 import { toastOnError } from '../toasts.ts';
 import { DebugPath } from './DebugPath.tsx';
@@ -24,6 +25,7 @@ export const PixiGame = (props: {
   width: number;
   height: number;
   setSelectedElement: SelectElement;
+  onGroundItemClick?: (item: { id: string; type: string; position: { x: number; y: number } }) => void;
 }) => {
   // PIXI setup.
   const pixiApp = useApp();
@@ -83,7 +85,7 @@ export const PixiGame = (props: {
   const { width, height, tileDim } = props.game.worldMap;
   const players = [...props.game.world.players.values()];
 
-  // Zoom on the user’s avatar when it is created
+  // Zoom on the user's avatar when it is created
   useEffect(() => {
     if (!viewportRef.current || humanPlayerId === undefined) return;
 
@@ -109,8 +111,8 @@ export const PixiGame = (props: {
         onpointerdown={onMapPointerDown}
       />
       {/* Ground items render under the characters: they lie on the floor. */}
-      {[...(props.game.world.items ?? [])].map((item) => (
-        <WorldItem key={item.id} item={item} tileDim={tileDim} />
+      {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
+        <WorldItem key={item.id} item={item} tileDim={tileDim} onClick={props.onGroundItemClick} />
       ))}
       {players.map(
         (p) =>
