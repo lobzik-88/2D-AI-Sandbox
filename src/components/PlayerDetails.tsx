@@ -65,6 +65,9 @@ export default function PlayerDetails({
     return null;
   }
   const isMe = humanPlayer && player.id === humanPlayer.id;
+  if (isMe) {
+    return null;
+  }
   const canInvite = !isMe && humanPlayer && !humanConversation;
   const sameConversation =
     !isMe &&
@@ -142,7 +145,12 @@ export default function PlayerDetails({
         </div>
         <a
           className="button text-white shadow-solid text-2xl cursor-pointer pointer-events-auto"
-          onClick={() => setSelectedElement(undefined)}
+          onClick={() => {
+            if (haveInvite) {
+              onRejectInvite();
+            }
+            setSelectedElement(undefined);
+          }}
         >
           <h2 className="h-full bg-clay-700">
             <img className="w-4 h-4 sm:w-5 sm:h-5" src={closeImg} />
