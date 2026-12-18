@@ -1,15 +1,25 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
+import { GameId } from '../../convex/aiTown/ids';
 import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 import { distance } from '../../convex/util/geometry';
+import type { Player } from '../../convex/aiTown/player';
+import type { Inventory, InventoryCell } from '../../convex/aiTown/inventory';
 
-type MenuCell = { kind: 'cell'; index: number };
-type MenuSlot = { kind: 'slot'; slot: string };
-type MenuState = MenuCell | MenuSlot | null;
+// ------------------------------------------------------------------
+// Selection state
+// ------------------------------------------------------------------
+type Selection =
+  | { kind: 'cell'; index: number }
+  | { kind: 'slot'; slot: EquipmentSlot }
+  | null;
 
+// ------------------------------------------------------------------
+// Visual styles
+// ------------------------------------------------------------------
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-3';
 const SLOT_SIZE = 'w-10 h-10 sm:w-12 sm:h-12';
@@ -20,6 +30,17 @@ const PORTRAIT = 'w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center rou
 
 type GroundItem = { id: string; type: string; position: { x: number; y: number } };
 
+// ------------------------------------------------------------------
+// Button styles
+// ------------------------------------------------------------------
+const BTN_CLASS =
+  'px-2 py-1 text-sm rounded text-white cursor-pointer whitespace-nowrap';
+const BTN_DISABLED =
+  'opacity-50 cursor-not-allowed';
+
+// ------------------------------------------------------------------
+// Main component
+// ------------------------------------------------------------------
 export default function InventoryPanel({
   worldId,
   game,
@@ -39,65 +60,57 @@ export default function InventoryPanel({
   const unequipItem = useMutation(api.world.humanUnequipItem);
   const pickUpItem = useMutation(api.world.humanPickUpItem);
 
-  const [menu, setMenu] = useState<MenuState>(null);
+  const [selected, setSelected] = useState<Selection>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Close menu on outside click or Escape
+  // Close selection on Escape key
   useEffect(() => {
-    const handleClick = () => setMenu(null);
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenu(null);
+      if (e.key === 'Escape') setSelected(null);
     };
-    if (menu) {
-      window.addEventListener('click', handleClick);
-      window.addEventListener('keydown', handleKey);
-      return () => {
-        window.removeEventListener('click', handleClick);
-        window.removeEventListener('keydown', handleKey);
-      };
-    }
-  }, [menu]);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
 
-  const humanPlayer = [...game.world.players.values()].find(
-    (p) => p.human === humanTokenIdentifier,
-  );
-  if (!humanPlayer) {
-    return null;
-  }
-  const player = game.world.players.get(humanPlayer.id);
-  if (!player) {
-    return null;
-  }
-  const playerName = game.playerDescriptions.get(humanPlayer.id)?.name ?? 'Игрок';
+  // Get current player from game state
+  const { currentPlayer, currentPlayerId } = useCurrentPlayer(game, humanTokenIdentifier);
 
+  // --- Cell / slot click handlers ---
   const handleCellClick = (index: number) => {
-    const cell = player.inventory[index];
+    const cell = currentPlayer?.inventory[index];
     if (cell) {
-      setMenu({ kind: 'cell', index });
+      setSelected((prev: Selection) =>
+        prev?.kind === 'cell' && prev.index === index ? null : { kind: 'cell', index },
+      );
+    } else {
+      setSelected(null);
     }
   };
 
-  const handleSlotClick = (slot: string) => {
-    const equippedItemType = player.equipment[slot as EquipmentSlot];
-    if (equippedItemType) {
-      setMenu({ kind: 'slot', slot });
+  const handleSlotClick = (slot: EquipmentSlot) => {
+    const equipped = currentPlayer?.equipment[slot];
+    if (equipped) {
+      setSelected((prev: Selection) =>
+        prev?.kind === 'slot' && prev.slot === slot ? null : { kind: 'slot', slot },
+      );
     }
   };
 
-  const closeAndAction = (action: () => Promise<unknown>) => async () => {
+  // --- Action handlers (clear selection after) ---
+  const action = (actionFn: () => Promise<string | undefined>) => async () => {
     try {
-      await action();
+      await actionFn();
     } catch (err) {
       console.warn('Inventory action failed:', err);
     }
-    setMenu(null);
+    setSelected(null);
   };
 
   // --- Ground item pickup ---
   const handlePickUp = async () => {
     if (!selectedGroundItem) return;
-    if (!player) return;
-    const dist = distance(player.position, selectedGroundItem.position);
+    if (!currentPlayer) return;
+    const dist = distance(currentPlayer.position, selectedGroundItem.position);
     if (dist > 1.5) {
       return; // show "далеко" instead of calling
     }
@@ -105,23 +118,80 @@ export default function InventoryPanel({
     onCloseGroundItem?.();
   };
 
-  // Ground item distance for display
-  const pickupDistance = selectedGroundItem && player
-    ? distance(player.position, selectedGroundItem.position)
+  const pickupDistance = selectedGroundItem && currentPlayer
+    ? distance(currentPlayer.position, selectedGroundItem.position)
     : Infinity;
   const pickupInRange = pickupDistance <= 1.5;
+
+  // --- Render helper: action buttons for a selected cell ---
+  const renderCellActions = () => {
+    if (selected?.kind !== 'cell') return null;
+    const cell = currentPlayer?.inventory[selected.index];
+    if (!cell) return null;
+    const itemType = getItemType(cell.itemType);
+    const canEquip = itemType?.equipSlot != null;
+
+    return (
+      <div className="mt-3 grid grid-cols-4 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+        <button
+          className={BTN_CLASS}
+          onClick={action(() => dropItem({ worldId, itemType: cell.itemType }))}
+        >
+          Выбросить
+        </button>
+        <button
+          className={`${BTN_CLASS} ${canEquip ? '' : `${BTN_DISABLED}`}`}
+          onClick={canEquip ? action(() => equipItem({ worldId, cellIndex: selected.index })) : undefined}
+          disabled={!canEquip}
+          title={!canEquip ? 'Не предмет экипировки' : undefined}
+        >
+          Экипировать
+        </button>
+        <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title="Скоро">
+          Использовать
+        </button>
+        <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title="Скоро">
+          Передать
+        </button>
+      </div>
+    );
+  };
+
+  // --- Render helper: action buttons for a selected slot ---
+  const renderSlotActions = () => {
+    if (selected?.kind !== 'slot') return null;
+    const equipped = currentPlayer?.equipment[selected.slot];
+    if (!equipped) return null;
+
+    return (
+      <div className="mt-3 flex gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+        <button
+          className={`${BTN_CLASS} flex-1`}
+          onClick={action(() => unequipItem({ worldId, slot: selected.slot }))}
+        >
+          Снять
+        </button>
+      </div>
+    );
+  };
+
+  if (!currentPlayer) {
+    return null;
+  }
+
+  const player = currentPlayer;
 
   return (
     <div
       ref={panelRef}
       className={PANEL_CLASS}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e: React.MouseEvent) => e.stopPropagation()}
     >
       {/* Ground item selection dropdown */}
       {selectedGroundItem && (
         <div
           className="mb-3 rounded border border-brown-600 bg-brown-700 p-2"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e: React.MouseEvent) => e.stopPropagation()}
         >
           <div className="text-sm font-semibold mb-2 flex items-center gap-1">
             <span>{getItemType(selectedGroundItem.type)?.emoji ?? '?'}</span>
@@ -168,7 +238,7 @@ export default function InventoryPanel({
         </div>
         {/* Player name */}
         <div className="text-sm text-brown-300 max-w-[80px] truncate">
-          {playerName}
+          {currentPlayerId ? (game.playerDescriptions.get(currentPlayerId)?.name ?? 'Игрок') : 'Игрок'}
         </div>
 
         {/* Equipment slots: 2 rows × 3 cols */}
@@ -177,10 +247,11 @@ export default function InventoryPanel({
             const equippedItemType = player.equipment[slot];
             const equipped = getItemType(equippedItemType ?? '');
             const hasItem = !!equippedItemType;
+            const isSelected = selected?.kind === 'slot' && selected.slot === slot;
             return (
               <div
                 key={slot}
-                className={`${SLOT_FLEX} ${SLOT_SIZE} ${hasItem ? 'bg-brown-600 border-amber-600' : 'opacity-60'}`}
+                className={`${SLOT_FLEX} ${SLOT_SIZE} ${hasItem ? 'bg-brown-600 border-amber-600' : 'opacity-60'} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
                 title={name}
                 onClick={() => handleSlotClick(slot)}
               >
@@ -195,17 +266,18 @@ export default function InventoryPanel({
 
       {/* 6×6 grid */}
       <div className="grid grid-cols-6 gap-1">
-        {player.inventory.map((cell, index) => {
+        {player.inventory.map((cell: InventoryCell | null, index: number) => {
           if (cell == null) {
             return <div key={index} className={GRID_CELL} />;
           }
           const itemType = getItemType(cell.itemType);
           const emoji = itemType?.emoji ?? cell.itemType;
           const count = cell.count;
+          const isSelected = selected?.kind === 'cell' && selected.index === index;
           return (
             <div
               key={index}
-              className={GRID_CELL}
+              className={`${GRID_CELL} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
               onClick={() => handleCellClick(index)}
             >
               <span className="text-xl sm:text-2xl">{emoji}</span>
@@ -217,104 +289,32 @@ export default function InventoryPanel({
         })}
       </div>
 
-      {/* Click menu */}
-      {menu && <ClickMenu
-        menu={menu}
-        player={player}
-        dropItem={dropItem}
-        equipItem={equipItem}
-        unequipItem={unequipItem}
-        worldId={worldId}
-        closeAndAction={closeAndAction}
-        onClose={() => setMenu(null)}
-      />}
+      {/* Action buttons below the grid — inside normal flow */}
+      {renderCellActions()}
+      {renderSlotActions()}
     </div>
   );
 }
 
 // ------------------------------------------------------------------
-// ClickMenu – absolutely positioned dropdown inside the panel
+// Helper: get the current player from game state
 // ------------------------------------------------------------------
-function ClickMenu({
-  menu,
-  player,
-  dropItem,
-  equipItem,
-  unequipItem,
-  worldId,
-  closeAndAction,
-  onClose,
-}: {
-  menu: MenuCell | MenuSlot;
-  player: {
-    inventory: import('../../convex/aiTown/inventory').Inventory;
-    equipment: import('../../convex/aiTown/inventory').Equipment;
-  };
-  dropItem: (args: { worldId: Id<'worlds'>; itemType: string }) => Promise<string | undefined>;
-  equipItem: (args: { worldId: Id<'worlds'>; cellIndex: number }) => Promise<string | undefined>;
-  unequipItem: (args: { worldId: Id<'worlds'>; slot: string }) => Promise<string | undefined>;
-  worldId: Id<'worlds'>;
-  closeAndAction: (action: () => Promise<unknown>) => () => Promise<void>;
-  onClose: () => void;
-}) {
-  if (menu.kind === 'cell') {
-    const cell = player.inventory[menu.index];
-    if (!cell) return null;
-    const itemType = getItemType(cell.itemType);
-    const canEquip = itemType?.equipSlot != null;
-    return (
-      <div
-        className="absolute z-50 bottom-full left-0 right-0 mb-1 bg-brown-700 border border-brown-600 rounded shadow-lg overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <MenuItem label="Выбросить" onClick={closeAndAction(() => dropItem({ worldId, itemType: cell.itemType }))} />
-        {canEquip && (
-          <MenuItem label="Экипировать" onClick={closeAndAction(() => equipItem({ worldId, cellIndex: menu.index }))} />
-        )}
-        {!canEquip && (
-          <MenuItemDisabled label="Экипировать" hint="Не предмет экипировки" />
-        )}
-        <MenuItemDisabled label="Использовать" hint="Скоро" />
-        <MenuItemDisabled label="Передать / обменять" hint="Скоро" />
-      </div>
-    );
+function useCurrentPlayer(
+  game: ServerGame,
+  humanTokenIdentifier: string | undefined,
+): {
+  currentPlayer: Player | undefined;
+  currentPlayerId: GameId<'players'> | undefined;
+} {
+  const humanPlayer = [...game.world.players.values()].find(
+    (p) => p.human === humanTokenIdentifier,
+  );
+  if (!humanPlayer) {
+    return { currentPlayer: undefined, currentPlayerId: undefined };
   }
-
-  // Slot menu
-  const equippedItem = player.equipment[menu.slot as EquipmentSlot];
-  if (!equippedItem) return null;
-  return (
-    <div
-      className="absolute z-50 bottom-full left-0 right-0 mb-1 bg-brown-700 border border-brown-600 rounded shadow-lg overflow-hidden"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <MenuItem label="Снять" onClick={closeAndAction(() => unequipItem({ worldId, slot: menu.slot }))} />
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------
-// Menu item helpers
-// ------------------------------------------------------------------
-function MenuItem({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      className="w-full text-left px-3 py-2 text-sm hover:bg-brown-600 text-brown-100 cursor-pointer"
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-}
-
-function MenuItemDisabled({ label, hint }: { label: string; hint: string }) {
-  return (
-    <div
-      className="w-full px-3 py-2 text-sm text-brown-400 cursor-not-allowed"
-      aria-disabled="true"
-      title={hint}
-    >
-      {label}
-    </div>
-  );
+  const player = game.world.players.get(humanPlayer.id);
+  if (!player) {
+    return { currentPlayer: undefined, currentPlayerId: undefined };
+  }
+  return { currentPlayer: player, currentPlayerId: humanPlayer.id };
 }
