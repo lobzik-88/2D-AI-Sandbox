@@ -9,9 +9,10 @@ import {
   MAX_HUMAN_PLAYERS,
   MAX_PATHFINDS_PER_STEP,
 } from '../constants';
-import { pointsEqual, pathPosition } from '../util/geometry';
+import { distance, pointsEqual, pathPosition } from '../util/geometry';
 import { Game } from './game';
 import { stopPlayer, findRoute, blocked, movePlayer } from './movement';
+import { dropFirst } from './playerQueue';
 import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
@@ -196,6 +197,39 @@ export class Player {
     this.speed = velocity;
   }
 
+  tickQueue(game: Game, now: number) {
+    if (!this.human) return;
+    if (this.queue.length === 0) return;
+    if (game.world.playerConversation(this)) return;
+    if (this.pathfinding) return;
+
+    const task = this.queue[0];
+    this.queue = dropFirst(this.queue);
+
+    switch (task.kind) {
+      case 'walk_to': {
+        if (distance(this.position, { x: task.x, y: task.y }) < 0.5) break;
+        try { movePlayer(game, now, this, { x: task.x, y: task.y }); } catch { /* drop */ }
+        break;
+      }
+      case 'pick_up': {
+        const item = game.world.items.find((i) => i.id === task.itemId);
+        if (item && distance(this.position, item.position) <= 1.5) {
+          try { game.handleInput(now, 'pickUpItem', { playerId: this.id, itemId: task.itemId }); } catch { /* taken / full */ }
+        }
+        break;
+      }
+      case 'trade': {
+        const obj = game.world.objects.find((o) => o.id === task.objectId && o.kind === 'shop');
+        const zone = game.worldMap.getZoneAt(this.position.x, this.position.y);
+        if (obj && zone?.kind === 'shop') {
+          try { game.handleInput(now, 'trade', { playerId: this.id, objectId: task.objectId }); } catch { /* ignore */ }
+        }
+        break;
+      }
+    }
+  }
+
   static join(
     game: Game,
     now: number,
@@ -341,6 +375,9 @@ export const playerInputs = {
         throw new Error(`Invalid player ID ${playerId}`);
       }
       if (args.destination) {
+        if (player.human) {
+          player.queue = [];
+        }
         movePlayer(game, now, player, args.destination);
       } else {
         stopPlayer(player);
