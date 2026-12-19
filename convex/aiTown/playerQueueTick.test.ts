@@ -1,7 +1,7 @@
 import { Player } from './player';
 import { Game } from './game';
 import { itemInputs } from './itemInputs';
-import { normalizeInventory, serializePlayerQueue } from './inventory';
+import { normalizeInventory } from './inventory';
 import { PlayerTask } from './playerQueue';
 
 const { pickUpItem, trade } = itemInputs;
@@ -67,7 +67,7 @@ function makePlayer(
   opts: { human?: boolean; inventory?: any[]; queue?: PlayerTask[]; pathfinding?: any } = {},
 ): Player {
   return new Player({
-    id: 'player-0' as any,
+    id: 'p:0' as any,
     human: opts.human ?? false ? 'user-token' : undefined,
     lastInput: 0,
     position: { x, y },

@@ -69,7 +69,7 @@ export const serializedPlayer = {
     mittens: v.optional(v.string()),
   })),
   gold: v.optional(v.number()),
-  queue: v.optional(v.string()),
+  queue: v.optional(v.union(v.string(), v.array(v.any()))),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
 
@@ -110,7 +110,11 @@ export class Player {
       mittens: equipment?.mittens,
     };
     this.gold = gold ?? 0;
-    this.queue = parsePlayerQueue(queue);
+    if (typeof queue === 'string') {
+      this.queue = parsePlayerQueue(queue);
+    } else {
+      this.queue = queue ?? [];
+    }
   }
 
   tick(game: Game, now: number) {
