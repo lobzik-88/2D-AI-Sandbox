@@ -7,6 +7,7 @@ import { insertInput } from './aiTown/insertInput';
 import { Id } from './_generated/dataModel';
 import { createEngine } from './aiTown/main';
 import { ENGINE_ACTION_DURATION } from './constants';
+import { SHOP_STALL } from './aiTown/shop';
 import { STARTER_ITEMS } from './aiTown/starterItems';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
@@ -60,6 +61,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     agents: [],
     conversations: [],
     players: [],
+    objects: [{ ...SHOP_STALL }],
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,
