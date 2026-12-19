@@ -1,0 +1,81 @@
+export type PlayerTask =
+  | { kind: 'walk_to'; x: number; y: number }
+  | { kind: 'pick_up'; itemId: string }
+  | { kind: 'trade'; objectId: string };
+
+export const MAX_QUEUE_LENGTH = 16;
+
+const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade']);
+
+export function isValidTask(raw: unknown): raw is PlayerTask {
+  if (typeof raw !== 'object' || raw === null) {
+    return false;
+  }
+  const obj = raw as Record<string, unknown>;
+  const kind = obj.kind;
+  if (typeof kind !== 'string' || !VALID_KINDS.has(kind)) {
+    return false;
+  }
+
+  if (kind === 'walk_to') {
+    return (
+      typeof obj.x === 'number' &&
+      Number.isFinite(obj.x) &&
+      typeof obj.y === 'number' &&
+      Number.isFinite(obj.y)
+    );
+  }
+
+  if (kind === 'pick_up') {
+    return typeof obj.itemId === 'string' && obj.itemId.length > 0;
+  }
+
+  if (kind === 'trade') {
+    return typeof obj.objectId === 'string' && obj.objectId.length > 0;
+  }
+
+  return false;
+}
+
+export function parsePlayerQueue(raw?: string): PlayerTask[] {
+  if (raw == null || raw.length === 0) {
+    return [];
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter((item): item is PlayerTask => isValidTask(item));
+}
+
+export function serializePlayerQueue(queue: PlayerTask[]): string | undefined {
+  if (queue.length === 0) {
+    return undefined;
+  }
+  return JSON.stringify(queue);
+}
+
+export function enqueueTasks(
+  queue: PlayerTask[],
+  tasks: PlayerTask[],
+): PlayerTask[] {
+  const result = [...queue];
+  for (const task of tasks) {
+    if (isValidTask(task) && result.length < MAX_QUEUE_LENGTH) {
+      result.push(task);
+    }
+  }
+  return result;
+}
+
+export function dropFirst(queue: PlayerTask[]): PlayerTask[] {
+  if (queue.length === 0) {
+    return [];
+  }
+  return queue.slice(1);
+}
