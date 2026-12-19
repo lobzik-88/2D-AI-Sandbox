@@ -1,0 +1,172 @@
+import { v } from 'convex/values';
+import { removeItemsFromInventory, placeCapsule, totalItemCount } from './inventory';
+import type { CapsuleData, Equipment, Inventory } from './inventory';
+import { getItemType } from './itemTypes';
+
+export interface CraftInput { itemType: string; count: number }
+
+export interface CraftRecipe {
+  id: string; output: string; method: 'full' | 'upgrade';
+  inputs: CraftInput[]; baseItem?: string; needsHammer: boolean;
+}
+
+export interface PendingCraft { recipeId: string; cellIndex: number; startedAt: number }
+
+export const BASE_TIME_SEC = 10;
+
+export const RECIPES: CraftRecipe[] = [
+  // Full crafts (g1 — no tool needed)
+  { id: 'fishing_rod_1', output: 'fishing_rod_1', method: 'full', inputs: [
+    { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+  ], needsHammer: false },
+  { id: 'hoe_1', output: 'hoe_1', method: 'full', inputs: [
+    { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 },
+  ], needsHammer: false },
+  { id: 'hammer_1', output: 'hammer_1', method: 'full', inputs: [
+    { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 },
+  ], needsHammer: false },
+  { id: 'stone_knife_1', output: 'stone_knife_1', method: 'full', inputs: [
+    { itemType: 'stone', count: 2 },
+  ], needsHammer: false },
+  // Full crafts with hammer
+  { id: 'fishing_rod_2', output: 'fishing_rod_2', method: 'full', inputs: [
+    { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
+  ], needsHammer: true },
+  { id: 'hoe_2', output: 'hoe_2', method: 'full', inputs: [
+    { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
+  ], needsHammer: true },
+  { id: 'hammer_2', output: 'hammer_2', method: 'full', inputs: [
+    { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+  ], needsHammer: true },
+  { id: 'stone_knife_2', output: 'stone_knife_2', method: 'full', inputs: [
+    { itemType: 'stone', count: 2 }, { itemType: 'rope', count: 1 },
+  ], needsHammer: true },
+  // Upgrades
+  { id: 'upgrade_fishing_rod', output: 'fishing_rod_2', method: 'upgrade', inputs: [
+    { itemType: 'stone', count: 1 },
+  ], baseItem: 'fishing_rod_1', needsHammer: true },
+  { id: 'upgrade_hoe', output: 'hoe_2', method: 'upgrade', inputs: [
+    { itemType: 'stone', count: 1 },
+  ], baseItem: 'hoe_1', needsHammer: true },
+  { id: 'upgrade_hammer', output: 'hammer_2', method: 'upgrade', inputs: [
+    { itemType: 'rope', count: 1 },
+  ], baseItem: 'hammer_1', needsHammer: true },
+  { id: 'upgrade_stone_knife', output: 'stone_knife_2', method: 'upgrade', inputs: [
+    { itemType: 'rope', count: 1 },
+  ], baseItem: 'stone_knife_1', needsHammer: true },
+];
+
+export const capsuleDataValidator = v.object({
+  recipeId: v.string(), progressMs: v.number(), durationMs: v.number(),
+  materials: v.array(v.object({ itemType: v.string(), count: v.number() })),
+});
+
+export function getRecipe(id: string): CraftRecipe | undefined {
+  return RECIPES.find((r) => r.id === id);
+}
+
+export function gradeOf(itemType: string): number | undefined {
+  return getItemType(itemType)?.grade;
+}
+
+export function hammerGradeInHand(equipment: Equipment): number | undefined {
+  let maxGrade: number | undefined;
+  const leftHand = equipment['leftHand'];
+  if (leftHand?.startsWith('hammer_')) {
+    const g = getItemType(leftHand)?.grade;
+    if (g != null) maxGrade = g;
+  }
+  const rightHand = equipment['rightHand'];
+  if (rightHand?.startsWith('hammer_')) {
+    const g = getItemType(rightHand)?.grade;
+    if (g != null) {
+      maxGrade = maxGrade == null ? g : Math.max(maxGrade, g);
+    }
+  }
+  return maxGrade;
+}
+
+export function craftDuration(recipe: CraftRecipe, hammerGrade?: number): number {
+  const upgradeFactor = recipe.method === 'upgrade' ? 0.75 : 1;
+  const hammerFactor = recipe.needsHammer && hammerGrade != null
+    ? 1 - 0.10 * (hammerGrade - 1)
+    : 1;
+  return BASE_TIME_SEC * upgradeFactor * hammerFactor;
+}
+
+export function newCapsule(recipe: CraftRecipe, durationSec: number): CapsuleData {
+  const durationMs = Math.round(durationSec * 1000);
+  return {
+    recipeId: recipe.id,
+    progressMs: 0,
+    durationMs,
+    materials: recipe.inputs.map((i) => ({ ...i })),
+  };
+}
+
+export function consumeCraftInputs(inv: Inventory, recipe: CraftRecipe): Inventory {
+  let cur = inv;
+  for (const input of recipe.inputs) {
+    cur = removeItemsFromInventory(cur, input.itemType, input.count).inventory;
+  }
+  return cur;
+}
+
+export function canStartCraft(
+  inv: Inventory, equipment: Equipment, recipe: CraftRecipe,
+): { ok: true; durationSec: number } | { ok: false; error: string } {
+  if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
+    return { ok: false, error: 'Нужен молоток в руке' };
+  }
+  if (recipe.method === 'upgrade' && recipe.baseItem != null) {
+    const baseGrade = gradeOf(recipe.baseItem);
+    const hammerGrade = hammerGradeInHand(equipment);
+    if (baseGrade != null && hammerGrade != null && baseGrade > hammerGrade) {
+      return { ok: false, error: 'Этот молоток не потянет такой грейд' };
+    }
+  }
+  for (const input of recipe.inputs) {
+    if (totalItemCount(inv, input.itemType) < input.count) {
+      return { ok: false, error: 'Не хватает материалов' };
+    }
+  }
+  const hammerGrade = hammerGradeInHand(equipment);
+  const dur = craftDuration(recipe, hammerGrade);
+  const after = consumeCraftInputs(inv, recipe);
+  const capsule = newCapsule(recipe, dur);
+  const placed = placeCapsule(after, capsule);
+  if (placed.cellIndex < 0) {
+    return { ok: false, error: 'Нет места в инвентаре' };
+  }
+  return { ok: true, durationSec: dur };
+}
+
+export function canContinueCraft(
+  equipment: Equipment, recipe: CraftRecipe,
+): { ok: true } | { ok: false; error: string } {
+  if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
+    return { ok: false, error: 'Нужен молоток в руке' };
+  }
+  return { ok: true };
+}
+
+export function bakeProgress(capsule: CapsuleData, elapsedMs: number): CapsuleData {
+  return {
+    ...capsule,
+    progressMs: Math.min(capsule.durationMs, capsule.progressMs + Math.max(0, elapsedMs)),
+  };
+}
+
+export interface CraftCarrier { pendingCraft?: PendingCraft; inventory: Inventory }
+
+export function bakeCraftProgress(carrier: CraftCarrier, now: number): void {
+  if (carrier.pendingCraft == null) return;
+  const pc = carrier.pendingCraft;
+  const cell = carrier.inventory[pc.cellIndex];
+  if (cell != null && cell.capsule != null) {
+    const inv = [...carrier.inventory];
+    inv[pc.cellIndex] = { ...cell, capsule: bakeProgress(cell.capsule, now - pc.startedAt) };
+    carrier.inventory = inv;
+  }
+  carrier.pendingCraft = undefined;
+}
