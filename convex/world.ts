@@ -2,6 +2,8 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
+import { getRecipe } from './aiTown/crafting';
+import { INVENTORY_SIZE } from './aiTown/inventory';
 import {
   DEFAULT_NAME,
   ENGINE_ACTION_DURATION,
@@ -326,6 +328,38 @@ export const humanExchange = mutation({
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     return await insertInput(ctx, args.worldId, 'exchange', { playerId: human.id, lines: args.lines });
+  },
+});
+
+export const humanCraft = mutation({
+  args: { worldId: v.id('worlds'), recipeId: v.string(), cellIndex: v.optional(v.number()), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+
+    // Validate recipe exists.
+    const recipe = getRecipe(args.recipeId);
+    if (!recipe) {
+      throw new ConvexError('Неизвестный рецепт');
+    }
+
+    // Validate cellIndex bounds and capsule match (continue-craft path).
+    if (args.cellIndex != null) {
+      if (args.cellIndex < 0 || args.cellIndex >= INVENTORY_SIZE) {
+        throw new ConvexError('Неверный индекс клетки');
+      }
+      const inv = (human as any).inventory ?? [];
+      const cellItem = inv[args.cellIndex];
+      if (!cellItem || !cellItem.capsule || cellItem.capsule.recipeId !== args.recipeId) {
+        throw new ConvexError('В этой клетке нет заготовки этого рецепта');
+      }
+    }
+
+    return await insertInput(ctx, args.worldId, 'craft', { playerId: human.id, recipeId: args.recipeId, cellIndex: args.cellIndex });
   },
 });
 
