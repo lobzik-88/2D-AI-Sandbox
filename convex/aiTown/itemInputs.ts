@@ -21,6 +21,7 @@ interface ItemInputsGame {
     players: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
+    shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
@@ -350,12 +351,17 @@ export const itemInputs = {
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
       }
-      const r = exchangeItems(player.inventory, player.gold, args.lines);
+      const shop = game.world.shops?.[0];
+      if (!shop) {
+        throw new Error('Лавка не найдена');
+      }
+      const r = exchangeItems(player.inventory, player.gold, args.lines, shop.stock);
       if (!r.ok) {
         throw new Error(r.error);
       }
       player.inventory = r.inventory;
       player.gold = r.gold;
+      shop.stock = r.stock;
       return null;
     },
   },

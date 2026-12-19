@@ -9,6 +9,7 @@ interface MiniGame {
     players: Map<any, Player>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
+    shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
@@ -32,6 +33,20 @@ function makeGame(
       players,
       items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
       objects: [],
+      shops: [
+        {
+          id: 'shop:0',
+          stock: [
+            { itemType: 'seeds', count: 10 },
+            { itemType: 'bread', count: 10 },
+            { itemType: 'pie', count: 10 },
+            { itemType: 'stick', count: 10 },
+            { itemType: 'rope', count: 10 },
+            { itemType: 'hat', count: 5 },
+            { itemType: 'stone', count: 10 },
+          ],
+        },
+      ],
     },
     worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
     allocId: () => 'i:99',
@@ -700,5 +715,55 @@ describe('exchange', () => {
       .toThrow('Недостаточно золота');
     expect(player.gold).toBe(goldBefore);
     expect(JSON.stringify(player.inventory)).toBe(invBefore);
+  });
+
+  it('buy from shop: stock seeds 10→8 after buying 2', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 20;
+    const stockBefore = JSON.stringify(game.world.shops![0].stock);
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 2 }] });
+    expect(hasItemInGrid(player, 'seeds', 2)).toBe(true);
+    expect(player.gold).toBe(12);
+    // seeds stock decreased
+    const seedsStock = game.world.shops![0].stock.find((e) => e.itemType === 'seeds');
+    expect(seedsStock!.count).toBe(8);
+    // other items unchanged
+    const breadStock = game.world.shops![0].stock.find((e) => e.itemType === 'bread');
+    expect(breadStock!.count).toBe(10);
+    // original stock not mutated by reference
+    expect(JSON.stringify(game.world.shops![0].stock)).not.toBe(stockBefore);
+  });
+
+  it('sell to shop: stock hat 5→6 after selling 1 hat', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    fillCell(player, 0, 'hat', 1);
+    const hatStockBefore = game.world.shops![0].stock.find((e) => e.itemType === 'hat')!.count;
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'hat', qty: -1 }] });
+    expect(player.gold).toBe(5);
+    expect(hasItemInGrid(player, 'hat', 1)).toBe(false);
+    // hat stock increased
+    const hatStock = game.world.shops![0].stock.find((e) => e.itemType === 'hat');
+    expect(hatStock!.count).toBe(hatStockBefore + 1);
+  });
+
+  it('throws "Лавка не найдена" when shops is empty', () => {
+    const game = makeGame('shop');
+    game.world.shops = [];
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
+      .toThrow('Лавка не найдена');
+  });
+
+  it('throws "Лавка не найдена" when shops is undefined', () => {
+    const game = makeGame('shop');
+    delete game.world.shops;
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
+      .toThrow('Лавка не найдена');
   });
 });
