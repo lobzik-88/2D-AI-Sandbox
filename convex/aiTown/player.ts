@@ -17,6 +17,7 @@ import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
 import { Inventory, Equipment, normalizeInventory } from './inventory';
 import { getItemType, StatName } from './itemTypes';
+import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 
 const pathfinding = v.object({
   destination: point,
@@ -67,6 +68,7 @@ export const serializedPlayer = {
     mittens: v.optional(v.string()),
   })),
   gold: v.optional(v.number()),
+  queue: v.optional(v.string()),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
 
@@ -85,9 +87,10 @@ export class Player {
   inventory: Inventory;
   equipment: Equipment;
   gold: number;
+  queue: PlayerTask[];
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -106,6 +109,7 @@ export class Player {
       mittens: equipment?.mittens,
     };
     this.gold = gold ?? 0;
+    this.queue = parsePlayerQueue(queue);
   }
 
   tick(game: Game, now: number) {
@@ -282,7 +286,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue } = this;
     return {
       id,
       human,
@@ -295,6 +299,7 @@ export class Player {
       inventory,
       equipment,
       gold,
+      queue: serializePlayerQueue(this.queue),
     };
   }
 }

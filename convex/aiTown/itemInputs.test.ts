@@ -2,12 +2,13 @@ import { Player } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE } from './inventory';
 
-const { pickUpItem, dropItem, equipItem, unequipItem, sellItem } = itemInputs;
+const { pickUpItem, dropItem, equipItem, unequipItem, sellItem, enqueueTasks, trade } = itemInputs;
 
 interface MiniGame {
   world: {
     players: Map<any, Player>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
+    objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
@@ -30,6 +31,7 @@ function makeGame(
     world: {
       players,
       items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
+      objects: [],
     },
     worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
     allocId: () => 'i:99',
@@ -346,5 +348,88 @@ describe('sellItem', () => {
     sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
     expect(hasItemInGrid(player, 'bread', 1)).toBe(false);
     expect(player.gold).toBe(3);
+  });
+});
+
+describe('enqueueTasks', () => {
+  it('appends tasks to an empty queue', () => {
+    const game = makeGame();
+    enqueueTasks.handler(game, 0, {
+      playerId: 'p:1',
+      tasks: [
+        { kind: 'walk_to', x: 5, y: 5 },
+        { kind: 'pick_up', itemId: 'item-42' },
+      ],
+    });
+    const player = game.world.players.get('p:1')!;
+    expect(player.queue).toHaveLength(2);
+    expect(player.queue[0]).toEqual({ kind: 'walk_to', x: 5, y: 5 });
+    expect(player.queue[1]).toEqual({ kind: 'pick_up', itemId: 'item-42' });
+  });
+
+  it('appends to the tail on repeated calls', () => {
+    const game = makeGame();
+    enqueueTasks.handler(game, 0, {
+      playerId: 'p:1',
+      tasks: [{ kind: 'walk_to', x: 1, y: 1 }],
+    });
+    enqueueTasks.handler(game, 0, {
+      playerId: 'p:1',
+      tasks: [{ kind: 'pick_up', itemId: 'a' }, { kind: 'pick_up', itemId: 'b' }],
+    });
+    const player = game.world.players.get('p:1')!;
+    expect(player.queue).toHaveLength(3);
+    expect(player.queue[0]).toEqual({ kind: 'walk_to', x: 1, y: 1 });
+    expect(player.queue[1]).toEqual({ kind: 'pick_up', itemId: 'a' });
+    expect(player.queue[2]).toEqual({ kind: 'pick_up', itemId: 'b' });
+  });
+
+  it('trims to 16 — adding 3 to 15 yields 16 with 16th = first added', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    // Pre-fill 15 tasks
+    for (let i = 0; i < 15; i++) {
+      player.queue.push({ kind: 'walk_to', x: i, y: i } as any);
+    }
+    enqueueTasks.handler(game, 0, {
+      playerId: 'p:1',
+      tasks: [
+        { kind: 'pick_up', itemId: 'a' },
+        { kind: 'pick_up', itemId: 'b' },
+        { kind: 'pick_up', itemId: 'c' },
+      ],
+    });
+    expect(player.queue).toHaveLength(16);
+    expect(player.queue[15]).toEqual({ kind: 'pick_up', itemId: 'a' });
+  });
+});
+
+describe('trade', () => {
+  it('returns null when player is in shop zone and object is a shop', () => {
+    const game = makeGame('shop');
+    game.world.objects = [{ id: 'shop-1', kind: 'shop', position: { x: 10, y: 10 } }];
+    const result = trade.handler(game, 0, { playerId: 'p:1', objectId: 'shop-1' });
+    expect(result).toBeNull();
+  });
+
+  it('throws when player is outside shop zone', () => {
+    const game = makeGame('garden');
+    game.world.objects = [{ id: 'shop-1', kind: 'shop', position: { x: 10, y: 10 } }];
+    expect(() => trade.handler(game, 0, { playerId: 'p:1', objectId: 'shop-1' }))
+      .toThrow('Вы не в лавке');
+  });
+
+  it('throws when object is not a shop', () => {
+    const game = makeGame('shop');
+    game.world.objects = [{ id: 'item-1', kind: 'crate', position: { x: 10, y: 10 } }];
+    expect(() => trade.handler(game, 0, { playerId: 'p:1', objectId: 'item-1' }))
+      .toThrow('Это не лавка');
+  });
+
+  it('throws when object id not found', () => {
+    const game = makeGame('shop');
+    game.world.objects = [{ id: 'shop-1', kind: 'shop', position: { x: 10, y: 10 } }];
+    expect(() => trade.handler(game, 0, { playerId: 'p:1', objectId: 'unknown' }))
+      .toThrow('Object not found: unknown');
   });
 });
