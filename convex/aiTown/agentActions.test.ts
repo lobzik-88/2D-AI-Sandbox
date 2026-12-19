@@ -6,6 +6,7 @@ import {
   type AgentAction,
 } from './agentActions';
 import type { AgentPerception } from './perception';
+import { ACTIVITIES } from '../constants';
 
 // ---------------------------------------------------------------------------
 // Helper: build a minimal perception snapshot
@@ -269,5 +270,62 @@ describe('validateAgentActions', () => {
     const result = validateAgentActions(actions, perception);
     expect(result.valid).toEqual([]);
     expect(result.rejected).toHaveLength(3);
+  });
+});
+
+// ===========================================================================
+// parseAgentActions — activity type
+// ===========================================================================
+
+describe('parseAgentActions — activity', () => {
+  it('valid index 0 → ok', () => {
+    const raw = JSON.stringify([{ type: 'activity', index: 0 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'activity', index: 0 }]);
+  });
+
+  it('valid middle index → ok', () => {
+    const raw = JSON.stringify([{ type: 'activity', index: 8 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'activity', index: 8 }]);
+  });
+
+  it('index out of range (999) → error', () => {
+    const raw = JSON.stringify([{ type: 'activity', index: 999 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('index pointing to inactive entry → error', () => {
+    const inactiveIdx = ACTIVITIES.findIndex((a) => a.active === false);
+    expect(inactiveIdx).toBeGreaterThanOrEqual(0);
+    const raw = JSON.stringify([{ type: 'activity', index: inactiveIdx }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('index not a number (string) → error', () => {
+    const raw = JSON.stringify([{ type: 'activity', index: '0' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('index is float → error', () => {
+    const raw = JSON.stringify([{ type: 'activity', index: 0.5 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('index negative → error', () => {
+    const raw = JSON.stringify([{ type: 'activity', index: -1 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
   });
 });

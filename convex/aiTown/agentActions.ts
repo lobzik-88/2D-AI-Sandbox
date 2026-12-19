@@ -1,3 +1,4 @@
+import { ACTIVITIES } from '../constants';
 import type { AgentPerception } from './perception';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
@@ -11,7 +12,8 @@ export type AgentAction =
   | { type: 'move'; x: number; y: number }
   | { type: 'pick_up'; itemId: string }
   | { type: 'drop'; itemType: string }
-  | { type: 'record_thought'; text: string };
+  | { type: 'record_thought'; text: string }
+  | { type: 'activity'; index: number };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -19,6 +21,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'pick_up',
   'drop',
   'record_thought',
+  'activity',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -135,6 +138,20 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         return { ok: false, error: `record_thought.text must be ≤ 300 chars, got ${txt.length}` };
       }
       return { ok: true, action: { type: 'record_thought', text: txt } };
+    }
+
+    case 'activity': {
+      const idx = obj.index;
+      if (typeof idx !== 'number' || !Number.isInteger(idx)) {
+        return { ok: false, error: 'activity.index must be an integer' };
+      }
+      if (idx < 0 || idx >= ACTIVITIES.length) {
+        return { ok: false, error: 'activity.index must point to an active activity' };
+      }
+      if (ACTIVITIES[idx].active === false) {
+        return { ok: false, error: 'activity.index must point to an active activity' };
+      }
+      return { ok: true, action: { type: 'activity', index: idx } };
     }
 
     default: {
