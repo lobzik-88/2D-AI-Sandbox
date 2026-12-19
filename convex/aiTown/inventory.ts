@@ -182,7 +182,16 @@ export function equipFromCell(
     return { ok: false, error: 'Cannot equip this item' };
   }
 
-  const slot = itemType.equipSlot;
+  let slot = itemType.equipSlot;
+
+  // Hand tools: if primary slot is occupied but the other hand is free, use the free hand.
+  if (slot === 'leftHand' || slot === 'rightHand') {
+    const other = slot === 'leftHand' ? 'rightHand' : 'leftHand';
+    if (equipment[slot] != null && equipment[other] == null) {
+      slot = other;
+    }
+  }
+
   const newEquipment = { ...equipment };
   const oldItemType = slot in equipment ? (equipment[slot] as string) : null;
 

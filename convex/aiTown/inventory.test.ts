@@ -440,6 +440,64 @@ describe('equipFromCell', () => {
     const inv = emptyInventory();
     expect(equipFromCell(equipment as any, inv, 0).ok).toBe(false);
   });
+
+  it('hammer_1 (equipSlot rightHand) into empty hands → rightHand', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hammer_1', count: 1 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.equipment.rightHand).toBe('hammer_1');
+      expect(result.equipment.leftHand).toBeUndefined();
+      expect(result.inventory[0]).toBeNull();
+    }
+  });
+
+  it('hammer_1 → leftHand when rightHand is occupied by hammer_2', () => {
+    const equipment: Record<string, any> = { rightHand: 'hammer_2' };
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hammer_1', count: 1 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // hammer_1 should go into leftHand (the free hand)
+      expect(result.equipment.rightHand).toBe('hammer_2'); // rightHand unchanged
+      expect(result.equipment.leftHand).toBe('hammer_1');
+      expect(result.inventory[0]).toBeNull();
+    }
+  });
+
+  it('hammer_1 → replaces rightHand when both hands occupied', () => {
+    const equipment: Record<string, any> = {
+      leftHand: 'stone_knife_1',
+      rightHand: 'hammer_2',
+    };
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hammer_1', count: 1 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // hammer_1 replaces rightHand; hammer_2 goes back to inventory
+      expect(result.equipment.rightHand).toBe('hammer_1');
+      expect(result.equipment.leftHand).toBe('stone_knife_1'); // untouched
+      const hammer2Cell = result.inventory.find((c) => c != null && c.itemType === 'hammer_2');
+      expect(hammer2Cell).toBeDefined();
+      expect(hammer2Cell!.count).toBe(1);
+    }
+  });
+
+  it('hat (non-hand slot) is unaffected by hand fallback', () => {
+    const equipment: Record<string, any> = { leftHand: 'hammer_1' };
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.equipment.hat).toBe('hat');
+      expect(result.equipment.leftHand).toBe('hammer_1'); // unchanged
+    }
+  });
 });
 
 describe('unequipSlot', () => {
