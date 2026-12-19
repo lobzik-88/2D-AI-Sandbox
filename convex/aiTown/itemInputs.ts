@@ -5,13 +5,22 @@ import { sellFromInventory } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
 import { EQUIPMENT_SLOTS } from './itemTypes';
+import { enqueueTasks as appendTasks } from './playerQueue';
+import type { PlayerTask } from './playerQueue';
 
 const MAX_PICKUP_DISTANCE = 1.5;
+
+const playerTask = v.union(
+  v.object({ kind: v.literal('walk_to'), x: v.number(), y: v.number() }),
+  v.object({ kind: v.literal('pick_up'), itemId: v.string() }),
+  v.object({ kind: v.literal('trade'), objectId: v.string() }),
+);
 
 interface ItemInputsGame {
   world: {
     players: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
+    objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
@@ -227,6 +236,48 @@ export const itemInputs = {
         position: args.position,
         count: 1,
       });
+      return null;
+    },
+  },
+
+  enqueueTasks: {
+    args: {
+      playerId,
+      tasks: v.array(playerTask),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; tasks: PlayerTask[] }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      player.queue = appendTasks(player.queue, args.tasks as PlayerTask[]);
+      return null;
+    },
+  },
+
+  trade: {
+    args: {
+      playerId,
+      objectId: v.string(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; objectId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      const obj = (game.world.objects ?? []).find((o) => o.id === args.objectId);
+      if (!obj) {
+        throw new Error(`Object not found: ${args.objectId}`);
+      }
+      if (obj.kind !== 'shop') {
+        throw new Error('Это не лавка');
+      }
+      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
+      if (zone?.kind !== 'shop') {
+        throw new Error('Вы не в лавке');
+      }
       return null;
     },
   },
