@@ -13,9 +13,8 @@ import ExpandFromCenter from './ExpandFromCenter.tsx';
 // Button style (das-29)
 // ------------------------------------------------------------------
 const BTN_CLASS =
-  'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-1 '
-  + 'whitespace-normal break-words text-center w-full rounded-none '
-  + 'bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
+  'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
+  + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
 
 // ------------------------------------------------------------------
 // Main component
@@ -274,15 +273,7 @@ export default function ShopPopup({
                 {/* Bottom action row */}
                 <div className="flex items-center gap-2">
                   <button
-                    className={`font-display tracking-wide text-base sm:text-lg leading-none py-2 px-1 whitespace-normal break-words text-center rounded-none border cursor-pointer w-auto ${
-                      lines.length === 0
-                        ? 'bg-brown-700 border-brown-900 opacity-40 cursor-not-allowed'
-                        : preview
-                          ? preview.ok
-                            ? 'bg-amber-600 hover:bg-amber-500 border-amber-800 text-white'
-                            : 'bg-brown-700 border-brown-900 opacity-40 cursor-not-allowed'
-                          : 'bg-brown-700 border-brown-900 opacity-40 cursor-not-allowed'
-                    }`}
+                    className={`${BTN_CLASS} ${!preview || !preview.ok ? 'bg-brown-700 border-brown-900 opacity-40 cursor-not-allowed' : ''}`}
                     disabled={!preview || !preview.ok}
                     title={
                       lines.length === 0
