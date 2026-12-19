@@ -301,6 +301,58 @@ export const humanExchange = mutation({
   },
 });
 
+export const humanOpenTrade = mutation({
+  args: { worldId: v.id('worlds'), targetId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'openTrade', { playerId: human.id, targetId: args.targetId });
+  },
+});
+
+export const humanSetTradeOffer = mutation({
+  args: { worldId: v.id('worlds'), tradeId: v.string(), items: v.array(v.object({ itemType: v.string(), count: v.number() })), gold: v.number(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'setTradeOffer', { playerId: human.id, tradeId: args.tradeId, items: args.items, gold: args.gold });
+  },
+});
+
+export const humanConfirmTrade = mutation({
+  args: { worldId: v.id('worlds'), tradeId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'confirmTrade', { playerId: human.id, tradeId: args.tradeId });
+  },
+});
+
+export const humanCancelTrade = mutation({
+  args: { worldId: v.id('worlds'), tradeId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'cancelTrade', { playerId: human.id, tradeId: args.tradeId });
+  },
+});
+
 export const humanCraft = mutation({
   args: { worldId: v.id('worlds'), recipeId: v.string(), cellIndex: v.optional(v.number()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
