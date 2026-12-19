@@ -8,7 +8,6 @@ import { Id } from './_generated/dataModel';
 import { createEngine } from './aiTown/main';
 import { ENGINE_ACTION_DURATION } from './constants';
 import { SHOP_STALL } from './aiTown/shop';
-import { STARTER_ITEMS } from './aiTown/starterItems';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
 
@@ -84,9 +83,6 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     animatedSprites: map.animatedsprites,
     zones: ZONES,
   });
-  for (const s of STARTER_ITEMS) {
-    await insertInput(ctx, worldStatus.worldId, 'spawnItem', s);
-  }
   await ctx.scheduler.runAfter(0, internal.aiTown.main.runStep, {
     worldId,
     generationNumber: engine.generationNumber,

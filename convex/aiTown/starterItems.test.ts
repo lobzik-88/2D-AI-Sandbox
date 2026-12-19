@@ -1,38 +1,40 @@
 import { ITEM_TYPES, getItemType } from './itemTypes';
-import { STARTER_ITEMS } from './starterItems';
+import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD } from './starterItems';
 import { itemInputs } from './itemInputs';
 const { spawnItem } = itemInputs;
 
-describe('STARTER_ITEMS', () => {
-  it('has exactly 8 entries', () => {
-    expect(STARTER_ITEMS).toHaveLength(8);
+describe('HUMAN_STARTER_INVENTORY', () => {
+  it('has exactly 10 entries', () => {
+    expect(HUMAN_STARTER_INVENTORY).toHaveLength(10);
   });
 
   it('every itemType exists in ITEM_TYPES', () => {
-    for (const item of STARTER_ITEMS) {
+    for (const item of HUMAN_STARTER_INVENTORY) {
       expect(getItemType(item.itemType)).toBeDefined();
     }
   });
 
-  it('all positions are integers', () => {
-    for (const item of STARTER_ITEMS) {
-      expect(Number.isInteger(item.position.x)).toBe(true);
-      expect(Number.isInteger(item.position.y)).toBe(true);
+  it('all counts are >= 1', () => {
+    for (const item of HUMAN_STARTER_INVENTORY) {
+      expect(item.count).toBeGreaterThanOrEqual(1);
     }
   });
 
-  it('all positions are within map bounds (0..44, 0..31)', () => {
-    for (const item of STARTER_ITEMS) {
-      expect(item.position.x).toBeGreaterThanOrEqual(0);
-      expect(item.position.x).toBeLessThanOrEqual(44);
-      expect(item.position.y).toBeGreaterThanOrEqual(0);
-      expect(item.position.y).toBeLessThanOrEqual(31);
-    }
+  it('total cells used <= 36 (INVENTORY_SIZE)', () => {
+    // Each item uses at most 1 cell (count 1, stackLimit >= 1).
+    const totalCells = HUMAN_STARTER_INVENTORY.reduce((sum, i) => sum + 1, 0);
+    expect(totalCells).toBeLessThanOrEqual(36);
   });
 
-  it('all positions are unique', () => {
-    const keys = STARTER_ITEMS.map((i) => `${i.position.x},${i.position.y}`);
-    expect(new Set(keys).size).toBe(keys.length);
+  it('all itemTypes are unique (no duplicates)', () => {
+    const ids = HUMAN_STARTER_INVENTORY.map((i) => i.itemType);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('HUMAN_STARTER_GOLD', () => {
+  it('is 12', () => {
+    expect(HUMAN_STARTER_GOLD).toBe(12);
   });
 });
 

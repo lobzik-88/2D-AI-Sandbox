@@ -1,18 +1,22 @@
-// Starter items seeded into a new world.
-// Positions are whole tiles, inside the 45x32 map bounds (not on the edge).
+// Starter inventory given to human players on join.
+// No items on the ground — admin:spawnItems/input stays for tests.
 
 export interface StarterItem {
   itemType: string;
-  position: { x: number; y: number };
+  count: number;
 }
 
-export const STARTER_ITEMS: StarterItem[] = [
-  { itemType: 'bread', position: { x: 5, y: 5 } },
-  { itemType: 'apple', position: { x: 12, y: 8 } },
-  { itemType: 'fish', position: { x: 30, y: 6 } },
-  { itemType: 'seeds', position: { x: 8, y: 20 } },
-  { itemType: 'flower', position: { x: 20, y: 15 } },
-  { itemType: 'book', position: { x: 35, y: 25 } },
-  { itemType: 'hammer', position: { x: 25, y: 12 } },
-  { itemType: 'gem', position: { x: 18, y: 28 } },
+export const HUMAN_STARTER_INVENTORY: StarterItem[] = [
+  { itemType: 'hat', count: 1 },
+  { itemType: 'outfit', count: 1 },
+  { itemType: 'sandals', count: 1 },
+  { itemType: 'mittens', count: 1 },
+  { itemType: 'stick', count: 1 },
+  { itemType: 'rope', count: 1 },
+  { itemType: 'seeds', count: 1 },
+  { itemType: 'apple', count: 1 },
+  { itemType: 'fish', count: 1 },
+  { itemType: 'bread', count: 1 },
 ];
+
+export const HUMAN_STARTER_GOLD = 12;
