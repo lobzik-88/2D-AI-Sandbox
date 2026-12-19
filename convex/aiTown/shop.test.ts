@@ -1,7 +1,18 @@
-import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH, SHOP_ASSORTMENT, buyPrice, buyFromGold, exchangeItems, initialShopStock, stockOf, SHOP_INITIAL_STOCK } from './shop';
+import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH, SHOP_ASSORTMENT, buyPrice, buyFromGold, exchangeItems, initialShopStock, stockOf, SHOP_INITIAL_STOCK, ShopStockEntry } from './shop';
 import { emptyInventory } from './inventory';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { ITEM_TYPES, getItemType } from './itemTypes';
+
+// Stock fixture with ample quantities for existing tests
+const AMPLE_STOCK: ShopStockEntry[] = [
+  { itemType: 'seeds', count: 10 },
+  { itemType: 'bread', count: 10 },
+  { itemType: 'pie', count: 10 },
+  { itemType: 'stick', count: 10 },
+  { itemType: 'rope', count: 10 },
+  { itemType: 'hat', count: 5 },
+  { itemType: 'stone', count: 10 },
+];
 
 describe('sellPrice', () => {
   it('bread → 3', () => {
@@ -291,7 +302,7 @@ describe('buyFromGold', () => {
 describe('exchangeItems', () => {
   it('buy 2 seeds: gold 20 → 12, paid 8, net 8, inventory has seeds×2', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 2 }]);
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 2 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -306,7 +317,7 @@ describe('exchangeItems', () => {
   it('sell 1 hat: gold 0 → 5, earned 5, net -5, hat removed', () => {
     const inv = emptyInventory();
     inv[0] = { itemType: 'hat', count: 1 };
-    const result = exchangeItems(inv, 0, [{ itemType: 'hat', qty: -1 }]);
+    const result = exchangeItems(inv, 0, [{ itemType: 'hat', qty: -1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -321,7 +332,7 @@ describe('exchangeItems', () => {
   it('mixed: buy 2 seeds + sell 1 hat → net 3, gold 10→7, seeds×2, no hat', () => {
     const inv = emptyInventory();
     inv[0] = { itemType: 'hat', count: 1 };
-    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 2 }, { itemType: 'hat', qty: -1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 2 }, { itemType: 'hat', qty: -1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -336,7 +347,7 @@ describe('exchangeItems', () => {
 
   it('duplicate lines are summed: [{seeds,1},{seeds,1}] → seeds×2', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 1 }, { itemType: 'seeds', qty: 1 }]);
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 1 }, { itemType: 'seeds', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -348,7 +359,7 @@ describe('exchangeItems', () => {
 
   it('zero-qty lines only → "Ничего не выбрано"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 0 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 0 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -358,7 +369,7 @@ describe('exchangeItems', () => {
 
   it('empty lines array → "Ничего не выбрано"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, []);
+    const result = exchangeItems(inv, 10, [], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -368,7 +379,7 @@ describe('exchangeItems', () => {
 
   it('qty 1.5 → "Неверное количество"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 1.5 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 1.5 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -378,7 +389,7 @@ describe('exchangeItems', () => {
 
   it('buy unknown type "nope" → "Нет в продаже"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'nope', qty: 1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'nope', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -388,7 +399,7 @@ describe('exchangeItems', () => {
 
   it('buy "gem" → "Нет в продаже"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'gem', qty: 1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'gem', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -399,7 +410,7 @@ describe('exchangeItems', () => {
   it('sell more than owned → "Недостаточно предметов для продажи"', () => {
     const inv = emptyInventory();
     inv[0] = { itemType: 'hat', count: 1 };
-    const result = exchangeItems(inv, 10, [{ itemType: 'hat', qty: -3 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'hat', qty: -3 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -409,7 +420,7 @@ describe('exchangeItems', () => {
 
   it('insufficient gold: net 4 > gold 3 → "Недостаточно золота"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 3, [{ itemType: 'seeds', qty: 1 }]);
+    const result = exchangeItems(inv, 3, [{ itemType: 'seeds', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -420,7 +431,7 @@ describe('exchangeItems', () => {
   it('net < 0 (offset): gold 3, [{seeds,1},{hat,-1}] at inv hat×1 → ok, net -1, gold 4', () => {
     const inv = emptyInventory();
     inv[0] = { itemType: 'hat', count: 1 };
-    const result = exchangeItems(inv, 3, [{ itemType: 'seeds', qty: 1 }, { itemType: 'hat', qty: -1 }]);
+    const result = exchangeItems(inv, 3, [{ itemType: 'seeds', qty: 1 }, { itemType: 'hat', qty: -1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -436,7 +447,7 @@ describe('exchangeItems', () => {
     for (let i = 0; i < 36; i++) {
       inv[i] = { itemType: 'bread', count: 10 };
     }
-    const result = exchangeItems(inv, 100, [{ itemType: 'rope', qty: 1 }]);
+    const result = exchangeItems(inv, 100, [{ itemType: 'rope', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -452,7 +463,7 @@ describe('exchangeItems', () => {
     }
     inv[35] = { itemType: 'seeds', count: 10 };
 
-    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: -10 }, { itemType: 'pie', qty: 1 }]);
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: -10 }, { itemType: 'pie', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -460,9 +471,9 @@ describe('exchangeItems', () => {
     }
   });
 
-  it('error response has only {ok:false, error} — no inventory/gold fields', () => {
+  it('error response has only {ok:false, error} — no inventory/gold/stock fields', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'nope', qty: 1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'nope', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     expect('inventory' in result).toBe(false);
@@ -478,7 +489,7 @@ describe('exchangeItems', () => {
     const goldBefore = 10;
     const invBefore = JSON.stringify(inv);
 
-    exchangeItems(inv, goldBefore, [{ itemType: 'nope', qty: 1 }]);
+    exchangeItems(inv, goldBefore, [{ itemType: 'nope', qty: 1 }], AMPLE_STOCK);
 
     expect(JSON.stringify(inv)).toBe(invBefore);
   });
@@ -488,7 +499,7 @@ describe('exchangeItems', () => {
     const goldBefore = 10;
     const invBefore = JSON.stringify(inv);
 
-    exchangeItems(inv, goldBefore, [{ itemType: 'seeds', qty: 1 }]);
+    exchangeItems(inv, goldBefore, [{ itemType: 'seeds', qty: 1 }], AMPLE_STOCK);
 
     expect(JSON.stringify(inv)).toBe(invBefore);
     expect(goldBefore).toBe(10);
@@ -503,7 +514,7 @@ describe('exchangeItems', () => {
     inv[35] = { itemType: 'hat', count: 1 };
 
     // Sell hat (frees cell) + buy 1 pie
-    const result = exchangeItems(inv, 10, [{ itemType: 'hat', qty: -1 }, { itemType: 'pie', qty: 1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'hat', qty: -1 }, { itemType: 'pie', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -515,7 +526,7 @@ describe('exchangeItems', () => {
 
   it('qty < 0 for sellable item not owned → "Недостаточно предметов для продажи"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'gem', qty: -1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'gem', qty: -1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -525,12 +536,109 @@ describe('exchangeItems', () => {
 
   it('qty < 0 for non-sellable (coin, value=0) → "Не продаётся"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 10, [{ itemType: 'coin', qty: -1 }]);
+    const result = exchangeItems(inv, 10, [{ itemType: 'coin', qty: -1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toBe('Не продаётся');
     }
+  });
+
+  // ── Stock interaction tests ──
+
+  it('buy: stock decreases — buy 3 seeds (stock 10→7)', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 10 }];
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 3 }], stock);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.stock).toHaveLength(1);
+      expect(result.stock[0].itemType).toBe('seeds');
+      expect(result.stock[0].count).toBe(7);
+    }
+  });
+
+  it('buy more than stock → "В лавке недостаточно товара"', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 3 }];
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 5 }], stock);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('В лавке недостаточно товара');
+    }
+  });
+
+  it('successful buy: original stock array not mutated', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 10 }];
+    const stockBefore = JSON.stringify(stock);
+    const inv = emptyInventory();
+
+    exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 2 }], stock);
+
+    expect(JSON.stringify(stock)).toBe(stockBefore);
+  });
+
+  it('sell adds missing itemType to stock: sell hat (not in stock) → {hat,1}', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 5 }];
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = exchangeItems(inv, 0, [{ itemType: 'hat', qty: -1 }], stock);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.stock).toHaveLength(2);
+      expect(result.stock.find((e) => e.itemType === 'hat')).toEqual({ itemType: 'hat', count: 1 });
+    }
+  });
+
+  it('mixed buy+sell: stock seeds 5→3, hat +1', () => {
+    const stock: ShopStockEntry[] = [
+      { itemType: 'seeds', count: 5 },
+      { itemType: 'hat', count: 2 },
+    ];
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 2 }, { itemType: 'hat', qty: -1 }], stock);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const seeds = result.stock.find((e) => e.itemType === 'seeds');
+      const hat = result.stock.find((e) => e.itemType === 'hat');
+      expect(seeds?.count).toBe(3);
+      expect(hat?.count).toBe(3);
+    }
+  });
+
+  it('error (insufficient gold): no stock field in result', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 10 }];
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 2, [{ itemType: 'seeds', qty: 1 }], stock);
+
+    expect(result.ok).toBe(false);
+    expect('stock' in result).toBe(false);
+  });
+
+  it('error (no space): no stock field in result', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 10 }];
+    const inv = emptyInventory();
+    for (let i = 0; i < 36; i++) {
+      inv[i] = { itemType: 'bread', count: 10 };
+    }
+    const result = exchangeItems(inv, 100, [{ itemType: 'seeds', qty: 1 }], stock);
+
+    expect(result.ok).toBe(false);
+    expect('stock' in result).toBe(false);
+  });
+
+  it('error (insufficient stock): no stock field in result', () => {
+    const stock: ShopStockEntry[] = [{ itemType: 'seeds', count: 2 }];
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 5 }], stock);
+
+    expect(result.ok).toBe(false);
+    expect('stock' in result).toBe(false);
   });
 });
 

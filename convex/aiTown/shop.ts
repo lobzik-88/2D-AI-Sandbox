@@ -185,8 +185,9 @@ export function exchangeItems(
   inv: Inventory,
   gold: number,
   lines: ExchangeLine[],
+  stock: ShopStockEntry[],
 ):
-  | { ok: true; inventory: Inventory; gold: number; paid: number; earned: number; net: number }
+  | { ok: true; inventory: Inventory; gold: number; paid: number; earned: number; net: number; stock: ShopStockEntry[] }
   | { ok: false; error: string } {
 
   // 1. Validate all qty are integers before anything else
@@ -213,13 +214,16 @@ export function exchangeItems(
     return { ok: false, error: 'Ничего не выбрано' };
   }
 
-  // 3. Validate buy lines (>0), compute paid
+  // 3. Validate buy lines (>0), check stock, compute paid
   const buyLines: ExchangeLine[] = [];
   for (const line of deduped) {
     if (line.qty > 0) {
       const price = buyPrice(line.itemType);
       if (price === undefined) {
         return { ok: false, error: 'Нет в продаже' };
+      }
+      if (stockOf(stock, line.itemType) < line.qty) {
+        return { ok: false, error: 'В лавке недостаточно товара' };
       }
       buyLines.push({ itemType: line.itemType, qty: line.qty });
     }
@@ -281,6 +285,23 @@ export function exchangeItems(
     workingInv = addResult.inventory;
   }
 
+  // 8. Update stock: copy, decrease for buys, increase for sells
+  const workingStock: ShopStockEntry[] = stock.map((e) => ({ ...e }));
+  for (const line of buyLines) {
+    const entry = workingStock.find((e) => e.itemType === line.itemType);
+    if (entry) {
+      entry.count -= line.qty;
+    }
+  }
+  for (const line of sellLines) {
+    const entry = workingStock.find((e) => e.itemType === line.itemType);
+    if (entry) {
+      entry.count += -line.qty;
+    } else {
+      workingStock.push({ itemType: line.itemType, count: -line.qty });
+    }
+  }
+
   return {
     ok: true,
     inventory: workingInv,
@@ -288,5 +309,6 @@ export function exchangeItems(
     paid,
     earned,
     net,
+    stock: workingStock,
   };
 }
