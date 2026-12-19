@@ -219,11 +219,12 @@ describe('canStartCraft', () => {
     const recipe = getRecipe('stone_knife_1');
     expect(recipe).toBeDefined();
     if (!recipe) return;
-    // All 36 cells occupied with stone — material check passes, but no cell for capsule
-    const inv: Inventory = [];
-    for (let i = 0; i < INVENTORY_SIZE; i++) {
-      inv.push({ itemType: 'stone', count: 1 });
-    }
+    // 36 cells fully occupied: stone×5 + 35 cells gem×1 (per acceptance criteria)
+    // Material check passes (5 ≥ 2), but no empty cell for capsule
+    const inv: Inventory = [
+      { itemType: 'stone', count: 5 },
+      ...Array<Inventory[number]>(35).fill(null).map((_, i) => ({ itemType: 'gem', count: 1 }) as Inventory[number]),
+    ];
     const result = canStartCraft(inv, {}, recipe);
     expect(result).toEqual({ ok: false, error: 'Нет места в инвентаре' });
   });
