@@ -38,6 +38,20 @@ export const serializedShop = {
 };
 export type SerializedShop = ObjectType<typeof serializedShop>;
 
+const tradeOffer = v.object({ items: v.array(v.object({ itemType: v.string(), count: v.number() })), gold: v.number() });
+
+export const serializedTrade = {
+  id: v.string(),
+  aId: v.string(),
+  bId: v.string(),
+  aOffer: tradeOffer,
+  bOffer: tradeOffer,
+  aConfirmed: v.boolean(),
+  bConfirmed: v.boolean(),
+  created: v.number(),
+};
+export type SerializedTrade = ObjectType<typeof serializedTrade>;
+
 export const serializedWorld = {
   nextId: v.number(),
   conversations: v.array(v.object(serializedConversation)),
@@ -47,6 +61,7 @@ export const serializedWorld = {
   items: v.optional(v.array(v.object(serializedWorldItem))),
   objects: v.optional(v.array(v.object(serializedWorldObject))),
   shops: v.optional(v.array(v.object(serializedShop))),
+  trades: v.optional(v.array(v.object(serializedTrade))),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -59,6 +74,7 @@ export class World {
   items: SerializedWorldItem[];
   objects: SerializedWorldObject[];
   shops: SerializedShop[];
+  trades: SerializedTrade[];
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -70,6 +86,7 @@ export class World {
     this.items = serialized.items ?? [];
     this.objects = serialized.objects ?? [];
     this.shops = serialized.shops ?? [];
+    this.trades = serialized.trades ?? [];
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -98,6 +115,7 @@ export class World {
       items: this.items,
       objects: this.objects,
       shops: this.shops,
+      trades: this.trades,
     };
   }
 }
