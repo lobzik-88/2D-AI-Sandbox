@@ -2,6 +2,8 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
+import { getRecipe } from './aiTown/crafting';
+import { INVENTORY_SIZE } from './aiTown/inventory';
 import {
   DEFAULT_NAME,
   ENGINE_ACTION_DURATION,
@@ -338,6 +340,25 @@ export const humanCraft = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
+
+    // Validate recipe exists.
+    const recipe = getRecipe(args.recipeId);
+    if (!recipe) {
+      throw new ConvexError('Неизвестный рецепт');
+    }
+
+    // Validate cellIndex bounds and capsule match (continue-craft path).
+    if (args.cellIndex != null) {
+      if (args.cellIndex < 0 || args.cellIndex >= INVENTORY_SIZE) {
+        throw new ConvexError('Неверный индекс клетки');
+      }
+      const inv = (human as any).inventory ?? [];
+      const cellItem = inv[args.cellIndex];
+      if (!cellItem || !cellItem.capsule || cellItem.capsule.recipeId !== args.recipeId) {
+        throw new ConvexError('В этой клетке нет заготовки этого рецепта');
+      }
+    }
+
     return await insertInput(ctx, args.worldId, 'craft', { playerId: human.id, recipeId: args.recipeId, cellIndex: args.cellIndex });
   },
 });
