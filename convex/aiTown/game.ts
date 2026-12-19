@@ -14,6 +14,7 @@ import { Location, locationFields, playerLocation } from './location';
 import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
+import { pruneTrades } from './trading';
 import {
   AbstractGame,
   EngineUpdate,
@@ -184,6 +185,10 @@ export class Game extends AbstractGame {
   }
 
   tick(now: number) {
+    const positions = new Map<string, { x: number; y: number }>();
+    for (const p of this.world.players.values()) positions.set(p.id, p.position);
+    this.world.trades = pruneTrades(this.world.trades, positions);
+
     for (const player of this.world.players.values()) {
       player.tick(this, now);
     }

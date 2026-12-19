@@ -9,6 +9,7 @@ import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCaps
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
+import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades } from './trading';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -24,6 +25,7 @@ interface ItemInputsGame {
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
+    trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
@@ -437,6 +439,177 @@ export const itemInputs = {
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
       }
+      return null;
+    },
+  },
+
+  openTrade: {
+    args: {
+      playerId,
+      targetId: v.string(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; targetId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+
+      const target = game.world.players.get(parseGameId('players', args.targetId));
+      if (!target) {
+        throw new Error('Собеседник не найден');
+      }
+      if (args.targetId === player.id) {
+        throw new Error('Нельзя обменяться с собой');
+      }
+      if (distance(player.position, target.position) > TRADE_DISTANCE) {
+        throw new Error('Слишком далеко');
+      }
+
+      const trades = game.world.trades ??= [];
+      const alreadyInTrade = trades.find(
+        (t) => t.aId === player.id || t.bId === player.id,
+      );
+      if (alreadyInTrade) {
+        throw new Error('Вы уже в обмене');
+      }
+      const targetInTrade = trades.find(
+        (t) => t.aId === args.targetId || t.bId === args.targetId,
+      );
+      if (targetInTrade) {
+        throw new Error('Собеседник занят обменом');
+      }
+
+      const now = _now;
+      const newTrade = {
+        id: game.allocId('trades'),
+        aId: player.id,
+        bId: args.targetId,
+        aOffer: emptyOffer(),
+        bOffer: emptyOffer(),
+        aConfirmed: false,
+        bConfirmed: false,
+        created: now,
+      };
+      trades.push(newTrade);
+      return null;
+    },
+  },
+
+  setTradeOffer: {
+    args: {
+      playerId,
+      tradeId: v.string(),
+      items: v.array(v.object({ itemType: v.string(), count: v.number() })),
+      gold: v.number(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; tradeId: string; items: Array<{ itemType: string; count: number }>; gold: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+
+      const trades = game.world.trades ??= [];
+      const trade = trades.find((t) => t.id === args.tradeId);
+      if (!trade) {
+        throw new Error('Сделка не найдена');
+      }
+      const side = trade.aId === player.id ? 'a' : trade.bId === player.id ? 'b' : null;
+      if (side === null) {
+        throw new Error('Вы не участник сделки');
+      }
+
+      const r = setTradeOfferFn(trade, side, { items: args.items, gold: args.gold }, player.inventory, player.gold ?? 0);
+      if (!r.ok) {
+        throw new Error(r.error);
+      }
+      const idx = trades.findIndex((t) => t.id === args.tradeId);
+      trades[idx] = r.trade;
+      return null;
+    },
+  },
+
+  confirmTrade: {
+    args: {
+      playerId,
+      tradeId: v.string(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; tradeId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+
+      const trades = game.world.trades ??= [];
+      const trade = trades.find((t) => t.id === args.tradeId);
+      if (!trade) {
+        throw new Error('Сделка не найдена');
+      }
+      const side = trade.aId === player.id ? 'a' : trade.bId === player.id ? 'b' : null;
+      if (side === null) {
+        throw new Error('Вы не участник сделки');
+      }
+
+      const t = setTradeConfirmedFn(trade, side, true);
+      if (!isReadyToSettle(t)) {
+        const idx = trades.findIndex((tr) => tr.id === args.tradeId);
+        trades[idx] = t;
+        return null;
+      }
+
+      const players = game.world.players;
+      const a = players.get(t.aId);
+      const b = players.get(t.bId);
+      if (!a || !b) {
+        const idx = trades.findIndex((tr) => tr.id === args.tradeId);
+        trades.splice(idx, 1);
+        throw new Error('Собеседник ушёл');
+      }
+
+      const r = settleTrade(t, a.inventory, a.gold ?? 0, b.inventory, b.gold ?? 0);
+      if (!r.ok) {
+        const idx = trades.findIndex((tr) => tr.id === args.tradeId);
+        trades[idx] = { ...t, aConfirmed: false, bConfirmed: false };
+        throw new Error(r.error);
+      }
+      a.inventory = r.aInv;
+      a.gold = r.aGold;
+      b.inventory = r.bInv;
+      b.gold = r.bGold;
+      const idx = trades.findIndex((tr) => tr.id === args.tradeId);
+      trades.splice(idx, 1);
+      return null;
+    },
+  },
+
+  cancelTrade: {
+    args: {
+      playerId,
+      tradeId: v.string(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; tradeId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+
+      const trades = game.world.trades ??= [];
+      const trade = trades.find((t) => t.id === args.tradeId);
+      if (!trade) {
+        throw new Error('Сделка не найдена');
+      }
+      if (trade.aId !== player.id && trade.bId !== player.id) {
+        throw new Error('Вы не участник сделки');
+      }
+      const idx = trades.findIndex((t) => t.id === args.tradeId);
+      trades.splice(idx, 1);
       return null;
     },
   },

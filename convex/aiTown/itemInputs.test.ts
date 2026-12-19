@@ -3,7 +3,7 @@ import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
 import { getRecipe } from './crafting';
 
-const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft } = itemInputs;
+const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, openTrade, setTradeOffer, confirmTrade, cancelTrade } = itemInputs;
 
 interface MiniGame {
   world: {
@@ -11,6 +11,7 @@ interface MiniGame {
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
+    trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
@@ -48,6 +49,7 @@ function makeGame(
           ],
         },
       ],
+      trades: [],
     },
     worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
     allocId: () => 'i:99',
