@@ -21,6 +21,7 @@ describe('CLIENT_INPUT_NAMES', () => {
       'spawnItem',
       'pickUpItem',
       'dropItem',
+      'dropGold',
       'sellItem',
       'earnGold',
       'finishDoSomething',

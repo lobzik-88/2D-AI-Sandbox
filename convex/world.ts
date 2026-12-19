@@ -235,6 +235,19 @@ export const humanDropItem = mutation({
   },
 });
 
+export const humanDropGold = mutation({
+  args: { worldId: v.id('worlds'), amount: v.number(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'dropGold', { playerId: human.id, amount: args.amount });
+  },
+});
+
 export const humanEquipItem = mutation({
   args: { worldId: v.id('worlds'), cellIndex: v.number(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
