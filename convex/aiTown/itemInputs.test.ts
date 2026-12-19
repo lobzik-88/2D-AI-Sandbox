@@ -2,7 +2,7 @@ import { Player } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE } from './inventory';
 
-const { pickUpItem, dropItem, equipItem, unequipItem, sellItem, enqueueTasks, trade } = itemInputs;
+const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, enqueueTasks, trade } = itemInputs;
 
 interface MiniGame {
   world: {
@@ -431,5 +431,173 @@ describe('trade', () => {
     game.world.objects = [{ id: 'shop-1', kind: 'shop', position: { x: 10, y: 10 } }];
     expect(() => trade.handler(game, 0, { playerId: 'p:1', objectId: 'unknown' }))
       .toThrow('Object not found: unknown');
+  });
+});
+
+describe('pickUpItem — coin', () => {
+  it('adds coin count to gold, removes item, inventory untouched', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    // Fill inventory completely
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      fillCell(player, i, 'bread', 10);
+    }
+    game.world.items.push({
+      id: 'i:1',
+      type: 'coin',
+      position: { x: 2.5, y: 2 },
+      count: 7,
+    });
+    expect(() => pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' })).not.toThrow();
+    expect(player.gold).toBe(17);
+    expect(game.world.items).toHaveLength(0);
+    expect(player.inventory[0]).not.toBeNull(); // inventory unchanged
+  });
+
+  it('pickUp coin with count:1', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    game.world.items.push({
+      id: 'i:1',
+      type: 'coin',
+      position: { x: 2.5, y: 2 },
+    });
+    pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' });
+    expect(player.gold).toBe(1);
+    expect(game.world.items).toHaveLength(0);
+  });
+});
+
+describe('dropGold', () => {
+  it('creates a coin pile on own tile', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 12;
+    dropGold.handler(game, 0, { playerId: 'p:1', amount: 5 });
+    expect(player.gold).toBe(7);
+    expect(game.world.items).toEqual([
+      { id: 'i:99', type: 'coin', position: { x: 2, y: 2 }, count: 5 },
+    ]);
+  });
+
+  it('adds to existing coin pile on own tile', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 20;
+    game.world.items.push({
+      id: 'i:1',
+      type: 'coin',
+      position: { x: 2, y: 2 },
+      count: 5,
+    });
+    dropGold.handler(game, 0, { playerId: 'p:1', amount: 8 });
+    expect(player.gold).toBe(12);
+    expect(game.world.items).toEqual([
+      { id: 'i:1', type: 'coin', position: { x: 2, y: 2 }, count: 13 },
+    ]);
+  });
+
+  it('splits across cells: dropGold 105 → 100 own + 5 next', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 200;
+    dropGold.handler(game, 0, { playerId: 'p:1', amount: 105 });
+    expect(player.gold).toBe(95);
+    expect(game.world.items).toHaveLength(2);
+    const onOwn = game.world.items.find((i) => i.position.x === 2 && i.position.y === 2);
+    const onNext = game.world.items.find((i) => i.position.x === 2 && i.position.y === 1);
+    expect(onOwn).toBeDefined();
+    expect(onOwn!.count).toBe(100);
+    expect(onNext).toBeDefined();
+    expect(onNext!.count).toBe(5);
+  });
+
+  it('fills existing coin stack up to 100, remainder on next cell', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 150;
+    game.world.items.push({
+      id: 'i:1',
+      type: 'coin',
+      position: { x: 2, y: 2 },
+      count: 60,
+    });
+    dropGold.handler(game, 0, { playerId: 'p:1', amount: 70 });
+    expect(player.gold).toBe(80);
+    expect(game.world.items).toHaveLength(2);
+    const stack = game.world.items.find((i) => i.id === 'i:1');
+    const next = game.world.items.find((i) => i.id !== 'i:1');
+    expect(stack).toBeDefined();
+    expect(stack!.count).toBe(100);
+    expect(next).toBeDefined();
+    expect(next!.count).toBe(30);
+  });
+
+  it('throws on insufficient gold', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 3;
+    expect(() => dropGold.handler(game, 0, { playerId: 'p:1', amount: 5 }))
+      .toThrow('Недостаточно золота');
+    expect(player.gold).toBe(3);
+    expect(game.world.items).toHaveLength(0);
+  });
+
+  it('throws on amount 0', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    expect(() => dropGold.handler(game, 0, { playerId: 'p:1', amount: 0 }))
+      .toThrow('Неверное количество');
+  });
+
+  it('throws on negative amount', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    expect(() => dropGold.handler(game, 0, { playerId: 'p:1', amount: -1 }))
+      .toThrow('Неверное количество');
+  });
+
+  it('throws on non-integer amount', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    expect(() => dropGold.handler(game, 0, { playerId: 'p:1', amount: 1.5 }))
+      .toThrow('Неверное количество');
+  });
+
+  it('throws when all 9 candidate cells full (other types or full coin stacks)', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.gold = 50;
+    // Fill all 9 candidate tiles: 8 with other types + 1 full coin stack
+    const types = ['bread', 'hat', 'sword', 'shield', 'potion', 'ring', 'boots', 'gem'];
+    const positions = [
+      { x: 2, y: 2 }, { x: 2, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 2 },
+      { x: 3, y: 3 }, { x: 2, y: 3 }, { x: 1, y: 3 }, { x: 1, y: 2 },
+      { x: 1, y: 1 },
+    ];
+    for (let i = 0; i < 8; i++) {
+      game.world.items.push({
+        id: `i:1${i}`,
+        type: types[i],
+        position: positions[i],
+        count: 1,
+      });
+    }
+    // Full coin stack on one cell
+    game.world.items.push({
+      id: 'i:88',
+      type: 'coin',
+      position: positions[8],
+      count: 100,
+    });
+    expect(() => dropGold.handler(game, 0, { playerId: 'p:1', amount: 5 }))
+      .toThrow('Нет места, чтобы выбросить монеты');
+    expect(player.gold).toBe(50);
+    expect(game.world.items).toHaveLength(9);
   });
 });

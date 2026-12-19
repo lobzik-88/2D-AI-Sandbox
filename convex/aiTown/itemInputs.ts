@@ -45,6 +45,13 @@ export const itemInputs = {
       if (distance(player.position, item.position) > MAX_PICKUP_DISTANCE) {
         throw new Error('Player too far from item');
       }
+      // Coins go to gold wallet, not inventory
+      if (item.type === 'coin') {
+        player.gold = (player.gold ?? 0) + (item.count ?? 1);
+        const idx = game.world.items.findIndex((i) => i.id === args.itemId);
+        game.world.items.splice(idx, 1);
+        return null;
+      }
       const count = item.count ?? 1;
       const res = addItemsToInventory(player.inventory, item.type, count);
       if (res.added === 0) {
@@ -141,6 +148,90 @@ export const itemInputs = {
       // Stack into existing target (newly created items already have count: 1)
       if (!isNew) {
         targetItem.count = (targetItem.count ?? 1) + 1;
+      }
+
+      return null;
+    },
+  },
+
+  dropGold: {
+    args: {
+      playerId,
+      amount: v.number(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; amount: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+
+      const amount = args.amount;
+      if (!Number.isInteger(amount) || amount < 1) {
+        throw new Error('Неверное количество');
+      }
+      if ((player.gold ?? 0) < amount) {
+        throw new Error('Недостаточно золота');
+      }
+
+      // Candidate tiles: own tile + clockwise ring starting from above
+      const px = Math.floor(player.position.x);
+      const py = Math.floor(player.position.y);
+      const candidates = [
+        { x: px, y: py },
+        { x: px, y: py - 1 },
+        { x: px + 1, y: py - 1 },
+        { x: px + 1, y: py },
+        { x: px + 1, y: py + 1 },
+        { x: px, y: py + 1 },
+        { x: px - 1, y: py + 1 },
+        { x: px - 1, y: py },
+        { x: px - 1, y: py - 1 },
+      ];
+
+      const COIN_STACK_LIMIT = 100;
+
+      // Build drop plan atomically
+      let remaining = amount;
+      const plan: Array<{ tileIndex: number; amount: number }> = [];
+
+      for (let i = 0; i < candidates.length && remaining > 0; i++) {
+        const existing = game.world.items.find(
+          (it) => it.position.x === candidates[i].x && it.position.y === candidates[i].y,
+        );
+        if (existing === undefined) {
+          const add = Math.min(remaining, COIN_STACK_LIMIT);
+          plan.push({ tileIndex: i, amount: add });
+          remaining -= add;
+        } else if (existing.type === 'coin' && (existing.count ?? 0) < COIN_STACK_LIMIT) {
+          const space = COIN_STACK_LIMIT - (existing.count ?? 0);
+          const add = Math.min(remaining, space);
+          plan.push({ tileIndex: i, amount: add });
+          remaining -= add;
+        }
+      }
+
+      if (remaining > 0) {
+        throw new Error('Нет места, чтобы выбросить монеты');
+      }
+
+      // Apply plan
+      player.gold -= amount;
+      for (const step of plan) {
+        const c = candidates[step.tileIndex];
+        const existing = game.world.items.find(
+          (it) => it.position.x === c.x && it.position.y === c.y,
+        );
+        if (existing === undefined) {
+          game.world.items.push({
+            id: game.allocId('items'),
+            type: 'coin',
+            position: { x: c.x, y: c.y },
+            count: step.amount,
+          });
+        } else {
+          existing.count = (existing.count ?? 0) + step.amount;
+        }
       }
 
       return null;
