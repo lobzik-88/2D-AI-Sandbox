@@ -5,7 +5,6 @@ import { Id } from '../../convex/_generated/dataModel';
 import { GameId } from '../../convex/aiTown/ids';
 import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
-import { distance } from '../../convex/util/geometry';
 import type { Player } from '../../convex/aiTown/player';
 import type { Inventory, InventoryCell } from '../../convex/aiTown/inventory';
 import { getPlayerToken } from '../playerToken';
@@ -158,18 +157,13 @@ export default function InventoryPanel({
   const handlePickUp = async () => {
     if (!selectedGroundItem) return;
     if (!currentPlayer) return;
-    const dist = distance(currentPlayer.position, selectedGroundItem.position);
-    if (dist > 1.5) {
-      return; // show "далеко" instead of calling
+    try {
+      await pickUpItem({ worldId, itemId: selectedGroundItem.id, token: getPlayerToken() });
+    } catch (err) {
+      console.warn('Pickup failed:', err);
     }
-    await pickUpItem({ worldId, itemId: selectedGroundItem.id, token: getPlayerToken() });
     onCloseGroundItem?.();
   };
-
-  const pickupDistance = selectedGroundItem && currentPlayer
-    ? distance(currentPlayer.position, selectedGroundItem.position)
-    : Infinity;
-  const pickupInRange = pickupDistance <= 1.5;
 
   // --- Render helper: action buttons for a selected cell ---
   const renderCellActions = () => {
@@ -294,18 +288,10 @@ export default function InventoryPanel({
             <span>{getItemType(selectedGroundItem.type)?.emoji ?? '?'}</span>
             <span>{getItemType(selectedGroundItem.type)?.name ?? selectedGroundItem.type}</span>
           </div>
-          {!pickupInRange && (
-            <div className="text-xs text-amber-400 mb-1">Далеко — подойди ближе</div>
-          )}
           <div className="flex gap-1">
             <button
-              className={`${BTN_CLASS} ${
-                pickupInRange
-                  ? 'bg-amber-600 hover:bg-amber-500 border-amber-800 text-white'
-                  : 'bg-brown-600 text-brown-400 cursor-not-allowed'
-              }`}
+              className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
               onClick={handlePickUp}
-              disabled={!pickupInRange}
             >
               Подобрать
             </button>
