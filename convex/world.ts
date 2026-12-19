@@ -8,6 +8,7 @@ import {
   IDLE_WORLD_TIMEOUT,
   WORLD_HEARTBEAT_INTERVAL,
 } from './constants';
+import { SHOP_APPROACH } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
 import { kickEngine, startEngine, stopEngine } from './aiTown/main';
@@ -182,13 +183,38 @@ export const humanPickUpItem = mutation({
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
-      : undefined;
-    if (!human) {
-      const latest = latestHumanPlayer(world);
-      if (!latest) throw new ConvexError('No human player in the world');
-      return await insertInput(ctx, args.worldId, 'pickUpItem', { playerId: latest.id, itemId: args.itemId });
-    }
-    return await insertInput(ctx, args.worldId, 'pickUpItem', { playerId: human.id, itemId: args.itemId });
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const item = (world.items ?? []).find((i: { id: string; position: { x: number; y: number } }) => i.id === args.itemId);
+    if (!item) return null;
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: Math.floor(item.position.x), y: Math.floor(item.position.y) },
+        { kind: 'pick_up', itemId: args.itemId },
+      ],
+    });
+  },
+});
+
+export const humanTrade = mutation({
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const shop = (world.objects ?? []).find((o: { kind: string; id: string }) => o.kind === 'shop');
+    if (!shop) return null;
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: SHOP_APPROACH.x, y: SHOP_APPROACH.y },
+        { kind: 'trade', objectId: shop.id },
+      ],
+    });
   },
 });
 

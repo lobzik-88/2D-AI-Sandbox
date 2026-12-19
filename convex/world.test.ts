@@ -27,6 +27,8 @@ describe('CLIENT_INPUT_NAMES', () => {
       'createAgent',
       'rememberConversation',
       'agentSendMessage',
+      'enqueueTasks',
+      'trade',
     ];
     for (const name of forbidden) {
       expect(CLIENT_INPUT_NAMES).not.toContain(name);
