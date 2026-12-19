@@ -269,7 +269,6 @@ export default function InventoryPanel({
 
   // --- Centre cell: emoji + outfit ---
   const outfitEquipped = !!player.equipment['outfit'];
-  const outfitItemType = outfitEquipped ? getItemType(player.equipment['outfit'] ?? '') : undefined;
   const isCentreSelected = selected?.kind === 'slot' && selected.slot === 'outfit';
 
   return (
@@ -354,16 +353,10 @@ export default function InventoryPanel({
         {/* Centre cell — outfit slot with emoji portrait */}
         <div
           className={`${CENTRE_CELL} ${isCentreSelected ? 'ring-2 ring-amber-500' : ''}`}
-          title="Одежда"
+          title="Тело"
           onClick={() => handleSlotClick('outfit')}
         >
-          <span className="text-4xl sm:text-5xl">🧍</span>
-          {/* Outfit corner badge */}
-          {outfitEquipped && (
-            <span className="absolute top-1 right-1 text-lg" title={outfitItemType?.name ?? 'Одежда'}>
-              {outfitItemType?.emoji ?? '👕'}
-            </span>
-          )}
+          <span className="text-4xl sm:text-5xl">{outfitEquipped ? '🕴' : '🧍'}</span>
         </div>
         {renderEquipSlot('rightHand', true)}
 
