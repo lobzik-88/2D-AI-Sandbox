@@ -2,22 +2,21 @@ import { ITEM_TYPES, getItemType, stackLimitFor, DEFAULT_STACK_LIMIT } from './i
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 25 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(25);
+  it('has exactly 26 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(26);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(25);
+    expect(unique.size).toBe(26);
   });
 
-  it('every item has non-empty name, emoji, description and value > 0', () => {
+  it('every item has non-empty name, emoji, description', () => {
     for (const item of ITEM_TYPES) {
       expect(item.name.length).toBeGreaterThan(0);
       expect(item.emoji.length).toBeGreaterThan(0);
       expect(item.description.length).toBeGreaterThan(0);
-      expect(item.value).toBeGreaterThan(0);
     }
   });
 
@@ -41,6 +40,18 @@ describe('ITEM_TYPES catalog', () => {
     for (const item of nonGearNonTool) {
       expect(item.equipSlot).toBeUndefined();
     }
+  });
+
+  it('under_crafting capsule item is defined', () => {
+    const capsule = getItemType('under_crafting');
+    expect(capsule).toBeDefined();
+    expect(capsule!.id).toBe('under_crafting');
+    expect(capsule!.name).toBe('Капсула крафта');
+    expect(capsule!.kind).toBe('material');
+    expect(capsule!.emoji).toBe('🛠️');
+    expect(capsule!.value).toBe(0);
+    expect(capsule!.stackLimit).toBe(1);
+    expect(capsule!.equipSlot).toBeUndefined();
   });
 });
 

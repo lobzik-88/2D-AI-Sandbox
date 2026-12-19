@@ -62,6 +62,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'hoe_2', name: 'Мотыга 2', kind: 'tool', emoji: '⛏️', description: 'Крепкая мотыга', value: 16, grade: 2, equipSlot: 'rightHand' },
   { id: 'stone_knife_1', name: 'Каменный нож 1', kind: 'tool', emoji: '🔪', description: 'Острый каменный нож', value: 4, grade: 1, equipSlot: 'rightHand' },
   { id: 'stone_knife_2', name: 'Каменный нож 2', kind: 'tool', emoji: '🔪', description: 'Крепкий каменный нож', value: 8, grade: 2, equipSlot: 'rightHand' },
+  { id: 'under_crafting', name: 'Капсула крафта', kind: 'material', emoji: '🛠️', description: 'Недоделанный предмет: рецепт, материалы и прогресс внутри', value: 0, stackLimit: 1 },
 ];
 
 export function getItemType(id: string): ItemType | undefined {
