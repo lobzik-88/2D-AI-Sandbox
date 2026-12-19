@@ -5,6 +5,7 @@ import { Id } from '../../convex/_generated/dataModel';
 import { getItemType } from '../../convex/aiTown/itemTypes';
 import { sellPrice } from '../../convex/aiTown/shop';
 import { getPlayerToken } from '../playerToken';
+import { ZONES, findZoneAt } from '../../data/zones';
 import { ServerGame } from '../hooks/serverGame';
 import ExpandFromCenter from './ExpandFromCenter.tsx';
 
@@ -31,6 +32,7 @@ export default function ShopPopup({
   onClose: () => void;
 }) {
   const sellItem = useMutation(api.world.humanSellItem);
+  const trade = useMutation(api.world.humanTrade);
 
   const [sellItemArgs, setSellItemArgs] = useState<{ itemType: string; count: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +63,8 @@ export default function ShopPopup({
 
   const player = humanPlayer;
 
+  const inShop = findZoneAt(ZONES, Math.floor(player.position.x), Math.floor(player.position.y))?.kind === 'shop';
+
   // Aggregate inventory: itemType -> total count (preserve inventory order).
   const inventoryMap = new Map<string, number>();
   const seen = new Set<string>();
@@ -90,6 +94,15 @@ export default function ShopPopup({
     }
   };
 
+  const handleTrade = async () => {
+    setError(null);
+    try {
+      await trade({ worldId, token: getPlayerToken() });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Нельзя торговать');
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
@@ -110,39 +123,57 @@ export default function ShopPopup({
             <h2 className="font-display text-2xl tracking-wider mb-1">Лавка</h2>
             <div className="text-sm mb-4">Золото: {player.gold}</div>
 
-            {/* Inventory list */}
-            {inventoryEntries.length === 0 ? (
-              <div className="text-center text-brown-300 py-4">Нечего продавать</div>
+            {/* Empty state (player not at shop) or shop interface */}
+            {!inShop ? (
+              <>
+                <div className="text-center text-brown-300 py-4">
+                  Подойди к палатке-лавке и нажми «Торговать»
+                </div>
+                <button
+                  className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
+                  onClick={handleTrade}
+                >
+                  Торговать
+                </button>
+                {error && (
+                  <div className="mt-2 text-sm text-amber-400">{error}</div>
+                )}
+              </>
             ) : (
               <>
-                {inventoryEntries.map(([itemType, count]) => (
-                  <SellItemRow
-                    key={itemType}
-                    itemType={itemType}
-                    count={count}
-                    onSell={() => setSellItemArgs({ itemType, count })}
-                  />
-                ))}
+                {/* Inventory list */}
+                {inventoryEntries.length === 0 ? (
+                  <div className="text-center text-brown-300 py-4">Нечего продавать</div>
+                ) : (
+                  <>
+                    {inventoryEntries.map(([itemType, count]) => (
+                      <SellItemRow
+                        key={itemType}
+                        itemType={itemType}
+                        count={count}
+                        onSell={() => setSellItemArgs({ itemType, count })}
+                      />
+                    ))}
 
-                {/* Sell confirmation / error */}
-                {sellItemArgs && (
-                  <div className="mt-3 flex gap-1">
-                    <button
-                      className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
-                      onClick={handleSell}
-                    >
-                      Продать за {sellPrice(sellItemArgs.itemType) ?? 0} × {sellItemArgs.count}
-                    </button>
-                    <button
-                      className={BTN_CLASS}
-                      onClick={() => setSellItemArgs(null)}
-                    >
-                      Отмена
-                    </button>
-                  </div>
+                    {/* Sell confirmation / error */}
+                    {sellItemArgs && (
+                      <div className="mt-3 flex gap-1">
+                        <button
+                          className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
+                          onClick={handleSell}
+                        >
+                          Продать за {sellPrice(sellItemArgs.itemType) ?? 0} × {sellItemArgs.count}
+                        </button>
+                        <button
+                          className={BTN_CLASS}
+                          onClick={() => setSellItemArgs(null)}
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
-
-                {/* Error line */}
                 {error && (
                   <div className="mt-2 text-sm text-amber-400">{error}</div>
                 )}
