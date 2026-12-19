@@ -2,23 +2,27 @@ import { Player } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE } from './inventory';
 
-const { pickUpItem, dropItem, equipItem, unequipItem } = itemInputs;
+const { pickUpItem, dropItem, equipItem, unequipItem, sellItem } = itemInputs;
 
 interface MiniGame {
   world: {
     players: Map<any, Player>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
   };
+  worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
 }
 
-function makeGame(): MiniGame {
+function makeGame(
+  zoneKind: 'shop' | 'garden' | null = 'shop',
+): MiniGame {
   const player = new Player({
     id: 'p:1',
     lastInput: 0,
     position: { x: 2, y: 2 },
     facing: { dx: 1, dy: 0 },
     speed: 0,
+    gold: 0,
   });
   const players = new Map();
   players.set(player.id, player);
@@ -27,6 +31,7 @@ function makeGame(): MiniGame {
       players,
       items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
     },
+    worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
     allocId: () => 'i:99',
   };
 }
@@ -279,5 +284,67 @@ describe('unequipItem', () => {
     const game = makeGame();
     expect(() => unequipItem.handler(game, 0, { playerId: 'p:1', slot: 'boots' }))
       .toThrow('Unknown equipment slot: boots');
+  });
+});
+
+describe('sellItem', () => {
+  it('sells 1 bread inside shop zone: inventory bread×2→1, gold 0→3', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    fillCell(player, 0, 'bread', 2);
+    sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'bread', 2)).toBe(false);
+    expect(player.gold).toBe(3);
+  });
+
+  it('throws when outside shop zone', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'bread', 2);
+    expect(() => sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' }))
+      .toThrow('Вы не в лавке');
+    expect(player.gold).toBe(0);
+    expect(hasItemInGrid(player, 'bread', 2)).toBe(true);
+  });
+
+  it('throws when zone is undefined', () => {
+    const game = makeGame(null);
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'bread', 2);
+    expect(() => sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' }))
+      .toThrow('Вы не в лавке');
+  });
+
+  it('throws when not enough items', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    fillCell(player, 0, 'bread', 1);
+    expect(() => sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread', count: 2 }))
+      .toThrow('Недостаточно предметов');
+    expect(player.gold).toBe(0);
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+  });
+
+  it('sells 2 items with count: 2', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    fillCell(player, 0, 'bread', 2);
+    sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread', count: 2 });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(false);
+    expect(player.gold).toBe(6);
+  });
+
+  it('defaults count to 1', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    fillCell(player, 0, 'bread', 1);
+    sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(false);
+    expect(player.gold).toBe(3);
   });
 });
