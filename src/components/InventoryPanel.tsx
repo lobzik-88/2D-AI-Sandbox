@@ -327,8 +327,9 @@ export default function InventoryPanel({
               <input
                 ref={renameInputRef}
                 className="bg-brown-700 border border-brown-500 text-brown-100 font-display text-2xl sm:text-4xl tracking-wider px-1 py-0 rounded outline-none w-40"
-                defaultValue={renameValue}
+                value={renameValue}
                 maxLength={20}
+                onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent) => {
                   if (e.key === 'Enter') commitRename();
                 }}
