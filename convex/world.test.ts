@@ -31,6 +31,10 @@ describe('CLIENT_INPUT_NAMES', () => {
       'trade',
       'exchange',
       'craft',
+      'openTrade',
+      'setTradeOffer',
+      'confirmTrade',
+      'cancelTrade',
     ];
     for (const name of forbidden) {
       expect(CLIENT_INPUT_NAMES).not.toContain(name);
