@@ -91,6 +91,28 @@ export function shiftPlan(plan: AgentAction[]): { action: AgentAction; rest: Age
 }
 
 // ---------------------------------------------------------------------------
+// shortThought
+// ---------------------------------------------------------------------------
+
+/**
+ * Collapse whitespace/line-breaks to single spaces; if length ≤ max return as-is,
+ * otherwise cut at the last space within the first max characters and append `…`.
+ * If no space is found, slice hard at max and append `…`.
+ */
+export function shortThought(text: string, max: number = 60): string {
+  const collapsed = text.replace(/\s+/g, ' ');
+  if (collapsed.length <= max) {
+    return collapsed;
+  }
+  const truncated = collapsed.slice(0, max);
+  const lastSpace = truncated.lastIndexOf(' ');
+  if (lastSpace > 0) {
+    return truncated.slice(0, lastSpace) + '…';
+  }
+  return truncated + '…';
+}
+
+// ---------------------------------------------------------------------------
 // describeAction
 // ---------------------------------------------------------------------------
 
@@ -112,7 +134,7 @@ export function describeAction(action: AgentAction): string {
       return `выбрасывает ${action.itemType}`;
 
     case 'record_thought':
-      return action.text.slice(0, 60);
+      return shortThought(action.text);
 
     default:
       // TypeScript exhaustive switch, but satisfy the compiler

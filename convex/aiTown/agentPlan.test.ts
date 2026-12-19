@@ -3,6 +3,7 @@ import {
   parseStoredPlan,
   shiftPlan,
   describeAction,
+  shortThought,
 } from './agentPlan';
 import { MAX_ACTIONS_PER_PLAN } from './agentActions';
 import type { AgentAction } from './agentActions';
@@ -131,6 +132,47 @@ describe('shiftPlan', () => {
 });
 
 // ---------------------------------------------------------------------------
+// shortThought
+// ---------------------------------------------------------------------------
+
+describe('shortThought', () => {
+  it('returns short text unchanged', () => {
+    expect(shortThought('hello world')).toBe('hello world');
+  });
+
+  it('collapses multiple spaces and newlines', () => {
+    expect(shortThought('hello   world\n\nagain')).toBe('hello world again');
+  });
+
+  it('trims at last space and appends … for long text', () => {
+    const longText = 'Это очень длинная мысль персонажа которая должна быть обрезана по пробелу';
+    const result = shortThought(longText, 30);
+    expect(result.length).toBeLessThanOrEqual(31); // ≤ 30 chars + '…'
+    expect(result.endsWith('…')).toBe(true);
+    expect(result).not.toContain(longText.slice(30));
+  });
+
+  it('hard slice (no space) when no space in first max chars', () => {
+    const noSpace = 'abcdefghijklmnopqrstuvwxyz'.repeat(3);
+    const result = shortThought(noSpace, 20);
+    expect(result.length).toBe(21); // 20 + '…'
+    expect(result.endsWith('…')).toBe(true);
+  });
+
+  it('uses default max of 60', () => {
+    const text = 'a'.repeat(70);
+    const result = shortThought(text);
+    expect(result.length).toBeLessThanOrEqual(61);
+    expect(result.endsWith('…')).toBe(true);
+  });
+
+  it('returns exact text when length equals max', () => {
+    const exact = 'ab cd';
+    expect(shortThought(exact, 6)).toBe('ab cd');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // describeAction
 // ---------------------------------------------------------------------------
 
@@ -155,15 +197,18 @@ describe('describeAction', () => {
     );
   });
 
-  it('record_thought → first 60 chars', () => {
-    const longText = 'a'.repeat(100);
-    expect(describeAction({ type: 'record_thought', text: longText })).toBe(
-      'a'.repeat(60),
-    );
+  it('record_thought → short text unchanged', () => {
+    expect(describeAction({ type: 'record_thought', text: 'hi' })).toBe('hi');
   });
 
-  it('record_thought short text unchanged', () => {
-    expect(describeAction({ type: 'record_thought', text: 'hi' })).toBe('hi');
+  it('record_thought → long text is trimmed at space + …', () => {
+    const longText = 'a'.repeat(100);
+    const result = describeAction({ type: 'record_thought', text: longText });
+    // Should be ≤ 61 chars (60 + '…') and end with '…'
+    expect(result.length).toBeLessThanOrEqual(61);
+    expect(result.endsWith('…')).toBe(true);
+    // Should not contain a raw space followed by truncated text — it was cut at a word boundary
+    expect(result).toContain('…');
   });
 
   it('all 5 action types return a non-empty string', () => {
