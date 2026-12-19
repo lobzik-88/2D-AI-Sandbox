@@ -11,6 +11,7 @@ export interface ItemType {
   emoji: string;
   description: string;
   value: number;
+  grade?: number;
   unique?: boolean;
   equipSlot?: EquipmentSlot;
   statModifiers?: Partial<Record<StatName, number>>;
@@ -43,7 +44,6 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'seeds', name: 'Семена', kind: 'material', emoji: '🌱', description: 'Мешочек семян', value: 2 },
   { id: 'flower', name: 'Цветок', kind: 'material', emoji: '🌸', description: 'Полевой цветок', value: 1 },
   { id: 'book', name: 'Книга', kind: 'material', emoji: '📖', description: 'Старая книга в кожаном переплёте', value: 5 },
-  { id: 'hammer', name: 'Молоток', kind: 'tool', emoji: '🔨', description: 'Крепкий железный молоток', value: 8 },
   { id: 'compass', name: 'Компас', kind: 'tool', emoji: '🧭', description: 'Латунный компас', value: 10 },
   { id: 'gem', name: 'Самоцвет', kind: 'treasure', emoji: '💎', description: 'Сверкающий самоцвет', value: 20 },
   { id: 'hat', name: 'Кепка', kind: 'gear', emoji: '🧢', description: 'Простая кепка', value: 5, equipSlot: 'hat' },
@@ -53,6 +53,15 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'stick', name: 'Ветка', kind: 'material', emoji: '🌿', description: 'Крепкая ветка', value: 1 },
   { id: 'rope', name: 'Верёвка', kind: 'material', emoji: '🪢', description: 'Кусок верёвки', value: 3 },
   { id: 'coin', name: 'Монетка', kind: 'treasure', emoji: '🪙', description: 'Золотая монетка', value: 1, stackLimit: 100 },
+  { id: 'hammer_1', name: 'Молоток 1', kind: 'tool', emoji: '🔨', description: 'Каменный молоток', value: 8, grade: 1, equipSlot: 'rightHand' },
+  { id: 'hammer_2', name: 'Молоток 2', kind: 'tool', emoji: '🔨', description: 'Укреплённый молоток', value: 16, grade: 2, equipSlot: 'rightHand' },
+  { id: 'stone', name: 'Камень', kind: 'material', emoji: '🪨', description: 'Гладкий камень', value: 1 },
+  { id: 'fishing_rod_1', name: 'Удочка 1', kind: 'tool', emoji: '🎣', description: 'Простая удочка', value: 8, grade: 1, equipSlot: 'rightHand' },
+  { id: 'fishing_rod_2', name: 'Удочка 2', kind: 'tool', emoji: '🎣', description: 'Крепкая удочка', value: 16, grade: 2, equipSlot: 'rightHand' },
+  { id: 'hoe_1', name: 'Мотыга 1', kind: 'tool', emoji: '⛏️', description: 'Простая мотыга', value: 8, grade: 1, equipSlot: 'rightHand' },
+  { id: 'hoe_2', name: 'Мотыга 2', kind: 'tool', emoji: '⛏️', description: 'Крепкая мотыга', value: 16, grade: 2, equipSlot: 'rightHand' },
+  { id: 'stone_knife_1', name: 'Каменный нож 1', kind: 'tool', emoji: '🔪', description: 'Острый каменный нож', value: 4, grade: 1, equipSlot: 'rightHand' },
+  { id: 'stone_knife_2', name: 'Каменный нож 2', kind: 'tool', emoji: '🔪', description: 'Крепкий каменный нож', value: 8, grade: 2, equipSlot: 'rightHand' },
 ];
 
 export function getItemType(id: string): ItemType | undefined {

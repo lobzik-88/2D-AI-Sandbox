@@ -72,7 +72,7 @@ export const SHOP_ASSORTMENT: ShopLot[] = [
   { itemType: 'pie', buyPrice: 12 },
   { itemType: 'stick', buyPrice: 2 },
   { itemType: 'rope', buyPrice: 6 },
-  { itemType: 'hammer', buyPrice: 16 },
+  { itemType: 'hammer_1', buyPrice: 16 },
   { itemType: 'compass', buyPrice: 20 },
   { itemType: 'hat', buyPrice: 10 },
   { itemType: 'outfit', buyPrice: 16 },
