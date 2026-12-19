@@ -200,13 +200,10 @@ export const itemInputs = {
         throw new Error('Вы не в лавке');
       }
       const r = sellFromInventory(player.inventory, player.gold, args.itemType, args.count ?? 1);
-      console.error('[SELL] r=', JSON.stringify(r));
-      console.error('[SELL] player.inventory before=', JSON.stringify(player.inventory));
       if (!r.ok) {
         throw new Error(r.error);
       }
       player.inventory = r.inventory;
-      console.error('[SELL] player.inventory after=', JSON.stringify(player.inventory));
       player.gold = r.gold;
       return null;
     },

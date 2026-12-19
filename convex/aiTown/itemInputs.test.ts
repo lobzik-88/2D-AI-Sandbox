@@ -14,9 +14,8 @@ interface MiniGame {
 }
 
 function makeGame(
-  zoneKind?: 'shop' | 'garden',
+  zoneKind: 'shop' | 'garden' | null = 'shop',
 ): MiniGame {
-  const kind = zoneKind ?? 'shop';
   const player = new Player({
     id: 'p:1',
     lastInput: 0,
@@ -32,7 +31,7 @@ function makeGame(
       players,
       items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
     },
-    worldMap: { getZoneAt: () => (kind === undefined ? undefined : { kind }) },
+    worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
     allocId: () => 'i:99',
   };
 }
@@ -311,7 +310,7 @@ describe('sellItem', () => {
   });
 
   it('throws when zone is undefined', () => {
-    const game = makeGame(undefined);
+    const game = makeGame(null);
     const player = game.world.players.get('p:1')!;
     fillCell(player, 0, 'bread', 2);
     expect(() => sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' }))
@@ -335,7 +334,7 @@ describe('sellItem', () => {
     player.gold = 0;
     fillCell(player, 0, 'bread', 2);
     sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread', count: 2 });
-    expect(hasItemInGrid(player, 'bread', 0)).toBe(false);
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(false);
     expect(player.gold).toBe(6);
   });
 
@@ -344,11 +343,8 @@ describe('sellItem', () => {
     const player = game.world.players.get('p:1')!;
     player.gold = 0;
     fillCell(player, 0, 'bread', 1);
-    console.error('[TEST] before handler: player.inventory[0]=', JSON.stringify(player.inventory[0]));
     sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
-    console.error('[TEST] after handler: player.inventory[0]=', JSON.stringify(player.inventory[0]));
-    console.error('[TEST] after handler: player===game.players.get(p:1)?', player === game.world.players.get('p:1'));
-    expect(hasItemInGrid(player, 'bread', 0)).toBe(false);
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(false);
     expect(player.gold).toBe(3);
   });
 });
