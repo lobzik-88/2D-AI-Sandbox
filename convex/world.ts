@@ -284,36 +284,6 @@ export const humanUnequipItem = mutation({
   },
 });
 
-export const humanSellItem = mutation({
-  args: { worldId: v.id('worlds'), itemType: v.string(), count: v.optional(v.number()), token: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const world = await ctx.db.get(args.worldId);
-    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
-    const human = args.token
-      ? world.players.find((p) => p.human === args.token)
-      : undefined;
-    if (!human) {
-      const latest = latestHumanPlayer(world);
-      if (!latest) throw new ConvexError('No human player in the world');
-      return await insertInput(ctx, args.worldId, 'sellItem', { playerId: latest.id, itemType: args.itemType, count: args.count ?? 1 });
-    }
-    return await insertInput(ctx, args.worldId, 'sellItem', { playerId: human.id, itemType: args.itemType, count: args.count ?? 1 });
-  },
-});
-
-export const humanBuyItem = mutation({
-  args: { worldId: v.id('worlds'), itemType: v.string(), count: v.optional(v.number()), token: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const world = await ctx.db.get(args.worldId);
-    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
-    const human = args.token
-      ? world.players.find((p) => p.human === args.token)
-      : latestHumanPlayer(world);
-    if (!human) throw new ConvexError('No human player in the world');
-    return await insertInput(ctx, args.worldId, 'buyItem', { playerId: human.id, itemType: args.itemType, count: args.count ?? 1 });
-  },
-});
-
 export const humanExchange = mutation({
   args: {
     worldId: v.id('worlds'),
