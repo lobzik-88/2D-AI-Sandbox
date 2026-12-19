@@ -8,7 +8,7 @@ const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, buyIte
 interface MiniGame {
   world: {
     players: Map<any, Player>;
-    items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
+    items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
   };
@@ -32,7 +32,7 @@ function makeGame(
   return {
     world: {
       players,
-      items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
+      items: [] as Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>,
       objects: [],
       shops: [
         {
@@ -766,5 +766,104 @@ describe('exchange', () => {
     player.gold = 10;
     expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
       .toThrow('Лавка не найдена');
+  });
+});
+
+describe('dropItem — capsule', () => {
+  function makeCapsuleCell(recipeId: string): { itemType: string; count: number; capsule: any } {
+    return {
+      itemType: CAPSULE_ITEM_TYPE,
+      count: 1,
+      capsule: { recipeId, progressMs: 100, durationMs: 500 },
+    };
+  }
+
+  it('drops capsule: cell becomes null, world item created with capsule payload', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.inventory[0] = makeCapsuleCell('bread');
+    dropItem.handler(game, 0, { playerId: 'p:1', itemType: CAPSULE_ITEM_TYPE });
+    expect(player.inventory[0]).toBeNull();
+    expect(game.world.items).toEqual([
+      {
+        id: 'i:99',
+        type: CAPSULE_ITEM_TYPE,
+        position: { x: 2, y: 2 },
+        count: 1,
+        capsule: { recipeId: 'bread', progressMs: 100, durationMs: 500 },
+      },
+    ]);
+  });
+
+  it('two different capsules → two world items, no stacking', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.inventory[0] = makeCapsuleCell('bread');
+    player.inventory[1] = makeCapsuleCell('pie');
+    dropItem.handler(game, 0, { playerId: 'p:1', itemType: CAPSULE_ITEM_TYPE });
+    dropItem.handler(game, 0, { playerId: 'p:1', itemType: CAPSULE_ITEM_TYPE });
+    expect(player.inventory[0]).toBeNull();
+    expect(player.inventory[1]).toBeNull();
+    expect(game.world.items).toHaveLength(2);
+    const recipes = game.world.items.map((i) => (i as any).capsule?.recipeId).sort();
+    expect(recipes).toEqual(['bread', 'pie']);
+  });
+
+  it('throws "Нет места, чтобы выбросить предмет" when all tiles full', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    player.inventory[0] = makeCapsuleCell('bread');
+    // Fill all 9 candidate tiles
+    const positions = [
+      { x: 2, y: 2 }, { x: 2, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 2 },
+      { x: 3, y: 3 }, { x: 2, y: 3 }, { x: 1, y: 3 }, { x: 1, y: 2 },
+      { x: 1, y: 1 },
+    ];
+    for (let i = 0; i < 9; i++) {
+      game.world.items.push({ id: `i:1${i}`, type: 'bread', position: positions[i], count: 1 });
+    }
+    expect(() => dropItem.handler(game, 0, { playerId: 'p:1', itemType: CAPSULE_ITEM_TYPE }))
+      .toThrow('Нет места, чтобы выбросить предмет');
+    // Inventory unchanged
+    expect(player.inventory[0]).not.toBeNull();
+  });
+});
+
+describe('pickUpItem — capsule', () => {
+  function makeCapsuleItem(recipeId: string): any {
+    return {
+      id: 'i:1',
+      type: CAPSULE_ITEM_TYPE,
+      position: { x: 2.5, y: 2 },
+      count: 1,
+      capsule: { recipeId, progressMs: 100, durationMs: 500 },
+    };
+  }
+
+  it('picks up capsule: world item removed, inventory cell restored with capsule', () => {
+    const game = makeGame();
+    game.world.items.push(makeCapsuleItem('bread'));
+    pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' });
+    expect(game.world.items).toHaveLength(0);
+    expect(game.world.players.get('p:1')!.inventory[0]).toMatchObject({
+      itemType: CAPSULE_ITEM_TYPE,
+      count: 1,
+      capsule: { recipeId: 'bread', progressMs: 100, durationMs: 500 },
+    });
+  });
+
+  it('throws "Инвентарь полон" when inventory has only capsules and no space', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    // Fill all cells with regular items — no room for capsule
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      fillCell(player, i, 'bread', 10);
+    }
+    game.world.items.push(makeCapsuleItem('pie'));
+    expect(() => pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' }))
+      .toThrow('Инвентарь полон');
+    // Inventory unchanged
+    expect(player.inventory[0]).not.toBeNull();
+    expect(game.world.items).toHaveLength(1);
   });
 });

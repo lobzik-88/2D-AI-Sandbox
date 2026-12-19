@@ -62,6 +62,15 @@ export const itemInputs = {
         game.world.items.splice(idx, 1);
         return null;
       }
+      // Capsule items — place into inventory preserving capsule data
+      if (item.type === CAPSULE_ITEM_TYPE && (item as any).capsule) {
+        const placed = placeCapsule(player.inventory, (item as any).capsule as CapsuleData);
+        if (placed.cellIndex < 0) throw new Error('Инвентарь полон');
+        player.inventory = placed.inventory;
+        const idx = game.world.items.findIndex((i) => i.id === args.itemId);
+        game.world.items.splice(idx, 1);
+        return null;
+      }
       const count = item.count ?? 1;
       const res = addItemsToInventory(player.inventory, item.type, count);
       if (res.added === 0) {
@@ -105,6 +114,37 @@ export const itemInputs = {
         { x: px - 1, y: py },
         { x: px - 1, y: py - 1 },
       ];
+
+      // Capsule items — drop without stacking, preserve capsule data
+      if (args.itemType === CAPSULE_ITEM_TYPE) {
+        const idx = findCapsuleCell(player.inventory);
+        if (idx < 0) throw new Error(`Player doesn't have item: ${args.itemType}`);
+        let freeTile: { x: number; y: number } | undefined;
+        for (const c of candidates) {
+          const existing = game.world.items.find(
+            (i) => i.position.x === c.x && i.position.y === c.y,
+          );
+          if (existing === undefined) {
+            freeTile = c;
+            break;
+          }
+        }
+        if (freeTile === undefined) {
+          throw new Error('Нет места, чтобы выбросить предмет');
+        }
+        const cap = player.inventory[idx]!.capsule as CapsuleData;
+        const inv = [...player.inventory];
+        inv[idx] = null;
+        player.inventory = inv;
+        game.world.items.push({
+          id: game.allocId('items'),
+          type: CAPSULE_ITEM_TYPE,
+          position: { x: freeTile.x, y: freeTile.y },
+          count: 1,
+          capsule: cap,
+        });
+        return null;
+      }
 
       // Scan candidates: same type → stack; different type → skip; none → create new
       let targetItem: typeof game.world.items[0] | null = null;
