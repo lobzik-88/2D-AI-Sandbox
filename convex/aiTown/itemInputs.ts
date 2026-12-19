@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { getItemType } from './itemTypes';
 import { playerId, parseGameId } from './ids';
-import { sellFromInventory, buyFromGold, exchangeItems } from './shop';
+import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
@@ -340,60 +340,6 @@ export const itemInputs = {
           player.activity = undefined;
         }
       }
-      return null;
-    },
-  },
-
-  sellItem: {
-    args: {
-      playerId,
-      itemType: v.string(),
-      count: v.optional(v.number()),
-    },
-    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; itemType: string; count?: number }) => {
-      const pId = parseGameId('players', args.playerId);
-      const player = game.world.players.get(pId);
-      if (!player) {
-        throw new Error(`Invalid player ID ${args.playerId}`);
-      }
-      assertNotCrafting(player);
-      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      if (zone?.kind !== 'shop') {
-        throw new Error('Вы не в лавке');
-      }
-      const r = sellFromInventory(player.inventory, player.gold, args.itemType, args.count ?? 1);
-      if (!r.ok) {
-        throw new Error(r.error);
-      }
-      player.inventory = r.inventory;
-      player.gold = r.gold;
-      return null;
-    },
-  },
-
-  buyItem: {
-    args: {
-      playerId,
-      itemType: v.string(),
-      count: v.optional(v.number()),
-    },
-    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; itemType: string; count?: number }) => {
-      const pId = parseGameId('players', args.playerId);
-      const player = game.world.players.get(pId);
-      if (!player) {
-        throw new Error(`Invalid player ID ${args.playerId}`);
-      }
-      assertNotCrafting(player);
-      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      if (zone?.kind !== 'shop') {
-        throw new Error('Вы не в лавке');
-      }
-      const r = buyFromGold(player.inventory, player.gold, args.itemType, args.count ?? 1);
-      if (!r.ok) {
-        throw new Error(r.error);
-      }
-      player.inventory = r.inventory;
-      player.gold = r.gold;
       return null;
     },
   },

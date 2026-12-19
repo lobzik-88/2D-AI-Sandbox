@@ -22,7 +22,6 @@ describe('CLIENT_INPUT_NAMES', () => {
       'pickUpItem',
       'dropItem',
       'dropGold',
-      'sellItem',
       'earnGold',
       'finishDoSomething',
       'createAgent',
@@ -30,7 +29,6 @@ describe('CLIENT_INPUT_NAMES', () => {
       'agentSendMessage',
       'enqueueTasks',
       'trade',
-      'buyItem',
       'exchange',
       'craft',
     ];
