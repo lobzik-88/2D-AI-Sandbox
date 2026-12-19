@@ -191,6 +191,9 @@ export class Game extends AbstractGame {
       player.tickPathfinding(this, now);
     }
     for (const player of this.world.players.values()) {
+      player.tickQueue(this, now);
+    }
+    for (const player of this.world.players.values()) {
       player.tickPosition(this, now);
     }
     for (const conversation of this.world.conversations.values()) {
