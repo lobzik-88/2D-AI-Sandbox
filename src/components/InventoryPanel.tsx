@@ -64,6 +64,7 @@ export default function InventoryPanel({
   const unequipItem = useMutation(api.world.humanUnequipItem);
   const pickUpItem = useMutation(api.world.humanPickUpItem);
   const humanSetName = useMutation(api.world.humanSetName);
+  const dropGold = useMutation(api.world.humanDropGold);
 
   const [selected, setSelected] = useState<Selection>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -75,6 +76,11 @@ export default function InventoryPanel({
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const renameInputRef = useRef<HTMLInputElement>(null);
+
+  // --- Gold drop state ---
+  const [goldDropOpen, setGoldDropOpen] = useState(false);
+  const [goldAmount, setGoldAmount] = useState('1');
+  const [goldDropError, setGoldDropError] = useState('');
 
   const startRename = useCallback(() => {
     const name =
@@ -109,11 +115,15 @@ export default function InventoryPanel({
         if (renaming) {
           setRenaming(false);
         }
+        if (goldDropOpen) {
+          setGoldDropOpen(false);
+          setGoldDropError('');
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [renaming]);
+  }, [renaming, goldDropOpen]);
 
   // Focus input when rename starts
   useEffect(() => {
@@ -164,6 +174,28 @@ export default function InventoryPanel({
     }
     onCloseGroundItem?.();
   };
+
+  // --- Gold drop ---
+  const handleDropGold = async () => {
+    setGoldDropError('');
+    const amount = Number(goldAmount);
+    if (!Number.isInteger(amount) || amount < 1 || amount > player.gold) {
+      setGoldDropError(`Введите целое число от 1 до ${player.gold}`);
+      return;
+    }
+    try {
+      await dropGold({ worldId, amount, token: getPlayerToken() });
+      setGoldDropOpen(false);
+      setGoldAmount('1');
+    } catch (err) {
+      setGoldDropError('Не удалось выбросить золото');
+    }
+  };
+
+  const cancelGoldDrop = useCallback(() => {
+    setGoldDropOpen(false);
+    setGoldDropError('');
+  }, []);
 
   // --- Render helper: action buttons for a selected cell ---
   const renderCellActions = () => {
@@ -338,8 +370,34 @@ export default function InventoryPanel({
             </button>
           )}
           <span className="text-sm">Золото: {player.gold}</span>
+          <button
+            className="text-sm text-brown-300 hover:text-amber-400 ml-1"
+            title="Выбросить золото"
+            onClick={() => { setGoldDropOpen(true); setGoldAmount('1'); setGoldDropError(''); }}
+          >
+            🪙
+          </button>
         </div>
       </div>
+
+      {/* Gold drop inline form */}
+      {goldDropOpen && (
+        <div className="mb-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+          <div className="flex items-center gap-2 mb-1">
+            <input
+              type="number"
+              min={1}
+              max={player.gold}
+              value={goldAmount}
+              onChange={(e) => setGoldAmount(e.target.value)}
+              className="bg-brown-800 border border-brown-500 text-brown-100 text-sm px-2 py-1 w-24 outline-none"
+            />
+            <button className={BTN_CLASS} onClick={handleDropGold}>Выбросить</button>
+            <button className={BTN_CLASS} onClick={cancelGoldDrop}>Отмена</button>
+          </div>
+          {goldDropError && <p className="text-amber-400 text-xs">{goldDropError}</p>}
+        </div>
+      )}
 
       {/* Diablo-2-style equipment grid: 3×3 */}
       <div className="grid grid-cols-3 gap-1 justify-items-center items-center mb-3">
