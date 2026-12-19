@@ -12,6 +12,9 @@ import { useHistoricalTime } from '../hooks/useHistoricalTime.ts';
 import { DebugTimeManager } from './DebugTimeManager.tsx';
 import { GameId } from '../../convex/aiTown/ids.ts';
 import { useServerGame } from '../hooks/serverGame.ts';
+import { getPlayerToken } from '../playerToken';
+import { SHOP_STALL } from '../../convex/aiTown/shop.ts';
+import { toast } from 'react-toastify';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -24,6 +27,7 @@ export default function Game() {
     id: GameId<'players'>;
   }>();
   const [selectedGroundItem, setSelectedGroundItem] = useState<GroundItem | null>(null);
+  const [shopOpen, setShopOpen] = useState(false);
   const [gameWrapperRef, { width, height }] = useElementSize();
 
   const worldStatus = useQuery(api.world.defaultWorldStatus);
@@ -32,6 +36,12 @@ export default function Game() {
 
   const game = useServerGame(worldId);
 
+  // Identify the human player for shop proximity check.
+  const humanTokenIdentifier = useQuery(api.world.userStatus, worldId ? { worldId, token: getPlayerToken() } : 'skip');
+  const humanPlayer = game
+    ? [...game.world.players.values()].find((p) => p.human === humanTokenIdentifier)
+    : undefined;
+
   // Send a periodic heartbeat to our world to keep it alive.
   useWorldHeartbeat();
 
@@ -39,6 +49,17 @@ export default function Game() {
   const { historicalTime, timeManager } = useHistoricalTime(worldState?.engine);
 
   const scrollViewRef = useRef<HTMLDivElement>(null);
+
+  const handleShopClick = async () => {
+    if (!humanPlayer) return;
+    const dx = humanPlayer.position.x - SHOP_STALL.position.x;
+    const dy = humanPlayer.position.y - SHOP_STALL.position.y;
+    if (Math.hypot(dx, dy) <= 1.5) {
+      setShopOpen(true);
+    } else {
+      toast.error('Подойди ближе');
+    }
+  };
 
   if (!worldId || !engineId || !game) {
     return null;
@@ -64,6 +85,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                     historicalTime={historicalTime}
                     setSelectedElement={setSelectedElement}
                     onGroundItemClick={setSelectedGroundItem}
+                    onShopClick={handleShopClick}
                   />
                 </ConvexProvider>
               </Stage>
@@ -79,7 +101,8 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             </button>
           )}
         </div>
-        {/* Right column area */}
+        {/* ShopPopup (das-36) will consume shopOpen:
+            <ShopPopup open={shopOpen} onClose={() => setShopOpen(false)} /> */}
         <div
           className="flex flex-col overflow-y-auto shrink-0 px-4 py-6 sm:px-6 lg:w-96 xl:pr-6 border-t-8 sm:border-t-0 sm:border-l-8 border-brown-900  bg-brown-800 text-brown-100"
           ref={scrollViewRef}

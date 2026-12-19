@@ -15,6 +15,7 @@ import { toastOnError } from '../toasts.ts';
 import { DebugPath } from './DebugPath.tsx';
 import { PositionIndicator } from './PositionIndicator.tsx';
 import { SHOW_DEBUG_UI } from './Game.tsx';
+import { Container, Text } from '@pixi/react';
 import { ServerGame } from '../hooks/serverGame.ts';
 import { getPlayerToken } from '../playerToken';
 
@@ -27,6 +28,7 @@ export const PixiGame = (props: {
   height: number;
   setSelectedElement: SelectElement;
   onGroundItemClick?: (item: { id: string; type: string; position: { x: number; y: number } }) => void;
+  onShopClick?: () => void;
 }) => {
   // PIXI setup.
   const pixiApp = useApp();
@@ -115,6 +117,25 @@ export const PixiGame = (props: {
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
         <WorldItem key={item.id} item={item} tileDim={tileDim} onClick={props.onGroundItemClick} />
       ))}
+      {/* Shop stall objects — render above ground items, below characters. */}
+      {[...(props.game.world.objects ?? [])]
+        .filter((obj) => obj.kind === 'shop')
+        .map((obj) => (
+          <Container
+            key={obj.id}
+            x={obj.position.x * tileDim + tileDim / 2}
+            y={obj.position.y * tileDim + tileDim / 2}
+            anchor={{ x: 0.5, y: 0.5 }}
+            interactive={true}
+            cursor="pointer"
+            pointerdown={(e: any) => {
+              e.stopPropagation();
+              props.onShopClick?.();
+            }}
+          >
+            <Text text="🏪" anchor={{ x: 0.5, y: 0.5 }} />
+          </Container>
+        ))}
       {players.map(
         (p) =>
           // Only show the path for the human player in non-debug mode.
