@@ -50,7 +50,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'outfit', name: 'Футболка', kind: 'gear', emoji: '👕', description: 'Простая футболка', value: 8, equipSlot: 'outfit' },
   { id: 'sandals', name: 'Шлёпки', kind: 'gear', emoji: '🩴', description: 'Лёгкие шлёпки', value: 4, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
   { id: 'mittens', name: 'Перчатки', kind: 'gear', emoji: '🧤', description: 'Простые перчатки', value: 4, equipSlot: 'mittens' },
-  { id: 'stick', name: 'Ветка', kind: 'material', emoji: '🪵', description: 'Крепкая ветка', value: 1 },
+  { id: 'stick', name: 'Ветка', kind: 'material', emoji: '🌿', description: 'Крепкая ветка', value: 1 },
   { id: 'rope', name: 'Верёвка', kind: 'material', emoji: '🪢', description: 'Кусок верёвки', value: 3 },
   { id: 'coin', name: 'Монетка', kind: 'treasure', emoji: '🪙', description: 'Золотая монетка', value: 1, stackLimit: 100 },
 ];
