@@ -1,4 +1,5 @@
 import { ObjectType, v } from 'convex/values';
+import { capsuleDataValidator } from './crafting';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -18,6 +19,7 @@ export const serializedWorldItem = {
   type: v.string(),
   position: point,
   count: v.optional(v.number()),
+  capsule: v.optional(capsuleDataValidator),
 };
 export type SerializedWorldItem = ObjectType<typeof serializedWorldItem>;
 
