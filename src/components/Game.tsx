@@ -15,6 +15,7 @@ import { useServerGame } from '../hooks/serverGame.ts';
 import { getPlayerToken } from '../playerToken';
 import { SHOP_STALL } from '../../convex/aiTown/shop.ts';
 import { toast } from 'react-toastify';
+import ShopPopup from './ShopPopup.tsx';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
