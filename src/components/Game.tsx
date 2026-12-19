@@ -102,8 +102,15 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             </button>
           )}
         </div>
-        {/* ShopPopup (das-36) will consume shopOpen:
-            <ShopPopup open={shopOpen} onClose={() => setShopOpen(false)} /> */}
+        {/* ShopPopup overlay (das-36) */}
+        {worldId && (
+          <ShopPopup
+            worldId={worldId}
+            game={game}
+            open={shopOpen}
+            onClose={() => setShopOpen(false)}
+          />
+        )}
         <div
           className="flex flex-col overflow-y-auto shrink-0 px-4 py-6 sm:px-6 lg:w-96 xl:pr-6 border-t-8 sm:border-t-0 sm:border-l-8 border-brown-900  bg-brown-800 text-brown-100"
           ref={scrollViewRef}
