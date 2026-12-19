@@ -30,6 +30,7 @@ describe('CLIENT_INPUT_NAMES', () => {
       'agentSendMessage',
       'enqueueTasks',
       'trade',
+      'buyItem',
     ];
     for (const name of forbidden) {
       expect(CLIENT_INPUT_NAMES).not.toContain(name);
