@@ -3,7 +3,7 @@ import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { getItemType } from '../../convex/aiTown/itemTypes';
-import { sellPrice } from '../../convex/aiTown/shop';
+import { sellPrice, SHOP_ASSORTMENT, buyPrice } from '../../convex/aiTown/shop';
 import { getPlayerToken } from '../playerToken';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { ServerGame } from '../hooks/serverGame';
@@ -32,6 +32,7 @@ export default function ShopPopup({
   onClose: () => void;
 }) {
   const sellItem = useMutation(api.world.humanSellItem);
+  const buyItem = useMutation(api.world.humanBuyItem);
   const trade = useMutation(api.world.humanTrade);
 
   const [sellItemArgs, setSellItemArgs] = useState<{ itemType: string; count: number } | null>(null);
@@ -94,6 +95,15 @@ export default function ShopPopup({
     }
   };
 
+  const handleBuy = async (itemType: string) => {
+    setError(null);
+    try {
+      await buyItem({ worldId, token: getPlayerToken(), itemType, count: 1 });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Нельзя купить');
+    }
+  };
+
   const handleTrade = async () => {
     setError(null);
     try {
@@ -141,7 +151,39 @@ export default function ShopPopup({
               </>
             ) : (
               <>
-                {/* Inventory list */}
+                {/* Buy section */}
+                <h3 className="font-display text-lg mb-2">Купить</h3>
+                <div className="space-y-1 mb-4">
+                  {SHOP_ASSORTMENT.map((lot) => {
+                    const price = buyPrice(lot.itemType) ?? 0;
+                    const info = getItemType(lot.itemType);
+                    const emoji = info?.emoji ?? lot.itemType;
+                    const name = info?.name ?? lot.itemType;
+                    const canAfford = player.gold >= price;
+                    return (
+                      <div
+                        key={lot.itemType}
+                        className="flex items-center justify-between py-1 border-b border-brown-700 text-sm"
+                      >
+                        <span className="flex items-center gap-1 flex-1 min-w-0">
+                          <span>{emoji}</span>
+                          <span className="truncate">{name}</span>
+                          <span className="text-brown-300">{price} зол.</span>
+                        </span>
+                        <button
+                          className={`${BTN_CLASS} px-3 py-1 text-sm ${canAfford ? '' : 'opacity-50 cursor-not-allowed'}`}
+                          onClick={() => canAfford && handleBuy(lot.itemType)}
+                          disabled={!canAfford}
+                          title={!canAfford ? 'Не хватает золота' : undefined}
+                        >
+                          Купить
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                {/* Sell section */}
+                <h3 className="font-display text-lg mb-2">Продать</h3>
                 {inventoryEntries.length === 0 ? (
                   <div className="text-center text-brown-300 py-4">Нечего продавать</div>
                 ) : (
