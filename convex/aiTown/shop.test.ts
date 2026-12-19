@@ -1,4 +1,4 @@
-import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH, SHOP_ASSORTMENT, buyPrice, buyFromGold } from './shop';
+import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH, SHOP_ASSORTMENT, buyPrice, buyFromGold, exchangeItems } from './shop';
 import { emptyInventory } from './inventory';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { getItemType } from './itemTypes';
@@ -284,6 +284,252 @@ describe('buyFromGold', () => {
     if (result.ok) {
       expect(result.inventory[0]!.count).toBe(8);
       expect(result.spent).toBe(12);
+    }
+  });
+});
+
+describe('exchangeItems', () => {
+  it('buy 2 seeds: gold 20 → 12, paid 8, net 8, inventory has seeds×2', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 2 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.gold).toBe(12);
+      expect(result.paid).toBe(8);
+      expect(result.earned).toBe(0);
+      expect(result.net).toBe(8);
+      expect(result.inventory[0]).toEqual({ itemType: 'seeds', count: 2 });
+    }
+  });
+
+  it('sell 1 hat: gold 0 → 5, earned 5, net -5, hat removed', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = exchangeItems(inv, 0, [{ itemType: 'hat', qty: -1 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.gold).toBe(5);
+      expect(result.paid).toBe(0);
+      expect(result.earned).toBe(5);
+      expect(result.net).toBe(-5);
+      expect(result.inventory[0]).toBeNull();
+    }
+  });
+
+  it('mixed: buy 2 seeds + sell 1 hat → net 3, gold 10→7, seeds×2, no hat', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 2 }, { itemType: 'hat', qty: -1 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.gold).toBe(7);
+      expect(result.paid).toBe(8);
+      expect(result.earned).toBe(5);
+      expect(result.net).toBe(3);
+      expect(result.inventory[0]).toEqual({ itemType: 'seeds', count: 2 });
+      expect(result.inventory[1]).toBeNull();
+    }
+  });
+
+  it('duplicate lines are summed: [{seeds,1},{seeds,1}] → seeds×2', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 1 }, { itemType: 'seeds', qty: 1 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.gold).toBe(12);
+      expect(result.paid).toBe(8);
+      expect(result.net).toBe(8);
+    }
+  });
+
+  it('zero-qty lines only → "Ничего не выбрано"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 0 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Ничего не выбрано');
+    }
+  });
+
+  it('empty lines array → "Ничего не выбрано"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, []);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Ничего не выбрано');
+    }
+  });
+
+  it('qty 1.5 → "Неверное количество"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'seeds', qty: 1.5 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Неверное количество');
+    }
+  });
+
+  it('buy unknown type "nope" → "Нет в продаже"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'nope', qty: 1 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Нет в продаже');
+    }
+  });
+
+  it('buy "gem" → "Нет в продаже"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'gem', qty: 1 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Нет в продаже');
+    }
+  });
+
+  it('sell more than owned → "Недостаточно предметов для продажи"', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = exchangeItems(inv, 10, [{ itemType: 'hat', qty: -3 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Недостаточно предметов для продажи');
+    }
+  });
+
+  it('insufficient gold: net 4 > gold 3 → "Недостаточно золота"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 3, [{ itemType: 'seeds', qty: 1 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Недостаточно золота');
+    }
+  });
+
+  it('net < 0 (offset): gold 3, [{seeds,1},{hat,-1}] at inv hat×1 → ok, net -1, gold 4', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const result = exchangeItems(inv, 3, [{ itemType: 'seeds', qty: 1 }, { itemType: 'hat', qty: -1 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.gold).toBe(4);
+      expect(result.net).toBe(-1);
+      expect(result.inventory[0]).toEqual({ itemType: 'seeds', count: 1 });
+      expect(result.inventory[1]).toBeNull();
+    }
+  });
+
+  it('full inventory + [{rope,1}] → "Нет места в инвентаре"', () => {
+    const inv = emptyInventory();
+    for (let i = 0; i < 36; i++) {
+      inv[i] = { itemType: 'bread', count: 10 };
+    }
+    const result = exchangeItems(inv, 100, [{ itemType: 'rope', qty: 1 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Нет места в инвентаре');
+    }
+  });
+
+  it('full inventory + [{seeds,-10},{pie,1}] sell frees cell → ok', () => {
+    const inv = emptyInventory();
+    // 36 cells full: 35 bread + 1 seeds(10)
+    for (let i = 0; i < 35; i++) {
+      inv[i] = { itemType: 'bread', count: 10 };
+    }
+    inv[35] = { itemType: 'seeds', count: 10 };
+
+    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: -10 }, { itemType: 'pie', qty: 1 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.inventory[35]).toEqual({ itemType: 'pie', count: 1 });
+    }
+  });
+
+  it('error response has only {ok:false, error} — no inventory/gold fields', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'nope', qty: 1 }]);
+
+    expect(result.ok).toBe(false);
+    expect('inventory' in result).toBe(false);
+    expect('gold' in result).toBe(false);
+    expect('paid' in result).toBe(false);
+    expect('earned' in result).toBe(false);
+    expect('net' in result).toBe(false);
+  });
+
+  it('original inv and gold not mutated on error', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'hat', count: 1 };
+    const goldBefore = 10;
+    const invBefore = JSON.stringify(inv);
+
+    exchangeItems(inv, goldBefore, [{ itemType: 'nope', qty: 1 }]);
+
+    expect(JSON.stringify(inv)).toBe(invBefore);
+  });
+
+  it('original inv and gold not mutated on success', () => {
+    const inv = emptyInventory();
+    const goldBefore = 10;
+    const invBefore = JSON.stringify(inv);
+
+    exchangeItems(inv, goldBefore, [{ itemType: 'seeds', qty: 1 }]);
+
+    expect(JSON.stringify(inv)).toBe(invBefore);
+    expect(goldBefore).toBe(10);
+  });
+
+  it('mixed sell + buy in full inventory frees space → ok', () => {
+    const inv = emptyInventory();
+    // 35 cells full bread, 1 cell with hat×1
+    for (let i = 0; i < 35; i++) {
+      inv[i] = { itemType: 'bread', count: 10 };
+    }
+    inv[35] = { itemType: 'hat', count: 1 };
+
+    // Sell hat (frees cell) + buy 1 pie
+    const result = exchangeItems(inv, 10, [{ itemType: 'hat', qty: -1 }, { itemType: 'pie', qty: 1 }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // hat cell now has pie
+      expect(result.inventory[35]).toEqual({ itemType: 'pie', count: 1 });
+      expect(result.gold).toBe(3); // paid 12 (pie), earned 5 (hat), net 7, gold 10-7=3
+    }
+  });
+
+  it('qty < 0 for sellable item not owned → "Недостаточно предметов для продажи"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'gem', qty: -1 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Недостаточно предметов для продажи');
+    }
+  });
+
+  it('qty < 0 for non-sellable (coin, value=0) → "Не продаётся"', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 10, [{ itemType: 'coin', qty: -1 }]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe('Не продаётся');
     }
   });
 });
