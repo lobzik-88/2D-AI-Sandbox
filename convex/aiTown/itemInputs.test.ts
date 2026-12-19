@@ -2,7 +2,7 @@ import { Player } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE } from './inventory';
 
-const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, enqueueTasks, trade } = itemInputs;
+const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, buyItem, enqueueTasks, trade } = itemInputs;
 
 interface MiniGame {
   world: {
@@ -348,6 +348,53 @@ describe('sellItem', () => {
     sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
     expect(hasItemInGrid(player, 'bread', 1)).toBe(false);
     expect(player.gold).toBe(3);
+  });
+});
+
+describe('buyItem', () => {
+  it('buys 1 bread inside shop zone: gold 10→4, inventory has 1 bread', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    buyItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+    expect(player.gold).toBe(4);
+  });
+
+  it('throws when outside shop zone', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    expect(() => buyItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' }))
+      .toThrow('Вы не в лавке');
+    expect(player.gold).toBe(10);
+  });
+
+  it('throws when not enough gold', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 3;
+    expect(() => buyItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' }))
+      .toThrow('Недостаточно золота');
+    expect(player.gold).toBe(3);
+  });
+
+  it('buys 2 bread with count: 2: gold 100→88', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 100;
+    buyItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread', count: 2 });
+    expect(hasItemInGrid(player, 'bread', 2)).toBe(true);
+    expect(player.gold).toBe(88);
+  });
+
+  it('defaults count to 1', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    buyItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+    expect(player.gold).toBe(4);
   });
 });
 
