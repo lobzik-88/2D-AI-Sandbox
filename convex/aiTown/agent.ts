@@ -19,7 +19,7 @@ import { MutationCtx } from '../_generated/server';
 import { distance } from '../util/geometry';
 import { internal } from '../_generated/api';
 import { movePlayer } from './movement';
-import { parseStoredPlan, shiftPlan, serializePlan } from './agentPlan';
+import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
 
 export class Agent {
   id: GameId<'agents'>;
@@ -98,7 +98,7 @@ export class Agent {
             break;
           case 'record_thought':
             player.activity = {
-              description: next.action.text.slice(0, 60),
+              description: shortThought(next.action.text),
               emoji: '💭',
               until: now + 5000,
             };

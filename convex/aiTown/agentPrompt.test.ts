@@ -35,6 +35,29 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
 }
 
 // ===========================================================================
+// AGENT_DECISION_SYSTEM_PROMPT — content checks
+// ===========================================================================
+
+describe('AGENT_DECISION_SYSTEM_PROMPT', () => {
+  it('mentions record_thought', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('record_thought');
+  });
+
+  it('contains Russian language requirement for record_thought', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/русск|Russian/i);
+  });
+
+  it('mentions no internal IDs for record_thought', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/not.*[iI]D|[iI][dD].*not|Do NOT|never.*write|Do\s+not/i);
+  });
+
+  it('does NOT require Latin-only output', () => {
+    // The prompt must not say "write in English" or "Latin only"
+    expect(AGENT_DECISION_SYSTEM_PROMPT).not.toMatch(/only.*English|Latin\s*only|in Latin/i);
+  });
+});
+
+// ===========================================================================
 // buildDecisionMessages — unit tests
 // ===========================================================================
 
