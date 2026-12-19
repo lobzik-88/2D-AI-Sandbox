@@ -43,6 +43,11 @@ describe('AGENT_DECISION_SYSTEM_PROMPT', () => {
     expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('record_thought');
   });
 
+  it('mentions activity', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('activity');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"activity"');
+  });
+
   it('contains Russian language requirement for record_thought', () => {
     expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/русск|Russian/i);
   });
@@ -115,6 +120,35 @@ describe('buildDecisionMessages', () => {
     const messages = buildDecisionMessages(perception);
     const parsed = JSON.parse(messages[1].content!);
     expect(parsed.memories).toEqual([]);
+  });
+
+  it('activities are included (17 active, no inactive)', () => {
+    const perception = makePerception();
+    const messages = buildDecisionMessages(perception);
+    const parsed = JSON.parse(messages[1].content!);
+    expect(parsed.activities).toBeDefined();
+    expect(Array.isArray(parsed.activities)).toBe(true);
+    expect(parsed.activities).toHaveLength(17);
+    // No inactive entries: check that "пишет картину" (index 17, inactive) is absent
+    const descs = parsed.activities.map((a: any) => a.description);
+    expect(descs).not.toContain('пишет картину');
+    // First active entry should be index 0
+    expect(parsed.activities[0].index).toBe(0);
+    // Each entry has required fields
+    for (const a of parsed.activities) {
+      expect(a).toHaveProperty('index');
+      expect(a).toHaveProperty('description');
+      expect(a).toHaveProperty('emoji');
+      expect(a).toHaveProperty('seconds');
+    }
+  });
+
+  it('activities count matches active entries in ACTIVITIES', () => {
+    const perception = makePerception();
+    const messages = buildDecisionMessages(perception);
+    const parsed = JSON.parse(messages[1].content!);
+    const activeCount = 22 - 5; // 17 active
+    expect(parsed.activities).toHaveLength(activeCount);
   });
 });
 

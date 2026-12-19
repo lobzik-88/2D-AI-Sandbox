@@ -2,6 +2,7 @@ import type { LLMMessage } from '../util/llm';
 import type { AgentPerception } from './perception';
 import type { AgentAction } from './agentActions';
 import { parseAgentActions, validateAgentActions } from './agentActions';
+import { ACTIVITIES } from '../constants';
 
 /**
  * System prompt for agent decision-making.
@@ -19,10 +20,12 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"pick_up","itemId":"<id>"}
 - {"type":"drop","itemType":"<type>"}
 - {"type":"record_thought","text":"<text>"} (≤300 chars)
+- {"type":"activity","index":<int>}
 
-For record_thought, the text is a character thought bubble for the player: write it as a short
-first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing. Do NOT use internal
-IDs (never write p:14, i:3, or any item/player/coord ids); refer to entities as «сосед», «человек»,
+record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
+activity — choose yourself an activity from the provided list (by index): the character stays in place,
+status is held for the activity duration; choose by circumstance and character; if nothing fits — just wait.
+Do NOT use internal IDs (never write p:14, i:3, or any item/player/coord ids); refer to entities as «сосед», «человек»,
 «прохожий», «предмет» etc. — in words, not codes.
 
 Item ids and entity names must come from the snapshot. What is not in the snapshot is not available.
@@ -44,6 +47,12 @@ export function buildDecisionMessages(
       content: JSON.stringify({
         snapshot: perception,
         memories: opts?.memories ?? [],
+        activities: ACTIVITIES.map((a, i) => ({
+          index: i,
+          description: a.description,
+          emoji: a.emoji,
+          seconds: Math.round(a.duration / 1000),
+        })).filter((_, i) => ACTIVITIES[i].active !== false),
       }),
     },
     {
