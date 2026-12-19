@@ -31,6 +31,7 @@ describe('CLIENT_INPUT_NAMES', () => {
       'enqueueTasks',
       'trade',
       'buyItem',
+      'exchange',
     ];
     for (const name of forbidden) {
       expect(CLIENT_INPUT_NAMES).not.toContain(name);
