@@ -76,8 +76,8 @@ export const ZONES: Zone[] = [
   {
     id: 'shop',
     name: 'Лавка',
-    description: 'Лавка, где жители могут обменяться товарами.',
+    description: 'Лавка в палатке у леса, где жители могут обменяться товарами.',
     kind: 'shop',
-    bounds: { x: 53, y: 20, width: 7, height: 8 },
+    bounds: { x: 8, y: 4, width: 6, height: 7 },
   },
 ];

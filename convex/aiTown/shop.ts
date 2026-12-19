@@ -5,8 +5,10 @@ import { point } from '../util/types';
 export const SHOP_STALL = {
   id: 'obj:shop',
   kind: 'shop',
-  position: { x: 56, y: 24 },
+  position: { x: 10, y: 8 },
 };
+
+export const SHOP_APPROACH = { x: 10, y: 10 };
 
 export function sellPrice(itemType: string): number | undefined {
   const info = getItemType(itemType);

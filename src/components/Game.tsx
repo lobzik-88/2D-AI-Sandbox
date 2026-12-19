@@ -12,9 +12,6 @@ import { useHistoricalTime } from '../hooks/useHistoricalTime.ts';
 import { DebugTimeManager } from './DebugTimeManager.tsx';
 import { GameId } from '../../convex/aiTown/ids.ts';
 import { useServerGame } from '../hooks/serverGame.ts';
-import { getPlayerToken } from '../playerToken';
-import { SHOP_STALL } from '../../convex/aiTown/shop.ts';
-import { toast } from 'react-toastify';
 import ShopPopup from './ShopPopup.tsx';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
@@ -37,12 +34,6 @@ export default function Game() {
 
   const game = useServerGame(worldId);
 
-  // Identify the human player for shop proximity check.
-  const humanTokenIdentifier = useQuery(api.world.userStatus, worldId ? { worldId, token: getPlayerToken() } : 'skip');
-  const humanPlayer = game
-    ? [...game.world.players.values()].find((p) => p.human === humanTokenIdentifier)
-    : undefined;
-
   // Send a periodic heartbeat to our world to keep it alive.
   useWorldHeartbeat();
 
@@ -51,15 +42,8 @@ export default function Game() {
 
   const scrollViewRef = useRef<HTMLDivElement>(null);
 
-  const handleShopClick = async () => {
-    if (!humanPlayer) return;
-    const dx = humanPlayer.position.x - SHOP_STALL.position.x;
-    const dy = humanPlayer.position.y - SHOP_STALL.position.y;
-    if (Math.hypot(dx, dy) <= 1.5) {
-      setShopOpen(true);
-    } else {
-      toast.error('Подойди ближе');
-    }
+  const handleShopClick = () => {
+    setShopOpen(true);
   };
 
   if (!worldId || !engineId || !game) {
