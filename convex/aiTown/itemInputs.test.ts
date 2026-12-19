@@ -14,8 +14,9 @@ interface MiniGame {
 }
 
 function makeGame(
-  zoneKind: 'shop' | 'garden' | undefined = 'shop',
+  zoneKind?: 'shop' | 'garden',
 ): MiniGame {
+  const kind = zoneKind ?? 'shop';
   const player = new Player({
     id: 'p:1',
     lastInput: 0,
@@ -31,7 +32,7 @@ function makeGame(
       players,
       items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
     },
-    worldMap: { getZoneAt: () => (zoneKind ? { kind: zoneKind } : undefined) },
+    worldMap: { getZoneAt: () => (kind === undefined ? undefined : { kind }) },
     allocId: () => 'i:99',
   };
 }
@@ -343,7 +344,10 @@ describe('sellItem', () => {
     const player = game.world.players.get('p:1')!;
     player.gold = 0;
     fillCell(player, 0, 'bread', 1);
+    console.error('[TEST] before handler: player.inventory[0]=', JSON.stringify(player.inventory[0]));
     sellItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
+    console.error('[TEST] after handler: player.inventory[0]=', JSON.stringify(player.inventory[0]));
+    console.error('[TEST] after handler: player===game.players.get(p:1)?', player === game.world.players.get('p:1'));
     expect(hasItemInGrid(player, 'bread', 0)).toBe(false);
     expect(player.gold).toBe(3);
   });
