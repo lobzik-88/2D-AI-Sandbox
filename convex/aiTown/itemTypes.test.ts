@@ -2,14 +2,14 @@ import { ITEM_TYPES, getItemType, stackLimitFor, DEFAULT_STACK_LIMIT } from './i
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 17 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(17);
+  it('has exactly 25 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(25);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(17);
+    expect(unique.size).toBe(25);
   });
 
   it('every item has non-empty name, emoji, description and value > 0', () => {
@@ -36,9 +36,9 @@ describe('ITEM_TYPES catalog', () => {
     }
   });
 
-  it('non-gear items have no equipSlot', () => {
-    const nonGear = ITEM_TYPES.filter((i) => i.kind !== 'gear');
-    for (const item of nonGear) {
+  it('non-gear, non-tool items have no equipSlot', () => {
+    const nonGearNonTool = ITEM_TYPES.filter((i) => i.kind !== 'gear' && i.kind !== 'tool');
+    for (const item of nonGearNonTool) {
       expect(item.equipSlot).toBeUndefined();
     }
   });
@@ -75,6 +75,41 @@ describe('getItemType', () => {
     expect(getItemType('stick')).toBeDefined();
     expect(getItemType('rope')).toBeDefined();
     expect(getItemType('coin')).toBeDefined();
+  });
+
+  it('returns undefined for old hammer id', () => {
+    expect(getItemType('hammer')).toBeUndefined();
+  });
+
+  it('hammer_1 has grade 1 and rightHand slot', () => {
+    const hammer1 = getItemType('hammer_1');
+    expect(hammer1).toBeDefined();
+    expect(hammer1!.id).toBe('hammer_1');
+    expect(hammer1!.grade).toBe(1);
+    expect(hammer1!.equipSlot).toBe('rightHand');
+  });
+
+  it('hammer_2 has grade 2', () => {
+    const hammer2 = getItemType('hammer_2');
+    expect(hammer2).toBeDefined();
+    expect(hammer2!.grade).toBe(2);
+    expect(hammer2!.value).toBe(16);
+  });
+
+  it('stone is a material', () => {
+    const stone = getItemType('stone');
+    expect(stone).toBeDefined();
+    expect(stone!.kind).toBe('material');
+    expect(stone!.value).toBe(1);
+  });
+
+  it('new tools have correct ids and grades', () => {
+    expect(getItemType('fishing_rod_1')!.grade).toBe(1);
+    expect(getItemType('fishing_rod_2')!.grade).toBe(2);
+    expect(getItemType('hoe_1')!.grade).toBe(1);
+    expect(getItemType('hoe_2')!.grade).toBe(2);
+    expect(getItemType('stone_knife_1')!.grade).toBe(1);
+    expect(getItemType('stone_knife_2')!.grade).toBe(2);
   });
 });
 
