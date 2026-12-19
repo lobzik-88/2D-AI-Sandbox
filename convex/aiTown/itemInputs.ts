@@ -94,6 +94,7 @@ export const itemInputs = {
       }
 
       // If no matching item found in any candidate tile, create a new one
+      let isNew = false;
       if (targetItem === null) {
         // Find first empty tile for a new item (reuse the same candidate order)
         let newItem: typeof game.world.items[0] | null = null;
@@ -108,6 +109,7 @@ export const itemInputs = {
               position: { x: c.x, y: c.y },
               count: 1,
             };
+            isNew = true;
             break;
           }
         }
@@ -118,15 +120,17 @@ export const itemInputs = {
         targetItem = newItem;
       }
 
-      // Only now remove from inventory (target is resolved)
+      // Remove one unit from inventory (for both new and existing targets)
       const res = removeItemsFromInventory(player.inventory, args.itemType, 1);
       if (res.removed < 1) {
         throw new Error(`Player doesn't have item: ${args.itemType}`);
       }
       player.inventory = res.inventory;
 
-      // Stack into target (always non-null: either found in scan or just created above)
-      targetItem.count = (targetItem.count ?? 1) + 1;
+      // Stack into existing target (newly created items already have count: 1)
+      if (!isNew) {
+        targetItem.count = (targetItem.count ?? 1) + 1;
+      }
 
       return null;
     },

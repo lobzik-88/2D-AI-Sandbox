@@ -135,7 +135,7 @@ describe('serializedWorldItem schema', () => {
 
   it('schema keys match expected fields', () => {
     const keys = Object.keys(serializedWorldItem);
-    expect(keys).toEqual(['id', 'type', 'position']);
+    expect(keys).toEqual(['id', 'type', 'position', 'count']);
   });
 
   it('position field is an object validator with x and y', () => {

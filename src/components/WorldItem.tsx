@@ -1,5 +1,8 @@
 import { Container, Text } from '@pixi/react';
+import { TextStyle } from 'pixi.js';
 import { getItemType } from '../../convex/aiTown/itemTypes';
+
+const badgeStyle = new TextStyle({ fontSize: 24, fill: 0xffffff });
 
 export const WorldItem = ({
   item,
@@ -33,10 +36,7 @@ export const WorldItem = ({
       {showBadge && (
         <Text
           text={`${count}`}
-          style={{
-            fontSize: tileDim * 0.3,
-            fill: 0xffffff,
-          }}
+          style={badgeStyle}
           anchor={{ x: 0.5, y: 0.5 }}
           x={tileDim * 0.15}
           y={tileDim * 0.15}
