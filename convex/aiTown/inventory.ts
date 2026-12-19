@@ -5,9 +5,19 @@ export const INVENTORY_COLS = 6;
 export const INVENTORY_ROWS = 6;
 export const INVENTORY_SIZE = 36;
 
+export const CAPSULE_ITEM_TYPE = 'under_crafting';
+
+export interface CapsuleData {
+  recipeId: string;
+  progressMs: number;
+  durationMs: number;
+  materials: { itemType: string; count: number }[];
+}
+
 export interface InventoryCell {
   itemType: string;
   count: number;
+  capsule?: CapsuleData; // only for CAPSULE_ITEM_TYPE cells
 }
 
 export type Inventory = (InventoryCell | null)[]; // length 36, row-major y * 6 + x
@@ -32,7 +42,12 @@ export function normalizeInventory(value: unknown): Inventory {
       typeof (cell as any).count === 'number' &&
       (cell as any).count > 0
     ) {
-      cells.push({ itemType: (cell as any).itemType, count: (cell as any).count });
+      const capsuleField = (cell as any).capsule;
+      if (capsuleField != null && typeof capsuleField === 'object') {
+        cells.push({ itemType: (cell as any).itemType, count: (cell as any).count, capsule: capsuleField });
+      } else {
+        cells.push({ itemType: (cell as any).itemType, count: (cell as any).count });
+      }
     } else {
       cells.push(null);
     }
@@ -78,6 +93,8 @@ export function addItemsToInventory(
   // First pass: fill existing cells of the same type
   for (let i = 0; i < result.length && remaining > 0; i++) {
     const cell = result[i];
+    // Skip capsule cells — nothing can be added to a capsule
+    if (cell?.capsule != null) continue;
     if (cell != null && cell.itemType === itemType) {
       const space = limit - cell.count;
       if (space > 0) {
@@ -108,10 +125,10 @@ export function removeItemsFromInventory(
   const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
   let toRemove = count;
 
-  // Find all matching indices
+  // Find all matching indices (skip capsule cells)
   const indices: number[] = [];
   for (let i = 0; i < result.length; i++) {
-    if (result[i] != null && result[i]!.itemType === itemType) {
+    if (result[i] != null && result[i]!.itemType === itemType && result[i]!.capsule == null) {
       indices.push(i);
     }
   }
@@ -211,4 +228,33 @@ export function unequipSlot(
 
   const added = addItemsToInventory(inv, itemType, 1);
   return { ok: true, equipment: newEquipment, inventory: added.inventory };
+}
+
+export function findCapsuleCell(inv: Inventory, recipeId?: string): number {
+  for (let i = 0; i < inv.length; i++) {
+    const cell = inv[i];
+    if (cell != null && cell.itemType === CAPSULE_ITEM_TYPE && cell.capsule != null) {
+      if (recipeId == null || cell.capsule.recipeId === recipeId) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+export function placeCapsule(
+  inv: Inventory,
+  capsule: CapsuleData,
+): { inventory: Inventory; cellIndex: number } {
+  const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
+
+  // Find first empty cell
+  for (let i = 0; i < result.length; i++) {
+    if (result[i] == null) {
+      result[i] = { itemType: CAPSULE_ITEM_TYPE, count: 1, capsule };
+      return { inventory: result, cellIndex: i };
+    }
+  }
+
+  return { inventory: result, cellIndex: -1 };
 }

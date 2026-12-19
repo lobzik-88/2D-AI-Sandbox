@@ -9,6 +9,9 @@ import {
   equipFromCell,
   unequipSlot,
   INVENTORY_SIZE,
+  CAPSULE_ITEM_TYPE,
+  findCapsuleCell,
+  placeCapsule,
 } from './inventory';
 import { DEFAULT_STACK_LIMIT } from './itemTypes';
 
@@ -86,6 +89,42 @@ describe('normalizeInventory', () => {
   it('old Record counts → empty inventory', () => {
     // Old format: { bread: 5, apple: 3 } — not an array
     expect(normalizeInventory({ bread: 5, apple: 3 })).toEqual(emptyInventory());
+  });
+
+  it('preserves capsule on inventory cell', () => {
+    const input = [
+      {
+        itemType: 'under_crafting',
+        count: 1,
+        capsule: {
+          recipeId: 'hammer_1',
+          progressMs: 5000,
+          durationMs: 10000,
+          materials: [{ itemType: 'stick', count: 2 }, { itemType: 'stone', count: 1 }],
+        },
+      },
+      { itemType: 'bread', count: 3 },
+    ];
+    const result = normalizeInventory(input);
+    expect(result[0]).toEqual({
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: {
+        recipeId: 'hammer_1',
+        progressMs: 5000,
+        durationMs: 10000,
+        materials: [{ itemType: 'stick', count: 2 }, { itemType: 'stone', count: 1 }],
+      },
+    });
+    expect(result[1]).toEqual({ itemType: 'bread', count: 3 });
+  });
+
+  it('capsule field omitted when null', () => {
+    const input = [{ itemType: 'bread', count: 1, capsule: null }];
+    const result = normalizeInventory(input);
+    expect(result[0]!.capsule).toBeUndefined();
+    expect(result[0]!.itemType).toBe('bread');
+    expect(result[0]!.count).toBe(1);
   });
 });
 
@@ -185,6 +224,21 @@ describe('addItemsToInventory', () => {
     expect(result.added).toBe(0);
     expect(result.inventory.every((c) => c === null || c.itemType === 'apple')).toBe(true);
   });
+
+  it('does not stack into a capsule cell', () => {
+    const inv = emptyInventory();
+    inv[0] = {
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: { recipeId: 'hammer_1', progressMs: 5000, durationMs: 10000, materials: [] },
+    };
+    const result = addItemsToInventory(inv, 'under_crafting', 1);
+    // Capsule cell should be untouched, new item goes to cell 1
+    expect(result.added).toBe(1);
+    expect(result.inventory[0]!.capsule).toBeDefined();
+    expect(result.inventory[0]!.count).toBe(1); // unchanged
+    expect(result.inventory[1]).toEqual({ itemType: 'under_crafting', count: 1 });
+  });
 });
 
 describe('removeItemsFromInventory', () => {
@@ -237,6 +291,20 @@ describe('removeItemsFromInventory', () => {
     const original = inv[0]!.count;
     removeItemsFromInventory(inv, 'bread', 1);
     expect(inv[0]!.count).toBe(original);
+  });
+
+  it('skips capsule cells', () => {
+    const inv = emptyInventory();
+    inv[0] = {
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: { recipeId: 'hammer_1', progressMs: 5000, durationMs: 10000, materials: [] },
+    };
+    const result = removeItemsFromInventory(inv, 'under_crafting', 1);
+    // Capsule should not be touched
+    expect(result.removed).toBe(0);
+    expect(result.inventory[0]!.capsule).toBeDefined();
+    expect(result.inventory[0]!.count).toBe(1);
   });
 });
 
@@ -419,5 +487,119 @@ describe('unequipSlot', () => {
       expect(equipment.hat).toBe('hat'); // original unchanged
       expect(result.equipment.hat).toBeUndefined();
     }
+  });
+});
+
+describe('CAPSULE_ITEM_TYPE constant', () => {
+  it('equals "under_crafting"', () => {
+    expect(CAPSULE_ITEM_TYPE).toBe('under_crafting');
+  });
+});
+
+describe('findCapsuleCell', () => {
+  it('returns -1 for empty inventory', () => {
+    expect(findCapsuleCell(emptyInventory())).toBe(-1);
+  });
+
+  it('returns -1 when no capsule present', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 1 };
+    expect(findCapsuleCell(inv)).toBe(-1);
+  });
+
+  it('finds capsule cell at correct index', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 1 };
+    inv[2] = {
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: { recipeId: 'hammer_1', progressMs: 5000, durationMs: 10000, materials: [] },
+    };
+    expect(findCapsuleCell(inv)).toBe(2);
+  });
+
+  it('finds capsule with recipeId filter', () => {
+    const inv = emptyInventory();
+    inv[1] = {
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: { recipeId: 'hammer_1', progressMs: 5000, durationMs: 10000, materials: [] },
+    };
+    inv[3] = {
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: { recipeId: 'hoe_1', progressMs: 3000, durationMs: 8000, materials: [] },
+    };
+    expect(findCapsuleCell(inv, 'hammer_1')).toBe(1);
+    expect(findCapsuleCell(inv, 'hoe_1')).toBe(3);
+    expect(findCapsuleCell(inv, 'nope')).toBe(-1);
+  });
+
+  it('capsule without recipeId matches any filter', () => {
+    const inv = emptyInventory();
+    inv[0] = {
+      itemType: 'under_crafting',
+      count: 1,
+      capsule: { recipeId: 'stone_knife_1', progressMs: 1000, durationMs: 5000, materials: [] },
+    };
+    // Without filter
+    expect(findCapsuleCell(inv)).toBe(0);
+    // With matching filter
+    expect(findCapsuleCell(inv, 'stone_knife_1')).toBe(0);
+  });
+
+  it('capsule cell must have non-null capsule', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'under_crafting', count: 1 };
+    expect(findCapsuleCell(inv)).toBe(-1);
+  });
+});
+
+describe('placeCapsule', () => {
+  it('places in first empty cell', () => {
+    const inv = emptyInventory();
+    const capsule: any = { recipeId: 'hammer_1', progressMs: 5000, durationMs: 10000, materials: [] };
+    const result = placeCapsule(inv, capsule);
+    expect(result.cellIndex).toBe(0);
+    expect(result.inventory[0]).toEqual({
+      itemType: 'under_crafting',
+      count: 1,
+      capsule,
+    });
+  });
+
+  it('places in second empty cell when first is filled', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 3 };
+    const capsule: any = { recipeId: 'apple_pie', progressMs: 2000, durationMs: 6000, materials: [] };
+    const result = placeCapsule(inv, capsule);
+    expect(result.cellIndex).toBe(1);
+    expect(result.inventory[0]).toEqual({ itemType: 'bread', count: 3 });
+    expect(result.inventory[1]).toEqual({
+      itemType: 'under_crafting',
+      count: 1,
+      capsule,
+    });
+  });
+
+  it('returns -1 and unchanged inventory when full', () => {
+    const inv = emptyInventory();
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      inv[i] = { itemType: 'bread', count: 1 };
+    }
+    const capsule: any = { recipeId: 'nope', progressMs: 0, durationMs: 0, materials: [] };
+    const result = placeCapsule(inv, capsule);
+    expect(result.cellIndex).toBe(-1);
+    expect(result.inventory).toEqual(inv); // unchanged copy
+  });
+
+  it('does not modify original inventory', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'bread', count: 2 };
+    const capsule: any = { recipeId: 'bread', progressMs: 100, durationMs: 200, materials: [] };
+    const result = placeCapsule(inv, capsule);
+    expect(result.cellIndex).toBe(1);
+    expect(inv[0]).toEqual({ itemType: 'bread', count: 2 }); // unchanged
+    expect(inv[1]).toBeNull(); // original unchanged
   });
 });
