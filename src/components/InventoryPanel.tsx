@@ -6,8 +6,10 @@ import { GameId } from '../../convex/aiTown/ids';
 import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 import type { Player } from '../../convex/aiTown/player';
-import type { Inventory, InventoryCell } from '../../convex/aiTown/inventory';
+import type { InventoryCell } from '../../convex/aiTown/inventory';
 import { getPlayerToken } from '../playerToken';
+import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand } from '../../convex/aiTown/crafting';
+import { findCapsuleCell } from '../../convex/aiTown/inventory';
 
 // ------------------------------------------------------------------
 // Types
@@ -65,6 +67,7 @@ export default function InventoryPanel({
   const pickUpItem = useMutation(api.world.humanPickUpItem);
   const humanSetName = useMutation(api.world.humanSetName);
   const dropGold = useMutation(api.world.humanDropGold);
+  const craft = useMutation(api.world.humanCraft);
 
   const [selected, setSelected] = useState<Selection>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -81,6 +84,10 @@ export default function InventoryPanel({
   const [goldDropOpen, setGoldDropOpen] = useState(false);
   const [goldAmount, setGoldAmount] = useState('1');
   const [goldDropError, setGoldDropError] = useState('');
+
+  // --- Craft panel state ---
+  const [craftOpen, setCraftOpen] = useState(false);
+  const [craftError, setCraftError] = useState<string | null>(null);
 
   const startRename = useCallback(() => {
     const name =
@@ -119,11 +126,15 @@ export default function InventoryPanel({
           setGoldDropOpen(false);
           setGoldDropError('');
         }
+        if (craftOpen) {
+          setCraftOpen(false);
+          setCraftError(null);
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [renaming, goldDropOpen]);
+  }, [renaming, goldDropOpen, craftOpen]);
 
   // Focus input when rename starts
   useEffect(() => {
@@ -452,6 +463,96 @@ export default function InventoryPanel({
       {/* Action buttons below the grid — inside normal flow */}
       {renderCellActions()}
       {renderSlotActions()}
+
+      {/* Craft button */}
+      <button
+        className={BTN_CLASS}
+        onClick={() => { setCraftOpen((v) => !v); setCraftError(null); }}
+      >
+        Крафт
+      </button>
+
+      {/* Craft panel */}
+      {craftOpen && (
+        <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+          <div className="flex items-center gap-2 mb-2">
+            <span className="font-display text-base">Крафт</span>
+            {player.pendingCraft != null && (
+              <span className="text-xs text-amber-400">Вы заняты крафтом</span>
+            )}
+          </div>
+
+          <div className="max-h-64 overflow-y-auto">
+            {RECIPES.map((recipe) => {
+              const outputType = getItemType(recipe.output);
+              const isUpgrade = recipe.method === 'upgrade';
+              const hammerInHand = hammerGradeInHand(player.equipment) != null;
+              const idx = findCapsuleCell(player.inventory, recipe.id);
+              const hasCap = idx >= 0;
+              const cell = hasCap ? player.inventory[idx] : null;
+              const r = hasCap
+                ? canContinueCraft(player.equipment, recipe)
+                : canStartCraft(player.inventory, player.equipment, recipe);
+
+              return (
+                <div key={recipe.id} className="flex items-start gap-2 mb-1 pb-1 border-b border-brown-600 last:border-0">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold flex items-center gap-1">
+                      <span>{outputType?.emoji ?? recipe.output}</span>
+                      <span>{outputType?.name ?? recipe.output}</span>
+                      {isUpgrade && <span className="text-xs text-brown-300">(улучш.)</span>}
+                    </div>
+                    <div className="text-xs text-brown-300 flex flex-wrap gap-1 mt-0.5">
+                      {recipe.inputs.map((inp) => {
+                        const inpType = getItemType(inp.itemType);
+                        const have = player.inventory
+                          .filter((c) => c != null && c.itemType === inp.itemType && c.capsule == null)
+                          .reduce((s, c) => s + c!.count, 0);
+                        const need = inp.count;
+                        return (
+                          <span
+                            key={inp.itemType}
+                            className={`${have < need ? 'text-amber-400' : ''}`}
+                          >
+                            {inpType?.emoji ?? inp.itemType} {have}/{need}
+                            {recipe.needsHammer && !hammerInHand ? ' 🔨 в руке' : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {hasCap && cell?.capsule != null && (
+                      <div className="text-xs text-emerald-300 mt-0.5">
+                        Заготовка: {Math.round(100 * cell.capsule.progressMs / cell.capsule.durationMs)}%
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    className={`w-auto px-2 py-1 text-xs rounded ${
+                      player.pendingCraft != null || !r.ok
+                        ? 'opacity-50 cursor-not-allowed bg-brown-800 border border-brown-700 text-brown-400'
+                        : 'bg-amber-600 hover:bg-amber-500 border border-amber-700 text-white cursor-pointer'
+                    }`}
+                    disabled={player.pendingCraft != null || !r.ok}
+                    title={!r.ok ? r.error : ''}
+                    onClick={async () => {
+                      try {
+                        await craft({ worldId, recipeId: recipe.id, token: getPlayerToken() });
+                        setCraftError(null);
+                      } catch (err) {
+                        setCraftError(err instanceof Error ? err.message : 'Нельзя скрафтить');
+                      }
+                    }}
+                  >
+                    {hasCap ? 'Продолжить' : 'Сделать'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {craftError != null && <p className="text-amber-400 text-xs mt-2">{craftError}</p>}
+        </div>
+      )}
     </div>
   );
 }
