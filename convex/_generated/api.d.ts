@@ -35,6 +35,7 @@ import type * as aiTown_movement from "../aiTown/movement.js";
 import type * as aiTown_perception from "../aiTown/perception.js";
 import type * as aiTown_player from "../aiTown/player.js";
 import type * as aiTown_playerDescription from "../aiTown/playerDescription.js";
+import type * as aiTown_playerQueue from "../aiTown/playerQueue.js";
 import type * as aiTown_shop from "../aiTown/shop.js";
 import type * as aiTown_starterItems from "../aiTown/starterItems.js";
 import type * as aiTown_world from "../aiTown/world.js";
@@ -97,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   "aiTown/perception": typeof aiTown_perception;
   "aiTown/player": typeof aiTown_player;
   "aiTown/playerDescription": typeof aiTown_playerDescription;
+  "aiTown/playerQueue": typeof aiTown_playerQueue;
   "aiTown/shop": typeof aiTown_shop;
   "aiTown/starterItems": typeof aiTown_starterItems;
   "aiTown/world": typeof aiTown_world;
