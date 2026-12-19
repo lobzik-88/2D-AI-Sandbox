@@ -2,14 +2,14 @@ import { ITEM_TYPES, getItemType, stackLimitFor, DEFAULT_STACK_LIMIT } from './i
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 14 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(14);
+  it('has exactly 17 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(17);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(14);
+    expect(unique.size).toBe(17);
   });
 
   it('every item has non-empty name, emoji, description and value > 0', () => {
@@ -64,6 +64,18 @@ describe('getItemType', () => {
     expect(hat!.kind).toBe('gear');
     expect(hat!.equipSlot).toBe('hat');
   });
+
+  it('hat is "Кепка" with 🧢 emoji', () => {
+    const hat = getItemType('hat');
+    expect(hat!.name).toBe('Кепка');
+    expect(hat!.emoji).toBe('🧢');
+  });
+
+  it('stick, rope, coin are defined', () => {
+    expect(getItemType('stick')).toBeDefined();
+    expect(getItemType('rope')).toBeDefined();
+    expect(getItemType('coin')).toBeDefined();
+  });
 });
 
 describe('stackLimitFor', () => {
@@ -78,6 +90,14 @@ describe('stackLimitFor', () => {
 
   it('returns DEFAULT_STACK_LIMIT for undefined', () => {
     expect(stackLimitFor(undefined)).toBe(DEFAULT_STACK_LIMIT);
+  });
+
+  it('returns stackLimit when set', () => {
+    expect(stackLimitFor(getItemType('coin'))).toBe(100);
+  });
+
+  it('returns DEFAULT_STACK_LIMIT when no stackLimit and not unique', () => {
+    expect(stackLimitFor(getItemType('stick'))).toBe(DEFAULT_STACK_LIMIT);
   });
 });
 

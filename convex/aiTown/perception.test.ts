@@ -87,14 +87,14 @@ describe('perception', () => {
     const bread = result.visible.items[0] as PerceptionItem;
     expect(bread.id).toBe('item-1');
     expect(bread.type).toBe('bread');
-    expect(bread.name).toBe('Bread');
+    expect(bread.name).toBe('Хлеб');
     expect(bread.emoji).toBe('🍞');
     expect(bread.distance).toBe(0);
 
     const apple = result.visible.items[1] as PerceptionItem;
     expect(apple.id).toBe('item-2');
     expect(apple.type).toBe('apple');
-    expect(apple.name).toBe('Apple');
+    expect(apple.name).toBe('Яблоко');
     expect(apple.emoji).toBe('🍎');
     expect(apple.distance).toBeCloseTo(2.83);
   });
