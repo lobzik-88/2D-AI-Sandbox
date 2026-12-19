@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { getItemType } from '../../convex/aiTown/itemTypes';
-import { sellPrice, SHOP_ASSORTMENT, buyPrice } from '../../convex/aiTown/shop';
+import { SHOP_ASSORTMENT, buyPrice, sellPrice, exchangeItems, stockOf } from '../../convex/aiTown/shop';
 import { getPlayerToken } from '../playerToken';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { ServerGame } from '../hooks/serverGame';
@@ -13,9 +13,8 @@ import ExpandFromCenter from './ExpandFromCenter.tsx';
 // Button style (das-29)
 // ------------------------------------------------------------------
 const BTN_CLASS =
-  'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-1 '
-  + 'whitespace-normal break-words text-center w-full rounded-none '
-  + 'bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
+  'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
+  + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
 
 // ------------------------------------------------------------------
 // Main component
@@ -31,11 +30,10 @@ export default function ShopPopup({
   open: boolean;
   onClose: () => void;
 }) {
-  const sellItem = useMutation(api.world.humanSellItem);
-  const buyItem = useMutation(api.world.humanBuyItem);
+  const exchange = useMutation(api.world.humanExchange);
   const trade = useMutation(api.world.humanTrade);
 
-  const [sellItemArgs, setSellItemArgs] = useState<{ itemType: string; count: number } | null>(null);
+  const [qty, setQty] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
 
   // Close on Escape
@@ -66,72 +64,182 @@ export default function ShopPopup({
 
   const inShop = findZoneAt(ZONES, Math.floor(player.position.x), Math.floor(player.position.y))?.kind === 'shop';
 
-  // Aggregate inventory: itemType -> total count (preserve inventory order).
+  // Shop stock from world state (das-59)
+  const shopStock = game.world.shops?.[0]?.stock ?? [];
+
+  // Aggregate inventory: itemType -> total count
   const inventoryMap = new Map<string, number>();
-  const seen = new Set<string>();
   for (const cell of player.inventory) {
     if (cell == null) continue;
-    if (!seen.has(cell.itemType)) {
-      seen.add(cell.itemType);
-      inventoryMap.set(cell.itemType, 0);
-    }
     inventoryMap.set(cell.itemType, (inventoryMap.get(cell.itemType) ?? 0) + cell.count);
   }
-  const inventoryEntries: [string, number][] = [...inventoryMap.entries()];
 
-  const handleSell = async () => {
-    if (!sellItemArgs) return;
-    setError(null);
-    try {
-      await sellItem({
-        worldId,
-        token: getPlayerToken(),
-        itemType: sellItemArgs.itemType,
-        count: sellItemArgs.count,
-      });
-      setSellItemArgs(null);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Нельзя продать');
+  // owned(t) = total count of item type t in player inventory
+  const owned = (t: string) => inventoryMap.get(t) ?? 0;
+
+  // Showcase: items with shop stock > 0 or player owns them
+  // Order: SHOP_ASSORTMENT first, then remaining inventory types (by order of appearance)
+  const showcaseSet = new Set<string>();
+  for (const lot of SHOP_ASSORTMENT) {
+    if (stockOf(shopStock, lot.itemType) > 0 || owned(lot.itemType) > 0) {
+      showcaseSet.add(lot.itemType);
+    }
+  }
+  for (const [t] of inventoryMap) {
+    if (stockOf(shopStock, t) > 0 || owned(t) > 0) {
+      showcaseSet.add(t);
+    }
+  }
+
+  const showcase: string[] = [];
+  for (const lot of SHOP_ASSORTMENT) {
+    if (showcaseSet.has(lot.itemType)) {
+      showcase.push(lot.itemType);
+    }
+  }
+  for (const [t] of inventoryMap) {
+    if (showcaseSet.has(t) && !SHOP_ASSORTMENT.some((l) => l.itemType === t)) {
+      showcase.push(t);
+    }
+  }
+
+  // Nonzero lines for exchangeItems
+  const lines = Object.entries(qty).filter(([, v]) => v !== 0).map(([itemType, q]) => ({ itemType, qty: q as number }));
+
+  // Preview = trial exchange against current state
+  const preview = lines.length ? exchangeItems(player.inventory, player.gold, lines, shopStock) : null;
+
+  // canStep(t, +1/-1) → {ok:true} | {ok:false; error:string}
+  const canStep = (t: string, delta: 1 | -1): { ok: true } | { ok: false; error: string } => {
+    const info = getItemType(t);
+    if (!info) return { ok: false, error: 'Нет такого предмета' };
+
+    const current = qty[t] ?? 0;
+    const next = current + delta;
+
+    if (next === 0) return { ok: true };
+
+    if (next < 0) {
+      // Selling: must be sellable
+      if (sellPrice(t) === undefined) return { ok: false, error: 'Не продаётся' };
+      // Must have enough
+      if (next < -owned(t)) return { ok: false, error: 'У вас столько нет' };
+    }
+
+    // Simulate the full exchange to check stock/gold/space
+    const trialLines: { itemType: string; qty: number }[] = [...lines];
+    if (next === 0) {
+      // Removing the last line for this item — just remove it
+      const idx = trialLines.findIndex((l) => l.itemType === t);
+      if (idx >= 0) trialLines.splice(idx, 1);
+    } else {
+      const idx = trialLines.findIndex((l) => l.itemType === t);
+      if (idx >= 0) trialLines[idx] = { itemType: t, qty: next };
+      else trialLines.push({ itemType: t, qty: next });
+    }
+
+    const trialPreview = exchangeItems(player.inventory, player.gold, trialLines, shopStock);
+    if (!trialPreview.ok) return { ok: false, error: trialPreview.error };
+
+    return { ok: true };
+  };
+
+  const setItemQty = (t: string, value: number) => {
+    if (value === 0) {
+      const copy = { ...qty };
+      delete copy[t];
+      setQty(copy);
+    } else {
+      setQty((prev: Record<string, number>) => ({ ...prev, [t]: value }));
     }
   };
 
-  const handleBuy = async (itemType: string) => {
-    setError(null);
-    try {
-      await buyItem({ worldId, token: getPlayerToken(), itemType, count: 1 });
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Нельзя купить');
-    }
+  // ------------------------------------------------------------------
+  // Single item card
+  // ------------------------------------------------------------------
+  const renderItemCard = (itemType: string) => {
+    const info = getItemType(itemType);
+    const emoji = info?.emoji ?? itemType;
+    const name = info?.name ?? itemType;
+
+    const buy = buyPrice(itemType);
+    const sell = sellPrice(itemType);
+    const buyStr = buy != null ? `${buy}🪙` : '—';
+    const sellStr = sell != null ? `${sell}🪙` : '—';
+
+    const current = qty[itemType] ?? 0;
+    const stepAdd = canStep(itemType, 1);
+    const stepSub = canStep(itemType, -1);
+
+    const remaining = stockOf(shopStock, itemType) - (current > 0 ? current : 0);
+    const totalOwned = owned(itemType) + current;
+
+    return (
+      <div className="aspect-square rounded border border-brown-700 bg-brown-700 p-1 flex flex-col items-center justify-between">
+        {/* Название */}
+        <div className="text-[11px] leading-tight text-center font-semibold w-full line-clamp-2 overflow-hidden">{name}</div>
+        {/* Эмодзи + два ценника через слэш */}
+        <div className="flex items-center justify-center gap-1">
+          <span className="text-2xl leading-none">{emoji}</span>
+          <span className="text-[10px] text-brown-300">{buyStr}/{sellStr}</span>
+        </div>
+        {/* Степпер: − [N] + */}
+        <div className="flex items-center gap-0.5">
+          <button
+            className="w-5 h-5 sm:w-6 sm:h-6 text-sm leading-none border border-brown-900 bg-brown-800 text-white rounded-none disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled={!stepSub.ok}
+            title={stepSub.ok ? undefined : stepSub.error}
+            onClick={() => stepSub.ok && setItemQty(itemType, current - 1)}
+          >
+            −
+          </button>
+          <input
+            className="w-6 text-center text-sm bg-brown-900 border border-brown-700"
+            value={current}
+            readOnly
+          />
+          <button
+            className="w-5 h-5 sm:w-6 sm:h-6 text-sm leading-none border border-brown-900 bg-brown-800 text-white rounded-none disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled={!stepAdd.ok}
+            title={stepAdd.ok ? undefined : stepAdd.error}
+            onClick={() => stepAdd.ok && setItemQty(itemType, current + 1)}
+          >
+            +
+          </button>
+        </div>
+        {/* Низ: X = остаток в лавке, Y = у тебя */}
+        <div className="flex justify-between w-full text-xs px-0.5">
+          <span className="text-brown-300">{remaining}</span>
+          <span className={current !== 0 ? 'text-amber-300' : 'text-brown-100'}>{totalOwned}</span>
+        </div>
+      </div>
+    );
   };
 
-  const handleTrade = async () => {
-    setError(null);
-    try {
-      await trade({ worldId, token: getPlayerToken() });
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Нельзя торговать');
-    }
-  };
-
+  // ------------------------------------------------------------------
+  // Render
+  // ------------------------------------------------------------------
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
       onClick={onClose}
     >
       <div onClick={(e) => e.stopPropagation()}>
-        <ExpandFromCenter open={open} className="w-[400px] max-w-[95vw]">
+        <ExpandFromCenter open={open} className="w-[560px] max-w-[95vw]">
           <div className="relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body">
-            {/* Close button */}
-            <button
-              className="absolute top-2 right-2 text-brown-300 hover:text-brown-100 cursor-pointer"
-              onClick={onClose}
-            >
-              ✕
-            </button>
-
-            {/* Heading */}
-            <h2 className="font-display text-2xl tracking-wider mb-1">Лавка</h2>
-            <div className="text-sm mb-4">Золото: {player.gold}</div>
+            {/* Header bar */}
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-2xl tracking-wider">Лавка</h2>
+              <div className="flex items-center gap-2">
+                <span className="text-sm">Ваше золото: {player.gold} 🪙</span>
+                <button
+                  className="text-brown-300 hover:text-brown-100 cursor-pointer"
+                  onClick={onClose}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
 
             {/* Empty state (player not at shop) or shop interface */}
             {!inShop ? (
@@ -141,7 +249,14 @@ export default function ShopPopup({
                 </div>
                 <button
                   className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
-                  onClick={handleTrade}
+                  onClick={async () => {
+                    setError(null);
+                    try {
+                      await trade({ worldId, token: getPlayerToken() });
+                    } catch (err: unknown) {
+                      setError(err instanceof Error ? err.message : 'Нельзя торговать');
+                    }
+                  }}
                 >
                   Торговать
                 </button>
@@ -151,71 +266,42 @@ export default function ShopPopup({
               </>
             ) : (
               <>
-                {/* Buy section */}
-                <h3 className="font-display text-lg mb-2">Купить</h3>
-                <div className="space-y-1 mb-4">
-                  {SHOP_ASSORTMENT.map((lot) => {
-                    const price = buyPrice(lot.itemType) ?? 0;
-                    const info = getItemType(lot.itemType);
-                    const emoji = info?.emoji ?? lot.itemType;
-                    const name = info?.name ?? lot.itemType;
-                    const canAfford = player.gold >= price;
-                    return (
-                      <div
-                        key={lot.itemType}
-                        className="flex items-center justify-between py-1 border-b border-brown-700 text-sm"
-                      >
-                        <span className="flex items-center gap-1 flex-1 min-w-0">
-                          <span>{emoji}</span>
-                          <span className="truncate">{name}</span>
-                          <span className="text-brown-300">{price} зол.</span>
-                        </span>
-                        <button
-                          className={`${BTN_CLASS} px-3 py-1 text-sm ${canAfford ? '' : 'opacity-50 cursor-not-allowed'}`}
-                          onClick={() => canAfford && handleBuy(lot.itemType)}
-                          disabled={!canAfford}
-                          title={!canAfford ? 'Не хватает золота' : undefined}
-                        >
-                          Купить
-                        </button>
-                      </div>
-                    );
-                  })}
+                {/* Showcase grid */}
+                <div className="grid grid-cols-5 gap-1 mb-3">
+                  {showcase.map((t) => renderItemCard(t))}
                 </div>
-                {/* Sell section */}
-                <h3 className="font-display text-lg mb-2">Продать</h3>
-                {inventoryEntries.length === 0 ? (
-                  <div className="text-center text-brown-300 py-4">Нечего продавать</div>
-                ) : (
-                  <>
-                    {inventoryEntries.map(([itemType, count]) => (
-                      <SellItemRow
-                        key={itemType}
-                        itemType={itemType}
-                        count={count}
-                        onSell={() => setSellItemArgs({ itemType, count })}
-                      />
-                    ))}
-
-                    {/* Sell confirmation / error */}
-                    {sellItemArgs && (
-                      <div className="mt-3 flex gap-1">
-                        <button
-                          className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
-                          onClick={handleSell}
-                        >
-                          Продать за {sellPrice(sellItemArgs.itemType) ?? 0} × {sellItemArgs.count}
-                        </button>
-                        <button
-                          className={BTN_CLASS}
-                          onClick={() => setSellItemArgs(null)}
-                        >
-                          Отмена
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
+                {/* Bottom action row */}
+                <div className="flex items-center gap-2">
+                  <button
+                    className={`${BTN_CLASS} ${!preview || !preview.ok ? 'bg-brown-700 border-brown-900 opacity-40 cursor-not-allowed' : ''}`}
+                    disabled={!preview || !preview.ok}
+                    title={
+                      lines.length === 0
+                        ? 'Ничего не выбрано'
+                        : (preview && !preview.ok && preview.error) || undefined
+                    }
+                    onClick={() => {
+                      if (!preview || !preview.ok) return;
+                      setError(null);
+                      (async () => {
+                        try {
+                          await exchange({ worldId, token: getPlayerToken(), lines });
+                          setQty({});
+                          setError(null);
+                        } catch (err: unknown) {
+                          setError(err instanceof Error ? err.message : 'Торговля не удалась');
+                        }
+                      })();
+                    }}
+                  >
+                    Торговать
+                  </button>
+                  {preview && preview.ok && (
+                    <span className="text-sm">
+                      {preview.net > 0 ? `−${preview.net} 🪙` : preview.net < 0 ? `+${-preview.net} 🪙` : '0 🪙'}
+                    </span>
+                  )}
+                </div>
                 {error && (
                   <div className="mt-2 text-sm text-amber-400">{error}</div>
                 )}
@@ -224,46 +310,6 @@ export default function ShopPopup({
           </div>
         </ExpandFromCenter>
       </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------
-// Single row: emoji + name ×count + price + "Продать"
-// ------------------------------------------------------------------
-function SellItemRow({
-  itemType,
-  count,
-  onSell,
-}: {
-  itemType: string;
-  count: number;
-  onSell: () => void;
-}) {
-  const info = getItemType(itemType);
-  const emoji = info?.emoji ?? itemType;
-  const name = info?.name ?? itemType;
-  const price = sellPrice(itemType);
-  const total = price != null ? price * count : null;
-
-  return (
-    <div className="flex items-center justify-between py-1 border-b border-brown-700 text-sm">
-      <span className="flex items-center gap-1 flex-1 min-w-0">
-        <span>{emoji}</span>
-        <span className="truncate">{name}</span>
-        <span className="text-brown-300">×{count}</span>
-      </span>
-      <span className="shrink-0 text-brown-300 mr-2">
-        {total != null ? `${total} зол.` : '—'}
-      </span>
-      <button
-        className={`${BTN_CLASS} px-3 py-1 text-sm`}
-        onClick={onSell}
-        disabled={price == null}
-        title={price == null ? 'Непродается' : undefined}
-      >
-        Продать
-      </button>
     </div>
   );
 }
