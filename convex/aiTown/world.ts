@@ -28,6 +28,14 @@ export const serializedWorldObject = {
 };
 export type SerializedWorldObject = ObjectType<typeof serializedWorldObject>;
 
+export const serializedShop = {
+  id: v.string(),
+  name: v.string(),
+  position: point,
+  stock: v.array(v.object({ itemType: v.string(), count: v.number() })),
+};
+export type SerializedShop = ObjectType<typeof serializedShop>;
+
 export const serializedWorld = {
   nextId: v.number(),
   conversations: v.array(v.object(serializedConversation)),
@@ -36,6 +44,7 @@ export const serializedWorld = {
   historicalLocations: v.optional(historicalLocations),
   items: v.optional(v.array(v.object(serializedWorldItem))),
   objects: v.optional(v.array(v.object(serializedWorldObject))),
+  shops: v.optional(v.array(v.object(serializedShop))),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -47,6 +56,7 @@ export class World {
   historicalLocations?: Map<GameId<'players'>, ArrayBuffer>;
   items: SerializedWorldItem[];
   objects: SerializedWorldObject[];
+  shops: SerializedShop[];
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -57,6 +67,7 @@ export class World {
     this.agents = parseMap(serialized.agents, Agent, (a) => a.id);
     this.items = serialized.items ?? [];
     this.objects = serialized.objects ?? [];
+    this.shops = serialized.shops ?? [];
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -84,6 +95,7 @@ export class World {
         })),
       items: this.items,
       objects: this.objects,
+      shops: this.shops,
     };
   }
 }

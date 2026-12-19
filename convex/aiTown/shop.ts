@@ -61,6 +61,11 @@ export function sellFromInventory(
   };
 }
 
+export interface ShopStockEntry {
+  itemType: string;
+  count: number;
+}
+
 export interface ShopLot {
   itemType: string;
   buyPrice: number;
@@ -78,6 +83,14 @@ export const SHOP_ASSORTMENT: ShopLot[] = [
   { itemType: 'outfit', buyPrice: 16 },
   { itemType: 'sandals', buyPrice: 8 },
   { itemType: 'mittens', buyPrice: 8 },
+  { itemType: 'stone', buyPrice: 2 },
+  { itemType: 'fishing_rod_1', buyPrice: 16 },
+  { itemType: 'fishing_rod_2', buyPrice: 32 },
+  { itemType: 'hoe_1', buyPrice: 16 },
+  { itemType: 'hoe_2', buyPrice: 32 },
+  { itemType: 'hammer_2', buyPrice: 32 },
+  { itemType: 'stone_knife_1', buyPrice: 8 },
+  { itemType: 'stone_knife_2', buyPrice: 16 },
 ];
 
 export function buyPrice(itemType: string): number | undefined {
@@ -86,6 +99,40 @@ export function buyPrice(itemType: string): number | undefined {
     return undefined;
   }
   return lot.buyPrice;
+}
+
+export const SHOP_INITIAL_STOCK: Record<string, number> = {
+  seeds: 5,
+  bread: 5,
+  pie: 3,
+  stick: 5,
+  rope: 3,
+  hammer_1: 1,
+  compass: 2,
+  hat: 2,
+  outfit: 2,
+  sandals: 2,
+  mittens: 2,
+  stone: 10,
+  fishing_rod_1: 1,
+  fishing_rod_2: 1,
+  hoe_1: 1,
+  hoe_2: 1,
+  hammer_2: 1,
+  stone_knife_1: 1,
+  stone_knife_2: 1,
+};
+
+export function initialShopStock(): ShopStockEntry[] {
+  return SHOP_ASSORTMENT.map((lot) => ({
+    itemType: lot.itemType,
+    count: SHOP_INITIAL_STOCK[lot.itemType] ?? 0,
+  }));
+}
+
+export function stockOf(stock: ShopStockEntry[], itemType: string): number {
+  const entry = stock.find((e) => e.itemType === itemType);
+  return entry?.count ?? 0;
 }
 
 export function buyFromGold(
