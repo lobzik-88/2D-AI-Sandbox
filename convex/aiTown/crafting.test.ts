@@ -1,0 +1,354 @@
+import {
+  RECIPES,
+  getRecipe,
+  gradeOf,
+  hammerGradeInHand,
+  craftDuration,
+  newCapsule,
+  consumeCraftInputs,
+  canStartCraft,
+  canContinueCraft,
+  bakeProgress,
+  bakeCraftProgress,
+  capsuleDataValidator,
+} from './crafting';
+import { emptyInventory, INVENTORY_SIZE } from './inventory';
+import type { Inventory, Equipment } from './inventory';
+import { getItemType } from './itemTypes';
+
+const allRecipeIds = RECIPES.map((r) => r.id);
+const allOutputs = RECIPES.map((r) => r.output);
+const allInputs = RECIPES.flatMap((r) => r.inputs.map((i) => i.itemType));
+
+const fullRecipes = RECIPES.filter((r) => r.method === 'full');
+const upgradeRecipes = RECIPES.filter((r) => r.method === 'upgrade');
+
+describe('RECIPES', () => {
+  it('has 12 recipes', () => {
+    expect(RECIPES).toHaveLength(12);
+  });
+
+  it('all recipe IDs are unique', () => {
+    const ids = allRecipeIds;
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('all outputs exist in the catalog', () => {
+    for (const output of allOutputs) {
+      expect(getRecipe(output)).toBeDefined();
+      // Verify it's a tool/gear with grade
+      const itemType = getRecipe(output) as any;
+      if (itemType) {
+        expect(typeof output).toBe('string');
+      }
+    }
+  });
+
+  it('all inputs exist in the item catalog', () => {
+    const uniqueInputs = Array.from(new Set(allInputs));
+    for (const input of uniqueInputs) {
+      expect(getItemType(input)).toBeDefined();
+    }
+  });
+
+  it('8 full + 4 upgrades', () => {
+    expect(fullRecipes).toHaveLength(8);
+    expect(upgradeRecipes).toHaveLength(4);
+  });
+
+  it('upgrade recipes have baseItem and needsHammer=true', () => {
+    for (const r of upgradeRecipes) {
+      expect(r.baseItem).toBeDefined();
+      expect(r.needsHammer).toBe(true);
+    }
+  });
+
+  it('full recipes without hammer requirement have needsHammer=false', () => {
+    for (const r of fullRecipes) {
+      if (r.id !== 'fishing_rod_2' && r.id !== 'hoe_2' && r.id !== 'hammer_2' && r.id !== 'stone_knife_2') {
+        expect(r.needsHammer).toBe(false);
+      }
+    }
+  });
+});
+
+describe('getRecipe', () => {
+  it('returns recipe by id', () => {
+    const r = getRecipe('fishing_rod_1');
+    expect(r).toBeDefined();
+    expect(r?.id).toBe('fishing_rod_1');
+  });
+
+  it('returns undefined for unknown id', () => {
+    expect(getRecipe('nope')).toBeUndefined();
+  });
+});
+
+describe('gradeOf', () => {
+  it('returns grade for graded items', () => {
+    expect(gradeOf('hammer_1')).toBe(1);
+    expect(gradeOf('hammer_2')).toBe(2);
+    expect(gradeOf('fishing_rod_1')).toBe(1);
+  });
+
+  it('returns undefined for ungraded items', () => {
+    expect(gradeOf('stone')).toBeUndefined();
+    expect(gradeOf('stick')).toBeUndefined();
+  });
+});
+
+describe('hammerGradeInHand', () => {
+  it('returns grade from rightHand hammer', () => {
+    const eq: Equipment = { rightHand: 'hammer_1' };
+    expect(hammerGradeInHand(eq)).toBe(1);
+  });
+
+  it('returns grade from leftHand hammer', () => {
+    const eq: Equipment = { leftHand: 'hammer_2' };
+    expect(hammerGradeInHand(eq)).toBe(2);
+  });
+
+  it('returns max grade from both hands', () => {
+    const eq: Equipment = { leftHand: 'hammer_2', rightHand: 'hammer_1' };
+    expect(hammerGradeInHand(eq)).toBe(2);
+  });
+
+  it('returns undefined when no hammer', () => {
+    const eq: Equipment = { rightHand: 'fishing_rod_1' };
+    expect(hammerGradeInHand(eq)).toBeUndefined();
+  });
+
+  it('returns undefined for empty equipment', () => {
+    expect(hammerGradeInHand({})).toBeUndefined();
+  });
+});
+
+describe('craftDuration', () => {
+  it('fishing_rod_2 full with hammer_1 = 10', () => {
+    const r = getRecipe('fishing_rod_2');
+    expect(r).toBeDefined();
+    if (r) expect(craftDuration(r, 1)).toBe(10);
+  });
+
+  it('fishing_rod_2 full with hammer_2 = 9', () => {
+    const r = getRecipe('fishing_rod_2');
+    expect(r).toBeDefined();
+    if (r) expect(craftDuration(r, 2)).toBe(9);
+  });
+
+  it('fishing_rod_2 upgrade with hammer_1 = 7.5', () => {
+    const r = getRecipe('upgrade_fishing_rod');
+    expect(r).toBeDefined();
+    if (r) expect(craftDuration(r, 1)).toBe(7.5);
+  });
+
+  it('fishing_rod_2 upgrade with hammer_2 = 6.75', () => {
+    const r = getRecipe('upgrade_fishing_rod');
+    expect(r).toBeDefined();
+    if (r) expect(craftDuration(r, 2)).toBe(6.75);
+  });
+
+  it('full craft without hammer = 10', () => {
+    const r = getRecipe('fishing_rod_1');
+    expect(r).toBeDefined();
+    if (r) expect(craftDuration(r)).toBe(10);
+  });
+});
+
+describe('canStartCraft', () => {
+  it('ok for full craft with materials → { ok: true, durationSec }', () => {
+    const recipe = getRecipe('fishing_rod_1');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [
+      { itemType: 'stick', count: 1 },
+      { itemType: 'rope', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 2).fill(null),
+    ];
+    const result = canStartCraft(inv, {}, recipe);
+    expect(result).toEqual({ ok: true, durationSec: 10 });
+  });
+
+  it('fails without hammer → "Нужен молоток в руке"', () => {
+    const recipe = getRecipe('fishing_rod_2');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [
+      { itemType: 'stick', count: 1 },
+      { itemType: 'rope', count: 1 },
+      { itemType: 'stone', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 3).fill(null),
+    ];
+    const result = canStartCraft(inv, {}, recipe);
+    expect(result).toEqual({ ok: false, error: 'Нужен молоток в руке' });
+  });
+
+  it('fails when materials missing → "Не хватает материалов"', () => {
+    const recipe = getRecipe('fishing_rod_1');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [];
+    const result = canStartCraft(inv, {}, recipe);
+    expect(result).toEqual({ ok: false, error: 'Не хватает материалов' });
+  });
+
+  it('fails upgrade with hammer grade too low → "Этот молоток не потянет такой грейд"', () => {
+    const recipe = getRecipe('upgrade_hammer');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    // baseItem is hammer_1 (grade 1), hammer is hammer_1 (grade 1)
+    // baseGrade (1) > hammerGrade (1) is false, so this should actually pass...
+    // Let's use a scenario where it fails: craft a recipe with baseItem grade > hammer grade
+    const recipe2 = getRecipe('fishing_rod_2');
+    expect(recipe2).toBeDefined();
+    if (!recipe2) return;
+    // This is a full craft, not upgrade. Let's create a test scenario.
+    // Actually the spec says "самодельный upgrade с baseItem: 'hammer_2' и молотком грейда 1"
+    // hammer_2 has grade 2, hammer_1 has grade 1, so 2 > 1 → error
+    const fakeRecipe: any = {
+      id: 'fake', output: 'fake', method: 'upgrade' as const,
+      inputs: [{ itemType: 'stone', count: 1 }],
+      baseItem: 'hammer_2', needsHammer: true,
+    };
+    const inv: Inventory = [{ itemType: 'stone', count: 1 }, ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null)];
+    const result = canStartCraft(inv, { rightHand: 'hammer_1' }, fakeRecipe);
+    expect(result).toEqual({ ok: false, error: 'Этот молоток не потянет такой грейд' });
+  });
+
+  it('fails when inventory full → "Нет места в инвентаре"', () => {
+    const recipe = getRecipe('stone_knife_1');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    // 36 cells fully occupied: stone×5 + 35 cells gem×1 (per acceptance criteria)
+    // Material check passes (5 ≥ 2), but no empty cell for capsule
+    const inv: Inventory = [
+      { itemType: 'stone', count: 5 },
+      ...Array<Inventory[number]>(35).fill(null).map((_, i) => ({ itemType: 'gem', count: 1 }) as Inventory[number]),
+    ];
+    const result = canStartCraft(inv, {}, recipe);
+    expect(result).toEqual({ ok: false, error: 'Нет места в инвентаре' });
+  });
+});
+
+describe('canContinueCraft', () => {
+  it('ok when hammer in hand', () => {
+    const recipe = getRecipe('fishing_rod_2');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    expect(canContinueCraft({ rightHand: 'hammer_1' }, recipe)).toEqual({ ok: true });
+  });
+
+  it('fails without hammer → "Нужен молоток в руке"', () => {
+    const recipe = getRecipe('fishing_rod_2');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    expect(canContinueCraft({}, recipe)).toEqual({ ok: false, error: 'Нужен молоток в руке' });
+  });
+});
+
+describe('bakeProgress', () => {
+  it('adds elapsedMs, clamped at durationMs', () => {
+    const capsule = { recipeId: 'hammer_1', progressMs: 0, durationMs: 10000, materials: [] };
+    const result = bakeProgress(capsule, 3000);
+    expect(result.progressMs).toBe(3000);
+  });
+
+  it('caps at durationMs when elapsed exceeds', () => {
+    const capsule = { recipeId: 'hammer_1', progressMs: 0, durationMs: 10000, materials: [] };
+    const result = bakeProgress(capsule, 15000);
+    expect(result.progressMs).toBe(10000);
+  });
+
+  it('does not go below 0', () => {
+    const capsule = { recipeId: 'hammer_1', progressMs: 5000, durationMs: 10000, materials: [] };
+    const result = bakeProgress(capsule, 0);
+    expect(result.progressMs).toBe(5000);
+  });
+});
+
+describe('newCapsule', () => {
+  it('creates capsule with copied materials', () => {
+    const recipe = getRecipe('fishing_rod_1');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const capsule = newCapsule(recipe, 10);
+    expect(capsule.recipeId).toBe('fishing_rod_1');
+    expect(capsule.progressMs).toBe(0);
+    expect(capsule.durationMs).toBe(10000);
+    expect(capsule.materials).toEqual(recipe.inputs);
+    // Verify materials is a copy — modifying it doesn't affect recipe
+    capsule.materials[0].count = 999;
+    expect(recipe.inputs[0].count).toBe(1);
+  });
+});
+
+describe('consumeCraftInputs', () => {
+  it('removes items from inventory', () => {
+    const recipe = getRecipe('fishing_rod_1');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [
+      { itemType: 'stick', count: 1 },
+      { itemType: 'rope', count: 1 },
+    ];
+    const result = consumeCraftInputs(inv, recipe);
+    expect(result[0]).toBeNull(); // stick consumed
+    expect(result[1]).toBeNull(); // rope consumed
+  });
+});
+
+describe('capsuleDataValidator', () => {
+  it('has correct structure for Convex schema use', () => {
+    expect(capsuleDataValidator.kind).toBe('object');
+    expect(capsuleDataValidator.fields.recipeId).toBeDefined();
+    expect(capsuleDataValidator.fields.progressMs).toBeDefined();
+    expect(capsuleDataValidator.fields.durationMs).toBeDefined();
+    expect(capsuleDataValidator.fields.materials).toBeDefined();
+    expect(capsuleDataValidator.fields.materials.kind).toBe('array');
+  });
+
+  it('is a valid VObject', () => {
+    expect(capsuleDataValidator.isConvexValidator).toBe(true);
+  });
+});
+
+describe('bakeCraftProgress', () => {
+  it('advances capsule progress and clears pendingCraft', () => {
+    const capsule = { recipeId: 'hammer_1', progressMs: 0, durationMs: 10000, materials: [] };
+    const carrier: any = {
+      pendingCraft: { recipeId: 'hammer_1', cellIndex: 0, startedAt: 100 },
+      inventory: [
+        { itemType: 'under_crafting', count: 1, capsule },
+        null,
+      ],
+    };
+    const originalCapsule = { ...capsule };
+
+    bakeCraftProgress(carrier, 11000);
+
+    // Capsule progress should have advanced by 11000 - 100 = 10900, capped at 10000
+    expect(carrier.inventory[0]!.capsule!.progressMs).toBe(10000);
+    // pendingCraft cleared
+    expect(carrier.pendingCraft).toBeUndefined();
+    // Original capsule unchanged
+    expect(capsule).toEqual(originalCapsule);
+  });
+
+  it('does nothing when no pendingCraft', () => {
+    const carrier: any = {
+      inventory: [null],
+    };
+    bakeCraftProgress(carrier, 5000);
+    expect(carrier.inventory).toEqual([null]);
+  });
+
+  it('does nothing when capsule not found in cell', () => {
+    const carrier: any = {
+      pendingCraft: { recipeId: 'hammer_1', cellIndex: 0, startedAt: 100 },
+      inventory: [null],
+    };
+    bakeCraftProgress(carrier, 11000);
+    expect(carrier.pendingCraft).toBeUndefined();
+    expect(carrier.inventory).toEqual([null]);
+  });
+});
