@@ -128,3 +128,115 @@ export function buyFromGold(
     spent: cost,
   };
 }
+
+export interface ExchangeLine { itemType: string; qty: number } // >0 buy, <0 sell
+
+export function exchangeItems(
+  inv: Inventory,
+  gold: number,
+  lines: ExchangeLine[],
+):
+  | { ok: true; inventory: Inventory; gold: number; paid: number; earned: number; net: number }
+  | { ok: false; error: string } {
+
+  // 1. Validate all qty are integers before anything else
+  for (const line of lines) {
+    if (!Number.isInteger(line.qty)) {
+      return { ok: false, error: 'Неверное количество' };
+    }
+  }
+
+  // 2. Deduplicate: merge lines with same itemType (sum qty), discard zeros
+  const byType = new Map<string, number>();
+  for (const line of lines) {
+    byType.set(line.itemType, (byType.get(line.itemType) ?? 0) + line.qty);
+  }
+
+  const deduped: ExchangeLine[] = [];
+  for (const [itemType, qty] of byType) {
+    if (qty !== 0) {
+      deduped.push({ itemType, qty });
+    }
+  }
+
+  if (deduped.length === 0) {
+    return { ok: false, error: 'Ничего не выбрано' };
+  }
+
+  // 3. Validate buy lines (>0), compute paid
+  const buyLines: ExchangeLine[] = [];
+  for (const line of deduped) {
+    if (line.qty > 0) {
+      const price = buyPrice(line.itemType);
+      if (price === undefined) {
+        return { ok: false, error: 'Нет в продаже' };
+      }
+      buyLines.push({ itemType: line.itemType, qty: line.qty });
+    }
+  }
+
+  // 4. Validate sell lines (<0), compute earned
+  const sellLines: ExchangeLine[] = [];
+  for (const line of deduped) {
+    if (line.qty < 0) {
+      const unit = sellPrice(line.itemType);
+      if (unit === undefined) {
+        return { ok: false, error: 'Не продаётся' };
+      }
+      // Check owned count across all cells
+      let owned = 0;
+      for (const cell of inv) {
+        if (cell != null && cell.itemType === line.itemType) {
+          owned += cell.count;
+        }
+      }
+      if (owned < -line.qty) {
+        return { ok: false, error: 'Недостаточно предметов для продажи' };
+      }
+      sellLines.push({ itemType: line.itemType, qty: line.qty });
+    }
+  }
+
+  // 5. Compute net = paid - earned
+  let paid = 0;
+  for (const line of buyLines) {
+    paid += line.qty * buyPrice(line.itemType)!;
+  }
+
+  let earned = 0;
+  for (const line of sellLines) {
+    earned += (-line.qty) * sellPrice(line.itemType)!;
+  }
+
+  const net = paid - earned;
+
+  // 6. Gold check: need net >= 0 implies gold >= net
+  if (net > gold) {
+    return { ok: false, error: 'Недостаточно золота' };
+  }
+
+  // 7. Work on a deep copy — sell first, then buy
+  let workingInv: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
+
+  for (const line of sellLines) {
+    const remResult = removeItemsFromInventory(workingInv, line.itemType, -line.qty);
+    workingInv = remResult.inventory;
+  }
+
+  for (const line of buyLines) {
+    const addResult = addItemsToInventory(workingInv, line.itemType, line.qty);
+    if (addResult.added < line.qty) {
+      return { ok: false, error: 'Нет места в инвентаре' };
+    }
+    workingInv = addResult.inventory;
+  }
+
+  return {
+    ok: true,
+    inventory: workingInv,
+    gold: gold - net,
+    paid,
+    earned,
+    net,
+  };
+}

@@ -2,7 +2,7 @@ import { Player } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE } from './inventory';
 
-const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, buyItem, enqueueTasks, trade } = itemInputs;
+const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, buyItem, enqueueTasks, trade, exchange } = itemInputs;
 
 interface MiniGame {
   world: {
@@ -646,5 +646,59 @@ describe('dropGold', () => {
       .toThrow('Нет места, чтобы выбросить монеты');
     expect(player.gold).toBe(50);
     expect(game.world.items).toHaveLength(9);
+  });
+});
+
+describe('exchange', () => {
+  it('exchange in shop zone: buy 1 bread → gold 10→4, inventory has bread', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'bread', qty: 1 }] });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+    expect(player.gold).toBe(4);
+  });
+
+  it('exchange in shop zone: sell 1 bread → gold 0→3, inventory bread×2→1', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 0;
+    fillCell(player, 0, 'bread', 2);
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'bread', qty: -1 }] });
+    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'bread', 2)).toBe(false);
+    expect(player.gold).toBe(3);
+  });
+
+  it('throws when outside shop zone → "Вы не в лавке"', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 10;
+    fillCell(player, 0, 'hat', 1);
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'hat', qty: -1 }] }))
+      .toThrow('Вы не в лавке');
+    expect(player.gold).toBe(10);
+    expect(hasItemInGrid(player, 'hat', 1)).toBe(true);
+  });
+
+  it('throws when zone is undefined → "Вы не в лавке"', () => {
+    const game = makeGame(null);
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'hat', 1);
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'hat', qty: -1 }] }))
+      .toThrow('Вы не в лавке');
+  });
+
+  it('throws on "Недостаточно золота" — gold and inv unchanged', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 3;
+    fillCell(player, 0, 'hat', 1);
+    const goldBefore = player.gold;
+    const invBefore = JSON.stringify(player.inventory);
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
+      .toThrow('Недостаточно золота');
+    expect(player.gold).toBe(goldBefore);
+    expect(JSON.stringify(player.inventory)).toBe(invBefore);
   });
 });

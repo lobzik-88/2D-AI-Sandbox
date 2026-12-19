@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { getItemType } from './itemTypes';
 import { playerId, parseGameId } from './ids';
-import { sellFromInventory, buyFromGold } from './shop';
+import { sellFromInventory, buyFromGold, exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
 import { EQUIPMENT_SLOTS } from './itemTypes';
@@ -326,6 +326,31 @@ export const itemInputs = {
         throw new Error('Вы не в лавке');
       }
       const r = buyFromGold(player.inventory, player.gold, args.itemType, args.count ?? 1);
+      if (!r.ok) {
+        throw new Error(r.error);
+      }
+      player.inventory = r.inventory;
+      player.gold = r.gold;
+      return null;
+    },
+  },
+
+  exchange: {
+    args: {
+      playerId,
+      lines: v.array(v.object({ itemType: v.string(), qty: v.number() })),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; lines: Array<{ itemType: string; qty: number }> }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
+      if (zone?.kind !== 'shop') {
+        throw new Error('Вы не в лавке');
+      }
+      const r = exchangeItems(player.inventory, player.gold, args.lines);
       if (!r.ok) {
         throw new Error(r.error);
       }
