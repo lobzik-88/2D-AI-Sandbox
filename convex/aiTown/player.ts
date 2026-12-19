@@ -16,9 +16,10 @@ import { dropFirst } from './playerQueue';
 import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
-import { Inventory, Equipment, normalizeInventory } from './inventory';
+import { addItemsToInventory, Inventory, Equipment, normalizeInventory } from './inventory';
 import { getItemType, StatName } from './itemTypes';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
+import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
 
 const pathfinding = v.object({
   destination: point,
@@ -282,6 +283,17 @@ export class Player {
       throw new Error(`Invalid character: ${character}`);
     }
     const playerId = game.allocId('players');
+
+    // Humans get a starter kit; agents join with nothing.
+    let inventory = normalizeInventory(undefined);
+    let gold = 0;
+    if (tokenIdentifier) {
+      for (const si of HUMAN_STARTER_INVENTORY) {
+        inventory = addItemsToInventory(inventory, si.itemType, si.count).inventory;
+      }
+      gold = HUMAN_STARTER_GOLD;
+    }
+
     game.world.players.set(
       playerId,
       new Player({
@@ -291,6 +303,8 @@ export class Player {
         position,
         facing,
         speed: 0,
+        inventory,
+        gold,
       }),
     );
     game.playerDescriptions.set(
