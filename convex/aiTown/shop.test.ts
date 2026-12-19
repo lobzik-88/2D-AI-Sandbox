@@ -1,7 +1,7 @@
-import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH, SHOP_ASSORTMENT, buyPrice, buyFromGold, exchangeItems } from './shop';
+import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH, SHOP_ASSORTMENT, buyPrice, buyFromGold, exchangeItems, initialShopStock, stockOf, SHOP_INITIAL_STOCK } from './shop';
 import { emptyInventory } from './inventory';
 import { ZONES, findZoneAt } from '../../data/zones';
-import { getItemType } from './itemTypes';
+import { ITEM_TYPES, getItemType } from './itemTypes';
 
 describe('sellPrice', () => {
   it('bread → 3', () => {
@@ -531,5 +531,52 @@ describe('exchangeItems', () => {
     if (!result.ok) {
       expect(result.error).toBe('Не продаётся');
     }
+  });
+});
+
+describe('initialShopStock', () => {
+  it('returns one entry per SHOP_ASSORTMENT in the same order', () => {
+    const stock = initialShopStock();
+    expect(stock).toHaveLength(SHOP_ASSORTMENT.length);
+    SHOP_ASSORTMENT.forEach((lot, i) => {
+      expect(stock[i].itemType).toBe(lot.itemType);
+    });
+  });
+
+  it('count === SHOP_INITIAL_STOCK[itemType] for each entry', () => {
+    const stock = initialShopStock();
+    stock.forEach((entry) => {
+      expect(entry.count).toBe(SHOP_INITIAL_STOCK[entry.itemType]);
+    });
+  });
+
+  it('all counts are > 0', () => {
+    const stock = initialShopStock();
+    stock.forEach((entry) => {
+      expect(entry.count).toBeGreaterThan(0);
+    });
+  });
+
+  it('all itemType values exist in ITEM_TYPES', () => {
+    const stock = initialShopStock();
+    const ids = new Set(ITEM_TYPES.map((t) => t.id));
+    stock.forEach((entry) => {
+      expect(ids.has(entry.itemType)).toBe(true);
+    });
+  });
+});
+
+describe('stockOf', () => {
+  it('returns 0 for absent itemType', () => {
+    const stock = initialShopStock();
+    expect(stockOf(stock, 'nonexistent')).toBe(0);
+  });
+
+  it('returns correct count for present itemType', () => {
+    const stock = initialShopStock();
+    expect(stockOf(stock, 'seeds')).toBe(5);
+    expect(stockOf(stock, 'bread')).toBe(5);
+    expect(stockOf(stock, 'stone')).toBe(10);
+    expect(stockOf(stock, 'hammer_2')).toBe(1);
   });
 });

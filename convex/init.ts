@@ -7,7 +7,7 @@ import { insertInput } from './aiTown/insertInput';
 import { Id } from './_generated/dataModel';
 import { createEngine } from './aiTown/main';
 import { ENGINE_ACTION_DURATION } from './constants';
-import { SHOP_STALL } from './aiTown/shop';
+import { SHOP_STALL, initialShopStock } from './aiTown/shop';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
 
@@ -61,6 +61,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     conversations: [],
     players: [],
     objects: [{ ...SHOP_STALL }],
+    shops: [{ id: 'shop:0', name: 'Лавка', position: SHOP_STALL.position, stock: initialShopStock() }],
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,
