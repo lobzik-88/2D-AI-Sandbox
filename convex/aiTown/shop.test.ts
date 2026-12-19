@@ -1,5 +1,6 @@
-import { sellPrice, sellFromInventory } from './shop';
+import { sellPrice, sellFromInventory, SHOP_STALL, SHOP_APPROACH } from './shop';
 import { emptyInventory } from './inventory';
+import { ZONES, findZoneAt } from '../../data/zones';
 
 describe('sellPrice', () => {
   it('bread → 3', () => {
@@ -12,6 +13,16 @@ describe('sellPrice', () => {
 
   it('unknown type → undefined', () => {
     expect(sellPrice('dragon_scale')).toBeUndefined();
+  });
+});
+
+describe('shop location', () => {
+  it('SHOP_APPROACH tile is in the shop zone', () => {
+    expect(findZoneAt(ZONES, SHOP_APPROACH.x, SHOP_APPROACH.y)?.id).toBe('shop');
+  });
+
+  it('SHOP_STALL position tile is in the shop zone', () => {
+    expect(findZoneAt(ZONES, SHOP_STALL.position.x, SHOP_STALL.position.y)?.id).toBe('shop');
   });
 });
 
