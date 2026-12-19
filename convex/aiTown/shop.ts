@@ -11,6 +11,9 @@ export const SHOP_STALL = {
 export const SHOP_APPROACH = { x: 10, y: 10 };
 
 export function sellPrice(itemType: string): number | undefined {
+  if (itemType === 'coin') {
+    return undefined;
+  }
   const info = getItemType(itemType);
   if (!info || info.value <= 0) {
     return undefined;
