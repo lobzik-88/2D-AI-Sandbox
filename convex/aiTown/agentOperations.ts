@@ -192,7 +192,8 @@ export const agentDoSomething = internalAction({
           return;
         }
         // Fallback: random activity when LLM returns nothing valid
-        const activity = ACTIVITIES[Math.floor(Math.random() * ACTIVITIES.length)];
+        const active = ACTIVITIES.filter((a) => a.active !== false);
+        const activity = active[Math.floor(Math.random() * active.length)];
         await sleep(Math.random() * 1000);
         await ctx.runMutation(api.aiTown.main.sendInput, {
           worldId: args.worldId,

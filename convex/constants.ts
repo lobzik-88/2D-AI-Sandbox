@@ -64,10 +64,31 @@ export const DELETE_BATCH_SIZE = 64;
 
 export const HUMAN_IDLE_TOO_LONG = 15 * 60 * 1000;
 
+// Фоллбэк-статусы NPC; записи с active: false — задел под будущие механики
+// (художник, отношения, политика, доска объявлений, кузница), в случайный выбор не попадают.
 export const ACTIVITIES = [
-  { description: 'reading a book', emoji: '📖', duration: 60_000 },
-  { description: 'daydreaming', emoji: '🤔', duration: 60_000 },
-  { description: 'gardening', emoji: '🥕', duration: 60_000 },
+  { description: 'читает книгу', emoji: '📖', duration: 60_000 },
+  { description: 'мечтает', emoji: '🤔', duration: 60_000 },
+  { description: 'возится в огороде', emoji: '🥕', duration: 60_000 },
+  { description: 'пишет в дневник', emoji: '📝', duration: 45_000 },
+  { description: 'мастерит', emoji: '🔨', duration: 90_000 },
+  { description: 'готовит', emoji: '🍳', duration: 60_000 },
+  { description: 'сидит в тишине', emoji: '🧘', duration: 30_000 },
+  { description: 'перебирает книги', emoji: '📚', duration: 60_000 },
+  { description: 'читает древние тексты', emoji: '📜', duration: 75_000 },
+  { description: 'месит тесто', emoji: '🍞', duration: 60_000 },
+  { description: 'хлопочет у костра', emoji: '🔥', duration: 30_000 },
+  { description: 'возится с рассадой', emoji: '🌱', duration: 60_000 },
+  { description: 'поливает грядки', emoji: '💧', duration: 45_000 },
+  { description: 'точит инструмент', emoji: '🔧', duration: 45_000 },
+  { description: 'рассказывает истории', emoji: '📖', duration: 60_000 },
+  { description: 'оценивает товар', emoji: '🔍', duration: 45_000 },
+  { description: 'торгуется', emoji: '🤝', duration: 60_000 },
+  { description: 'пишет картину', emoji: '🖼️', duration: 90_000, active: false },
+  { description: 'рисует соседей', emoji: '✏️', duration: 60_000, active: false },
+  { description: 'разбирает предложения', emoji: '📋', duration: 60_000, active: false },
+  { description: 'пишет объявления', emoji: '📝', duration: 45_000, active: false },
+  { description: 'куёт металл', emoji: '⚒️', duration: 90_000, active: false },
 ];
 
 export const ENGINE_ACTION_DURATION = 30000;
