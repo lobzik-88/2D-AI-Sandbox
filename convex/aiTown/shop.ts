@@ -1,5 +1,12 @@
 import { Inventory, removeItemsFromInventory } from './inventory';
 import { getItemType } from './itemTypes';
+import { point } from '../util/types';
+
+export const SHOP_STALL = {
+  id: 'obj:shop',
+  kind: 'shop',
+  position: { x: 56, y: 24 },
+};
 
 export function sellPrice(itemType: string): number | undefined {
   const info = getItemType(itemType);

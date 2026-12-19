@@ -166,10 +166,16 @@ export function blocked(game: Game, now: number, pos: Point, playerId?: GameId<'
   const otherPositions = [...game.world.players.values()]
     .filter((p) => p.id !== playerId)
     .map((p) => p.position);
-  return blockedWithPositions(pos, otherPositions, game.worldMap);
+  const solidPoints = (game.world.objects ?? []).map((o) => o.position);
+  return blockedWithPositions(pos, otherPositions, game.worldMap, solidPoints);
 }
 
-export function blockedWithPositions(position: Point, otherPositions: Point[], map: WorldMap) {
+export function blockedWithPositions(
+  position: Point,
+  otherPositions: Point[],
+  map: WorldMap,
+  solidPoints: Point[] = [],
+) {
   if (isNaN(position.x) || isNaN(position.y)) {
     throw new Error(`NaN position in ${JSON.stringify(position)}`);
   }
@@ -178,6 +184,11 @@ export function blockedWithPositions(position: Point, otherPositions: Point[], m
   }
   for (const layer of map.objectTiles) {
     if (layer[Math.floor(position.x)][Math.floor(position.y)] !== -1) {
+      return 'world blocked';
+    }
+  }
+  for (const o of solidPoints) {
+    if (Math.floor(position.x) === o.x && Math.floor(position.y) === o.y) {
       return 'world blocked';
     }
   }
