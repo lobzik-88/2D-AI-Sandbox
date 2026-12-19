@@ -17,6 +17,7 @@ export const serializedWorldItem = {
   id: v.string(),
   type: v.string(),
   position: point,
+  count: v.optional(v.number()),
 };
 export type SerializedWorldItem = ObjectType<typeof serializedWorldItem>;
 

@@ -7,7 +7,7 @@ const { pickUpItem, dropItem, equipItem, unequipItem } = itemInputs;
 interface MiniGame {
   world: {
     players: Map<any, Player>;
-    items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
+    items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
   };
   allocId: (type: string) => string;
 }
@@ -92,10 +92,45 @@ describe('pickUpItem', () => {
       id: 'i:1',
       type: 'gem',
       position: { x: 2.5, y: 2 },
+      count: 1,
     });
     expect(() => pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' }))
       .toThrow('Инвентарь полон');
     expect(game.world.items).toHaveLength(1);
+  });
+
+  it('pickUp stack count: 2 → inventory gets 2, ground item removed', () => {
+    const game = makeGame();
+    game.world.items.push({
+      id: 'i:1',
+      type: 'bread',
+      position: { x: 2.5, y: 2 },
+      count: 2,
+    });
+    pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' });
+    expect(game.world.items).toHaveLength(0);
+    expect(hasItemInGrid(game.world.players.get('p:1')!, 'bread', 2)).toBe(true);
+  });
+
+  it('pickUp with partial space → adds 1, ground item stays with reduced count', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    // Fill all cells except one, fill the last cell with bread already
+    for (let i = 0; i < INVENTORY_SIZE - 1; i++) {
+      fillCell(player, i, 'bread', 10);
+    }
+    fillCell(player, INVENTORY_SIZE - 1, 'bread', 9); // space for 1 more (stack limit is 10)
+    game.world.items.push({
+      id: 'i:1',
+      type: 'bread',
+      position: { x: 2.5, y: 2 },
+      count: 2,
+    });
+    pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' });
+    // Only 1 was added, ground item stays with count 1
+    expect(game.world.items).toHaveLength(1);
+    expect(game.world.items[0]!.count).toBe(1);
+    expect(hasItemInGrid(player, 'bread', 31)).toBe(true); // 30 + 1 = 31
   });
 });
 
@@ -109,7 +144,7 @@ describe('dropItem', () => {
     expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
     expect(hasItemInGrid(player, 'bread', 2)).toBe(false);
     expect(game.world.items).toEqual([
-      { id: 'i:99', type: 'bread', position: { x: 2, y: 2 } },
+      { id: 'i:99', type: 'bread', position: { x: 2, y: 2 }, count: 1 },
     ]);
   });
 
@@ -118,6 +153,76 @@ describe('dropItem', () => {
     // inventory is all null
     expect(() => dropItem.handler(game, 0, { playerId: 'p:1', itemType: 'gem' }))
       .toThrow("Player doesn't have item: gem");
+  });
+
+  it('drops same-type on same tile → stack', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'bread', 3);
+    // Place a bread on the player's tile
+    game.world.items.push({
+      id: 'i:1',
+      type: 'bread',
+      position: { x: 2, y: 2 },
+      count: 1,
+    });
+    dropItem.handler(game, 0, { playerId: 'p:1', itemType: 'bread' });
+    expect(hasItemInGrid(player, 'bread', 2)).toBe(true);
+    expect(hasItemInGrid(player, 'bread', 3)).toBe(false);
+    // Only one item on the ground, count should be 2
+    expect(game.world.items).toHaveLength(1);
+    expect(game.world.items[0]!.count).toBe(2);
+    expect(game.world.items[0]!.position).toEqual({ x: 2, y: 2 });
+  });
+
+  it('drops different-type on own tile → goes to tile above', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'gem', 1);
+    // Place a different item (bread) on the player's tile
+    game.world.items.push({
+      id: 'i:1',
+      type: 'bread',
+      position: { x: 2, y: 2 },
+      count: 1,
+    });
+    dropItem.handler(game, 0, { playerId: 'p:1', itemType: 'gem' });
+    expect(game.world.items).toHaveLength(2);
+    // The new gem should be on tile (2,1) — above the player
+    const gemItem = game.world.items.find((i) => i.id === 'i:99');
+    expect(gemItem).toBeDefined();
+    expect(gemItem!.position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('throws when all 9 candidates occupied by other types', () => {
+    const game = makeGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'gem', 1);
+    // Fill all 9 candidate tiles with different item types
+    const types = ['bread', 'hat', 'sword', 'shield', 'potion', 'ring', 'boots', 'gem2'];
+    const positions = [
+      { x: 2, y: 2 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+      { x: 3, y: 2 },
+      { x: 3, y: 3 },
+      { x: 2, y: 3 },
+      { x: 1, y: 3 },
+      { x: 1, y: 2 },
+      { x: 1, y: 1 },
+    ];
+    for (let i = 0; i < 9; i++) {
+      game.world.items.push({
+        id: `i:1${i}`,
+        type: types[i % types.length],
+        position: positions[i],
+        count: 1,
+      });
+    }
+    expect(() => dropItem.handler(game, 0, { playerId: 'p:1', itemType: 'gem' }))
+      .toThrow('Нет места, чтобы выбросить предмет');
+    // Inventory must be unchanged
+    expect(hasItemInGrid(player, 'gem', 1)).toBe(true);
   });
 });
 

@@ -10,7 +10,7 @@ const MAX_PICKUP_DISTANCE = 1.5;
 interface ItemInputsGame {
   world: {
     players: Map<any, any>;
-    items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
+    items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
   };
   allocId: (type: any) => any;
 }
@@ -34,13 +34,18 @@ export const itemInputs = {
       if (distance(player.position, item.position) > MAX_PICKUP_DISTANCE) {
         throw new Error('Player too far from item');
       }
-      const res = addItemsToInventory(player.inventory, item.type, 1);
-      if (res.added < 1) {
+      const count = item.count ?? 1;
+      const res = addItemsToInventory(player.inventory, item.type, count);
+      if (res.added === 0) {
         throw new Error('Инвентарь полон');
       }
       player.inventory = res.inventory;
-      const idx = game.world.items.findIndex((i) => i.id === args.itemId);
-      game.world.items.splice(idx, 1);
+      if (res.added === count) {
+        const idx = game.world.items.findIndex((i) => i.id === args.itemId);
+        game.world.items.splice(idx, 1);
+      } else {
+        item.count = count - res.added;
+      }
       return null;
     },
   },
@@ -56,19 +61,73 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+
+      // Candidate tiles: own tile + clockwise ring starting from above
+      const px = Math.floor(player.position.x);
+      const py = Math.floor(player.position.y);
+      const candidates = [
+        { x: px, y: py },
+        { x: px, y: py - 1 },
+        { x: px + 1, y: py - 1 },
+        { x: px + 1, y: py },
+        { x: px + 1, y: py + 1 },
+        { x: px, y: py + 1 },
+        { x: px - 1, y: py + 1 },
+        { x: px - 1, y: py },
+        { x: px - 1, y: py - 1 },
+      ];
+
+      // Scan candidates: same type → stack; different type → skip; none → create new
+      let targetItem: typeof game.world.items[0] | null = null;
+      for (const c of candidates) {
+        const existing = game.world.items.find(
+          (i) => i.position.x === c.x && i.position.y === c.y,
+        );
+        if (existing === undefined) {
+          continue;
+        }
+        if (existing.type === args.itemType) {
+          targetItem = existing;
+          break;
+        }
+        // different type on this tile — try next candidate
+      }
+
+      // If no matching item found in any candidate tile, create a new one
+      if (targetItem === null) {
+        // Find first empty tile for a new item (reuse the same candidate order)
+        let newItem: typeof game.world.items[0] | null = null;
+        for (const c of candidates) {
+          const existing = game.world.items.find(
+            (i) => i.position.x === c.x && i.position.y === c.y,
+          );
+          if (existing === undefined) {
+            newItem = {
+              id: game.allocId('items'),
+              type: args.itemType,
+              position: { x: c.x, y: c.y },
+              count: 1,
+            };
+            break;
+          }
+        }
+        if (newItem === null) {
+          throw new Error('Нет места, чтобы выбросить предмет');
+        }
+        game.world.items.push(newItem);
+        targetItem = newItem;
+      }
+
+      // Only now remove from inventory (target is resolved)
       const res = removeItemsFromInventory(player.inventory, args.itemType, 1);
       if (res.removed < 1) {
         throw new Error(`Player doesn't have item: ${args.itemType}`);
       }
       player.inventory = res.inventory;
-      game.world.items.push({
-        id: game.allocId('items'),
-        type: args.itemType,
-        position: {
-          x: Math.floor(player.position.x),
-          y: Math.floor(player.position.y),
-        },
-      });
+
+      // Stack into target (always non-null: either found in scan or just created above)
+      targetItem.count = (targetItem.count ?? 1) + 1;
+
       return null;
     },
   },
@@ -134,6 +193,7 @@ export const itemInputs = {
         id: _game.allocId('items'),
         type: args.itemType,
         position: args.position,
+        count: 1,
       });
       return null;
     },
