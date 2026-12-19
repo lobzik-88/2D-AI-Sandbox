@@ -16,10 +16,11 @@ import { dropFirst } from './playerQueue';
 import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
-import { addItemsToInventory, Inventory, Equipment, normalizeInventory } from './inventory';
+import { addItemsToInventory, Inventory, Equipment, normalizeInventory, CAPSULE_ITEM_TYPE } from './inventory';
 import { getItemType, StatName } from './itemTypes';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
+import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, type PendingCraft } from './crafting';
 
 const pathfinding = v.object({
   destination: point,
@@ -60,7 +61,7 @@ export const serializedPlayer = {
   facing: vector,
   speed: v.number(),
 
-  inventory: v.optional(v.array(v.union(v.object({ itemType: v.string(), count: v.number() }), v.null()))),
+  inventory: v.optional(v.array(v.union(v.object({ itemType: v.string(), count: v.number(), capsule: v.optional(capsuleDataValidator) }), v.null()))),
   equipment: v.optional(v.object({
     hat: v.optional(v.string()),
     outfit: v.optional(v.string()),
@@ -70,6 +71,7 @@ export const serializedPlayer = {
     mittens: v.optional(v.string()),
   })),
   gold: v.optional(v.number()),
+  pendingCraft: v.optional(v.object({ recipeId: v.string(), cellIndex: v.number(), startedAt: v.number() })),
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
@@ -90,9 +92,10 @@ export class Player {
   equipment: Equipment;
   gold: number;
   queue: PlayerTask[];
+  pendingCraft?: PendingCraft;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -116,11 +119,29 @@ export class Player {
     } else {
       this.queue = queue ?? [];
     }
+    this.pendingCraft = pendingCraft;
   }
 
   tick(game: Game, now: number) {
     if (this.human && this.lastInput < now - HUMAN_IDLE_TOO_LONG) {
       this.leave(game, now);
+    }
+    if (this.pendingCraft) {
+      try {
+        const { recipeId, cellIndex, startedAt } = this.pendingCraft;
+        const recipe = getRecipe(recipeId);
+        const cell = this.inventory[cellIndex];
+        const cap = cell?.capsule;
+        if (!recipe || !cell || cell.itemType !== CAPSULE_ITEM_TYPE || !cap || cap.recipeId !== recipeId) {
+          this.pendingCraft = undefined;
+        } else if (cap.progressMs + (now - startedAt) >= cap.durationMs &&
+                   !(recipe.needsHammer && hammerGradeInHand(this.equipment) === undefined)) {
+          const inv = [...this.inventory];
+          inv[cellIndex] = { itemType: recipe.output, count: 1 };
+          this.inventory = inv;
+          this.pendingCraft = undefined;
+        }
+      } catch { /* тик не бросает */ }
     }
   }
 
@@ -321,6 +342,9 @@ export class Player {
   }
 
   leave(game: Game, now: number) {
+    if (this.pendingCraft) {
+      bakeCraftProgress(this, now);
+    }
     // Stop our conversation if we're leaving the game.
     const conversation = [...game.world.conversations.values()].find((c) =>
       c.participants.has(this.id),
@@ -338,7 +362,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft } = this;
     return {
       id,
       human,
@@ -352,6 +376,7 @@ export class Player {
       equipment,
       gold,
       queue: serializePlayerQueue(this.queue),
+      pendingCraft,
     };
   }
 }
@@ -390,7 +415,10 @@ export const playerInputs = {
       const playerId = parseGameId('players', args.playerId);
       const player = game.world.players.get(playerId);
       if (!player) {
-        throw new Error(`Invalid player ID ${playerId}`);
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      if (player.pendingCraft) {
+        throw new Error('Вы заняты крафтом');
       }
       if (args.destination) {
         if (player.human) {

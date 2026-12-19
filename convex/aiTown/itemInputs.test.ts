@@ -1,8 +1,9 @@
 import { Player } from './player';
 import { itemInputs } from './itemInputs';
-import { INVENTORY_SIZE } from './inventory';
+import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
+import { getRecipe } from './crafting';
 
-const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, buyItem, enqueueTasks, trade, exchange } = itemInputs;
+const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, sellItem, buyItem, enqueueTasks, trade, exchange, craft } = itemInputs;
 
 interface MiniGame {
   world: {

@@ -4,28 +4,36 @@ import { playerId, parseGameId } from './ids';
 import { sellFromInventory, buyFromGold, exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
+import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
-const playerTask = v.union(
-  v.object({ kind: v.literal('walk_to'), x: v.number(), y: v.number() }),
-  v.object({ kind: v.literal('pick_up'), itemId: v.string() }),
-  v.object({ kind: v.literal('trade'), objectId: v.string() }),
-);
+function assertNotCrafting(player: any) {
+  if (player.pendingCraft) {
+    throw new Error('Вы заняты крафтом');
+  }
+}
 
 interface ItemInputsGame {
   world: {
     players: Map<any, any>;
-    items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
+    items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
 }
+
+const playerTask = v.union(
+  v.object({ kind: v.literal('walk_to'), x: v.number(), y: v.number() }),
+  v.object({ kind: v.literal('pick_up'), itemId: v.string() }),
+  v.object({ kind: v.literal('trade'), objectId: v.string() }),
+);
 
 export const itemInputs = {
   pickUpItem: {
@@ -39,6 +47,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       const item = game.world.items.find((i) => i.id === args.itemId);
       if (!item) {
         throw new Error(`Item ${args.itemId} not found in world`);
@@ -80,6 +89,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
 
       // Candidate tiles: own tile + clockwise ring starting from above
       const px = Math.floor(player.position.x);
@@ -166,6 +176,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
 
       const amount = args.amount;
       if (!Number.isInteger(amount) || amount < 1) {
@@ -250,6 +261,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       const r = equipFromCell(player.equipment, player.inventory, args.cellIndex);
       if (!r.ok) {
         throw new Error(r.error);
@@ -274,12 +286,20 @@ export const itemInputs = {
       if (!EQUIPMENT_SLOTS.some((s) => s.slot === args.slot)) {
         throw new Error(`Unknown equipment slot: ${args.slot}`);
       }
+      const now = _now;
       const r = unequipSlot(player.equipment, player.inventory, args.slot as 'hat');
       if (!r.ok) {
         throw new Error(r.error);
       }
       player.equipment = r.equipment;
       player.inventory = r.inventory;
+      if (player.pendingCraft) {
+        const recipe = getRecipe(player.pendingCraft.recipeId);
+        if (recipe?.needsHammer && hammerGradeInHand(player.equipment) === undefined) {
+          bakeCraftProgress(player, now);
+          player.activity = undefined;
+        }
+      }
       return null;
     },
   },
@@ -296,6 +316,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
@@ -322,6 +343,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
@@ -347,6 +369,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
@@ -399,6 +422,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       player.queue = appendTasks(player.queue, args.tasks as PlayerTask[]);
       return null;
     },
@@ -415,6 +439,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
+      assertNotCrafting(player);
       const obj = (game.world.objects ?? []).find((o) => o.id === args.objectId);
       if (!obj) {
         throw new Error(`Object not found: ${args.objectId}`);
@@ -426,6 +451,72 @@ export const itemInputs = {
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
       }
+      return null;
+    },
+  },
+
+  craft: {
+    args: {
+      playerId,
+      recipeId: v.string(),
+      cellIndex: v.optional(v.number()),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; recipeId: string; cellIndex?: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const recipe = getRecipe(args.recipeId);
+      if (!recipe) {
+        throw new Error('Неизвестный рецепт');
+      }
+      let idx = -1;
+      let cap: CapsuleData | undefined;
+      if (args.cellIndex != null) {
+        const cell = player.inventory[args.cellIndex];
+        if (!cell || cell.itemType !== CAPSULE_ITEM_TYPE || cell.capsule?.recipeId !== recipe.id) {
+          throw new Error('В этой клетке нет заготовки этого рецепта');
+        }
+        idx = args.cellIndex;
+        cap = player.inventory[idx]!.capsule!;
+        const r = canContinueCraft(player.equipment, recipe);
+        if (!r.ok) {
+          throw new Error(r.error);
+        }
+      } else {
+        idx = findCapsuleCell(player.inventory, recipe.id);
+        if (idx >= 0) {
+          cap = player.inventory[idx]!.capsule!;
+          const r = canContinueCraft(player.equipment, recipe);
+          if (!r.ok) {
+            throw new Error(r.error);
+          }
+        } else {
+          const r = canStartCraft(player.inventory, player.equipment, recipe);
+          if (!r.ok) {
+            throw new Error(r.error);
+          }
+          const inv = consumeCraftInputs(player.inventory, recipe);
+          cap = newCapsule(recipe, r.durationSec);
+          const placed = placeCapsule(inv, cap);
+          if (placed.cellIndex < 0) {
+            throw new Error('Нет места в инвентаре');
+          }
+          player.inventory = placed.inventory;
+          idx = placed.cellIndex;
+        }
+      }
+      player.pendingCraft = { recipeId: recipe.id, cellIndex: idx, startedAt: now };
+      if (!cap) {
+        throw new Error('Неизвестная ошибка');
+      }
+      player.activity = {
+        description: `Крафтит: ${getItemType(recipe.output)?.name ?? recipe.output}`,
+        emoji: '🛠️',
+        until: now + Math.max(0, cap.durationMs - cap.progressMs),
+      };
       return null;
     },
   },
