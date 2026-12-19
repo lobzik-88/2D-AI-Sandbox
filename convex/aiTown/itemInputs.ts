@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { getItemType } from './itemTypes';
 import { playerId, parseGameId } from './ids';
+import { sellFromInventory } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
 import { EQUIPMENT_SLOTS } from './itemTypes';
@@ -12,6 +13,7 @@ interface ItemInputsGame {
     players: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number }>;
   };
+  worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
 }
 
@@ -177,6 +179,32 @@ export const itemInputs = {
       }
       player.equipment = r.equipment;
       player.inventory = r.inventory;
+      return null;
+    },
+  },
+
+  sellItem: {
+    args: {
+      playerId,
+      itemType: v.string(),
+      count: v.optional(v.number()),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; itemType: string; count?: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
+      if (zone?.kind !== 'shop') {
+        throw new Error('Вы не в лавке');
+      }
+      const r = sellFromInventory(player.inventory, player.gold, args.itemType, args.count ?? 1);
+      if (!r.ok) {
+        throw new Error(r.error);
+      }
+      player.inventory = r.inventory;
+      player.gold = r.gold;
       return null;
     },
   },

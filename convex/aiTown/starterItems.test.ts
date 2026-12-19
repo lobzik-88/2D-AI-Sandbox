@@ -41,6 +41,7 @@ interface MiniGame {
     players: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
   };
+  worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
 }
 
@@ -50,6 +51,7 @@ function makeGame(): MiniGame {
       players: new Map(),
       items: [] as Array<{ id: string; type: string; position: { x: number; y: number } }>,
     },
+    worldMap: { getZoneAt: () => undefined },
     allocId: () => 'i:99',
   };
 }
