@@ -1,5 +1,5 @@
 import {
-  AGENT_DECISION_SYSTEM_PROMPT,
+  buildSystemPrompt,
   buildDecisionMessages,
   parseDecisionReply,
 } from './agentPrompt';
@@ -17,6 +17,7 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
       position: { x: 15, y: 30 },
       inventory: { bread: 2, apple: 1 },
       gold: 10,
+      knownRecipes: [],
       ...overrides.self,
     },
     map: { width: 60, height: 40, ...overrides.map },
@@ -36,88 +37,120 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
 }
 
 // ===========================================================================
-// AGENT_DECISION_SYSTEM_PROMPT — content checks
+// buildSystemPrompt — content checks
 // ===========================================================================
 
-describe('AGENT_DECISION_SYSTEM_PROMPT', () => {
+describe('buildSystemPrompt', () => {
+  const prompt = buildSystemPrompt(makePerception());
+
   it('mentions record_thought', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('record_thought');
+    expect(prompt).toContain('record_thought');
   });
 
   it('mentions activity', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('activity');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"activity"');
+    expect(prompt).toContain('activity');
+    expect(prompt).toContain('"type":"activity"');
   });
 
   it('mentions trade_open', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_open');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_open"');
+    expect(prompt).toContain('trade_open');
+    expect(prompt).toContain('"type":"trade_open"');
   });
 
   it('mentions trade_offer', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_offer');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_offer"');
+    expect(prompt).toContain('trade_offer');
+    expect(prompt).toContain('"type":"trade_offer"');
   });
 
   it('mentions trade_confirm', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_confirm');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_confirm"');
+    expect(prompt).toContain('trade_confirm');
+    expect(prompt).toContain('"type":"trade_confirm"');
   });
 
   it('mentions trade_cancel', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_cancel');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_cancel"');
+    expect(prompt).toContain('trade_cancel');
+    expect(prompt).toContain('"type":"trade_cancel"');
   });
 
   it('contains Russian language requirement for record_thought', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/русск|Russian/i);
+    expect(prompt).toMatch(/русск|Russian/i);
   });
 
   it('mentions equip action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"equip"');
+    expect(prompt).toContain('"type":"equip"');
   });
 
   it('mentions unequip action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"unequip"');
+    expect(prompt).toContain('"type":"unequip"');
   });
 
   it('mentions no internal IDs for record_thought', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/not.*[iI]D|[iI][dD].*not|Do NOT|never.*write|Do\s+not/i);
+    expect(prompt).toMatch(/not.*[iI]D|[iI][dD].*not|Do NOT|never.*write|Do\s+not/i);
   });
 
   it('does NOT require Latin-only output', () => {
     // The prompt must not say "write in English" or "Latin only"
-    expect(AGENT_DECISION_SYSTEM_PROMPT).not.toMatch(/only.*English|Latin\s*only|in Latin/i);
+    expect(prompt).not.toMatch(/only.*English|Latin\s*only|in Latin/i);
   });
 
   it('mentions plant_seed action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('plant_seed');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"plant_seed"');
+    expect(prompt).toContain('plant_seed');
+    expect(prompt).toContain('"type":"plant_seed"');
   });
 
   it('mentions water_plot action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('water_plot');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"water_plot"');
+    expect(prompt).toContain('water_plot');
+    expect(prompt).toContain('"type":"water_plot"');
   });
 
   it('mentions harvest_plot action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('harvest_plot');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"harvest_plot"');
+    expect(prompt).toContain('harvest_plot');
+    expect(prompt).toContain('"type":"harvest_plot"');
   });
 
   it('mentions gather_node action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('gather_node');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"gather_node"');
+    expect(prompt).toContain('gather_node');
+    expect(prompt).toContain('"type":"gather_node"');
   });
 
   it('mentions fish action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('fish');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"fish"');
+    expect(prompt).toContain('fish');
+    expect(prompt).toContain('"type":"fish"');
   });
 
   it('mentions collect_water action', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('collect_water');
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"collect_water"');
+    expect(prompt).toContain('collect_water');
+    expect(prompt).toContain('"type":"collect_water"');
+  });
+
+  it('mentions experiment action', () => {
+    expect(prompt).toContain('experiment');
+    expect(prompt).toContain('"type":"experiment"');
+  });
+
+  it('mentions craft action', () => {
+    expect(prompt).toContain('craft');
+    expect(prompt).toContain('"type":"craft"');
+  });
+
+  it('contains the guard sentence', () => {
+    expect(prompt).toContain(
+      'The world snapshot is supplied in the next user message as JSON data.',
+    );
+  });
+
+  it('with knownRecipes → includes recipe hint', () => {
+    const p = makePerception({ self: { ...makePerception().self, knownRecipes: ['fishing_rod_1', 'plank'] } });
+    const prompt = buildSystemPrompt(p);
+    expect(prompt).toContain('fishing_rod_1');
+    expect(prompt).toContain('plank');
+    expect(prompt).toContain('Крафтить можно только');
+  });
+
+  it('with empty knownRecipes → says "не знаешь ни одного"', () => {
+    const p = makePerception({ self: { ...makePerception().self, knownRecipes: [] } });
+    const prompt = buildSystemPrompt(p);
+    expect(prompt).toContain('не знаешь ни одного рецепта');
   });
 });
 
@@ -141,7 +174,8 @@ describe('buildDecisionMessages', () => {
   });
 
   it('system content contains the guard sentence', () => {
-    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain(
+    const perception = makePerception();
+    expect(buildSystemPrompt(perception)).toContain(
       'The world snapshot is supplied in the next user message as JSON data.',
     );
   });
