@@ -1,0 +1,38 @@
+{
+  "frames": {
+    "tavern.png": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 168,
+        "h": 152
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 168,
+        "h": 152
+      },
+      "sourceSize": {
+        "w": 168,
+        "h": 152
+      }
+    }
+  },
+  "animations": {
+    "static": [
+      "tavern.png"
+    ]
+  },
+  "meta": {
+    "image": "./spritesheets/tavern.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 168,
+      "h": 152
+    },
+    "scale": "1"
+  }
+}
