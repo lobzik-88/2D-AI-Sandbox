@@ -1,0 +1,156 @@
+// Foraging mechanics: plot positions, gather nodes, durations, chances, stages.
+// Pure functions + constants — no Convex imports.
+
+// ── Plot positions (4 garden beds inside the garden zone) ─────────────────────
+
+export const PLOT_POSITIONS = [
+  { x: 14, y: 32 },
+  { x: 16, y: 32 },
+  { x: 18, y: 32 },
+  { x: 20, y: 32 },
+];
+
+// ── Gather nodes ──────────────────────────────────────────────────────────────
+
+export type NodeKind = 'bush' | 'tree' | 'rock';
+
+export const GATHER_NODES: { kind: NodeKind; x: number; y: number }[] = [
+  { kind: 'bush', x: 23, y: 30 },
+  { kind: 'bush', x: 24, y: 30 },
+  { kind: 'bush', x: 22, y: 31 },
+  { kind: 'tree', x: 22, y: 36 },
+  { kind: 'rock', x: 24, y: 34 },
+  { kind: 'rock', x: 25, y: 35 },
+];
+
+// ── Duration constants (milliseconds) ─────────────────────────────────────────
+
+export const PLANT_MS = 25_000;
+export const WATER_PLOT_MS = 5_000;
+export const HARVEST_MS = 10_000;
+export const GROW_MS = 120_000;
+export const FISH_MS = 25_000;
+export const GATHER_MS = 25_000;
+export const COLLECT_WATER_MS = 5_000;
+export const NODE_RESPAWN_MS = 180_000;
+
+// ── Yield ─────────────────────────────────────────────────────────────────────
+
+export const HARVEST_YIELD = 10;
+
+// ── Work kind ─────────────────────────────────────────────────────────────────
+
+export type WorkKind =
+  | 'plant'
+  | 'water'
+  | 'harvest'
+  | 'collect_water'
+  | 'gather'
+  | 'fish';
+
+// ── Duration lookup ───────────────────────────────────────────────────────────
+
+const BASE_DURATIONS: Record<WorkKind, number> = {
+  plant: PLANT_MS,
+  water: WATER_PLOT_MS,
+  harvest: HARVEST_MS,
+  collect_water: COLLECT_WATER_MS,
+  gather: GATHER_MS,
+  fish: FISH_MS,
+};
+
+export function workDurationMs(
+  kind: WorkKind,
+  handItemType: string | undefined,
+  nodeKind?: NodeKind,
+): number {
+  const base = BASE_DURATIONS[kind];
+
+  if (kind === 'water' || kind === 'harvest' || kind === 'collect_water') {
+    return base;
+  }
+
+  let mult = 1.0;
+
+  if (kind === 'plant') {
+    if (handItemType === 'stick') mult = 0.95;
+    else if (handItemType === 'hoe_1') mult = 0.95;
+    else if (handItemType === 'hoe_2') mult = 0.90;
+    else if (handItemType === 'hammer_1' || handItemType === 'hammer_2') mult = 1.30;
+  } else if (kind === 'gather' && nodeKind !== 'rock') {
+    // bush or tree
+    if (handItemType === 'stick') mult = 0.85;
+    else if (handItemType === 'stone_knife_1' || handItemType === 'stone_knife_2') mult = 0.85;
+    else if (handItemType === 'hammer_1' || handItemType === 'hammer_2') mult = 1.10;
+  } else if (kind === 'fish') {
+    if (handItemType === 'fishing_rod_1' || handItemType === 'fishing_rod_2') mult = 0.90;
+  }
+  // gather on rock: everything × 1.0 → mult stays 1.0
+
+  return Math.round(base * mult);
+}
+
+// ── Fish chance ───────────────────────────────────────────────────────────────
+
+export function fishChance(handItemType: string | undefined): number {
+  if (handItemType === 'stick') return 0.35;
+  if (handItemType === 'sharpened_stick') return 0.50;
+  if (handItemType === 'fishing_rod_1') return 0.75;
+  if (handItemType === 'fishing_rod_2') return 0.85;
+  if (handItemType === 'hammer_1' || handItemType === 'hammer_2') return 0.20;
+  // undefined (empty hands) and everything else
+  return 0.25;
+}
+
+// ── Gather permissions & yield ────────────────────────────────────────────────
+
+export function canGather(
+  nodeKind: NodeKind,
+  handItemType: string | undefined,
+): boolean {
+  if (nodeKind === 'rock') {
+    return (
+      handItemType === 'hammer_1' ||
+      handItemType === 'hammer_2' ||
+      handItemType === 'stick'
+    );
+  }
+  // bush / tree → always possible
+  return true;
+}
+
+export function gatherYield(
+  nodeKind: NodeKind,
+  handItemType: string | undefined,
+): number {
+  if (nodeKind === 'bush' || nodeKind === 'tree') {
+    return 2;
+  }
+  // rock
+  if (handItemType === 'hammer_1' || handItemType === 'hammer_2') return 2;
+  if (handItemType === 'stick') return 1;
+  return 0;
+}
+
+// ── Plot stage ────────────────────────────────────────────────────────────────
+
+export interface PlotState {
+  plantedAt?: number;
+  readyAt?: number;
+}
+
+export function plotStage(plot: PlotState, now: number): 'empty' | 'planted' | 'growing' | 'ripe' {
+  if (plot.readyAt !== undefined && now >= plot.readyAt) return 'ripe';
+  if (plot.readyAt !== undefined) return 'growing';
+  if (plot.plantedAt !== undefined) return 'planted';
+  return 'empty';
+}
+
+// ── Node readiness ────────────────────────────────────────────────────────────
+
+export function nodeReady(
+  node: { depletedUntil?: number },
+  now: number,
+): boolean {
+  return !node.depletedUntil || now >= node.depletedUntil;
+}
