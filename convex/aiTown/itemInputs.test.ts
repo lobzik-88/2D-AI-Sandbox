@@ -6,7 +6,7 @@ import { getRecipe } from './crafting';
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft,
   openTrade, setTradeOffer, confirmTrade, cancelTrade,
-  plantSeed, waterPlot, harvestPlot, collectWater,
+  plantSeed, waterPlot, harvestPlot, collectWater, gatherNode, fish,
 } = itemInputs;
 
 interface MiniGame {
@@ -17,7 +17,7 @@ interface MiniGame {
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
-    nodes?: Array<{ id: string; kind: string; x: number; y: number; respawnAt?: number }>;
+    nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
