@@ -19,6 +19,8 @@ import {
   PlotState,
   NodeKind,
   WorkKind,
+  FISH_MESSAGES,
+  pickFishMessage,
 } from './forage';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { objmap } from '../../data/gentle.js';
@@ -368,5 +370,61 @@ describe('World serialization (plots + nodes)', () => {
     const world = new World(input);
     expect(world.plots).toEqual([]);
     expect(world.nodes).toEqual([]);
+  });
+});
+
+// ── pickFishMessage ────────────────────────────────────────────────────────────
+
+describe('pickFishMessage', () => {
+  it('hands + first success → Горлум', () => {
+    const msg = pickFishMessage('hands', true, true);
+    expect(msg).toBe('Свежая рыба у Вас в руках, вы счастливы как Горлум');
+  });
+
+  it('hands + success (not first) → ok message', () => {
+    const msg = pickFishMessage('hands', true, false);
+    expect(msg).toContain('Рыба');
+  });
+
+  it('hands + fail → fail message', () => {
+    const msg = pickFishMessage('hands', false);
+    expect(msg).toContain('выскользнула');
+  });
+
+  it('pole + success → ok message', () => {
+    const msg = pickFishMessage('pole', true);
+    expect(msg).toContain('Рыба');
+  });
+
+  it('pole + fail → fail message', () => {
+    const msg = pickFishMessage('pole', false);
+    expect(msg).toContain('Мимо');
+  });
+
+  it('rod + success → ok message', () => {
+    const msg = pickFishMessage('rod', true);
+    expect(msg).toContain('Рыба');
+  });
+
+  it('rod + fail → fail message', () => {
+    const msg = pickFishMessage('rod', false);
+    expect(msg).toContain('рано подсекли');
+  });
+
+  it('all messages are non-empty strings in Russian', () => {
+    const msgs = [
+      pickFishMessage('hands', true, true),
+      pickFishMessage('hands', true, false),
+      pickFishMessage('hands', false),
+      pickFishMessage('pole', true),
+      pickFishMessage('pole', false),
+      pickFishMessage('rod', true),
+      pickFishMessage('rod', false),
+    ];
+    for (const msg of msgs) {
+      expect(msg).toBeTruthy();
+      expect(typeof msg).toBe('string');
+      expect(msg.length).toBeGreaterThan(0);
+    }
   });
 });

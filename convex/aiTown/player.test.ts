@@ -1,5 +1,37 @@
 import { Player, serializedPlayer } from './player';
 import { INVENTORY_SIZE } from './inventory';
+import { Game } from './game';
+import { World } from './world';
+import {
+  GROW_MS,
+  HARVEST_YIELD,
+  NODE_RESPAWN_MS,
+  WorkKind,
+} from './forage';
+
+// ── Fake Game helper ──────────────────────────────────────────────────────────
+
+function makeFakeGame(
+  plots: any[] = [],
+  nodes: any[] = [],
+): Game {
+  const fakeWorld = {
+    players: new Map(),
+    conversations: new Map(),
+    agents: new Map(),
+    plots,
+    nodes,
+    nextId: 1,
+  } as unknown as World;
+  return {
+    world: fakeWorld,
+    worldMap: { width: 50, height: 50 } as any,
+    playerDescriptions: new Map(),
+    agentDescriptions: new Map(),
+    descriptionsModified: false,
+    numPathfinds: 0,
+  } as unknown as Game;
+}
 
 describe('Player default state', () => {
   it('has 36 null inventory cells and empty equipment', () => {
