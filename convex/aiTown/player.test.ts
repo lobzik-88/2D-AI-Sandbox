@@ -367,7 +367,7 @@ describe('Player completeWork — fish', () => {
     p.tick(game, now);
     expect(p.pendingWork).toBeUndefined();
     expect(p.inventory.find(c => c?.itemType === 'fish')?.count).toBe(1);
-    expect(p.activity?.description).toContain('Рыба');
+    expect(p.activity?.description.toLowerCase()).toContain('рыба');
     expect(p.fishByHands).toBe(0); // used rod, not hands
   });
 
@@ -398,7 +398,7 @@ describe('Player completeWork — fish', () => {
     });
     p.tick(game, now);
     expect(p.fishByHands).toBe(2);
-    expect(p.activity?.description).toContain('Рыба');
+    expect(p.activity?.description.toLowerCase()).toContain('рыба');
   });
 
   it('pole tool → pole group', () => {
@@ -410,7 +410,7 @@ describe('Player completeWork — fish', () => {
       pendingWork: { kind: 'fish', targetId: undefined, tool: 'stick', startedAt: 0, until: now },
     });
     p.tick(game, now);
-    expect(p.activity?.description).toContain('Рыба');
+    expect(p.activity?.description.toLowerCase()).toContain('рыба');
   });
 
   it('fail → fail message, no fish added', () => {

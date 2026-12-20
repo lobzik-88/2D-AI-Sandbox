@@ -383,32 +383,32 @@ describe('pickFishMessage', () => {
 
   it('hands + success (not first) → ok message', () => {
     const msg = pickFishMessage('hands', true, false);
-    expect(msg).toContain('Рыба');
+    expect(FISH_MESSAGES.hands.ok).toContain(msg);
   });
 
   it('hands + fail → fail message', () => {
     const msg = pickFishMessage('hands', false);
-    expect(msg).toContain('выскользнула');
+    expect(msg).toBe(FISH_MESSAGES.hands.fail);
   });
 
   it('pole + success → ok message', () => {
     const msg = pickFishMessage('pole', true);
-    expect(msg).toContain('Рыба');
+    expect(FISH_MESSAGES.pole.ok).toContain(msg);
   });
 
   it('pole + fail → fail message', () => {
     const msg = pickFishMessage('pole', false);
-    expect(msg).toContain('Мимо');
+    expect(msg).toBe(FISH_MESSAGES.pole.fail);
   });
 
   it('rod + success → ok message', () => {
     const msg = pickFishMessage('rod', true);
-    expect(msg).toContain('Рыба');
+    expect(FISH_MESSAGES.rod.ok).toContain(msg);
   });
 
   it('rod + fail → fail message', () => {
     const msg = pickFishMessage('rod', false);
-    expect(msg).toContain('рано подсекли');
+    expect(msg).toBe(FISH_MESSAGES.rod.fail);
   });
 
   it('all messages are non-empty strings in Russian', () => {
