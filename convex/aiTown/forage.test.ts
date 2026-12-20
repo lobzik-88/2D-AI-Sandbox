@@ -1,0 +1,271 @@
+import {
+  PLOT_POSITIONS,
+  GATHER_NODES,
+  PLANT_MS,
+  WATER_PLOT_MS,
+  HARVEST_MS,
+  GROW_MS,
+  FISH_MS,
+  GATHER_MS,
+  COLLECT_WATER_MS,
+  HARVEST_YIELD,
+  NODE_RESPAWN_MS,
+  workDurationMs,
+  fishChance,
+  canGather,
+  gatherYield,
+  plotStage,
+  nodeReady,
+  PlotState,
+  NodeKind,
+  WorkKind,
+} from './forage';
+import { ZONES, findZoneAt } from '../../data/zones';
+import { objmap } from '../../data/gentle.js';
+
+// ── Map helper (same pattern as zones.test.ts) ────────────────────────────────
+
+function isBlocked(x: number, y: number): boolean {
+  return objmap.some((layer) => layer[x][y] !== -1);
+}
+
+const MAP_WIDTH = objmap[0]?.length ?? 0;
+const MAP_HEIGHT = objmap[0]?.[0]?.length ?? 0;
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+describe('constants', () => {
+  it('PLOT_POSITIONS has 4 entries', () => {
+    expect(PLOT_POSITIONS).toHaveLength(4);
+  });
+
+  it('GATHER_NODES has 6 entries', () => {
+    expect(GATHER_NODES).toHaveLength(6);
+  });
+
+  it('GATHER_NODES has 3 bush, 1 tree, 2 rock', () => {
+    const counts: Record<NodeKind, number> = { bush: 0, tree: 0, rock: 0 };
+    for (const n of GATHER_NODES) counts[n.kind]++;
+    expect(counts).toEqual({ bush: 3, tree: 1, rock: 2 });
+  });
+
+  it('duration constants have expected values', () => {
+    expect(PLANT_MS).toBe(25_000);
+    expect(WATER_PLOT_MS).toBe(5_000);
+    expect(HARVEST_MS).toBe(10_000);
+    expect(GROW_MS).toBe(120_000);
+    expect(FISH_MS).toBe(25_000);
+    expect(GATHER_MS).toBe(25_000);
+    expect(COLLECT_WATER_MS).toBe(5_000);
+    expect(NODE_RESPAWN_MS).toBe(180_000);
+  });
+
+  it('HARVEST_YIELD is 10', () => {
+    expect(HARVEST_YIELD).toBe(10);
+  });
+});
+
+// ── PLOT_POSITIONS inside garden zone, not blocked ────────────────────────────
+
+describe('PLOT_POSITIONS location', () => {
+  it('all plots are inside the garden zone', () => {
+    for (const p of PLOT_POSITIONS) {
+      const zone = findZoneAt(ZONES, p.x, p.y);
+      expect(zone?.id).toBe('garden');
+    }
+  });
+
+  it('all plots are on walkable tiles', () => {
+    for (const p of PLOT_POSITIONS) {
+      expect(isBlocked(p.x, p.y)).toBe(false);
+    }
+  });
+});
+
+// ── GATHER_NODES inside map bounds, not blocked ───────────────────────────────
+
+describe('GATHER_NODES location', () => {
+  it('all nodes are within map bounds', () => {
+    for (const n of GATHER_NODES) {
+      expect(n.x).toBeGreaterThanOrEqual(0);
+      expect(n.y).toBeGreaterThanOrEqual(0);
+      expect(n.x).toBeLessThan(MAP_WIDTH);
+      expect(n.y).toBeLessThan(MAP_HEIGHT);
+    }
+  });
+
+  it('all nodes are on walkable tiles', () => {
+    for (const n of GATHER_NODES) {
+      expect(isBlocked(n.x, n.y)).toBe(false);
+    }
+  });
+});
+
+// ── workDurationMs ────────────────────────────────────────────────────────────
+
+describe('workDurationMs', () => {
+  it.each`
+    kind            | handItemType     | nodeKind   | expected
+    ${'plant'}      | ${undefined}     | ${undefined} | ${25000}
+    ${'plant'}      | ${'stick'}       | ${undefined} | ${23750}
+    ${'plant'}      | ${'hoe_1'}       | ${undefined} | ${23750}
+    ${'plant'}      | ${'hoe_2'}       | ${undefined} | ${22500}
+    ${'plant'}      | ${'hammer_1'}    | ${undefined} | ${32500}
+    ${'water'}      | ${undefined}     | ${undefined} | ${5000}
+    ${'harvest'}    | ${'stick'}       | ${undefined} | ${10000}
+    ${'collect_water'} | ${undefined} | ${undefined} | ${5000}
+  `(
+    '$kind with $handItemType → $expected',
+    ({ kind, handItemType, expected }) => {
+      expect(workDurationMs(kind as WorkKind, handItemType)).toBe(expected);
+    },
+  );
+
+  it('fish with fishing_rod_1 → 22500', () => {
+    expect(workDurationMs('fish', 'fishing_rod_1')).toBe(22500);
+  });
+
+  it('fish with hands → 25000', () => {
+    expect(workDurationMs('fish', undefined)).toBe(25000);
+  });
+
+  it('gather bush with stick → 21250', () => {
+    expect(workDurationMs('gather', 'stick', 'bush')).toBe(21250);
+  });
+
+  it('gather bush with stone_knife_1 → 21250', () => {
+    expect(workDurationMs('gather', 'stone_knife_1', 'bush')).toBe(21250);
+  });
+
+  it('gather bush with hammer_1 → 27500', () => {
+    expect(workDurationMs('gather', 'hammer_1', 'bush')).toBe(27500);
+  });
+
+  it('gather tree with stick → 21250', () => {
+    expect(workDurationMs('gather', 'stick', 'tree')).toBe(21250);
+  });
+
+  it('gather rock with stick → 25000', () => {
+    expect(workDurationMs('gather', 'stick', 'rock')).toBe(25000);
+  });
+
+  it('gather rock with hammer_1 → 25000', () => {
+    expect(workDurationMs('gather', 'hammer_1', 'rock')).toBe(25000);
+  });
+
+  it('gather rock with hands → 25000', () => {
+    expect(workDurationMs('gather', undefined, 'rock')).toBe(25000);
+  });
+});
+
+// ── fishChance ────────────────────────────────────────────────────────────────
+
+describe('fishChance', () => {
+  it.each`
+    handItemType          | expected
+    ${undefined}          | ${0.25}
+    ${'stick'}            | ${0.35}
+    ${'sharpened_stick'}  | ${0.50}
+    ${'fishing_rod_1'}    | ${0.75}
+    ${'fishing_rod_2'}    | ${0.85}
+    ${'hammer_1'}         | ${0.20}
+    ${'hammer_2'}         | ${0.20}
+    ${'sword'}            | ${0.25}
+  `('$handItemType → $expected', ({ handItemType, expected }) => {
+    expect(fishChance(handItemType as any)).toBe(expected);
+  });
+});
+
+// ── canGather ─────────────────────────────────────────────────────────────────
+
+describe('canGather', () => {
+  it.each`
+    nodeKind | handItemType   | expected
+    ${'bush'} | ${undefined}  | ${true}
+    ${'bush'} | ${'stick'}    | ${true}
+    ${'bush'} | ${'hammer_1'} | ${true}
+    ${'tree'} | ${undefined}  | ${true}
+    ${'tree'} | ${'stick'}    | ${true}
+    ${'rock'} | ${undefined}  | ${false}
+    ${'rock'} | ${'hammer_1'} | ${true}
+    ${'rock'} | ${'hammer_2'} | ${true}
+    ${'rock'} | ${'stick'}    | ${true}
+    ${'rock'} | ${'sword'}    | ${false}
+  `(
+    '$nodeKind + $handItemType → $expected',
+    ({ nodeKind, handItemType, expected }) => {
+      expect(canGather(nodeKind as NodeKind, handItemType as any)).toBe(expected);
+    },
+  );
+});
+
+// ── gatherYield ───────────────────────────────────────────────────────────────
+
+describe('gatherYield', () => {
+  it.each`
+    nodeKind | handItemType   | expected
+    ${'bush'} | ${undefined}  | ${2}
+    ${'bush'} | ${'stick'}    | ${2}
+    ${'bush'} | ${'hammer_1'} | ${2}
+    ${'tree'} | ${undefined}  | ${2}
+    ${'tree'} | ${'stick'}    | ${2}
+    ${'rock'} | ${undefined}  | ${0}
+    ${'rock'} | ${'stick'}    | ${1}
+    ${'rock'} | ${'hammer_1'} | ${2}
+    ${'rock'} | ${'hammer_2'} | ${2}
+  `(
+    '$nodeKind + $handItemType → $expected',
+    ({ nodeKind, handItemType, expected }) => {
+      expect(gatherYield(nodeKind as NodeKind, handItemType as any)).toBe(expected);
+    },
+  );
+});
+
+// ── plotStage ─────────────────────────────────────────────────────────────────
+
+describe('plotStage', () => {
+  it('empty plot → empty', () => {
+    expect(plotStage({}, 0)).toBe('empty');
+  });
+
+  it('plantedAt only, before ready → planted', () => {
+    expect(plotStage({ plantedAt: 100 }, 200)).toBe('planted');
+  });
+
+  it('plantedAt + readyAt, now before ready → growing', () => {
+    expect(plotStage({ plantedAt: 100, readyAt: 500 }, 200)).toBe('growing');
+  });
+
+  it('readyAt, now >= readyAt → ripe', () => {
+    expect(plotStage({ plantedAt: 100, readyAt: 500 }, 500)).toBe('ripe');
+  });
+
+  it('readyAt, now >= readyAt (past) → ripe', () => {
+    expect(plotStage({ plantedAt: 100, readyAt: 500 }, 1000)).toBe('ripe');
+  });
+
+  it('ripe plot, now before readyAt → growing', () => {
+    // Edge case: readyAt exists but now is before it
+    expect(plotStage({ readyAt: 500 }, 400)).toBe('growing');
+  });
+});
+
+// ── nodeReady ─────────────────────────────────────────────────────────────────
+
+describe('nodeReady', () => {
+  it('no depletedUntil → ready', () => {
+    expect(nodeReady({}, 0)).toBe(true);
+  });
+
+  it('depletedUntil in the past → ready', () => {
+    expect(nodeReady({ depletedUntil: 100 }, 200)).toBe(true);
+  });
+
+  it('depletedUntil == now → ready', () => {
+    expect(nodeReady({ depletedUntil: 200 }, 200)).toBe(true);
+  });
+
+  it('depletedUntil in the future → not ready', () => {
+    expect(nodeReady({ depletedUntil: 200 }, 100)).toBe(false);
+  });
+});
