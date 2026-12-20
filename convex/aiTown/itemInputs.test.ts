@@ -39,13 +39,13 @@ function makeGame(
         {
           id: 'shop:0',
           stock: [
-            { itemType: 'seeds', count: 10 },
-            { itemType: 'bread', count: 10 },
-            { itemType: 'pie', count: 10 },
             { itemType: 'stick', count: 10 },
+            { itemType: 'stone', count: 10 },
             { itemType: 'rope', count: 10 },
             { itemType: 'hat', count: 5 },
-            { itemType: 'stone', count: 10 },
+            { itemType: 'outfit', count: 5 },
+            { itemType: 'sandals', count: 5 },
+            { itemType: 'mittens', count: 5 },
           ],
         },
       ],
@@ -559,23 +559,23 @@ describe('dropGold', () => {
 });
 
 describe('exchange', () => {
-  it('exchange in shop zone: buy 1 bread → gold 10→4, inventory has bread', () => {
+  it('exchange in shop zone: buy 1 rope → gold 10→4, inventory has rope', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
     player.gold = 10;
-    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'bread', qty: 1 }] });
-    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'rope', qty: 1 }] });
+    expect(hasItemInGrid(player, 'rope', 1)).toBe(true);
     expect(player.gold).toBe(4);
   });
 
-  it('exchange in shop zone: sell 1 bread → gold 0→3, inventory bread×2→1', () => {
+  it('exchange in shop zone: sell 1 rope → gold 0→3, inventory rope×2→1', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
     player.gold = 0;
-    fillCell(player, 0, 'bread', 2);
-    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'bread', qty: -1 }] });
-    expect(hasItemInGrid(player, 'bread', 1)).toBe(true);
-    expect(hasItemInGrid(player, 'bread', 2)).toBe(false);
+    fillCell(player, 0, 'rope', 2);
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'rope', qty: -1 }] });
+    expect(hasItemInGrid(player, 'rope', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'rope', 2)).toBe(false);
     expect(player.gold).toBe(3);
   });
 
@@ -605,26 +605,26 @@ describe('exchange', () => {
     fillCell(player, 0, 'hat', 1);
     const goldBefore = player.gold;
     const invBefore = JSON.stringify(player.inventory);
-    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'rope', qty: 1 }] }))
       .toThrow('Недостаточно золота');
     expect(player.gold).toBe(goldBefore);
     expect(JSON.stringify(player.inventory)).toBe(invBefore);
   });
 
-  it('buy from shop: stock seeds 10→8 after buying 2', () => {
+  it('buy from shop: stock stick 10→8 after buying 2', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
     player.gold = 20;
     const stockBefore = JSON.stringify(game.world.shops![0].stock);
-    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 2 }] });
-    expect(hasItemInGrid(player, 'seeds', 2)).toBe(true);
-    expect(player.gold).toBe(12);
-    // seeds stock decreased
-    const seedsStock = game.world.shops![0].stock.find((e) => e.itemType === 'seeds');
-    expect(seedsStock!.count).toBe(8);
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'stick', qty: 2 }] });
+    expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
+    expect(player.gold).toBe(16);
+    // stick stock decreased
+    const stickStock = game.world.shops![0].stock.find((e) => e.itemType === 'stick');
+    expect(stickStock!.count).toBe(8);
     // other items unchanged
-    const breadStock = game.world.shops![0].stock.find((e) => e.itemType === 'bread');
-    expect(breadStock!.count).toBe(10);
+    const ropeStock = game.world.shops![0].stock.find((e) => e.itemType === 'rope');
+    expect(ropeStock!.count).toBe(10);
     // original stock not mutated by reference
     expect(JSON.stringify(game.world.shops![0].stock)).not.toBe(stockBefore);
   });
@@ -648,7 +648,7 @@ describe('exchange', () => {
     game.world.shops = [];
     const player = game.world.players.get('p:1')!;
     player.gold = 10;
-    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'stick', qty: 1 }] }))
       .toThrow('Лавка не найдена');
   });
 
@@ -657,7 +657,7 @@ describe('exchange', () => {
     delete game.world.shops;
     const player = game.world.players.get('p:1')!;
     player.gold = 10;
-    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'seeds', qty: 1 }] }))
+    expect(() => exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'stick', qty: 1 }] }))
       .toThrow('Лавка не найдена');
   });
 });

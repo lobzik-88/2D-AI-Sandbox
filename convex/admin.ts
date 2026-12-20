@@ -84,3 +84,30 @@ export const spawnItems = mutation({
     return `scheduled ${args.items.length} spawnItem inputs`;
   },
 });
+
+// Local sandbox helper: give items straight into pockets of the current world.
+// `convex run admin:grantItems '{"target":"npcs","itemType":"gem","count":2}'`.
+export const grantItems = mutation({
+  args: {
+    target: v.union(v.literal('npcs'), v.literal('humans')),
+    itemType: v.string(),
+    count: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) {
+      throw new Error('No world');
+    }
+    const world = (await ctx.db.get(ws.worldId)) as any;
+    const players: any[] = world?.players ?? [];
+    const targets = players.filter((p) => (args.target === 'humans' ? !!p.human : !p.human));
+    for (const p of targets) {
+      await insertInput(ctx, ws.worldId, 'grantItem', {
+        playerId: p.id,
+        itemType: args.itemType,
+        count: args.count,
+      });
+    }
+    return `scheduled grantItem(${args.itemType} x${args.count}) for ${targets.length} ${args.target}`;
+  },
+});

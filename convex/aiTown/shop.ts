@@ -32,25 +32,15 @@ export interface ShopLot {
 }
 
 export const SHOP_ASSORTMENT: ShopLot[] = [
-  { itemType: 'seeds', buyPrice: 4 },
-  { itemType: 'bread', buyPrice: 6 },
-  { itemType: 'pie', buyPrice: 12 },
+  // Owner rule 20.12: the stall sells ONLY base resources (sticks, stones, rope) and clothes —
+  // food, seeds and tools are crafted/gathered, not bought.
   { itemType: 'stick', buyPrice: 2 },
+  { itemType: 'stone', buyPrice: 2 },
   { itemType: 'rope', buyPrice: 6 },
-  { itemType: 'hammer_1', buyPrice: 16 },
-  { itemType: 'compass', buyPrice: 20 },
   { itemType: 'hat', buyPrice: 10 },
   { itemType: 'outfit', buyPrice: 16 },
   { itemType: 'sandals', buyPrice: 8 },
   { itemType: 'mittens', buyPrice: 8 },
-  { itemType: 'stone', buyPrice: 2 },
-  { itemType: 'fishing_rod_1', buyPrice: 16 },
-  { itemType: 'fishing_rod_2', buyPrice: 32 },
-  { itemType: 'hoe_1', buyPrice: 16 },
-  { itemType: 'hoe_2', buyPrice: 32 },
-  { itemType: 'hammer_2', buyPrice: 32 },
-  { itemType: 'stone_knife_1', buyPrice: 8 },
-  { itemType: 'stone_knife_2', buyPrice: 16 },
 ];
 
 export function buyPrice(itemType: string): number | undefined {
@@ -62,25 +52,13 @@ export function buyPrice(itemType: string): number | undefined {
 }
 
 export const SHOP_INITIAL_STOCK: Record<string, number> = {
-  seeds: 5,
-  bread: 5,
-  pie: 3,
-  stick: 5,
-  rope: 3,
-  hammer_1: 1,
-  compass: 2,
-  hat: 2,
-  outfit: 2,
-  sandals: 2,
-  mittens: 2,
-  stone: 10,
-  fishing_rod_1: 1,
-  fishing_rod_2: 1,
-  hoe_1: 1,
-  hoe_2: 1,
-  hammer_2: 1,
-  stone_knife_1: 1,
-  stone_knife_2: 1,
+  stick: 40,
+  stone: 40,
+  rope: 30,
+  hat: 10,
+  outfit: 10,
+  sandals: 10,
+  mittens: 10,
 };
 
 export function initialShopStock(): ShopStockEntry[] {

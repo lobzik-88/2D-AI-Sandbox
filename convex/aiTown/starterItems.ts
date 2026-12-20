@@ -17,6 +17,7 @@ export const HUMAN_STARTER_INVENTORY: StarterItem[] = [
   { itemType: 'apple', count: 1 },
   { itemType: 'fish', count: 1 },
   { itemType: 'bread', count: 1 },
+  { itemType: 'gem', count: 10 },
 ];
 
 export const HUMAN_STARTER_GOLD = 12;

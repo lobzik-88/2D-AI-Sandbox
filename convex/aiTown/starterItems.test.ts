@@ -4,8 +4,8 @@ import { itemInputs } from './itemInputs';
 const { spawnItem } = itemInputs;
 
 describe('HUMAN_STARTER_INVENTORY', () => {
-  it('has exactly 10 entries', () => {
-    expect(HUMAN_STARTER_INVENTORY).toHaveLength(10);
+  it('has exactly 11 entries', () => {
+    expect(HUMAN_STARTER_INVENTORY).toHaveLength(11);
   });
 
   it('every itemType exists in ITEM_TYPES', () => {

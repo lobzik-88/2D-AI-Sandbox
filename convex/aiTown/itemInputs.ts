@@ -377,6 +377,34 @@ export const itemInputs = {
     },
   },
 
+  // Admin/test helper: put items straight into a player's pocket (used by admin:grantItems).
+  grantItem: {
+    args: {
+      playerId,
+      itemType: v.string(),
+      count: v.number(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; itemType: string; count: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      if (getItemType(args.itemType) === undefined) {
+        throw new Error(`Unknown item type: ${args.itemType}`);
+      }
+      if (!Number.isInteger(args.count) || args.count <= 0) {
+        throw new Error('Неверное количество');
+      }
+      const r = addItemsToInventory(player.inventory, args.itemType, args.count);
+      if (r.added <= 0) {
+        throw new Error('Нет места в инвентаре');
+      }
+      player.inventory = r.inventory;
+      return null;
+    },
+  },
+
   spawnItem: {
     args: {
       itemType: v.string(),
