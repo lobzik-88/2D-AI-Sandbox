@@ -6,6 +6,7 @@ import {
   GROW_MS,
   HARVEST_YIELD,
   NODE_RESPAWN_MS,
+  ROCK_RESPAWN_MS,
   WorkKind,
   pickFishMessage,
   FISH_MESSAGES,
@@ -333,18 +334,96 @@ describe('Player completeWork — gather', () => {
     expect(node.depletedUntil).toBe(now + NODE_RESPAWN_MS);
   });
 
-  it('gathers stone from rock with hammer_1', () => {
-    const now = 1000;
-    const node = { id: 'node:0', kind: 'rock' as const, x: 24, y: 34, depletedUntil: undefined };
-    const game = makeFakeGame([], [node]);
-    const p = new Player({
-      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
-      pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
-    });
-    p.tick(game, now);
-    expect(p.pendingWork).toBeUndefined();
-    expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(2);
-    expect(node.depletedUntil).toBe(now + NODE_RESPAWN_MS);
+  it('gathers stone from rock with hammer_1 (no bonus rolls) → 2 stones, 30 s respawn', () => {
+    const origRandom = Math.random; Math.random = () => 0.99;
+    try {
+      const now = 1000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.pendingWork).toBeUndefined();
+      expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(2);
+      expect(p.inventory.find(c => c?.itemType === 'gem')).toBeUndefined();
+      expect(node.depletedUntil).toBe(now + ROCK_RESPAWN_MS);
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  it('hammer_1 with lucky roll (0.04): both bonuses → 3 stones + 1 gem', () => {
+    const origRandom = Math.random; Math.random = () => 0.04;
+    try {
+      const now = 1000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(3);
+      expect(p.inventory.find(c => c?.itemType === 'gem')?.count).toBe(1);
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  it('hammer_1 with roll 0.10: extra stone only → 3 stones, no gem', () => {
+    const origRandom = Math.random; Math.random = () => 0.10;
+    try {
+      const now = 1000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(3);
+      expect(p.inventory.find(c => c?.itemType === 'gem')).toBeUndefined();
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  it('hammer_2 with roll 0.07: extra stone + gem → 3 stones + 1 gem', () => {
+    const origRandom = Math.random; Math.random = () => 0.07;
+    try {
+      const now = 1000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_2', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(3);
+      expect(p.inventory.find(c => c?.itemType === 'gem')?.count).toBe(1);
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  it('stick on rock: always 1 stone, never gem/extra', () => {
+    const origRandom = Math.random; Math.random = () => 0.0;
+    try {
+      const now = 1000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'stick', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(1);
+      expect(p.inventory.find(c => c?.itemType === 'gem')).toBeUndefined();
+    } finally {
+      Math.random = origRandom;
+    }
   });
 
   it('gathers nothing from rock with hands', () => {

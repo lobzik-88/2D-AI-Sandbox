@@ -10,6 +10,9 @@ import {
   COLLECT_WATER_MS,
   HARVEST_YIELD,
   NODE_RESPAWN_MS,
+  ROCK_RESPAWN_MS,
+  nodeRespawnMs,
+  rockBonusChances,
   workDurationMs,
   fishChance,
   canGather,
@@ -425,6 +428,30 @@ describe('pickFishMessage', () => {
       expect(msg).toBeTruthy();
       expect(typeof msg).toBe('string');
       expect(msg.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+
+describe('rock respawn & bonus chances', () => {
+  it('rock respawns in 30 s; bush/tree keep 180 s', () => {
+    expect(ROCK_RESPAWN_MS).toBe(30_000);
+    expect(nodeRespawnMs('rock')).toBe(30_000);
+    expect(nodeRespawnMs('bush')).toBe(180_000);
+    expect(nodeRespawnMs('tree')).toBe(180_000);
+  });
+
+  it('hammer_1: gem 5%, extra stone 25%', () => {
+    expect(rockBonusChances('hammer_1')).toEqual({ gem: 0.05, extraStone: 0.25 });
+  });
+
+  it('hammer_2: gem 10%, extra stone 50%', () => {
+    expect(rockBonusChances('hammer_2')).toEqual({ gem: 0.1, extraStone: 0.5 });
+  });
+
+  it('stick / sharpened_stick / hands / undefined: no bonuses', () => {
+    for (const t of ['stick', 'sharpened_stick', 'hoe_1', undefined]) {
+      expect(rockBonusChances(t)).toEqual({ gem: 0, extraStone: 0 });
     }
   });
 });

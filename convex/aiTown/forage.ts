@@ -33,6 +33,26 @@ export const FISH_MS = 25_000;
 export const GATHER_MS = 25_000;
 export const COLLECT_WATER_MS = 5_000;
 export const NODE_RESPAWN_MS = 180_000;
+// Rock nodes recover much faster than berries/branches: 30 s instead of 3 min.
+export const ROCK_RESPAWN_MS = 30_000;
+
+export function nodeRespawnMs(nodeKind: NodeKind): number {
+  return nodeKind === 'rock' ? ROCK_RESPAWN_MS : NODE_RESPAWN_MS;
+}
+
+export interface RockBonusChances {
+  gem: number; // chance to drop a gem on top of the stones
+  extraStone: number; // chance to drop one extra (third) stone
+}
+
+// Hammer grade bonus rolls at gather completion on rock (each roll is independent):
+// hammer_1 (g1): gem 5%, third stone 25%; hammer_2 (g2): gem 10%, third stone 50%;
+// stick/hands: no bonus rolls at all.
+export function rockBonusChances(handItemType: string | undefined): RockBonusChances {
+  if (handItemType === 'hammer_1') return { gem: 0.05, extraStone: 0.25 };
+  if (handItemType === 'hammer_2') return { gem: 0.1, extraStone: 0.5 };
+  return { gem: 0, extraStone: 0 };
+}
 
 // ── Yield ─────────────────────────────────────────────────────────────────────
 

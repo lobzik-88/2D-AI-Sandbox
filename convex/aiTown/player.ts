@@ -28,6 +28,8 @@ import {
   GROW_MS,
   HARVEST_YIELD,
   NODE_RESPAWN_MS,
+  nodeRespawnMs,
+  rockBonusChances,
   type WorkKind,
   type FishMessageGroup,
   type NodeKind,
@@ -220,10 +222,33 @@ export class Player {
           const kind = node.kind as NodeKind;
           const y = gatherYield(kind, w.tool);
           const item = kind === 'rock' ? 'stone' : 'stick';
-          const r = addItemsToInventory(this.inventory, item, y);
+          // Rock + hammer: independent random rolls at completion — a gem (5% g1 / 10% g2)
+          // and/or an extra (third) stone (25% g1 / 50% g2).
+          let bonusStone = 0;
+          let bonusGem = false;
+          if (kind === 'rock' && w.tool) {
+            const chances = rockBonusChances(w.tool);
+            if (chances.extraStone > 0 && Math.random() < chances.extraStone) bonusStone = 1;
+            if (chances.gem > 0 && Math.random() < chances.gem) bonusGem = true;
+          }
+          const r = addItemsToInventory(this.inventory, item, y + bonusStone);
           if (r.added > 0) {
             this.inventory = r.inventory;
-            node.depletedUntil = now + NODE_RESPAWN_MS;
+            if (bonusGem) {
+              const g = addItemsToInventory(this.inventory, 'gem', 1);
+              if (g.added > 0) {
+                this.inventory = g.inventory;
+              } else if (game.world.items) {
+                // No room in inventory: drop the gem at the player's feet.
+                game.world.items.push({
+                  id: game.allocId('items'),
+                  type: 'gem',
+                  position: { x: this.position.x, y: this.position.y },
+                  count: 1,
+                });
+              }
+            }
+            node.depletedUntil = now + nodeRespawnMs(kind);
           }
         }
         break;
