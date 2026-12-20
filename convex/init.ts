@@ -8,6 +8,7 @@ import { Id } from './_generated/dataModel';
 import { createEngine } from './aiTown/main';
 import { ENGINE_ACTION_DURATION } from './constants';
 import { SHOP_STALL, initialShopStock } from './aiTown/shop';
+import { PLOT_POSITIONS, GATHER_NODES } from './aiTown/forage';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
 
@@ -62,6 +63,8 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     players: [],
     objects: [{ ...SHOP_STALL }],
     shops: [{ id: 'shop:0', name: 'Лавка', position: SHOP_STALL.position, stock: initialShopStock() }],
+    plots: PLOT_POSITIONS.map((p, i) => ({ id: 'plot:' + i, x: p.x, y: p.y })),
+    nodes: GATHER_NODES.map((n, i) => ({ id: 'node:' + i, kind: n.kind, x: n.x, y: n.y })),
     trades: [],
     tradeInvites: [],
   });

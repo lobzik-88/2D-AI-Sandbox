@@ -38,6 +38,24 @@ export const serializedShop = {
 };
 export type SerializedShop = ObjectType<typeof serializedShop>;
 
+export const serializedPlot = {
+  id: v.string(),
+  x: v.number(),
+  y: v.number(),
+  plantedAt: v.optional(v.number()),
+  readyAt: v.optional(v.number()),
+};
+export type SerializedPlot = ObjectType<typeof serializedPlot>;
+
+export const serializedNode = {
+  id: v.string(),
+  kind: v.string(),
+  x: v.number(),
+  y: v.number(),
+  depletedUntil: v.optional(v.number()),
+};
+export type SerializedNode = ObjectType<typeof serializedNode>;
+
 const tradeOffer = v.object({ items: v.array(v.object({ itemType: v.string(), count: v.number() })), gold: v.number() });
 
 export const serializedTrade = {
@@ -72,6 +90,8 @@ export const serializedWorld = {
   items: v.optional(v.array(v.object(serializedWorldItem))),
   objects: v.optional(v.array(v.object(serializedWorldObject))),
   shops: v.optional(v.array(v.object(serializedShop))),
+  plots: v.optional(v.array(v.object(serializedPlot))),
+  nodes: v.optional(v.array(v.object(serializedNode))),
   trades: v.optional(v.array(v.object(serializedTrade))),
   tradeInvites: v.optional(v.array(v.object(serializedTradeInvite))),
 };
@@ -86,6 +106,8 @@ export class World {
   items: SerializedWorldItem[];
   objects: SerializedWorldObject[];
   shops: SerializedShop[];
+  plots: SerializedPlot[];
+  nodes: SerializedNode[];
   trades: SerializedTrade[];
   tradeInvites: SerializedTradeInvite[];
 
@@ -99,6 +121,8 @@ export class World {
     this.items = serialized.items ?? [];
     this.objects = serialized.objects ?? [];
     this.shops = serialized.shops ?? [];
+    this.plots = serialized.plots ?? [];
+    this.nodes = serialized.nodes ?? [];
     this.trades = serialized.trades ?? [];
     this.tradeInvites = serialized.tradeInvites ?? [];
 
@@ -129,6 +153,8 @@ export class World {
       items: this.items,
       objects: this.objects,
       shops: this.shops,
+      plots: this.plots,
+      nodes: this.nodes,
       trades: this.trades,
       tradeInvites: this.tradeInvites,
     };
