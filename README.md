@@ -59,6 +59,7 @@
 - `data/` — карта, персонажи, зоны, ассеты.
 - `docs/ROADMAP.md` — дорожная карта.
 - `docs/AI-PLAYABILITY.md` — правило AI-играбельности (правило двух входов).
+- `docs/RESEARCH-LOGGING.md` — журнал событий и выгрузка для разбора симуляций.
 - `ARCHITECTURE.md` — описание архитектуры AI Town (upstream); полный upstream-README — `docs/UPSTREAM-README.md`.
 
 ## Лицензия
