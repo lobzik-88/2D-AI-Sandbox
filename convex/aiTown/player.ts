@@ -20,13 +20,18 @@ import { addItemsToInventory, Inventory, Equipment, normalizeInventory, CAPSULE_
 import { getItemType, StatName } from './itemTypes';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
-import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, type PendingCraft } from './crafting';
+import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, BASE_TIME_SEC, type PendingCraft } from './crafting';
 import {
   workDurationMs,
   fishChance,
   gatherYield,
+  PLANT_MS,
+  WATER_PLOT_MS,
   GROW_MS,
+  HARVEST_MS,
   HARVEST_YIELD,
+  GATHER_MS,
+  COLLECT_WATER_MS,
   NODE_RESPAWN_MS,
   nodeRespawnMs,
   rockBonusChances,
@@ -61,6 +66,13 @@ export const activity = v.object({
   until: v.number(),
 });
 export type Activity = Infer<typeof activity>;
+
+function durationFeedback(actualMs: number, baseMs: number): string {
+  const sec = (Math.round(actualMs / 10) / 100).toString();
+  const delta = actualMs / baseMs;
+  const cmp = delta < 0.995 ? 'быстрее обычного' : delta > 1.005 ? 'медленнее обычного' : 'как обычно';
+  return `Готово за ${sec} с — ${cmp}`;
+}
 
 export const serializedPlayer = {
   id: playerId,
@@ -169,6 +181,8 @@ export class Player {
           inv[cellIndex] = { itemType: recipe.output, count: 1 };
           this.inventory = inv;
           this.pendingCraft = undefined;
+          const actualMs = cap.progressMs + (now - startedAt);
+          this.activity = { description: durationFeedback(actualMs, BASE_TIME_SEC * 1000) + ' — ' + (getItemType(recipe.output)?.name ?? recipe.output), emoji: '✅', until: now + 5000 };
         }
       } catch { /* тик не бросает */ }
     }
@@ -188,6 +202,7 @@ export class Player {
         if (plot && !plot.plantedAt && !plot.readyAt) {
           plot.plantedAt = now;
         }
+        this.activity = { description: durationFeedback(now - w.startedAt, PLANT_MS), emoji: '✅', until: now + 4000 };
         break;
       }
       case 'water': {
@@ -195,6 +210,7 @@ export class Player {
         if (plot && plot.plantedAt && !plot.readyAt) {
           plot.readyAt = now + GROW_MS;
         }
+        this.activity = { description: durationFeedback(now - w.startedAt, WATER_PLOT_MS), emoji: '✅', until: now + 4000 };
         break;
       }
       case 'harvest': {
@@ -205,6 +221,9 @@ export class Player {
             this.inventory = r.inventory;
             plot.plantedAt = undefined;
             plot.readyAt = undefined;
+            const actualMs = now - w.startedAt;
+            const itemName = getItemType('wheat_seeds')?.name ?? 'wheat_seeds';
+            this.activity = { description: `Урожай собран: ${HARVEST_YIELD} ${itemName} — ${durationFeedback(actualMs, HARVEST_MS)}`, emoji: '✅', until: now + 4000 };
           }
         }
         break;
@@ -214,6 +233,7 @@ export class Player {
         if (r.added) {
           this.inventory = r.inventory;
         }
+        this.activity = { description: durationFeedback(now - w.startedAt, COLLECT_WATER_MS), emoji: '✅', until: now + 4000 };
         break;
       }
       case 'gather': {
@@ -249,6 +269,9 @@ export class Player {
               }
             }
             node.depletedUntil = now + nodeRespawnMs(kind);
+            const actualMs = now - w.startedAt;
+            const itemName = getItemType(item)?.name ?? item;
+            this.activity = { description: '+' + r.added + ' ' + itemName + ' — ' + durationFeedback(actualMs, GATHER_MS), emoji: '✅', until: now + 4000 };
           }
         }
         break;
