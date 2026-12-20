@@ -24,7 +24,13 @@ export type AgentAction =
   | { type: 'trade_accept'; inviteId: string }
   | { type: 'trade_decline'; inviteId: string }
   | { type: 'shop'; lines: { itemType: string; qty: number }[] }
-  | { type: 'craft'; recipeId: string };
+  | { type: 'craft'; recipeId: string }
+  | { type: 'plant_seed'; plotId: string }
+  | { type: 'water_plot'; plotId: string }
+  | { type: 'harvest_plot'; plotId: string }
+  | { type: 'gather_node'; nodeId: string }
+  | { type: 'fish' }
+  | { type: 'collect_water' };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -43,6 +49,12 @@ const KNOWN_TYPES: Set<string> = new Set([
   'trade_decline',
   'shop',
   'craft',
+  'plant_seed',
+  'water_plot',
+  'harvest_plot',
+  'gather_node',
+  'fish',
+  'collect_water',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -264,6 +276,43 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       }
       return { ok: true, action: { type: 'craft', recipeId: rid } };
     }
+
+    case 'plant_seed': {
+      const pid = obj.plotId;
+      if (typeof pid !== 'string' || pid.length === 0) {
+        return { ok: false, error: 'plant_seed.plotId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'plant_seed', plotId: pid } };
+    }
+
+    case 'water_plot': {
+      const pid = obj.plotId;
+      if (typeof pid !== 'string' || pid.length === 0) {
+        return { ok: false, error: 'water_plot.plotId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'water_plot', plotId: pid } };
+    }
+
+    case 'harvest_plot': {
+      const pid = obj.plotId;
+      if (typeof pid !== 'string' || pid.length === 0) {
+        return { ok: false, error: 'harvest_plot.plotId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'harvest_plot', plotId: pid } };
+    }
+
+    case 'gather_node': {
+      const nid = obj.nodeId;
+      if (typeof nid !== 'string' || nid.length === 0) {
+        return { ok: false, error: 'gather_node.nodeId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'gather_node', nodeId: nid } };
+    }
+
+    case 'fish':
+    case 'collect_water':
+      // no payload fields required (extra fields are ignored)
+      return { ok: true, action: { type } as AgentAction };
 
     case 'trade_confirm': {
       const tid = obj.tradeId;
@@ -532,6 +581,55 @@ export function validateAgentAction(
       }
       return undefined;
     }
+
+    case 'plant_seed': {
+      const plot = perception.visible.plots.find((p) => p.id === action.plotId);
+      if (!plot) {
+        return 'no such plot nearby';
+      }
+      if (plot.stage !== 'empty') {
+        return 'plot is not free';
+      }
+      return undefined;
+    }
+
+    case 'water_plot': {
+      const plot = perception.visible.plots.find((p) => p.id === action.plotId);
+      if (!plot) {
+        return 'no such plot nearby';
+      }
+      if (plot.stage !== 'planted') {
+        return 'plot is not planted';
+      }
+      return undefined;
+    }
+
+    case 'harvest_plot': {
+      const plot = perception.visible.plots.find((p) => p.id === action.plotId);
+      if (!plot) {
+        return 'no such plot nearby';
+      }
+      if (plot.stage !== 'ripe') {
+        return 'plot is not ripe';
+      }
+      return undefined;
+    }
+
+    case 'gather_node': {
+      const node = perception.visible.nodes.find((n) => n.id === action.nodeId);
+      if (!node) {
+        return 'no such node nearby';
+      }
+      if (!node.ready) {
+        return 'node is depleted';
+      }
+      return undefined;
+    }
+
+    case 'fish':
+    case 'collect_water':
+      // no perception check — zone is verified by the engine
+      return undefined;
 
     default: {
       return `unknown action type "${(action as AgentAction).type}"`;

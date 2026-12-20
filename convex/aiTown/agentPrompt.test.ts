@@ -89,6 +89,36 @@ describe('AGENT_DECISION_SYSTEM_PROMPT', () => {
     // The prompt must not say "write in English" or "Latin only"
     expect(AGENT_DECISION_SYSTEM_PROMPT).not.toMatch(/only.*English|Latin\s*only|in Latin/i);
   });
+
+  it('mentions plant_seed action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('plant_seed');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"plant_seed"');
+  });
+
+  it('mentions water_plot action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('water_plot');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"water_plot"');
+  });
+
+  it('mentions harvest_plot action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('harvest_plot');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"harvest_plot"');
+  });
+
+  it('mentions gather_node action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('gather_node');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"gather_node"');
+  });
+
+  it('mentions fish action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('fish');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"fish"');
+  });
+
+  it('mentions collect_water action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('collect_water');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"collect_water"');
+  });
 });
 
 // ===========================================================================
