@@ -15,7 +15,7 @@ import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades, pruneInvites, TRADE_DISTANCE, emptyOffer } from './trading';
-import { movePlayer, stopPlayer } from './movement';
+import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
 import {
@@ -234,10 +234,23 @@ export class Game extends AbstractGame {
             this.logEvent(now, inv.fromId, 'trade_created', { tradeId: trade.id, aId: inv.fromId, bId: inv.toId });
             continue;
           }
-          // Retarget whenever the partner has moved a tile away (or we are not walking):
-          // walking to a stale position makes the pair swap sides forever.
-          const targetA = { x: Math.floor(b.position.x), y: Math.floor(b.position.y) };
-          const targetB = { x: Math.floor(a.position.x), y: Math.floor(a.position.y) };
+          // Walk to a FREE tile next to the partner: the partner's own tile is blocked by the
+          // collision check, so targeting it directly made both players stand still forever.
+          const freeNeighbor = (partnerPos: { x: number; y: number }, claimantId: any) => {
+            const px = Math.floor(partnerPos.x);
+            const py = Math.floor(partnerPos.y);
+            const cands = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+            for (const [dx, dy] of cands) {
+              const tx = px + dx;
+              const ty = py + dy;
+              if (tx < 0 || ty < 0 || tx >= this.worldMap.width || ty >= this.worldMap.height) continue;
+              if (blocked(this, now, { x: tx + 0.5, y: ty + 0.5 }, claimantId)) continue;
+              return { x: tx, y: ty };
+            }
+            return { x: px, y: py };
+          };
+          const targetA = freeNeighbor(b.position, a.id);
+          const targetB = freeNeighbor(a.position, b.id);
           const staleA = !a.pathfinding || Math.abs(a.pathfinding.destination.x - targetA.x) >= 1 || Math.abs(a.pathfinding.destination.y - targetA.y) >= 1;
           const staleB = !b.pathfinding || Math.abs(b.pathfinding.destination.x - targetB.x) >= 1 || Math.abs(b.pathfinding.destination.y - targetB.y) >= 1;
           try {
