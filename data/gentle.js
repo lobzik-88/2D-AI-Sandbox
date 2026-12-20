@@ -329,7 +329,7 @@ export const animatedsprites = [
 { x: 1274, y: 1400, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
 { x: 1530, y: 1384, w: 140, h: 152, layer: 3, sheet: "cottage_2.json", animation: "static" },
 { x: 1796, y: 1264, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
-{ x: 0, y: 872, w: 140, h: 152, layer: 3, sheet: "cottage_2.json", animation: "static" },
+{ x: 890, y: -8, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
 { x: 506, y: 120, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
 { x: 900, y: 624, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
 { x: 132, y: 368, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
