@@ -164,6 +164,8 @@ export async function chatCompletion(
         'Content-Type': 'application/json',
         ...(await authHeaders(config)),
       },
+      // A single stuck generation must not freeze the whole town: abort and let the agent fall back.
+      signal: AbortSignal.timeout(Number(process.env.LLM_TIMEOUT_MS ?? 45_000)),
 
       body: JSON.stringify({
         ...(config.provider === 'convex' && body.model === 'openai/gpt-6-luna'

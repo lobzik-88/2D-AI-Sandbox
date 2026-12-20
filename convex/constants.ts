@@ -1,4 +1,4 @@
-export const ACTION_TIMEOUT = 120_000; // more time for local dev
+export const ACTION_TIMEOUT = 60_000; // local LLM: decisions take seconds; 60s bounds a stuck call
 // export const ACTION_TIMEOUT = 60_000;// normally fine
 
 export const IDLE_WORLD_TIMEOUT = 5 * 60 * 1000;
