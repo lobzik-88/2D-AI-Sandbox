@@ -21,6 +21,9 @@ import { distance } from '../util/geometry';
 import { internal } from '../_generated/api';
 import { movePlayer, stopPlayer } from './movement';
 import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
+import { getItemType } from './itemTypes';
+import { getRecipe } from './crafting';
+import { AGENT_VISION_RADIUS } from './perception';
 
 export class Agent {
   id: GameId<'agents'>;
@@ -35,9 +38,11 @@ export class Agent {
   };
   plan?: string;
   seenItems?: string;
+  lastSighting?: number;
+  planUrgent = false;
 
   constructor(serialized: SerializedAgent) {
-    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems } = serialized;
+    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting } = serialized;
     const playerId = parseGameId('players', serialized.playerId);
     this.id = parseGameId('agents', id);
     this.playerId = playerId;
@@ -50,6 +55,7 @@ export class Agent {
     this.inProgressOperation = inProgressOperation;
     this.plan = plan;
     this.seenItems = seenItems;
+    this.lastSighting = lastSighting;
   }
 
   tick(game: Game, now: number) {
@@ -105,8 +111,47 @@ export class Agent {
     // NOTE: do NOT skip plan consumption on incomingInvite — the NPC's own plan IS the
     // trade_accept/trade_decline answer; skipping it looped decisions forever.
     if (!conversation && !this.inProgressOperation) {
+      if (!this.plan) this.planUrgent = false;
       const doingActivityNow = player.activity && player.activity.until > now;
-      if (player.pathfinding || (doingActivityNow && !inActiveTrade)) {
+      if (doingActivityNow && !inActiveTrade) {
+        return;
+      }
+      if (player.pathfinding) {
+        if (!this.planUrgent) {
+          return;
+        }
+        // Urgent (en-route sighting) plan: mid-walk we only apply a new move or grab an item in reach.
+        const peek = shiftPlan(parseStoredPlan(this.plan));
+        if (!peek) {
+          this.planUrgent = false;
+          return;
+        }
+        const ua = peek.action;
+        if (ua.type === 'record_thought') {
+          this.plan = peek.rest.length ? serializePlan(peek.rest) : undefined;
+          if (!this.plan) this.planUrgent = false;
+          return;
+        }
+        if (ua.type === 'move') {
+          movePlayer(game, now, player, { x: ua.x, y: ua.y });
+          this.plan = peek.rest.length ? serializePlan(peek.rest) : undefined;
+          if (!this.plan) this.planUrgent = false;
+          return;
+        }
+        if (ua.type === 'pick_up') {
+          const item = game.world.items.find((i: any) => i.id === ua.itemId);
+          if (item && distance(player.position, item.position) <= 1.5) {
+            try {
+              game.handleInput(now, 'pickUpItem', { playerId: player.id, itemId: ua.itemId });
+            } catch { /* ignore */ }
+            this.plan = peek.rest.length ? serializePlan(peek.rest) : undefined;
+            if (!this.plan) this.planUrgent = false;
+          }
+          return;
+        }
+        // Anything else: drop the urgent plan and keep walking as before.
+        this.plan = undefined;
+        this.planUrgent = false;
         return;
       }
       const next = shiftPlan(parseStoredPlan(this.plan));
@@ -185,10 +230,81 @@ export class Agent {
             break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
+        if (!this.plan) this.planUrgent = false;
         return;
       }
     }
     // --- End plan consumption ---
+
+    const decisionArgs = () => ({
+      worldId: game.worldId,
+      player: player.serialize(),
+      otherFreePlayers: [...game.world.players.values()]
+        .filter((p) => p.id !== player.id)
+        .filter(
+          (p) => ![...game.world.conversations.values()].find((c) => c.participants.has(p.id)),
+        )
+        .map((p) => p.serialize()),
+      agent: this.serialize(),
+      map: game.worldMap.serialize(),
+      items: game.world.items,
+      players: [...game.world.players.values()].map((p) => p.serialize()),
+      trades: game.world.trades,
+      tradeInvites: game.world.tradeInvites ?? [],
+      shops: game.world.shops ?? [],
+    });
+
+    // --- En-route sighting (owner 20.12) ---
+    // While walking, a NEW item in sight gives the MODEL a choice: "заметил X на (x,y) — поднять /
+    // пройти мимо / сменить цель". Nothing is interrupted deterministically.
+    if (!conversation && !this.inProgressOperation && !inActiveTrade && player.pathfinding) {
+      const SIGHTING_COOLDOWN_MS = 15_000;
+      const busyOther = [...game.world.agents.values()].some(
+        (ag) =>
+          ag.id !== this.id &&
+          ag.inProgressOperation &&
+          ag.inProgressOperation.name === 'agentDoSomething' &&
+          now - ag.inProgressOperation.started < 15_000,
+      );
+      if (!busyOther && (!this.lastSighting || now - this.lastSighting >= SIGHTING_COOLDOWN_MS)) {
+        let seen: string[] = [];
+        try {
+          const a = JSON.parse(this.seenItems ?? '[]');
+          if (Array.isArray(a)) seen = a.filter((x: unknown) => typeof x === 'string') as string[];
+        } catch { /* ignore */ }
+        const freshItems = game.world.items
+          .filter(
+            (it: any) =>
+              !seen.includes(it.id) &&
+              distance(player.position, it.position) <= AGENT_VISION_RADIUS,
+          )
+          .sort(
+            (x: any, y: any) =>
+              distance(player.position, x.position) - distance(player.position, y.position),
+          );
+        if (freshItems.length > 0) {
+          const it: any = freshItems[0];
+          const info = getItemType(it.type);
+          let nm = info?.name ?? it.type;
+          const cap = it.capsule;
+          if (it.type === 'under_crafting' && cap) {
+            const rec = getRecipe(cap.recipeId);
+            const outInfo = rec ? getItemType(rec.output) : undefined;
+            const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
+            nm = `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`;
+          }
+          const dist = Math.round(distance(player.position, it.position) * 10) / 10;
+          const notice =
+            `Во время движения ты заметил(а): ${nm} (itemId ${it.id}) на (` +
+            `${Math.floor(it.position.x)}, ${Math.floor(it.position.y)}), ${dist} тайл. Ты идёшь дальше. ` +
+            `Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо ` +
+            `(record_thought или ничего) или сменить цель (move в другую точку).`;
+          this.lastSighting = now;
+          this.startOperation(game, now, 'agentDoSomething', { ...decisionArgs(), notice });
+          return;
+        }
+      }
+    }
 
     const recentlyAttemptedInvite =
       this.lastInviteAttempt && now < this.lastInviteAttempt + CONVERSATION_COOLDOWN;
@@ -210,23 +326,7 @@ export class Agent {
         now - ag.inProgressOperation.started < 15_000,
     );
     if (!conversation && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
-      this.startOperation(game, now, 'agentDoSomething', {
-        worldId: game.worldId,
-        player: player.serialize(),
-        otherFreePlayers: [...game.world.players.values()]
-          .filter((p) => p.id !== player.id)
-          .filter(
-            (p) => ![...game.world.conversations.values()].find((c) => c.participants.has(p.id)),
-          )
-          .map((p) => p.serialize()),
-        agent: this.serialize(),
-        map: game.worldMap.serialize(),
-        items: game.world.items,
-        players: [...game.world.players.values()].map((p) => p.serialize()),
-        trades: game.world.trades,
-        tradeInvites: game.world.tradeInvites ?? [],
-        shops: game.world.shops ?? [],
-      });
+      this.startOperation(game, now, 'agentDoSomething', decisionArgs());
       return;
     }
     // Accept or reject an invite right away, before remembering past conversations,
@@ -411,6 +511,7 @@ export class Agent {
       inProgressOperation: this.inProgressOperation,
       plan: this.plan,
       seenItems: this.seenItems,
+      lastSighting: this.lastSighting,
     };
   }
 }
@@ -430,6 +531,7 @@ export const serializedAgent = {
   ),
   plan: v.optional(v.string()),
   seenItems: v.optional(v.string()),
+  lastSighting: v.optional(v.number()),
 };
 export type SerializedAgent = ObjectType<typeof serializedAgent>;
 

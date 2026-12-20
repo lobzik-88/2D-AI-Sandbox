@@ -470,3 +470,19 @@ export async function latestMemoryOfType<T extends MemoryType>(
   if (!entry) return null;
   return entry as MemoryOfType<T>;
 }
+
+// Last N observation memories for one player — fed into the decision prompt ("что ты видел").
+export const recentObservations = internalQuery({
+  args: { playerId, limit: v.number() },
+  handler: async (ctx, args) => {
+    const n = Math.max(1, Math.min(10, Math.floor(args.limit)));
+    const rows = await ctx.db
+      .query('memories')
+      .withIndex('playerId_type', (q: any) =>
+        q.eq('playerId', args.playerId as any).eq('data.type', 'observation'),
+      )
+      .order('desc')
+      .take(n);
+    return rows.map((r) => r.description);
+  },
+});

@@ -152,6 +152,7 @@ export const agentDoSomething = internalAction({
         }),
       ),
     ),
+    notice: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { player, agent } = args;
@@ -170,8 +171,8 @@ export const agentDoSomething = internalAction({
       (t: any) => t.aId === player.id || t.bId === player.id,
     );
     // Decide whether to do an activity or wander somewhere.
-    if (!player.pathfinding) {
-      if (!inTradeNow && (recentActivity || justLeftConversation)) {
+    if (!player.pathfinding || args.notice) {
+      if (!args.notice && !inTradeNow && (recentActivity || justLeftConversation)) {
         await sleep(Math.random() * 1000);
         await ctx.runMutation(api.aiTown.main.sendInput, {
           worldId: args.worldId,
@@ -212,7 +213,20 @@ export const agentDoSomething = internalAction({
         }
         const nextSeen = JSON.stringify([...seen, ...fresh.map((it) => it.id)].slice(-50));
 
-        const messagesForLlm = buildDecisionMessages(perception);
+        // Recent observations -> prompt (owner 20.12: "Вы заметили X" must actually reach the model).
+        let recentObs: string[] = [];
+        try {
+          recentObs = await ctx.runQuery(internal.agent.memory.recentObservations, {
+            playerId: player.id as GameId<'players'>,
+            limit: 5,
+          });
+        } catch {
+          recentObs = [];
+        }
+        const messagesForLlm = buildDecisionMessages(perception, {
+          memories: recentObs,
+          notice: args.notice,
+        });
         const t0 = Date.now();
         const { content } = await chatCompletion({
           messages: messagesForLlm,
@@ -249,7 +263,7 @@ export const agentDoSomething = internalAction({
             });
           }
         }
-        if (valid.length > 0) {
+        if (valid.length > 0 || args.notice) {
           await ctx.runMutation(api.aiTown.main.sendInput, {
             worldId: args.worldId,
             name: 'finishDecideActions',
@@ -258,6 +272,7 @@ export const agentDoSomething = internalAction({
               agentId: agent.id,
               plan: serializePlan(valid),
               seenItems: nextSeen,
+              ...(args.notice ? { urgent: true } : {}),
             },
           });
           return;
