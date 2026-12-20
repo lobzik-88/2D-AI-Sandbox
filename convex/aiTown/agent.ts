@@ -102,7 +102,9 @@ export class Agent {
     }
 
     // --- Plan consumption (das-20) ---
-    if (!conversation && !this.inProgressOperation && !incomingInvite) {
+    // NOTE: do NOT skip plan consumption on incomingInvite — the NPC's own plan IS the
+    // trade_accept/trade_decline answer; skipping it looped decisions forever.
+    if (!conversation && !this.inProgressOperation) {
       const doingActivityNow = player.activity && player.activity.until > now;
       if (player.pathfinding || (doingActivityNow && !inActiveTrade)) {
         return;

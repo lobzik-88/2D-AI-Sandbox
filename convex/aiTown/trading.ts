@@ -165,7 +165,7 @@ export interface TradeInvite {
   acceptedAt?: number;
 }
 
-export const TRADE_INVITE_TTL_MS = 180_000;
+export const TRADE_INVITE_TTL_MS = 300_000;
 export const TRADE_INVITE_WALK_TTL_MS = 120_000;
 
 export function pruneInvites(invites: TradeInvite[], now: number): TradeInvite[] {
