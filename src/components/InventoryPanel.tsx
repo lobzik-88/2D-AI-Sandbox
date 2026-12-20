@@ -266,6 +266,10 @@ export default function InventoryPanel({
 
   const player = currentPlayer;
 
+  // Filter recipes to only known ones
+  const knownIds = player.knownRecipes ?? [];
+  const visibleRecipes = RECIPES.filter((r) => knownIds.includes(r.id));
+
   // Player name for the header
   const playerName =
     currentPlayerId != null
@@ -483,7 +487,12 @@ export default function InventoryPanel({
           </div>
 
           <div className="max-h-64 overflow-y-auto">
-            {RECIPES.map((recipe) => {
+            {visibleRecipes.length === 0 && (
+              <p className="text-xs text-brown-300">
+                Ты пока не знаешь ни одного рецепта. Попробуй поэкспериментировать.
+              </p>
+            )}
+            {visibleRecipes.map((recipe) => {
               const outputType = getItemType(recipe.output);
               const isUpgrade = recipe.method === 'upgrade';
               const hammerInHand = hammerGradeInHand(player.equipment) != null;
