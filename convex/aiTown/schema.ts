@@ -76,4 +76,12 @@ export const aiTownTables = {
     .index('edge', ['worldId', 'player1', 'player2', 'ended'])
     .index('conversation', ['worldId', 'player1', 'conversationId'])
     .index('playerHistory', ['worldId', 'player1', 'ended']),
+
+  events: defineTable({
+    worldId: v.id('worlds'),
+    t: v.number(),
+    actor: v.string(),
+    kind: v.string(),
+    payload: v.string(),
+  }).index('by_world_time', ['worldId', 't']),
 };

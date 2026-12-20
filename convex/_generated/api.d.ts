@@ -21,6 +21,7 @@ import type * as aiTown_agentPlan from "../aiTown/agentPlan.js";
 import type * as aiTown_agentPrompt from "../aiTown/agentPrompt.js";
 import type * as aiTown_conversation from "../aiTown/conversation.js";
 import type * as aiTown_conversationMembership from "../aiTown/conversationMembership.js";
+import type * as aiTown_events from "../aiTown/events.js";
 import type * as aiTown_game from "../aiTown/game.js";
 import type * as aiTown_ids from "../aiTown/ids.js";
 import type * as aiTown_inputHandler from "../aiTown/inputHandler.js";
@@ -84,6 +85,7 @@ declare const fullApi: ApiFromModules<{
   "aiTown/agentPrompt": typeof aiTown_agentPrompt;
   "aiTown/conversation": typeof aiTown_conversation;
   "aiTown/conversationMembership": typeof aiTown_conversationMembership;
+  "aiTown/events": typeof aiTown_events;
   "aiTown/game": typeof aiTown_game;
   "aiTown/ids": typeof aiTown_ids;
   "aiTown/inputHandler": typeof aiTown_inputHandler;
