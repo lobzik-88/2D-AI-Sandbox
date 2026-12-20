@@ -22,7 +22,9 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"equip","itemType":"<type>"} — надеть предмет из своего инвентаря (инструмент для работы носят в руке — equip)
 - {"type":"unequip","slot":"<slot>"} — снять надетое (slot из self.equipment)
 (self.inventoryInfo — названия и описания того, что лежит в твоих карманах; self.equipment — что уже надето.
-Описания предметов подсказывают, для чего они и что с ними можно сделать.)
+Описания предметов подсказывают, для чего они и что с ними можно сделать. self.capsules — твои заготовки:
+{"recipeId":"<id>","name":"Заготовка: …","progressPct":N}; любую из них можно доделать действием craft —
+довести до конца может кто угодно, прогресс сохраняется; если в рецепте нужен молоток, он должен быть в руке.)
 - {"type":"record_thought","text":"<text>"} (≤300 chars)
 - {"type":"activity","index":<int>}
 - {"type":"trade_open","playerId":"<id>","kind":"trade|gift"}
@@ -32,6 +34,7 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"trade_accept","inviteId":"<id>"}
 - {"type":"trade_decline","inviteId":"<id>"}
 - {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty ПОЛОЖИТЕЛЬНОЕ, напр. {"itemType":"bread","qty":1}) или продать (qty ОТРИЦАТЕЛЬНОЕ, напр. {"itemType":"gem","qty":-1}) в лавке; только когда ты в зоне shop
+- {"type":"craft","recipeId":"<id>"} — доделать заготовку из своего инвентаря (self.capsules: recipeId, name, progressPct)
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,

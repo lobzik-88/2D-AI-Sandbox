@@ -304,6 +304,9 @@ export class Agent {
           case 'shop':
             try { game.handleInput(now, 'exchange', { playerId: player.id, lines: action.lines }); } catch { /* not in shop zone / bad line */ }
             break;
+          case 'craft':
+            try { game.handleInput(now, 'craft', { playerId: player.id, recipeId: action.recipeId }); } catch { /* no capsule / busy */ }
+            break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         if (!this.plan) this.planUrgent = false;

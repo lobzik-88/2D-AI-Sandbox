@@ -593,3 +593,34 @@ describe('validateAgentAction — trade types', () => {
     expect(reason).toContain('unknown trade');
   });
 });
+
+describe('craft action (finish a capsule)', () => {
+  it('parses {"type":"craft","recipeId":"fishing_rod_1"}', () => {
+    const parsed = parseAgentActions(JSON.stringify({ actions: [{ type: 'craft', recipeId: 'fishing_rod_1' }] }));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'craft', recipeId: 'fishing_rod_1' }]);
+  });
+
+  it('rejects empty recipeId', () => {
+    const parsed = parseAgentActions(JSON.stringify({ actions: [{ type: 'craft', recipeId: '' }] }));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('craft.recipeId');
+  });
+
+  it('validate: no capsule → rejected with hint', () => {
+    const p = makePerception({ self: { ...makePerception().self, capsules: [] } as any });
+    const reason = validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('нет заготовки');
+  });
+
+  it('validate: capsule present → ok', () => {
+    const p = makePerception({
+      self: {
+        ...makePerception().self,
+        capsules: [{ recipeId: 'fishing_rod_1', name: 'Заготовка: Удочка 1 (готово 31%)', progressPct: 31 }],
+      } as any,
+    });
+    expect(validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p)).toBeUndefined();
+  });
+});

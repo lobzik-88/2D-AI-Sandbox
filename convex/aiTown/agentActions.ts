@@ -23,7 +23,8 @@ export type AgentAction =
   | { type: 'trade_cancel'; tradeId: string }
   | { type: 'trade_accept'; inviteId: string }
   | { type: 'trade_decline'; inviteId: string }
-  | { type: 'shop'; lines: { itemType: string; qty: number }[] };
+  | { type: 'shop'; lines: { itemType: string; qty: number }[] }
+  | { type: 'craft'; recipeId: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -41,6 +42,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'trade_accept',
   'trade_decline',
   'shop',
+  'craft',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -255,6 +257,14 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'shop', lines: lines as { itemType: string; qty: number }[] } };
     }
 
+    case 'craft': {
+      const rid = obj.recipeId;
+      if (typeof rid !== 'string' || rid.length === 0) {
+        return { ok: false, error: 'craft.recipeId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'craft', recipeId: rid } };
+    }
+
     case 'trade_confirm': {
       const tid = obj.tradeId;
       if (typeof tid !== 'string' || tid.length === 0) {
@@ -442,6 +452,14 @@ export function validateAgentAction(
       const ids = new Set(perception.tradeInvites.map((i) => i.id));
       if (!ids.has(action.inviteId)) {
         return `unknown trade invite "${action.inviteId}"`;
+      }
+      return undefined;
+    }
+
+    case 'craft': {
+      const capsules = perception.self.capsules ?? [];
+      if (!capsules.some((c) => c.recipeId === action.recipeId)) {
+        return `craft: у тебя нет заготовки «${action.recipeId}» (доделать можно только начатую заготовку из self.capsules)`;
       }
       return undefined;
     }

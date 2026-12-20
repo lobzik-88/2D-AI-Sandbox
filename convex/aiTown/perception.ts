@@ -50,6 +50,8 @@ export interface AgentPerception {
     inventory: Record<string, number>;
     // Same pockets, but with human-readable names & descriptions (the LLM never sees raw ids alone).
     inventoryInfo: { itemType: string; name: string; description: string }[];
+    // Unfinished crafting capsules in the pockets: recipe, readable name and progress.
+    capsules: { recipeId: string; name: string; progressPct: number }[];
     gold: number;
     equipment: { slot: string; itemType: string; name: string; emoji: string; description: string }[];
   };
@@ -130,8 +132,27 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  const capsules: AgentPerception['self']['capsules'] = [];
+  for (const cell of self.inventory) {
+    if (cell != null && (cell as any).capsule) {
+      const cap = (cell as any).capsule as { recipeId: string; progressMs: number; durationMs: number };
+      const rec = getRecipe(cap.recipeId);
+      const outInfo = rec ? getItemType(rec.output) : undefined;
+      const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
+      capsules.push({
+        recipeId: cap.recipeId,
+        name: `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`,
+        progressPct: pct,
+      });
+    }
+  }
+
   const inventoryInfo: AgentPerception['self']['inventoryInfo'] = [];
   for (const itemType of Object.keys(inventory)) {
+    if (itemType === 'under_crafting') {
+      // Capsules are listed individually in self.capsules with recipe + progress.
+      continue;
+    }
     const info = getItemType(itemType);
     if (info) {
       inventoryInfo.push({ itemType, name: info.name, description: info.description });
@@ -281,6 +302,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       activity,
       inventory,
       inventoryInfo,
+      capsules,
       gold: self.gold,
       equipment: selfEquipment,
     },
