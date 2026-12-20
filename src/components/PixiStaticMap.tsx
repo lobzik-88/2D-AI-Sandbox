@@ -9,6 +9,9 @@ import * as windmill from '../../data/animations/windmill.json';
 import * as weaponShop from '../../data/animations/weapon_shop.json';
 import * as tavern from '../../data/animations/tavern.json';
 import * as fishRipple from '../../data/animations/fish_ripple.json';
+import * as cottage from '../../data/animations/cottage.json';
+import * as cottage1 from '../../data/animations/cottage_1.json';
+import * as cottage2 from '../../data/animations/cottage_2.json';
 
 const animations = {
   'campfire.json': { spritesheet: campfire, url: '/ai-town/assets/spritesheets/campfire.png' },
@@ -26,6 +29,9 @@ const animations = {
   'weapon_shop.json': { spritesheet: weaponShop, url: '/ai-town/assets/spritesheets/weapon_shop.png' },
   'tavern.json': { spritesheet: tavern, url: '/ai-town/assets/spritesheets/tavern.png' },
   'fish_ripple.json': { spritesheet: fishRipple, url: '/ai-town/assets/spritesheets/fish_ripple.png' },
+  'cottage.json': { spritesheet: cottage, url: '/ai-town/assets/spritesheets/cottage.png' },
+  'cottage_1.json': { spritesheet: cottage1, url: '/ai-town/assets/spritesheets/cottage_1.png' },
+  'cottage_2.json': { spritesheet: cottage2, url: '/ai-town/assets/spritesheets/cottage_2.png' },
 };
 
 // Sprites with layer >= OVERHEAD_LAYER (big buildings) are rendered in a separate layer above the
