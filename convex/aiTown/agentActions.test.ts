@@ -456,13 +456,13 @@ describe('parseAgentActions — trade types', () => {
 describe('validateAgentAction — trade types', () => {
   it('trade_open with visible agent → ok', () => {
     const perception = makePerception({
-      visible: { agents: [{ id: 'p:2', name: 'Alice', position: { x: 10, y: 20 }, distance: 3 }] },
+      visible: { items: [], agents: [{ id: 'p:2', name: 'Alice', position: { x: 10, y: 20 }, distance: 3 }] },
     });
     expect(validateAgentAction({ type: 'trade_open', playerId: 'p:2' }, perception)).toBeUndefined();
   });
 
   it('trade_open with invisible agent → rejected', () => {
-    const perception = makePerception({ visible: { agents: [] } });
+    const perception = makePerception({ visible: { items: [], agents: [] } });
     const reason = validateAgentAction({ type: 'trade_open', playerId: 'p:99' }, perception);
     expect(reason).toBeDefined();
     expect(reason).toContain('is not visible');
