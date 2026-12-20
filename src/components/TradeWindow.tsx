@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { ServerGame } from '../hooks/serverGame';
 import { api } from '../../convex/_generated/api';
@@ -18,26 +18,20 @@ type Offer = { items: Array<{ itemType: string; count: number }>; gold: number }
 export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   const { world, playerDescriptions } = game;
 
-  // Find the human player
+  // Find the human player and an active trade involving them (plain values, no hooks yet).
   const token = getPlayerToken();
   const me = [...world.players.values()].find(
     p => p.human === token && p.human !== undefined,
   );
-  if (!me) return null;
-
-  // Find active trade involving me
   const trades = world.trades ?? [];
-  const trade = trades.find(
-    t => t.aId === me.id || t.bId === me.id,
-  );
-  if (!trade) return null;
+  const trade = me ? trades.find(t => t.aId === me.id || t.bId === me.id) : undefined;
+  const tradeId = trade?.id;
+  const mine: 'a' | 'b' = trade && me && trade.aId === me.id ? 'a' : 'b';
+  const myInitial: Offer = trade
+    ? (mine === 'a' ? trade.aOffer : trade.bOffer)
+    : { items: [], gold: 0 };
 
-  const partnerId = trade.aId === me.id ? trade.bId : trade.aId;
-  const partnerName = playerDescriptions.get(partnerId as GameId<'players'>)?.name ?? 'Сосед';
-  const mine = trade.aId === me.id ? 'a' as const : 'b' as const;
-
-  // Local offer state
-  const myInitial = mine === 'a' ? trade.aOffer : trade.bOffer;
+  // All hooks must run unconditionally, before any early return (React rules of hooks).
   const [myItems, setMyItems] = useState<Record<string, number>>(() => {
     const map: Record<string, number> = {};
     for (const it of myInitial.items) {
@@ -54,6 +48,19 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   const confirmTrade = useMutation(api.world.humanConfirmTrade);
   const cancelTrade = useMutation(api.world.humanCancelTrade);
 
+  // Reset local offer state when another trade starts.
+  useEffect(() => {
+    setMyItems(() => {
+      const map: Record<string, number> = {};
+      for (const it of myInitial.items) {
+        map[it.itemType] = it.count;
+      }
+      return map;
+    });
+    setMyGold(myInitial.gold);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tradeId]);
+
   const myOffer: Offer = {
     items: Object.entries(myItems)
       .filter(([, c]) => c > 0)
@@ -62,16 +69,14 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
     gold: myGold,
   };
 
-  const partnerOffer: Offer = mine === 'a' ? trade.bOffer : trade.aOffer;
-
   const canSetOffer = myOffer.items.length > 0 || myOffer.gold > 0;
 
   const handleSetOffer = useCallback(async () => {
-    if (!canSetOffer) return;
+    if (!tradeId || !canSetOffer) return;
     try {
       await setTradeOffer({
         worldId,
-        tradeId: trade.id,
+        tradeId,
         items: myOffer.items,
         gold: myOffer.gold,
         token: getPlayerToken(),
@@ -80,37 +85,42 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
     } catch (e: unknown) {
       setSetErr(e instanceof Error ? e.message : String(e));
     }
-  }, [canSetOffer, myOffer, setTradeOffer, worldId, trade.id]);
+  }, [canSetOffer, myOffer, setTradeOffer, worldId, tradeId]);
 
   const handleConfirm = useCallback(async () => {
+    if (!tradeId) return;
     try {
       await confirmTrade({
         worldId,
-        tradeId: trade.id,
+        tradeId,
         token: getPlayerToken(),
       });
       setConfirmErr(null);
     } catch (e: unknown) {
       setConfirmErr(e instanceof Error ? e.message : String(e));
     }
-  }, [confirmTrade, worldId, trade.id]);
+  }, [confirmTrade, worldId, tradeId]);
 
   const handleCancel = useCallback(async () => {
+    if (!tradeId) return;
     try {
       await cancelTrade({
         worldId,
-        tradeId: trade.id,
+        tradeId,
         token: getPlayerToken(),
       });
       setCancelErr(null);
     } catch (e: unknown) {
       setCancelErr(e instanceof Error ? e.message : String(e));
     }
-  }, [cancelTrade, worldId, trade.id]);
+  }, [cancelTrade, worldId, tradeId]);
+
+  const inventory = me?.inventory;
+  const goldHave = me?.gold;
 
   const adjustItem = useCallback((itemType: string, delta: number) => {
     setMyItems(prev => {
-      const have = [...me.inventory].reduce((sum, cell) => {
+      const have = [...(inventory ?? [])].reduce((sum, cell) => {
         if (cell != null && cell.itemType === itemType) {
           return sum + cell.count;
         }
@@ -126,12 +136,19 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
       }
       return nextItems;
     });
-  }, [me.inventory]);
+  }, [inventory]);
 
   const adjustGold = useCallback((delta: number) => {
-    const have = me.gold ?? 0;
+    const have = goldHave ?? 0;
     setMyGold(prev => Math.max(0, Math.min(have, prev + delta)));
-  }, [me.gold]);
+  }, [goldHave]);
+
+  // Now safe to bail out — every hook above has already run.
+  if (!me || !trade) return null;
+
+  const partnerId = trade.aId === me.id ? trade.bId : trade.aId;
+  const partnerName = playerDescriptions.get(partnerId as GameId<'players'>)?.name ?? 'Сосед';
+  const partnerOffer: Offer = mine === 'a' ? trade.bOffer : trade.aOffer;
 
   // Gather unique item types from inventory
   const itemTypesInInv = new Set<string>();

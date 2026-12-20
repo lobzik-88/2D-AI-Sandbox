@@ -29,6 +29,9 @@ export default function PlayerDetails({
   scrollViewRef: React.RefObject<HTMLDivElement>;
 }) {
   const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId, token: getPlayerToken() });
+  // All hooks must run unconditionally, before any early return (React rules of hooks).
+  const [tradeErr, setTradeErr] = useState<string | null>(null);
+  const openTradeMutation = useMutation(api.world.humanOpenTrade);
 
   const players = [...game.world.players.values()];
   const humanPlayer = players.find((p) => p.human === humanTokenIdentifier);
@@ -135,9 +138,6 @@ export default function PlayerDetails({
   };
   // const pendingSuffix = (inputName: string) =>
   //   [...inflightInputs.values()].find((i) => i.name === inputName) ? ' opacity-50' : '';
-
-  const [tradeErr, setTradeErr] = useState<string | null>(null);
-  const openTradeMutation = useMutation(api.world.humanOpenTrade);
 
   const onStartTrade = async () => {
     if (!humanPlayer || !playerId) return;
