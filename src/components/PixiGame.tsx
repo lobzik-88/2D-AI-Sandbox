@@ -7,7 +7,7 @@ import { PixiStaticMap, PixiOverheadSprites } from './PixiStaticMap.tsx';
 import PixiViewport from './PixiViewport.tsx';
 import { Viewport } from 'pixi-viewport';
 import { Id } from '../../convex/_generated/dataModel';
-import { useQuery } from 'convex/react';
+import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api.js';
 import { SerializedWorldItem } from '../../convex/aiTown/world.ts';
 import { useSendInput } from '../hooks/sendInput.ts';
@@ -19,6 +19,8 @@ import { Container } from '@pixi/react';
 import { ServerGame } from '../hooks/serverGame.ts';
 import { getPlayerToken } from '../playerToken';
 import { SHOP_DEFS } from '../../convex/aiTown/shop';
+import { findZoneAt, ZONES } from '../../data/zones.ts';
+import { ForageLayer } from './ForageLayer.tsx';
 
 export const PixiGame = (props: {
   worldId: Id<'worlds'>;
@@ -41,6 +43,12 @@ export const PixiGame = (props: {
   )?.id;
 
   const moveTo = useSendInput(props.engineId, 'moveTo');
+  const mPlantSeed = useMutation(api.world.humanPlantSeed);
+  const mWaterPlot = useMutation(api.world.humanWaterPlot);
+  const mHarvestPlot = useMutation(api.world.humanHarvestPlot);
+  const mGatherNode = useMutation(api.world.humanGatherNode);
+  const mFish = useMutation(api.world.humanFish);
+  const mCollectWater = useMutation(api.world.humanCollectWater);
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
@@ -54,7 +62,49 @@ export const PixiGame = (props: {
     y: number;
     t: number;
   } | null>(null);
+
+  // Context-menu state for plots and nodes.
+  interface MenuPos { screenX: number; screenY: number }
+  const [plotMenu, setPlotMenu] = useState<{ id: string; pos: MenuPos } | null>(null);
+  const [nodeMenu, setNodeMenu] = useState<{ id: string; pos: MenuPos } | null>(null);
+
+  const closeMenus = () => { setPlotMenu(null); setNodeMenu(null); };
+
+  // Plot / node click handlers — position the context menu near the object.
+  const handlePlotClick = (plotId: string, worldX: number, worldY: number) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const screen = vp.toScreen(worldX, worldY);
+    setPlotMenu({ id: plotId, pos: { screenX: screen.x, screenY: screen.y + 18 } });
+  };
+
+  const handleNodeClick = (nodeId: string, worldX: number, worldY: number) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const screen = vp.toScreen(worldX, worldY);
+    setNodeMenu({ id: nodeId, pos: { screenX: screen.x, screenY: screen.y + 18 } });
+  };
+
+  // Plot action handler.
+  const handlePlotAction = async (plotId: string, action: 'plant' | 'water' | 'harvest') => {
+    if (!humanPlayerId) return;
+    closeMenus();
+    const fn = action === 'plant'
+      ? mPlantSeed
+      : action === 'water'
+        ? mWaterPlot
+        : mHarvestPlot;
+    await toastOnError(fn({ worldId: props.worldId, plotId }));
+  };
+
+  // Node action handler.
+  const handleNodeAction = async (nodeId: string) => {
+    if (!humanPlayerId) return;
+    closeMenus();
+    await toastOnError(mGatherNode({ worldId: props.worldId, nodeId }));
+  };
   const onMapPointerUp = async (e: any) => {
+    closeMenus();
     if (dragStart.current) {
       const { screenX, screenY } = dragStart.current;
       dragStart.current = null;

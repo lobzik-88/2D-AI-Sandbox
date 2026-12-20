@@ -1,0 +1,245 @@
+import { Container, Graphics, Text } from '@pixi/react';
+import { plotStage, nodeReady, GROW_MS, type NodeKind } from '../../convex/aiTown/forage.ts';
+import type { ServerGame } from '../hooks/serverGame.ts';
+import type { SerializedPlot, SerializedNode } from '../../convex/aiTown/world.ts';
+import type { Player } from '../../convex/aiTown/player.ts';
+
+const VIEWPORT_RADIUS = 12;
+const BAR_HEIGHT = 5;
+
+const PLOT_EMOJI: Record<string, string> = {
+  empty: '\u{1F7EB}',
+  planted: '\u{1F331}',
+  growing: '\u{1F33F}',
+  ripe: '\u{1F33E}',
+};
+
+const NODE_EMOJI: Record<string, string> = {
+  bush: '\u{1F33F}',
+  tree: '\u{1F333}',
+  rock: '\u{1FAA8}',
+};
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function formatSec(sec: number): string {
+  return `${Math.ceil(sec)} с`;
+}
+
+/* ------------------------------------------------------------------ */
+/*  ForageLayer                                                        */
+/* ------------------------------------------------------------------ */
+
+export function ForageLayer({
+  game,
+  tileDim,
+  viewport,
+  player,
+  onPlotClick,
+  onNodeClick,
+}: {
+  game: ServerGame;
+  tileDim: number;
+  viewport: { x: number; y: number; width: number; height: number };
+  player: Player | undefined;
+  onPlotClick: (plotId: string, screenX: number, screenY: number) => void;
+  onNodeClick: (nodeId: string, screenX: number, screenY: number) => void;
+}): JSX.Element | null {
+  const plots = game.world.plots ?? [];
+  const nodes = game.world.nodes ?? [];
+  const now = Date.now();
+
+  // Viewport center in world space
+  const cx = viewport.x + viewport.width / 2;
+  const cy = viewport.y + viewport.height / 2;
+  const halfTiles = VIEWPORT_RADIUS;
+  const cxTile = cx / tileDim;
+  const cyTile = cy / tileDim;
+
+  interface ChildData {
+    type: 'plot' | 'node' | 'player';
+    x: number;
+    y: number;
+    spriteX: number;
+    spriteY: number;
+    emoji: string;
+    alpha: number;
+    progress?: {
+      ratio: number;
+      remainingMs: number;
+    };
+    action?: 'water' | 'gather' | 'work' | 'craft';
+    text?: string;
+    onClick?: () => void;
+  }
+
+  const childData: ChildData[] = [];
+
+  // ---- plots ------------------------------------------------------- */
+  for (const plot of plots) {
+    const worldX = plot.x * tileDim + tileDim / 2;
+    const worldY = plot.y * tileDim + tileDim / 2;
+    if (Math.abs(worldX / tileDim - cxTile) > halfTiles || Math.abs(worldY / tileDim - cyTile) > halfTiles) continue;
+
+    const stage = plotStage(plot, now);
+
+    // Progress bar: growing with future readyAt
+    let progress: ChildData['progress'] | undefined;
+    if (stage === 'growing' && plot.readyAt && plot.readyAt > now) {
+      const elapsed = now - (plot.readyAt - GROW_MS);
+      progress = {
+        ratio: clamp01(elapsed / GROW_MS),
+        remainingMs: plot.readyAt - now,
+      };
+    }
+
+    const emoji = PLOT_EMOJI[stage] ?? PLOT_EMOJI.empty;
+
+    childData.push({
+      type: 'plot',
+      x: plot.x,
+      y: plot.y,
+      spriteX: worldX,
+      spriteY: worldY,
+      alpha: 1,
+      emoji,
+      progress,
+      action: stage === 'planted' && !progress ? 'water' : undefined,
+      text: stage === 'planted' && !progress ? '\u{1F4A7}' : progress ? formatSec(progress.remainingMs / 1000) : undefined,
+      onClick: () => onPlotClick(plot.id, worldX, worldY),
+    });
+  }
+
+  // ---- nodes ------------------------------------------------------- */
+  for (const node of nodes) {
+    const worldX = node.x * tileDim + tileDim / 2;
+    const worldY = node.y * tileDim + tileDim / 2;
+    if (Math.abs(worldX / tileDim - cxTile) > halfTiles || Math.abs(worldY / tileDim - cyTile) > halfTiles) continue;
+
+    const ready = nodeReady(node, now);
+    const alpha = ready ? 1 : 0.4;
+    const emoji = NODE_EMOJI[node.kind as NodeKind] ?? NODE_EMOJI.bush;
+
+    let progress: ChildData['progress'] | undefined;
+    if (!ready && node.depletedUntil && node.depletedUntil > now) {
+      progress = {
+        ratio: clamp01(1 - (node.depletedUntil - now) / 600_000),
+        remainingMs: node.depletedUntil - now,
+      };
+    }
+
+    childData.push({
+      type: 'node',
+      x: node.x,
+      y: node.y,
+      spriteX: worldX,
+      spriteY: worldY,
+      alpha,
+      emoji,
+      progress,
+      action: ready ? 'gather' : undefined,
+      text: progress ? formatSec(progress.remainingMs / 1000) : undefined,
+      onClick: () => onNodeClick(node.id, worldX, worldY),
+    });
+  }
+
+  // ---- player pendingWork / pendingCraft -------------------------- */
+  if (player) {
+    let pbar: ChildData['progress'] | undefined;
+    let paction: 'work' | 'craft' | undefined;
+
+    if (player.pendingWork && player.pendingWork.until > now) {
+      const pw = player.pendingWork;
+      pbar = {
+        ratio: clamp01((now - pw.startedAt) / (pw.until - pw.startedAt)),
+        remainingMs: pw.until - now,
+      };
+      paction = 'work';
+    } else if (player.pendingCraft) {
+      const pc = player.pendingCraft;
+      const cell = player.inventory[pc.cellIndex];
+      if (cell?.capsule != null) {
+        const capsule = cell.capsule;
+        const remaining = capsule.durationMs - capsule.progressMs;
+        if (remaining > 0) {
+          pbar = {
+            ratio: clamp01(capsule.progressMs / capsule.durationMs),
+            remainingMs: remaining,
+          };
+          paction = 'craft';
+        }
+      }
+    }
+
+    if (pbar) {
+      const px = player.position.x * tileDim + tileDim / 2;
+      const py = player.position.y * tileDim + tileDim / 2;
+      if (Math.abs(px / tileDim - cxTile) <= halfTiles && Math.abs(py / tileDim - cyTile) <= halfTiles) {
+        childData.push({
+          type: 'player',
+          x: Math.floor(player.position.x),
+          y: Math.floor(player.position.y),
+          spriteX: px,
+          spriteY: py,
+          alpha: 1,
+          emoji: player.activity?.emoji ?? '',
+          progress: pbar,
+          action: paction,
+          text: formatSec(pbar.remainingMs / 1000),
+        });
+      }
+    }
+  }
+
+  return (
+    <Container>
+      {childData.map((d, i) => (
+        <Container key={`${d.type}-${d.x}-${d.y}-${i}`} alpha={d.alpha}>
+          {/* progress bar */}
+          {d.progress && (
+            <>
+              <Graphics
+                draw={(g: any) => {
+                  const bw = 20;
+                  const bx = d.spriteX - bw / 2;
+                  const by = d.spriteY - 22;
+                  g.clear();
+                  g.rect(bx, by, bw, BAR_HEIGHT).fill(0x333333);
+                  const fill = pbarFill(d.action);
+                  g.rect(bx, by, bw * d.progress!.ratio, BAR_HEIGHT).fill(fill);
+                  g.rect(bx, by, bw, BAR_HEIGHT).stroke({ color: 0xffffff, width: 1 });
+                }}
+              />
+              <Text
+                text={d.text}
+                style={{ fontSize: 11, fill: 0xffffff, fontFamily: 'sans-serif, monospace', align: 'center' }}
+                x={d.spriteX}
+                y={d.spriteY - 22}
+                anchor={0.5}
+              />
+            </>
+          )}
+          {/* emoji */}
+          <Text
+            text={d.emoji}
+            style={{ fontSize: 24 }}
+            x={d.spriteX}
+            y={d.spriteY - 12}
+            anchor={0.5}
+            {...(d.onClick ? { pointerdown: (e: any) => { e.stopPropagation(); d.onClick?.(); } } : {})}
+          />
+        </Container>
+      ))}
+    </Container>
+  );
+}
+
+function pbarFill(kind: string | undefined): number {
+  switch (kind) {
+    case 'work': return 0xFFC107;
+    case 'craft': return 0x9C27B0;
+    default: return 0x4CAF50;
+  }
+}
