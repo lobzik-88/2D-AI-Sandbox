@@ -10,7 +10,7 @@ import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
-import { plotStage, workDurationMs } from './forage';
+import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -48,7 +48,7 @@ interface ItemInputsGame {
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
-    nodes?: Array<{ id: string; kind: string; x: number; y: number; respawnAt?: number }>;
+    nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
@@ -976,6 +976,88 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = { description: 'Набирает воду', emoji: '💧', until: now + dur };
+      return null;
+    },
+  },
+
+  gatherNode: {
+    args: {
+      playerId,
+      nodeId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; nodeId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const nodes = game.world.nodes ?? [];
+      const node = nodes.find((n) => n.id === args.nodeId);
+      if (!node) {
+        throw new Error('Здесь нечего добывать');
+      }
+      const d = distToTile(player, node.x, node.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      const tool = handTool(player);
+      if (!canGather(node.kind as NodeKind, tool)) {
+        throw new Error(
+          node.kind === 'rock'
+            ? 'Голыми руками камень не взять — нужна палка или молоток'
+            : 'Нечем добывать',
+        );
+      }
+      if (!nodeReady(node, now)) {
+        throw new Error('Здесь всё уже собрано — подожди');
+      }
+      for (const p of game.world.players.values()) {
+        if (p.pendingWork?.targetId === args.nodeId) {
+          throw new Error('Занято');
+        }
+      }
+      const dur = workDurationMs('gather', tool, node.kind as NodeKind);
+      player.pendingWork = {
+        kind: 'gather',
+        targetId: args.nodeId,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = {
+        description: node.kind === 'rock' ? 'Добывает камень' + ' 🪨' : 'Ломает ветки' + ' 🌿',
+        emoji: node.kind === 'rock' ? '🪨' : '🌿',
+        until: now + dur,
+      };
+      return null;
+    },
+  },
+
+  fish: {
+    args: {
+      playerId,
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
+      if (zone?.kind !== 'water') {
+        throw new Error('Рыбачить можно только у пруда');
+      }
+      const tool = handTool(player);
+      const dur = workDurationMs('fish', tool);
+      player.pendingWork = {
+        kind: 'fish',
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = { description: 'Рыбачит' + ' 🎣', emoji: '🎣', until: now + dur };
       return null;
     },
   },
