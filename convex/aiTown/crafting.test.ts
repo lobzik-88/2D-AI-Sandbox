@@ -352,3 +352,47 @@ describe('bakeCraftProgress', () => {
     expect(carrier.inventory).toEqual([null]);
   });
 });
+
+describe('upgrade consumes the base item (no duplication)', () => {
+  it('consumeCraftInputs removes baseItem (hammer_1) and the upgrade material (rope)', () => {
+    const recipe = getRecipe('upgrade_hammer')!;
+    const inv: Inventory = [
+      { itemType: 'hammer_1', count: 1 },
+      { itemType: 'rope', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 2).fill(null),
+    ];
+    const after = consumeCraftInputs(inv, recipe);
+    expect(after[0]).toBeNull(); // hammer_1 consumed
+    expect(after[1]).toBeNull(); // rope consumed
+  });
+
+  it('canStartCraft fails without the base item', () => {
+    const recipe = getRecipe('upgrade_hammer')!;
+    const inv: Inventory = [
+      { itemType: 'rope', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const res = canStartCraft(inv, { rightHand: 'hammer_1' }, recipe);
+    expect(res).toEqual({ ok: false, error: 'Нужен Молоток 1 для улучшения' });
+  });
+
+  it('canStartCraft ok with base item + material + hammer in hand', () => {
+    const recipe = getRecipe('upgrade_hammer')!;
+    const inv: Inventory = [
+      { itemType: 'hammer_1', count: 1 },
+      { itemType: 'rope', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 2).fill(null),
+    ];
+    const res = canStartCraft(inv, { rightHand: 'hammer_1' }, recipe);
+    expect(res.ok).toBe(true);
+  });
+
+  it('newCapsule materials include the base item for upgrades', () => {
+    const recipe = getRecipe('upgrade_hammer')!;
+    const capsule = newCapsule(recipe, 7.5);
+    expect(capsule.materials).toEqual([
+      { itemType: 'rope', count: 1 },
+      { itemType: 'hammer_1', count: 1 },
+    ]);
+  });
+});

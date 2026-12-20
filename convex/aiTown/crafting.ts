@@ -96,11 +96,16 @@ export function craftDuration(recipe: CraftRecipe, hammerGrade?: number): number
 
 export function newCapsule(recipe: CraftRecipe, durationSec: number): CapsuleData {
   const durationMs = Math.round(durationSec * 1000);
+  const materials = recipe.inputs.map((i) => ({ ...i }));
+  // An upgrade consumes the base item as well, so the capsule accounts for it too.
+  if (recipe.method === 'upgrade' && recipe.baseItem) {
+    materials.push({ itemType: recipe.baseItem, count: 1 });
+  }
   return {
     recipeId: recipe.id,
     progressMs: 0,
     durationMs,
-    materials: recipe.inputs.map((i) => ({ ...i })),
+    materials,
   };
 }
 
@@ -108,6 +113,11 @@ export function consumeCraftInputs(inv: Inventory, recipe: CraftRecipe): Invento
   let cur = inv;
   for (const input of recipe.inputs) {
     cur = removeItemsFromInventory(cur, input.itemType, input.count).inventory;
+  }
+  // Upgrades replace the base item (e.g. hammer_1 → hammer_2): take it out of the inventory,
+  // otherwise the old item stays and the upgrade duplicates it.
+  if (recipe.method === 'upgrade' && recipe.baseItem) {
+    cur = removeItemsFromInventory(cur, recipe.baseItem, 1).inventory;
   }
   return cur;
 }
@@ -123,6 +133,12 @@ export function canStartCraft(
     const hammerGrade = hammerGradeInHand(equipment);
     if (baseGrade != null && hammerGrade != null && baseGrade > hammerGrade) {
       return { ok: false, error: 'Этот молоток не потянет такой грейд' };
+    }
+  }
+  if (recipe.method === 'upgrade' && recipe.baseItem != null) {
+    if (totalItemCount(inv, recipe.baseItem) < 1) {
+      const nm = getItemType(recipe.baseItem)?.name ?? recipe.baseItem;
+      return { ok: false, error: `Нужен ${nm} для улучшения` };
     }
   }
   for (const input of recipe.inputs) {
