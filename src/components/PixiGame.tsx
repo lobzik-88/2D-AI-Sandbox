@@ -140,30 +140,8 @@ export const PixiGame = (props: {
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
         <WorldItem key={item.id} item={item} tileDim={tileDim} onClick={props.onGroundItemClick} />
       ))}
-      {/* Shop stall — invisible hit area over the weapon_shop building (px x 272..400, y 144..320). */}
-      {[...(props.game.world.objects ?? [])]
-        .filter((obj) => obj.kind === 'shop')
-        .map((obj) => (
-          <Container
-            key={obj.id}
-            x={obj.position.x * tileDim + tileDim / 2}
-            y={obj.position.y * tileDim + tileDim / 2}
-            anchor={{ x: 0.5, y: 0.5 }}
-            interactive={true}
-            cursor="pointer"
-            hitArea={new PIXI.Rectangle(
-              -2 * tileDim,
-              -4 * tileDim,
-              4 * tileDim,
-              5.5 * tileDim,
-            )}
-            pointerdown={(e: any) => {
-              e.stopPropagation();
-              const def = SHOP_DEFS.find((d) => d.objectId === obj.id);
-              props.onShopClick?.(def?.id ?? 'shop:0');
-            }}
-          />
-        ))}
+      {/* Shop buildings (лавка/таверна) are handled by the native canvas listener below:
+          SHOP_DEFS[].hitRect — no PIXI hit-area layer here. */}
       {players.map(
         (p) =>
           // Only show the path for the human player in non-debug mode.
