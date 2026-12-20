@@ -38,7 +38,7 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"plant_seed","plotId":"<id>"} — посадить семечко на пустую грядку (только empty stage, plot id из visible.plots)
 - {"type":"water_plot","plotId":"<id>"} — полить посаженную грядку (planted stage, plot id из visible.plots)
 - {"type":"harvest_plot","plotId":"<id>"} — собрать урожай с созревшей грядки (ripe stage, plot id из visible.plots)
-- {"type":"gather_node","nodeId":"<id>"} — собрать ресурс с узла (только ready===true, node id из visible.nodes)
+- {"type":"gather_node","nodeId":"<id>"} — собрать ресурс с узла (только ready===true, node id из visible.nodes); камень (rock) — только в каменоломне (landmarks, kind mining)
 - {"type":"fish"} — рыбачить (только рядом с рыбным местом: landmarks с kind fishing — водный тайл; встань на берегу не дальше 2 тайлов от него)
 - {"type":"collect_water"} — набрать воды (только у воды: зона kind water или fishing, стоя на берегу вплотную к воде)
 

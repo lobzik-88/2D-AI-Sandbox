@@ -1,7 +1,7 @@
 // Named landmark zones on the map (tile coordinates, inclusive bounds).
 // No Convex imports — pure data + lookup utility.
 
-export type ZoneKind = 'garden' | 'water' | 'fishing' | 'craft' | 'shop' | 'home';
+export type ZoneKind = 'garden' | 'water' | 'fishing' | 'mining' | 'craft' | 'shop' | 'home';
 
 export interface ZoneBounds {
   x: number;
@@ -108,6 +108,13 @@ export const ZONES: Zone[] = [
     description: 'Устье реки перед прудом: вода и рыбные места у берега.',
     kind: 'water',
     bounds: { x: 24, y: 28, width: 8, height: 2 },
+  },
+  {
+    id: 'mine',
+    name: 'Каменоломня',
+    description: 'Залежи камня: здесь добывают камень (нужна палка или молоток).',
+    kind: 'mining',
+    bounds: { x: 0, y: 37, width: 4, height: 4 },
   },
   {
     id: 'home',

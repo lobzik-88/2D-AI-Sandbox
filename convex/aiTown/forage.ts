@@ -19,8 +19,8 @@ export const GATHER_NODES: { kind: NodeKind; x: number; y: number }[] = [
   { kind: 'bush', x: 24, y: 30 },
   { kind: 'bush', x: 22, y: 31 },
   { kind: 'tree', x: 22, y: 36 },
-  { kind: 'rock', x: 24, y: 34 },
-  { kind: 'rock', x: 25, y: 35 },
+  { kind: 'rock', x: 1, y: 39 },
+  { kind: 'rock', x: 2, y: 39 },
 ];
 
 // ── Duration constants (milliseconds) ─────────────────────────────────────────

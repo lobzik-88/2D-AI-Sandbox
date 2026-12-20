@@ -3,8 +3,8 @@ import { WorldMap } from './worldMap';
 import { objmap, bgtiles } from '../../data/gentle.js';
 
 describe('ZONES', () => {
-  test('has 14 entries', () => {
-    expect(ZONES).toHaveLength(14);
+  test('has 15 entries', () => {
+    expect(ZONES).toHaveLength(15);
   });
 
   test('all zones have unique ids', () => {
@@ -25,6 +25,7 @@ describe('ZONES', () => {
       'garden',
       'water',
       'fishing',
+      'mining',
       'craft',
       'shop',
       'home',
@@ -126,7 +127,7 @@ describe('WorldMap zones', () => {
       ...minimalSerialized,
       zones: ZONES as never[],
     });
-    expect(map.zones).toHaveLength(14);
+    expect(map.zones).toHaveLength(15);
 
     const garden = map.getZoneAt(15, 30);
     expect(garden?.id).toBe('garden');
@@ -144,6 +145,11 @@ describe('WorldMap zones', () => {
     // mid-river away from a spot is plain water
     expect(map.getZoneAt(30.5, 10.5)?.kind).toBe('water');
 
+    // stone mining zone around the south-west boulder
+    const mine = map.getZoneAt(1.5, 39.5);
+    expect(mine?.id).toBe('mine');
+    expect(mine?.kind).toBe('mining');
+
     const missing = map.getZoneById('nonexistent');
     expect(missing).toBeUndefined();
   });
@@ -155,10 +161,10 @@ describe('WorldMap zones', () => {
     });
     const serialized = map.serialize();
     expect(serialized.zones).toBeDefined();
-    expect(serialized.zones).toHaveLength(14);
+    expect(serialized.zones).toHaveLength(15);
 
     const roundtrip = new WorldMap(serialized as never);
-    expect(roundtrip.zones).toHaveLength(14);
+    expect(roundtrip.zones).toHaveLength(15);
     expect(roundtrip.getZoneAt(15, 30)?.id).toBe('garden');
   });
 });

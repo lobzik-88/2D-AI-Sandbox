@@ -1017,6 +1017,12 @@ export const itemInputs = {
       if (d > 1.5) {
         throw new Error('Слишком далеко');
       }
+      if (node.kind === 'rock') {
+        const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
+        if (zone?.kind !== 'mining') {
+          throw new Error('Камень добывают только в каменоломне');
+        }
+      }
       const tool = handTool(player);
       if (!canGather(node.kind as NodeKind, tool)) {
         throw new Error(

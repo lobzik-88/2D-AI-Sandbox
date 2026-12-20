@@ -85,7 +85,7 @@ describe('perception', () => {
 
   it('includes landmarks from all zones', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
-    expect(result.landmarks).toHaveLength(14);
+    expect(result.landmarks).toHaveLength(15);
     const zoneIds = result.landmarks.map((l) => l.id);
     expect(zoneIds).toContain('garden');
     expect(zoneIds).toContain('pond');
@@ -97,6 +97,7 @@ describe('perception', () => {
     expect(zoneIds).toContain('fishing_1');
     expect(zoneIds).toContain('river');
     expect(zoneIds).toContain('river_lower');
+    expect(zoneIds).toContain('mine');
   });
 
   it('includes count on visible items (default 1 when absent)', () => {

@@ -5,6 +5,7 @@ import { insertInput } from './aiTown/insertInput';
 import * as gentleMap from '../data/gentle';
 import { ZONES } from '../data/zones';
 import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
+import { GATHER_NODES } from './aiTown/forage';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -184,5 +185,25 @@ export const refreshShops = mutation({
     // @ts-ignore
     const dbg = { before: { objects: (world.objects ?? []).length, shops: (world.shops ?? []).length }, fresh: { objects: (fresh?.objects ?? []).length, shops: (fresh?.shops ?? []).length }, after: { objects: (after?.objects ?? []).length, shops: (after?.shops ?? []).length } };
     return `shops refreshed ${JSON.stringify(dbg)}`;
+  },
+});
+
+// Local sandbox helper: move the world's rock gathering nodes to the positions from GATHER_NODES
+// (каменоломня). Run with the engine stopped: testing:stop -> refreshMineNodes -> testing:resume.
+export const refreshMineNodes = mutation({
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const rocks = GATHER_NODES.filter((n) => n.kind === 'rock');
+    const nodes = [...((world.nodes ?? []) as any[])];
+    const rockNodes = nodes.filter((n) => n.kind === 'rock').sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    if (rockNodes.length !== rocks.length) {
+      return `rock nodes mismatch: world ${rockNodes.length}, expected ${rocks.length}`;
+    }
+    rockNodes.forEach((n, i) => { n.x = rocks[i].x; n.y = rocks[i].y; delete n.depletedUntil; });
+    await ctx.db.patch(world._id, { nodes });
+    return `rock nodes moved: ${rockNodes.map((n: any) => n.id + '@' + n.x + ',' + n.y).join(', ')}`;
   },
 });
