@@ -32,12 +32,12 @@ export interface ShopLot {
 }
 
 export const SHOP_ASSORTMENT: ShopLot[] = [
-  // Owner rule 20.12: base resources (sticks, stones, rope) + seeds + food + clothes.
+  // Owner rule 20.12: base resources (sticks, stones, rope) + wheat_seeds + food + clothes.
   // (Owner mixed up the two stones: plain stone is cheap 2, the gem is the pricey one — value 50.)
   { itemType: 'stick', buyPrice: 2 },
   { itemType: 'stone', buyPrice: 2 },
   { itemType: 'rope', buyPrice: 6 },
-  { itemType: 'seeds', buyPrice: 4 },
+  { itemType: 'wheat_seeds', buyPrice: 4 },
   { itemType: 'bread', buyPrice: 6 },
   { itemType: 'apple', buyPrice: 4 },
   { itemType: 'pie', buyPrice: 12 },
@@ -60,7 +60,7 @@ export const SHOP_INITIAL_STOCK: Record<string, number> = {
   stick: 50,
   stone: 50,
   rope: 50,
-  seeds: 50,
+  wheat_seeds: 50,
   bread: 10,
   apple: 10,
   pie: 10,

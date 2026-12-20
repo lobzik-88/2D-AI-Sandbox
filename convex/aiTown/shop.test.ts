@@ -38,10 +38,10 @@ describe('shop location', () => {
   });
 });
 
-describe('assortment (owner rule 20.12: base resources + seeds + food + clothes)', () => {
-  it('sells exactly base resources, seeds, food and clothes', () => {
+describe('assortment (owner rule 20.12: base resources + wheat_seeds + food + clothes)', () => {
+  it('sells exactly base resources, wheat_seeds, food and clothes', () => {
     expect(SHOP_ASSORTMENT.map((l) => l.itemType).sort()).toEqual(
-      ['apple', 'bread', 'fish', 'hat', 'mittens', 'outfit', 'pie', 'rope', 'sandals', 'seeds', 'stick', 'stone'].sort(),
+      ['apple', 'bread', 'fish', 'hat', 'mittens', 'outfit', 'pie', 'rope', 'sandals', 'wheat_seeds', 'stick', 'stone'].sort(),
     );
   });
 
@@ -65,8 +65,8 @@ describe('buyPrice', () => {
     expect(buyPrice('hat')).toBe(10);
   });
 
-  it('seeds → 4', () => {
-    expect(buyPrice('seeds')).toBe(4);
+  it('wheat_seeds → 4', () => {
+    expect(buyPrice('wheat_seeds')).toBe(4);
   });
 
   it('stone → 2 (plain stone is cheap; gem is the pricey one)', () => {
@@ -516,7 +516,7 @@ describe('stockOf', () => {
     expect(stockOf(stock, 'stick')).toBe(50);
     expect(stockOf(stock, 'stone')).toBe(50);
     expect(stockOf(stock, 'rope')).toBe(50);
-    expect(stockOf(stock, 'seeds')).toBe(50);
+    expect(stockOf(stock, 'wheat_seeds')).toBe(50);
     expect(stockOf(stock, 'bread')).toBe(10);
     expect(stockOf(stock, 'hat')).toBe(10);
   });
