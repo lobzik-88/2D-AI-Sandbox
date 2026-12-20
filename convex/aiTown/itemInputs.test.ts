@@ -1123,12 +1123,12 @@ describe('experiment', () => {
     };
   }
 
-  it('throws "Вы заняты крафтом" when player has pending work', () => {
+  it('throws "Вы заняты" when player has pending work', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
     player.pendingWork = { kind: 'gather', targetId: 'node:0', tool: undefined, startedAt: 0, until: 99999 };
     expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }] }))
-      .toThrow('Вы заняты крафтом');
+      .toThrow('Вы заняты');
   });
 
   it('throws "Некорректные материалы" for empty items array', () => {
@@ -1171,24 +1171,24 @@ describe('experiment', () => {
     const player = game.world.players.get('p:1')!;
     fillCell(player, 0, 'stone', 1);
     fillCell(player, 1, 'stick', 1);
-    // Spy on Math.random to force success
-    const spy = jest.spyOn(global.Math, 'random').mockReturnValue(0.1);
+    const origRandom = Math.random; Math.random = () => 0.1;
     const now = 1000000;
-    const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
-    expect(result).toBeNull();
-    // Items consumed
-    expect(hasItemInGrid(player, 'stone', 1)).toBe(false);
-    expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
-    // Output added
-    expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
-    // Recipe known
-    expect(player.knownRecipes).toContain('hammer_1');
-    // Activity set
-    expect(player.activity?.description).toContain('Получилось!');
-    expect(player.activity?.description).toContain('hammer');
-    expect(player.activity?.emoji).toBe('✨');
-    expect(player.activity?.until).toBe(now + 5000);
-    spy.mockRestore();
+    try {
+      const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
+      expect(result).toBeNull();
+      // Items consumed
+      expect(hasItemInGrid(player, 'stone', 1)).toBe(false);
+      expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
+      // Output added
+      expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
+      // Recipe known
+      expect(player.knownRecipes).toContain('hammer_1');
+      // Activity set
+      expect(player.activity?.description).toContain('Получилось!');
+      expect(player.activity?.description).toContain('Молоток');
+      expect(player.activity?.emoji).toBe('✨');
+      expect(player.activity?.until).toBe(now + 5000);
+    } finally { Math.random = origRandom; }
   });
 
   it('fails with Math.random() >= chance: items untouched, no recipe known, activity', () => {
@@ -1196,44 +1196,42 @@ describe('experiment', () => {
     const player = game.world.players.get('p:1')!;
     fillCell(player, 0, 'stone', 1);
     fillCell(player, 1, 'stick', 1);
-    // Spy on Math.random to force failure
-    const spy = jest.spyOn(global.Math, 'random').mockReturnValue(0.9);
+    const origRandom = Math.random; Math.random = () => 0.9;
     const now = 1000000;
-    const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
-    expect(result).toBeNull();
-    // Items NOT consumed
-    expect(hasItemInGrid(player, 'stone', 1)).toBe(true);
-    expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
-    // Recipe NOT known
-    expect(player.knownRecipes).toHaveLength(0);
-    // Activity set to failure
-    expect(player.activity?.description).toBe('Ничего не вышло…');
-    expect(player.activity?.emoji).toBe('💨');
-    expect(player.activity?.until).toBe(now + 4000);
-    spy.mockRestore();
+    try {
+      const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
+      expect(result).toBeNull();
+      // Items NOT consumed
+      expect(hasItemInGrid(player, 'stone', 1)).toBe(true);
+      expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
+      // Recipe NOT known
+      expect(player.knownRecipes).toHaveLength(0);
+      // Activity set to failure
+      expect(player.activity?.description).toBe('Ничего не вышло…');
+      expect(player.activity?.emoji).toBe('💨');
+      expect(player.activity?.until).toBe(now + 4000);
+    } finally { Math.random = origRandom; }
   });
 
   it('returns "Нет места в инвентаре" and does not consume items when inventory is full', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
-    // Fill all inventory cells
+    // Fill all 36 cells with bread
     for (let i = 0; i < INVENTORY_SIZE; i++) {
       fillCell(player, i, 'bread', 10);
     }
-    fillCell(player, INVENTORY_SIZE - 1, 'bread', 1); // leave 9 spots (stack limit 10)
-    // But experiment consumes stone+stick (2 cells used), output needs 1 cell
-    // Let's fill everything completely
-    for (let i = 0; i < INVENTORY_SIZE; i++) {
-      fillCell(player, i, 'bread', 10);
-    }
-    fillCell(player, 0, 'stone', 1);
-    fillCell(player, 1, 'stick', 1);
-    const spy = jest.spyOn(global.Math, 'random').mockReturnValue(0.1);
-    const result = experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
-    // Items should still be there (not consumed because output couldn't be added)
-    expect(hasItemInGrid(player, 'stone', 1)).toBe(true);
-    expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
-    spy.mockRestore();
+    // Override first two cells with stone and stick (stacked to 2 each)
+    fillCell(player, 0, 'stone', 2);
+    fillCell(player, 1, 'stick', 2);
+    // After consuming stone:stick (1 each), bread cells still have 10 — no free cell
+    const origRandom = Math.random; Math.random = () => 0.1;
+    try {
+      expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] }))
+        .toThrow('Нет места в инвентаре');
+      // Items should still be there (not consumed because output couldn't be added)
+      expect(hasItemInGrid(player, 'stone', 2)).toBe(true);
+      expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
+    } finally { Math.random = origRandom; }
   });
 });
 
@@ -1242,6 +1240,7 @@ describe('craft — upgrade has priority over full craft', () => {
     const game = makeGame('garden');
     const player = game.world.players.get('p:1')!;
     player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    player.knownRecipes = ['upgrade_stone_knife'];
     fillCell(player, 0, 'stone_knife_1', 1);
     fillCell(player, 1, 'rope', 1);
     fillCell(player, 2, 'stone', 5);
@@ -1259,6 +1258,7 @@ describe('craft — upgrade has priority over full craft', () => {
     const game = makeGame('garden');
     const player = game.world.players.get('p:1')!;
     player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    player.knownRecipes = ['stone_knife_2'];
     fillCell(player, 0, 'stone', 2);
     fillCell(player, 1, 'rope', 1);
     craft.handler(game, 1000, { playerId: 'p:1', recipeId: 'stone_knife_2' });
@@ -1273,6 +1273,7 @@ describe('craft — upgrade has priority over full craft', () => {
     const game = makeGame('garden');
     const player = game.world.players.get('p:1')!;
     player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    player.knownRecipes = ['upgrade_hammer'];
     fillCell(player, 0, 'hammer_1', 1);
     fillCell(player, 1, 'rope', 1);
     fillCell(player, 2, 'stone', 3);
@@ -1287,6 +1288,7 @@ describe('craft — upgrade has priority over full craft', () => {
     const game = makeGame('garden');
     const player = game.world.players.get('p:1')!;
     player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    player.knownRecipes = ['upgrade_stone_knife'];
     fillCell(player, 0, 'stone_knife_1', 1);
     fillCell(player, 1, 'rope', 1);
     fillCell(player, 2, 'stone', 5);

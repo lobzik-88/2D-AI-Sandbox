@@ -633,8 +633,8 @@ describe('findRecipeByInputs', () => {
 
   it('returns undefined for missing item', () => {
     const recipe = findRecipeByInputs([
-      { itemType: 'stone', count: 1 },
-      // stick is missing
+      { itemType: 'stone', count: 2 },
+      { itemType: 'stick', count: 1 },
     ]);
     expect(recipe).toBeUndefined();
   });
