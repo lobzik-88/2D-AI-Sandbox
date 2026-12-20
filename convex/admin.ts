@@ -92,6 +92,8 @@ export const grantItems = mutation({
     target: v.union(v.literal('npcs'), v.literal('humans')),
     itemType: v.string(),
     count: v.number(),
+    // Optional: grant to one concrete player only (e.g. a refund for one NPC).
+    playerId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const ws = await ctx.db.query('worldStatus').first();
@@ -100,7 +102,9 @@ export const grantItems = mutation({
     }
     const world = (await ctx.db.get(ws.worldId)) as any;
     const players: any[] = world?.players ?? [];
-    const targets = players.filter((p) => (args.target === 'humans' ? !!p.human : !p.human));
+    const targets = args.playerId
+      ? players.filter((p) => p.id === args.playerId)
+      : players.filter((p) => (args.target === 'humans' ? !!p.human : !p.human));
     for (const p of targets) {
       await insertInput(ctx, ws.worldId, 'grantItem', {
         playerId: p.id,

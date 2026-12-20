@@ -20,6 +20,7 @@ const KNOWN_TYPES = new Set<string>([
   'trade_cancel',
   'trade_accept',
   'trade_decline',
+  'shop',
 ]);
 
 // ---------------------------------------------------------------------------
