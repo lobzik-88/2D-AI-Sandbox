@@ -76,62 +76,63 @@ export class Agent {
       }
       const next = shiftPlan(parseStoredPlan(this.plan));
       if (next) {
-        switch (next.action.type) {
+        const action = next.action;
+        switch (action.type) {
           case 'wait':
-            player.activity = { description: 'ждёт', emoji: '⏳', until: now + next.action.seconds * 1000 };
+            player.activity = { description: 'ждёт', emoji: '⏳', until: now + action.seconds * 1000 };
             break;
           case 'move':
-            movePlayer(game, now, player, { x: next.action.x, y: next.action.y });
+            movePlayer(game, now, player, { x: action.x, y: action.y });
             break;
           case 'pick_up':
             try {
-              game.handleInput(now, 'pickUpItem', { playerId: player.id, itemId: next.action.itemId });
+              game.handleInput(now, 'pickUpItem', { playerId: player.id, itemId: action.itemId });
             } catch {
               // item not found or too far — ignore
             }
             break;
           case 'drop':
             try {
-              game.handleInput(now, 'dropItem', { playerId: player.id, itemType: next.action.itemType });
+              game.handleInput(now, 'dropItem', { playerId: player.id, itemType: action.itemType });
             } catch {
               // don't have that item — ignore
             }
             break;
           case 'equip': {
-            const idx = player.inventory.findIndex((c) => c != null && c.itemType === next.action.itemType);
+            const idx = player.inventory.findIndex((c) => c != null && c.itemType === action.itemType);
             if (idx >= 0) {
               try { game.handleInput(now, 'equipItem', { playerId: player.id, cellIndex: idx }); } catch { /* ignore */ }
             }
             break;
           }
           case 'unequip':
-            try { game.handleInput(now, 'unequipItem', { playerId: player.id, slot: next.action.slot }); } catch { /* ignore */ }
+            try { game.handleInput(now, 'unequipItem', { playerId: player.id, slot: action.slot }); } catch { /* ignore */ }
             break;
           case 'record_thought':
             player.activity = {
-              description: shortThought(next.action.text),
+              description: shortThought(action.text),
               emoji: '💭',
               until: now + 5000,
             };
             break;
           case 'activity': {
-            const a = ACTIVITIES[next.action.index];
+            const a = ACTIVITIES[action.index];
             if (a && a.active !== false) {
               player.activity = { description: a.description, emoji: a.emoji, until: now + a.duration };
             }
             break;
           }
           case 'trade_open':
-            try { game.handleInput(now, 'openTrade', { playerId: player.id, targetId: next.action.playerId }); } catch { /* ignore */ }
+            try { game.handleInput(now, 'openTrade', { playerId: player.id, targetId: action.playerId }); } catch { /* ignore */ }
             break;
           case 'trade_offer':
-            try { game.handleInput(now, 'setTradeOffer', { playerId: player.id, tradeId: next.action.tradeId, items: next.action.items, gold: next.action.gold }); } catch { /* ignore */ }
+            try { game.handleInput(now, 'setTradeOffer', { playerId: player.id, tradeId: action.tradeId, items: action.items, gold: action.gold }); } catch { /* ignore */ }
             break;
           case 'trade_confirm':
-            try { game.handleInput(now, next.action.confirmed ? 'confirmTrade' : 'cancelTrade', { playerId: player.id, tradeId: next.action.tradeId }); } catch { /* ignore */ }
+            try { game.handleInput(now, action.confirmed ? 'confirmTrade' : 'cancelTrade', { playerId: player.id, tradeId: action.tradeId }); } catch { /* ignore */ }
             break;
           case 'trade_cancel':
-            try { game.handleInput(now, 'cancelTrade', { playerId: player.id, tradeId: next.action.tradeId }); } catch { /* ignore */ }
+            try { game.handleInput(now, 'cancelTrade', { playerId: player.id, tradeId: action.tradeId }); } catch { /* ignore */ }
             break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
