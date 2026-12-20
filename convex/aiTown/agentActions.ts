@@ -423,6 +423,13 @@ export function validateAgentAction(
       if (!visibleIds.has(action.playerId)) {
         return `trade_open.playerId "${action.playerId}" is not visible`;
       }
+      const itemsTotal = Object.values(perception.self.inventory ?? {}).reduce(
+        (sum: number, n: any) => sum + (typeof n === 'number' ? n : 0),
+        0,
+      );
+      if (itemsTotal === 0 && !(perception.self.gold > 0)) {
+        return 'you have nothing to offer — no trade_open';
+      }
       return undefined;
     }
 

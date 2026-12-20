@@ -92,8 +92,17 @@ export class Agent {
       return;
     }
 
+    // A pending incoming trade invite must be answered promptly: interrupt the chosen
+    // activity and let the decision (agentDoSomething) run right away.
+    const incomingInvite = (game.world.tradeInvites ?? []).some(
+      (i: any) => i.toId === player.id && i.acceptedAt == null,
+    );
+    if (incomingInvite && player.activity && player.activity.until > now) {
+      player.activity = undefined;
+    }
+
     // --- Plan consumption (das-20) ---
-    if (!conversation && !this.inProgressOperation) {
+    if (!conversation && !this.inProgressOperation && !incomingInvite) {
       const doingActivityNow = player.activity && player.activity.until > now;
       if (player.pathfinding || (doingActivityNow && !inActiveTrade)) {
         return;
@@ -189,7 +198,11 @@ export class Agent {
     // One shared local model: let only one agent decide at a time, otherwise requests pile up
     // in the single llama-server slot and wait long enough to hit the HTTP timeout.
     const anotherAgentBusy = [...game.world.agents.values()].some(
-      (ag) => ag.id !== this.id && ag.inProgressOperation && ag.inProgressOperation.name === 'agentDoSomething',
+      (ag) =>
+        ag.id !== this.id &&
+        ag.inProgressOperation &&
+        ag.inProgressOperation.name === 'agentDoSomething' &&
+        now - ag.inProgressOperation.started < 15_000,
     );
     if (!conversation && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
       this.startOperation(game, now, 'agentDoSomething', {

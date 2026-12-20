@@ -153,9 +153,14 @@ export const agentDoSomething = internalAction({
     const recentlyAttemptedInvite =
       agent.lastInviteAttempt && now < agent.lastInviteAttempt + CONVERSATION_COOLDOWN;
     const recentActivity = player.activity && now < player.activity.until + ACTIVITY_COOLDOWN;
+    // Inside an active trade the NPC must still think (trade_confirm / trade_offer / trade_cancel),
+    // even though the 'Торгуется' status keeps recentActivity true.
+    const inTradeNow = (args.trades ?? []).some(
+      (t: any) => t.aId === player.id || t.bId === player.id,
+    );
     // Decide whether to do an activity or wander somewhere.
     if (!player.pathfinding) {
-      if (recentActivity || justLeftConversation) {
+      if (!inTradeNow && (recentActivity || justLeftConversation)) {
         await sleep(Math.random() * 1000);
         await ctx.runMutation(api.aiTown.main.sendInput, {
           worldId: args.worldId,

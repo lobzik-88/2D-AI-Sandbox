@@ -39,8 +39,9 @@ Do NOT use internal IDs (never write p:14, i:3, or any item/player/coord ids); r
 myTrades — сделки с тобой: партнёр кладёт свою сторону (partnerItems/partnerGold), ты свою
 (trade_offer, только из своего self.inventory и self.gold); когда оба согласны — trade_confirm true
 завершает сделку; trade_cancel или trade_confirm false = отказ; пустая твоя сторона = принимаешь дар.
-Ты можешь сам открыть обмен с кем-то рядом (trade_open, playerId из visible.agents) и предложить/подарить
-через trade_offer.
+Ты можешь сам открыть обмен с кем-то рядом (trade_open, playerId из visible.agents), но только если
+тебе есть что предложить (в self.inventory есть предметы или self.gold > 0); пустой обмен не открывай.
+Предложить/подарить — через trade_offer.
 tradeInvites — входящие приглашения обменяться (kind trade) или принять дар (kind gift) от соседей.
 Хочешь — trade_accept (собеседник подойдёт, вы обменяетесь), не хочешь — trade_decline вежливо.
 Пока ты в обмене — ты занят и других действий не совершаешь (статус «Торгуется»).
