@@ -451,21 +451,26 @@ export function validateAgentAction(
         return 'shop: ты не в лавке — сначала дойди до зоны «Лавка» (landmarks, kind shop)';
       }
       const shopItems = (perception.shops ?? []).flatMap((sh) => sh.items);
+      let cost = 0;
       for (const line of action.lines) {
         if (line.qty > 0) {
           const lot = shopItems.find((it) => it.itemType === line.itemType);
           if (!lot) {
-            return `shop: "${line.itemType}" не продаётся в лавке`;
+            return `shop: "${line.itemType}" не продаётся в лавке (qty>0 — покупка только из shops[].items[])`;
           }
           if (lot.stock < line.qty) {
             return `shop: в лавке недостаточно "${line.itemType}" (осталось ${lot.stock})`;
           }
+          cost += line.qty * lot.buyPrice;
         } else {
           const owned = perception.self.inventory[line.itemType] ?? 0;
           if (owned < -line.qty) {
-            return `shop: у тебя нет ${-line.qty} x "${line.itemType}" на продажу`;
+            return `shop: у тебя нет ${-line.qty} x "${line.itemType}" на продажу (qty<0 — продажа; чтобы КУПИТЬ, поставь qty>0)`;
           }
         }
+      }
+      if (cost > (perception.self.gold ?? 0)) {
+        return `shop: не хватает золота (нужно ${cost}, у тебя ${perception.self.gold ?? 0})`;
       }
       return undefined;
     }

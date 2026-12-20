@@ -31,7 +31,7 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"trade_cancel","tradeId":"<id>"}
 - {"type":"trade_accept","inviteId":"<id>"}
 - {"type":"trade_decline","inviteId":"<id>"}
-- {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty>0) или продать (qty<0) в лавке (только когда ты в зоне shop)
+- {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty ПОЛОЖИТЕЛЬНОЕ, напр. {"itemType":"bread","qty":1}) или продать (qty ОТРИЦАТЕЛЬНОЕ, напр. {"itemType":"gem","qty":-1}) в лавке; только когда ты в зоне shop
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,
