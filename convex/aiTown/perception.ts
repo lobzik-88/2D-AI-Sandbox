@@ -1,7 +1,7 @@
 import { distance } from '../util/geometry';
 import type { WorldMap } from './worldMap';
 import type { Player } from './player';
-import { getItemType } from './itemTypes';
+import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
 import type { Zone } from '../../data/zones';
 
 export const AGENT_VISION_RADIUS = 12;
@@ -11,6 +11,7 @@ export interface PerceptionItem {
   type: string;
   name: string;
   emoji: string;
+  count: number;
   distance: number;
 }
 
@@ -42,6 +43,7 @@ export interface AgentPerception {
     activity?: string;
     inventory: Record<string, number>;
     gold: number;
+    equipment: { slot: string; itemType: string; name: string; emoji: string }[];
   };
   map: { width: number; height: number };
   landmarks: {
@@ -63,6 +65,7 @@ export interface WorldItem {
   id: string;
   type: string;
   position: { x: number; y: number };
+  count?: number;
 }
 
 type PerceptionParams = {
@@ -103,6 +106,23 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  // Self equipment: only occupied slots, in EQUIPMENT_SLOTS order
+  const selfEquipment: AgentPerception['self']['equipment'] = [];
+  if (self.equipment) {
+    for (const { slot } of EQUIPMENT_SLOTS) {
+      const itemType = self.equipment[slot];
+      if (itemType != null) {
+        const info = getItemType(itemType);
+        selfEquipment.push({
+          slot,
+          itemType,
+          name: info?.name ?? itemType,
+          emoji: info?.emoji ?? '?',
+        });
+      }
+    }
+  }
+
   // Landmarks: all zones are public knowledge
   const landmarks: AgentPerception['landmarks'] = map.zones.map((z) => ({
     id: z.id,
@@ -123,6 +143,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         type: item.type,
         name: itemType?.name ?? item.type,
         emoji: itemType?.emoji ?? '?',
+        count: item.count ?? 1,
         distance: Math.round(dist * 100) / 100,
       });
     }
@@ -179,6 +200,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       activity,
       inventory,
       gold: self.gold,
+      equipment: selfEquipment,
     },
     map: { width: map.width, height: map.height },
     landmarks,

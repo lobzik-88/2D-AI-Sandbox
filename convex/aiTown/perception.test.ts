@@ -50,7 +50,7 @@ describe('perception', () => {
 
   const names = { 'p:2': 'Алёна', 'p:3': 'Борис', 'p:4': 'Человек' };
 
-  it('returns self with correct zone, activity, inventory and gold', () => {
+  it('returns self with correct zone, activity, inventory, gold and equipment', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
 
     expect(result.self.id).toBe('p:1');
@@ -58,6 +58,7 @@ describe('perception', () => {
     expect(result.self.zoneId).toBe('garden');
     expect(result.self.inventory).toEqual({});
     expect(result.self.gold).toBe(10);
+    expect(result.self.equipment).toEqual([]);
   });
 
   it('includes activity when set on self', () => {
@@ -65,6 +66,21 @@ describe('perception', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.self.activity).toBe('Собирание ягод');
     self.activity = undefined;
+  });
+
+  it('includes equipment when self has items equipped', () => {
+    (self as any).equipment = { rightHand: 'hammer_1' };
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    expect(result.self.equipment).toEqual([
+      { slot: 'rightHand', itemType: 'hammer_1', name: 'Молоток 1', emoji: '🔨' },
+    ]);
+    (self as any).equipment = {};
+  });
+
+  it('returns empty equipment array when self has no equipment', () => {
+    (self as any).equipment = {};
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    expect(result.self.equipment).toEqual([]);
   });
 
   it('includes landmarks from all zones', () => {
@@ -77,6 +93,23 @@ describe('perception', () => {
     expect(zoneIds).toContain('kitchen');
     expect(zoneIds).toContain('workshop');
     expect(zoneIds).toContain('shop');
+  });
+
+  it('includes count on visible items (default 1 when absent)', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+
+    // bread has no count → defaults to 1
+    const bread = result.visible.items.find((i) => i.type === 'bread');
+    expect(bread!.count).toBe(1);
+  });
+
+  it('includes explicit count on visible items when provided', () => {
+    const itemsWithCount: import('./perception').WorldItem[] = [
+      { id: 'item-1', type: 'bread', position: { x: 15, y: 30 }, count: 3 },
+    ];
+    const result = buildPerception({ map, players: [self], items: itemsWithCount, selfId: 'p:1', names });
+    const bread = result.visible.items.find((i) => i.type === 'bread');
+    expect(bread!.count).toBe(3);
   });
 
   it('includes items within radius sorted by distance asc', () => {
