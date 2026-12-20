@@ -1,11 +1,17 @@
 export type PlayerTask =
   | { kind: 'walk_to'; x: number; y: number }
   | { kind: 'pick_up'; itemId: string }
-  | { kind: 'trade'; objectId: string };
+  | { kind: 'trade'; objectId: string }
+  | { kind: 'plant_seed'; plotId: string }
+  | { kind: 'water_plot'; plotId: string }
+  | { kind: 'harvest_plot'; plotId: string }
+  | { kind: 'gather_node'; nodeId: string }
+  | { kind: 'fish' }
+  | { kind: 'collect_water' };
 
 export const MAX_QUEUE_LENGTH = 16;
 
-const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade']);
+const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade', 'plant_seed', 'water_plot', 'harvest_plot', 'gather_node', 'fish', 'collect_water']);
 
 export function isValidTask(raw: unknown): raw is PlayerTask {
   if (typeof raw !== 'object' || raw === null) {
@@ -32,6 +38,18 @@ export function isValidTask(raw: unknown): raw is PlayerTask {
 
   if (kind === 'trade') {
     return typeof obj.objectId === 'string' && obj.objectId.length > 0;
+  }
+
+  if (kind === 'plant_seed' || kind === 'water_plot' || kind === 'harvest_plot') {
+    return typeof obj.plotId === 'string' && obj.plotId.length > 0;
+  }
+
+  if (kind === 'gather_node') {
+    return typeof obj.nodeId === 'string' && obj.nodeId.length > 0;
+  }
+
+  if (kind === 'fish' || kind === 'collect_water') {
+    return true;
   }
 
   return false;
