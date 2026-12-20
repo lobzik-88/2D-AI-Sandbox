@@ -1,5 +1,5 @@
 import { Player, serializedPlayer } from './player';
-import { INVENTORY_SIZE } from './inventory';
+import { INVENTORY_SIZE, CAPSULE_ITEM_TYPE } from './inventory';
 import { Game } from './game';
 import { World } from './world';
 import {
@@ -563,5 +563,110 @@ describe('Player leave()', () => {
     });
     p.leave(game, 1000);
     expect(game.world.players.has(p.id)).toBe(false);
+  });
+});
+
+// ── Duration feedback tests ───────────────────────────────────────────────────
+
+describe('Player tick — craft completion activity feedback', () => {
+  it('craft with short capsule → "Готово за … быстрее обычного"', () => {
+    const now = 6000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingCraft: { recipeId: 'fishing_rod_1', cellIndex: 0, startedAt: 0 },
+      inventory: [
+        { itemType: CAPSULE_ITEM_TYPE, count: 1, capsule: { recipeId: 'fishing_rod_1', progressMs: 0, durationMs: 5000, materials: [] } },
+        ...new Array(INVENTORY_SIZE - 1).fill(null),
+      ],
+    });
+    p.tick(game, now);
+    expect(p.pendingCraft).toBeUndefined();
+    expect(p.inventory[0]).toEqual({ itemType: 'fishing_rod_1', count: 1 });
+    expect(p.activity).toBeDefined();
+    expect(p.activity!.description).toContain('Готово за');
+    expect(p.activity!.description).toContain('быстрее обычного');
+    expect(p.activity!.emoji).toBe('✅');
+  });
+
+  it('craft with base-time capsule → "Готово за … как обычно"', () => {
+    const now = 10000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingCraft: { recipeId: 'fishing_rod_1', cellIndex: 0, startedAt: 0 },
+      inventory: [
+        { itemType: CAPSULE_ITEM_TYPE, count: 1, capsule: { recipeId: 'fishing_rod_1', progressMs: 0, durationMs: 10000, materials: [] } },
+        ...new Array(INVENTORY_SIZE - 1).fill(null),
+      ],
+    });
+    p.tick(game, now);
+    expect(p.activity!.description).toContain('Готово за');
+    expect(p.activity!.description).toContain('как обычно');
+  });
+});
+
+describe('Player completeWork — gather activity feedback', () => {
+  it('gather bush with stick → "… быстрее обычного"', () => {
+    const now = 21250;
+    const node = { id: 'node:0', kind: 'bush' as const, x: 23, y: 30, depletedUntil: undefined };
+    const game = makeFakeGame([], [node]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'stick', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.activity!.description).toContain('+');
+    expect(p.activity!.description).toContain('быстрее обычного');
+    expect(p.activity!.emoji).toBe('✅');
+  });
+
+  it('gather bush barehanded → "… как обычно"', () => {
+    const now = 25000;
+    const node = { id: 'node:0', kind: 'bush' as const, x: 23, y: 30, depletedUntil: undefined };
+    const game = makeFakeGame([], [node]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'gather', targetId: 'node:0', tool: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.activity!.description).toContain('+');
+    expect(p.activity!.description).toContain('как обычно');
+  });
+});
+
+describe('Player completeWork — harvest activity feedback', () => {
+  it('harvest ripe plot → "Урожай собран: 10 … как обычно"', () => {
+    const now = 10000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: 0, readyAt: 800 };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'harvest', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.activity!.description).toContain('Урожай собран:');
+    expect(p.activity!.description).toContain('как обычно');
+    expect(p.activity!.emoji).toBe('✅');
+  });
+});
+
+// ── Player completeWork — collect_water activity ───────────────────────────────
+
+describe('Player completeWork — collect_water activity', () => {
+  it('sets activity with duration feedback', () => {
+    const now = 5000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'collect_water', targetId: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'water')?.count).toBe(1);
+    expect(p.activity!.description).toContain('Готово за');
+    expect(p.activity!.description).toContain('как обычно');
   });
 });
