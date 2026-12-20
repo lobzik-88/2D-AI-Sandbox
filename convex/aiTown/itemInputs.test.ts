@@ -22,6 +22,7 @@ interface MiniGame {
   worldMap: {
     getZoneAt(x: number, y: number): { kind: string } | undefined;
     isWaterNear?(x: number, y: number): boolean;
+    isNearZoneKind?(kind: string, x: number, y: number, margin?: number): boolean;
   };
   allocId: (type: string) => string;
 }
@@ -937,6 +938,33 @@ describe('collectWater', () => {
     game.worldMap = { getZoneAt: () => ({ kind: 'water' }), isWaterNear: () => false };
     expect(() => collectWater.handler(game, 0, { playerId: 'p:1' }))
       .toThrow('Нужно быть у воды');
+  });
+});
+
+describe('fish', () => {
+  it('allowed standing near a fishing spot (water zone, spot within 1 tile)', () => {
+    const game = makeGardenGame();
+    game.worldMap = { getZoneAt: () => ({ kind: 'water' }), isWaterNear: () => true, isNearZoneKind: () => true };
+    const player = game.world.players.get('p:1')!;
+    const now = 1000000;
+    fish.handler(game, now, { playerId: 'p:1' });
+    expect(player.pendingWork?.kind).toBe('fish');
+    expect(player.activity?.emoji).toBe('🎣');
+  });
+
+  it('allowed when standing inside a fishing spot zone', () => {
+    const game = makeGardenGame();
+    game.worldMap = { getZoneAt: () => ({ kind: 'fishing', id: 'fishing_1' }), isWaterNear: () => true };
+    const player = game.world.players.get('p:1')!;
+    fish.handler(game, 1000000, { playerId: 'p:1' });
+    expect(player.pendingWork?.kind).toBe('fish');
+  });
+
+  it('throws "Рыбачить можно только на рыбном месте" away from spots', () => {
+    const game = makeGardenGame();
+    game.worldMap = { getZoneAt: () => ({ kind: 'water' }), isWaterNear: () => true, isNearZoneKind: () => false };
+    expect(() => fish.handler(game, 0, { playerId: 'p:1' }))
+      .toThrow('Рыбачить можно только на рыбном месте');
   });
 });
 

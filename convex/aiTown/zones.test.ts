@@ -34,10 +34,10 @@ describe('ZONES', () => {
     }
   });
 
-  test('all zones have width and height > 0', () => {
+  test('all zones have width and height >= 0 (fishing spots are 1-tile zones: 0x0)', () => {
     for (const z of ZONES) {
-      expect(z.bounds.width).toBeGreaterThan(0);
-      expect(z.bounds.height).toBeGreaterThan(0);
+      expect(z.bounds.width).toBeGreaterThanOrEqual(0);
+      expect(z.bounds.height).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -139,8 +139,8 @@ describe('WorldMap zones', () => {
     expect(tavern?.kind).toBe('shop');
 
     // fishing spot wins over the surrounding water zone (spots are listed first)
-    expect(map.getZoneAt(28.5, 29.5)?.id).toBe('fishing_3');
-    expect(map.getZoneAt(28.5, 29.5)?.kind).toBe('fishing');
+    expect(map.getZoneAt(28.5, 31.5)?.id).toBe('fishing_3');
+    expect(map.getZoneAt(28.5, 31.5)?.kind).toBe('fishing');
     // mid-river away from a spot is plain water
     expect(map.getZoneAt(30.5, 10.5)?.kind).toBe('water');
 
@@ -194,6 +194,7 @@ describe('ZONES vs map tiles', () => {
 
   test('every zone has at least one walkable tile', () => {
     for (const z of ZONES) {
+      if (z.kind === 'fishing') continue; // spot is a water tile; angler stands nearby
       const { x, y, width, height } = z.bounds;
       let walkable = 0;
       for (let ix = x; ix <= x + width; ix++) {
@@ -248,27 +249,32 @@ describe('ZONES vs map tiles', () => {
     }
   });
 
-  test('fishing spots: 5 tiny 2x2 zones, each with water tile(s) and a walkable shore tile', () => {
+  test('fishing spots: 5 single water tiles, each with a walkable shore tile right next to it', () => {
     const spots = ZONES.filter(z => z.kind === 'fishing');
     expect(spots.length).toBe(5);
     for (const spot of spots) {
       const { x, y, width, height } = spot.bounds;
-      let waterTiles = 0, shoreTiles = 0;
-      for (let ix = x; ix <= x + width; ix++) {
-        for (let iy = y; iy <= y + height; iy++) {
-          if (isWater(ix, iy)) waterTiles++;
-          else if (!isBlocked(ix, iy)) {
-            // shore tile must be orthogonally adjacent to water inside the spot
-            let adjWater = false;
-            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-              if (isWater(ix + dx, iy + dy)) adjWater = true;
-            }
-            if (adjWater) shoreTiles++;
-          }
+      expect(width).toBe(0);
+      expect(height).toBe(0);
+      // the spot tile itself is water
+      expect(isWater(x, y)).toBe(true);
+      // and a walkable shore tile (where the angler stands) exists within 2 tiles (fishing reach)
+      let shoreNear = false;
+      for (let dy = -2; dy <= 2 && !shoreNear; dy++) {
+        for (let dx = -2; dx <= 2 && !shoreNear; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          if (!isWater(x + dx, y + dy) && !isBlocked(x + dx, y + dy)) shoreNear = true;
         }
       }
-      expect(waterTiles).toBeGreaterThanOrEqual(1);
-      expect(shoreTiles).toBeGreaterThanOrEqual(1);
+      expect(shoreNear).toBe(true);
     }
+    // spot coordinates per owner 20.12: old tiles shifted down/left
+    expect(spots.map(s => [s.id, s.bounds.x, s.bounds.y])).toEqual([
+      ['fishing_1', 22, 6],
+      ['fishing_2', 28, 18],
+      ['fishing_3', 28, 31],
+      ['fishing_4', 32, 35],
+      ['fishing_5', 36, 35],
+    ]);
   });
 });

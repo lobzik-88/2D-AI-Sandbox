@@ -130,4 +130,16 @@ export class WorldMap {
   getZoneById(id: string): Zone | undefined {
     return this.zones.find((z) => z.id === id);
   }
+
+  /** True when (x, y) (tile units) lies within `margin` tiles (Chebyshev) of any zone of the given kind. */
+  isNearZoneKind(kind: string, x: number, y: number, margin = 1): boolean {
+    for (const z of this.zones) {
+      if (z.kind !== kind) continue;
+      const b = z.bounds;
+      if (x >= b.x - margin && x <= b.x + b.width + margin && y >= b.y - margin && y <= b.y + b.height + margin) {
+        return true;
+      }
+    }
+    return false;
+  }
 }

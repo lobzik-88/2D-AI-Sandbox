@@ -53,6 +53,7 @@ interface ItemInputsGame {
   worldMap: {
     getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined;
     isWaterNear?(x: number, y: number): boolean;
+    isNearZoneKind?(kind: string, x: number, y: number, margin?: number): boolean;
   };
   allocId: (type: any) => any;
 }
@@ -1055,7 +1056,12 @@ export const itemInputs = {
       }
       assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      if (zone?.kind !== 'fishing') {
+      const nearSpot =
+        zone?.kind === 'fishing' ||
+        (game.worldMap.isNearZoneKind
+          ? game.worldMap.isNearZoneKind('fishing', player.position.x, player.position.y, 2)
+          : false);
+      if (!nearSpot) {
         throw new Error('Рыбачить можно только на рыбном месте');
       }
       const tool = handTool(player);

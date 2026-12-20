@@ -39,7 +39,7 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"water_plot","plotId":"<id>"} — полить посаженную грядку (planted stage, plot id из visible.plots)
 - {"type":"harvest_plot","plotId":"<id>"} — собрать урожай с созревшей грядки (ripe stage, plot id из visible.plots)
 - {"type":"gather_node","nodeId":"<id>"} — собрать ресурс с узла (только ready===true, node id из visible.nodes)
-- {"type":"fish"} — рыбачить (только на рыбном месте: landmarks с kind fishing — маленькая зона у берега; стоя в ней)
+- {"type":"fish"} — рыбачить (только рядом с рыбным местом: landmarks с kind fishing — водный тайл; встань на берегу не дальше 2 тайлов от него)
 - {"type":"collect_water"} — набрать воды (только у воды: зона kind water или fishing, стоя на берегу вплотную к воде)
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
