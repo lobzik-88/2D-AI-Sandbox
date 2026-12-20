@@ -97,6 +97,16 @@ export class Agent {
               // don't have that item — ignore
             }
             break;
+          case 'equip': {
+            const idx = player.inventory.findIndex((c) => c != null && c.itemType === next.action.itemType);
+            if (idx >= 0) {
+              try { game.handleInput(now, 'equipItem', { playerId: player.id, cellIndex: idx }); } catch { /* ignore */ }
+            }
+            break;
+          }
+          case 'unequip':
+            try { game.handleInput(now, 'unequipItem', { playerId: player.id, slot: next.action.slot }); } catch { /* ignore */ }
+            break;
           case 'record_thought':
             player.activity = {
               description: shortThought(next.action.text),

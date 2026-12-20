@@ -1,5 +1,6 @@
 import { ACTIVITIES } from '../constants';
 import type { AgentPerception } from './perception';
+import { EQUIPMENT_SLOTS } from './itemTypes';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
 
@@ -12,6 +13,8 @@ export type AgentAction =
   | { type: 'move'; x: number; y: number }
   | { type: 'pick_up'; itemId: string }
   | { type: 'drop'; itemType: string }
+  | { type: 'equip'; itemType: string }
+  | { type: 'unequip'; slot: string }
   | { type: 'record_thought'; text: string }
   | { type: 'activity'; index: number }
   | { type: 'trade_open'; playerId: string }
@@ -24,6 +27,8 @@ const KNOWN_TYPES: Set<string> = new Set([
   'move',
   'pick_up',
   'drop',
+  'equip',
+  'unequip',
   'record_thought',
   'activity',
   'trade_open',
@@ -135,6 +140,22 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         return { ok: false, error: 'drop.itemType must be a non-empty string' };
       }
       return { ok: true, action: { type: 'drop', itemType: t } };
+    }
+
+    case 'equip': {
+      const t = obj.itemType;
+      if (typeof t !== 'string' || t.length === 0) {
+        return { ok: false, error: 'equip.itemType must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'equip', itemType: t } };
+    }
+
+    case 'unequip': {
+      const slot = obj.slot;
+      if (typeof slot !== 'string' || slot.length === 0) {
+        return { ok: false, error: 'unequip.slot must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'unequip', slot } };
     }
 
     case 'record_thought': {
@@ -330,6 +351,22 @@ export function validateAgentAction(
       const inv = perception.self.inventory;
       if (!inv[action.itemType] || inv[action.itemType] <= 0) {
         return `you don't have ${action.itemType}`;
+      }
+      return undefined;
+    }
+
+    case 'equip': {
+      const inv = perception.self.inventory;
+      if (!inv[action.itemType] || inv[action.itemType] <= 0) {
+        return 'item not in inventory';
+      }
+      return undefined;
+    }
+
+    case 'unequip': {
+      const hasSlot = perception.self.equipment.some((e) => e.slot === action.slot);
+      if (!hasSlot) {
+        return 'slot is empty';
       }
       return undefined;
     }
