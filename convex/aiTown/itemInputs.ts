@@ -10,6 +10,7 @@ import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
+import { plotStage, workDurationMs } from './forage';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -17,6 +18,26 @@ function assertNotCrafting(player: any) {
   if (player.pendingCraft) {
     throw new Error('Вы заняты крафтом');
   }
+  if (player.pendingWork) {
+    throw new Error('Вы заняты');
+  }
+}
+
+function handTool(player: any): string | undefined {
+  return player.equipment?.rightHand ?? player.equipment?.leftHand;
+}
+
+function distToTile(player: any, tileX: number, tileY: number): number {
+  return distance(player.position, { x: tileX + 0.5, y: tileY + 0.5 });
+}
+
+function isPlotOccupied(game: ItemInputsGame, plotId: string): boolean {
+  for (const p of game.world.players.values()) {
+    if (p.pendingWork?.targetId === plotId) {
+      return true;
+    }
+  }
+  return false;
 }
 
 interface ItemInputsGame {
@@ -26,6 +47,8 @@ interface ItemInputsGame {
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
+    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
+    nodes?: Array<{ id: string; kind: string; position: { x: number; y: number }; respawnAt?: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: any) => any;
@@ -789,6 +812,170 @@ export const itemInputs = {
         emoji: '🛠️',
         until: now + Math.max(0, cap.durationMs - cap.progressMs),
       };
+      return null;
+    },
+  },
+
+  plantSeed: {
+    args: {
+      playerId,
+      plotId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; plotId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const plots = game.world.plots ?? [];
+      const plot = plots.find((p) => p.id === args.plotId);
+      if (!plot) {
+        throw new Error('Грядка не найдена');
+      }
+      const d = distToTile(player, plot.x, plot.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      if (isPlotOccupied(game, plot.id)) {
+        throw new Error('Занято');
+      }
+      const stage = plotStage(plot, now);
+      if (stage !== 'empty') {
+        throw new Error('Грядка занята');
+      }
+      const hasSeeds = player.inventory.some((cell: any) => cell?.itemType === 'wheat_seeds');
+      if (!hasSeeds) {
+        throw new Error('Нет семян пшеницы');
+      }
+      removeItemsFromInventory(player.inventory, 'wheat_seeds', 1);
+      const tool = handTool(player);
+      const dur = workDurationMs('plant', tool);
+      player.pendingWork = {
+        kind: 'plant',
+        targetId: plot.id,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = { description: 'Сажает пшеницу', emoji: '🌱', until: now + dur };
+      return null;
+    },
+  },
+
+  waterPlot: {
+    args: {
+      playerId,
+      plotId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; plotId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const plots = game.world.plots ?? [];
+      const plot = plots.find((p) => p.id === args.plotId);
+      if (!plot) {
+        throw new Error('Грядка не найдена');
+      }
+      const d = distToTile(player, plot.x, plot.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      if (isPlotOccupied(game, plot.id)) {
+        throw new Error('Занято');
+      }
+      const stage = plotStage(plot, now);
+      if (stage !== 'planted') {
+        throw new Error('Нечего поливать');
+      }
+      const hasWater = player.inventory.some((cell: any) => cell?.itemType === 'water');
+      if (!hasWater) {
+        throw new Error('Нет воды');
+      }
+      removeItemsFromInventory(player.inventory, 'water', 1);
+      const tool = handTool(player);
+      const dur = workDurationMs('water', tool);
+      player.pendingWork = {
+        kind: 'water',
+        targetId: plot.id,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = { description: 'Поливает грядку', emoji: '💧', until: now + dur };
+      return null;
+    },
+  },
+
+  harvestPlot: {
+    args: {
+      playerId,
+      plotId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; plotId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const plots = game.world.plots ?? [];
+      const plot = plots.find((p) => p.id === args.plotId);
+      if (!plot) {
+        throw new Error('Грядка не найдена');
+      }
+      const d = distToTile(player, plot.x, plot.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      if (isPlotOccupied(game, plot.id)) {
+        throw new Error('Занято');
+      }
+      const stage = plotStage(plot, now);
+      if (stage !== 'ripe') {
+        throw new Error('Урожай ещё не готов');
+      }
+      const tool = handTool(player);
+      const dur = workDurationMs('harvest', tool);
+      player.pendingWork = {
+        kind: 'harvest',
+        targetId: plot.id,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = { description: 'Собирает урожай', emoji: '🌾', until: now + dur };
+      return null;
+    },
+  },
+
+  collectWater: {
+    args: {
+      playerId,
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
+      if (zone?.kind !== 'water') {
+        throw new Error('Нужно быть у воды');
+      }
+      const tool = handTool(player);
+      const dur = workDurationMs('collect_water', tool);
+      player.pendingWork = {
+        kind: 'collect_water',
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = { description: 'Набирает воду', emoji: '💧', until: now + dur };
       return null;
     },
   },

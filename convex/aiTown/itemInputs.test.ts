@@ -3,7 +3,11 @@ import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
 import { getRecipe } from './crafting';
 
-const { pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, openTrade, setTradeOffer, confirmTrade, cancelTrade } = itemInputs;
+const {
+  pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft,
+  openTrade, setTradeOffer, confirmTrade, cancelTrade,
+  plantSeed, waterPlot, harvestPlot, collectWater,
+} = itemInputs;
 
 interface MiniGame {
   world: {
@@ -12,6 +16,8 @@ interface MiniGame {
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
+    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
+    nodes?: Array<{ id: string; kind: string; position: { x: number; y: number }; respawnAt?: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
@@ -50,6 +56,8 @@ function makeGame(
         },
       ],
       trades: [],
+      plots: [{ id: 'plot:0', x: 14, y: 32 }],
+      nodes: [],
     },
     worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
     allocId: () => 'i:99',
