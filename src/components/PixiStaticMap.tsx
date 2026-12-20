@@ -140,6 +140,10 @@ export const PixiStaticMap = PixiComponent('StaticMap', {
 export const PixiOverheadSprites = PixiComponent('OverheadSprites', {
   create: (props: { map: WorldMap; [k: string]: any }) => {
     const container = new PIXI.Container();
+    // Never intercept pointer events: this layer only draws buildings above characters.
+    // (Without this the layer's sprites swallow hit-tests and the shop click area below becomes dead.)
+    container.eventMode = 'none';
+    container.interactiveChildren = false;
     addAnimatedSprites(
       container,
       props.map.animatedSprites.filter((s) => s.layer >= OVERHEAD_LAYER),
