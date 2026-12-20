@@ -73,6 +73,14 @@ describe('AGENT_DECISION_SYSTEM_PROMPT', () => {
     expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/русск|Russian/i);
   });
 
+  it('mentions equip action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"equip"');
+  });
+
+  it('mentions unequip action', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"unequip"');
+  });
+
   it('mentions no internal IDs for record_thought', () => {
     expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/not.*[iI]D|[iI][dD].*not|Do NOT|never.*write|Do\s+not/i);
   });

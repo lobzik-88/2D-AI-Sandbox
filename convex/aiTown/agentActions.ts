@@ -152,8 +152,8 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
 
     case 'unequip': {
       const slot = obj.slot;
-      if (typeof slot !== 'string' || slot.length === 0) {
-        return { ok: false, error: 'unequip.slot must be a non-empty string' };
+      if (typeof slot !== 'string' || !EQUIPMENT_SLOTS.some((s) => s.slot === slot)) {
+        return { ok: false, error: 'unknown equipment slot' };
       }
       return { ok: true, action: { type: 'unequip', slot } };
     }

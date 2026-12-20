@@ -227,6 +227,28 @@ describe('validateAgentAction', () => {
     expect(validateAgentAction({ type: 'move', x: 9, y: 9 }, small)).toBeUndefined();
     expect(validateAgentAction({ type: 'move', x: 10, y: 0 }, small)).toBeDefined();
   });
+
+  it('equip item in inventory → ok', () => {
+    const p = makePerception({ self: { ...makePerception().self, inventory: { hammer: 1 } } });
+    expect(validateAgentAction({ type: 'equip', itemType: 'hammer' }, p)).toBeUndefined();
+  });
+
+  it('equip item not in inventory → rejected', () => {
+    expect(validateAgentAction({ type: 'equip', itemType: 'sword' }, perception)).toBeDefined();
+    expect(validateAgentAction({ type: 'equip', itemType: 'sword' }, perception)).toBe('item not in inventory');
+  });
+
+  it('unequip occupied slot → ok', () => {
+    const p = makePerception({ self: { ...makePerception().self, equipment: [{ slot: 'rightHand', itemType: 'hammer', name: 'Молот', emoji: '🔨' }] } });
+    expect(validateAgentAction({ type: 'unequip', slot: 'rightHand' }, p)).toBeUndefined();
+  });
+
+  it('unequip empty slot → rejected', () => {
+    const p = makePerception({ self: { ...makePerception().self, equipment: [{ slot: 'rightHand', itemType: 'hammer', name: 'Молот', emoji: '🔨' }] } });
+    const reason = validateAgentAction({ type: 'unequip', slot: 'hat' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toBe('slot is empty');
+  });
 });
 
 // ===========================================================================
@@ -350,6 +372,21 @@ describe('parseAgentActions — equip / unequip', () => {
     const result = parseAgentActions(raw);
     expect(result.errors).toEqual([]);
     expect(result.actions).toEqual([{ type: 'unequip', slot: 'rightHand' }]);
+  });
+
+  it('unequip unknown slot → error and empty actions', () => {
+    const raw = JSON.stringify([{ type: 'unequip', slot: 'tail' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors[0]).toContain('unknown equipment slot');
+    expect(result.actions).toEqual([]);
+  });
+
+  it('equip empty itemType → error', () => {
+    const raw = JSON.stringify([{ type: 'equip', itemType: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
   });
 });
 
