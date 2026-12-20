@@ -89,8 +89,10 @@ export default function ShopPopup({
       showcaseSet.add(lot.itemType);
     }
   }
+  // Inventory types: only those THIS shop actually buys are shown (no «Не продаётся» cards).
+  const sellableHere = (t: string) => (t === 'under_crafting' ? def.buys.capsules : sellPrice(t, def.id) !== undefined);
   for (const [t] of inventoryMap) {
-    if (stockOf(shopStock, t) > 0 || owned(t) > 0) {
+    if (sellableHere(t) && (stockOf(shopStock, t) > 0 || owned(t) > 0)) {
       showcaseSet.add(t);
     }
   }

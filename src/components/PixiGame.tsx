@@ -118,8 +118,29 @@ export const PixiGame = (props: {
         }
       }
     };
+    // Hover: show the pointer (hand) cursor over shop buildings, like the old PIXI layer did.
+    const hitShop = (e: PointerEvent): boolean => {
+      const viewport = viewportRef.current;
+      if (!viewport) return false;
+      const rect = view.getBoundingClientRect();
+      const wp = viewport.toWorld(e.clientX - rect.left, e.clientY - rect.top) as { x: number; y: number };
+      return SHOP_DEFS.some((d) => wp.x >= d.hitRect.x1 && wp.x <= d.hitRect.x2 && wp.y >= d.hitRect.y1 && wp.y <= d.hitRect.y2);
+    };
+    const moveHandler = (e: PointerEvent) => {
+      view.style.cursor = hitShop(e) ? 'pointer' : '';
+    };
+    const leaveHandler = () => {
+      view.style.cursor = '';
+    };
     view.addEventListener('pointerdown', handler);
-    return () => view.removeEventListener('pointerdown', handler);
+    view.addEventListener('pointermove', moveHandler);
+    view.addEventListener('pointerleave', leaveHandler);
+    return () => {
+      view.removeEventListener('pointerdown', handler);
+      view.removeEventListener('pointermove', moveHandler);
+      view.removeEventListener('pointerleave', leaveHandler);
+      view.style.cursor = '';
+    };
   }, [pixiApp, props.game.world.objects, props.onShopClick, tileDim]);
 
   return (
