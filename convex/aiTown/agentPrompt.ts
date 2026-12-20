@@ -43,7 +43,11 @@ myTrades — сделки с тобой: партнёр кладёт свою с
 через trade_offer.
 tradeInvites — входящие приглашения обменяться (kind trade) или принять дар (kind gift) от соседей.
 Хочешь — trade_accept (собеседник подойдёт, вы обменяетесь), не хочешь — trade_decline вежливо.
-Пока ты в обмене — ты занят и других действий не совершаешь.
+Пока ты в обмене — ты занят и других действий не совершаешь (статус «Торгуется»).
+Если в myTrades есть сделка, где партнёр уже подтвердил (partnerConfirmed true), а ты согласен с условиями —
+ответь {"type":"trade_confirm","tradeId":"<id>","confirmed":true}: пустая твоя сторона = принимаешь дар.
+Хочешь что-то дать взамен — сначала trade_offer (свой вклад из self.inventory/self.gold), затем trade_confirm true.
+Отказаться — trade_cancel или trade_confirm false. Это твои действия, не жди — решай сам.
 
 Item ids and entity names must come from the snapshot. What is not in the snapshot is not available.
 

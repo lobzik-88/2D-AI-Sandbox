@@ -15,7 +15,7 @@ import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades, pruneInvites, TRADE_DISTANCE, emptyOffer } from './trading';
-import { movePlayer } from './movement';
+import { movePlayer, stopPlayer } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
 import {
@@ -227,6 +227,9 @@ export class Game extends AbstractGame {
               bConfirmed: false,
               created: now,
             };
+            // Both have met: stop walking so nobody wanders off mid-trade.
+            try { stopPlayer(a); } catch { /* ignore */ }
+            try { stopPlayer(b); } catch { /* ignore */ }
             this.world.trades = [...(this.world.trades ?? []), trade as any];
             this.logEvent(now, inv.fromId, 'trade_created', { tradeId: trade.id, aId: inv.fromId, bId: inv.toId });
             continue;

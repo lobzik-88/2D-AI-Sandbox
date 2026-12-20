@@ -19,7 +19,7 @@ import { FunctionArgs } from 'convex/server';
 import { MutationCtx } from '../_generated/server';
 import { distance } from '../util/geometry';
 import { internal } from '../_generated/api';
-import { movePlayer } from './movement';
+import { movePlayer, stopPlayer } from './movement';
 import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
 
 export class Agent {
@@ -68,15 +68,26 @@ export class Agent {
     const conversation = game.world.playerConversation(player);
     const member = conversation?.participants.get(player.id);
 
-    // --- Busy with a trade: do not consume the plan while trading / walking to a trade (R2D-6) ---
+    // --- Busy with a trade (R2D-6 / R2D-10) ---
+    // Walking to an accepted invite: no decisions, just go.
+    // Inside an active trade: the NPC must still be able to think and answer (trade_offer/confirm/cancel),
+    // so decisions are allowed; only trade_* (plus thought/wait) plan actions are executed.
+    const inActiveTrade = (game.world.trades ?? []).some(
+      (t: any) => t.aId === player.id || t.bId === player.id,
+    );
     const busyTrade =
-      (game.world.trades ?? []).some((t: any) => t.aId === player.id || t.bId === player.id) ||
+      inActiveTrade ||
       (game.world.tradeInvites ?? []).some(
         (i: any) => i.acceptedAt != null && (i.fromId === player.id || i.toId === player.id),
       );
-    if (busyTrade) {
+    if (inActiveTrade) {
+      if (player.pathfinding) {
+        stopPlayer(player);
+      }
+      player.activity = { description: 'Торгуется', emoji: '🤝', until: now + 3000 };
+    } else if (busyTrade) {
       if (!(player.activity && player.activity.until > now)) {
-        player.activity = { description: 'Занят обменом', emoji: '🤝', until: now + 3000 };
+        player.activity = { description: 'Идёт на обмен', emoji: '🤝', until: now + 3000 };
       }
       return;
     }
@@ -84,12 +95,17 @@ export class Agent {
     // --- Plan consumption (das-20) ---
     if (!conversation && !this.inProgressOperation) {
       const doingActivityNow = player.activity && player.activity.until > now;
-      if (player.pathfinding || doingActivityNow) {
+      if (player.pathfinding || (doingActivityNow && !inActiveTrade)) {
         return;
       }
       const next = shiftPlan(parseStoredPlan(this.plan));
       if (next) {
         const action = next.action;
+        if (inActiveTrade && !['trade_offer', 'trade_confirm', 'trade_cancel', 'record_thought', 'wait'].includes(action.type)) {
+          // While in a trade, drop everything that is not about the trade.
+          this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
+          return;
+        }
         switch (action.type) {
           case 'wait':
             player.activity = { description: 'ждёт', emoji: '⏳', until: now + action.seconds * 1000 };
@@ -162,7 +178,7 @@ export class Agent {
 
     const recentlyAttemptedInvite =
       this.lastInviteAttempt && now < this.lastInviteAttempt + CONVERSATION_COOLDOWN;
-    const doingActivity = player.activity && player.activity.until > now;
+    const doingActivity = player.activity && player.activity.until > now && !inActiveTrade;
     if (doingActivity && (conversation || player.pathfinding)) {
       player.activity!.until = now;
     }
