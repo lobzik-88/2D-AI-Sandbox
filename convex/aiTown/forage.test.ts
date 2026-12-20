@@ -269,3 +269,104 @@ describe('nodeReady', () => {
     expect(nodeReady({ depletedUntil: 200 }, 100)).toBe(false);
   });
 });
+
+// ── serializedPlot / serializedNode schemas ────────────────────────────────────
+
+import {
+  serializedPlot,
+  serializedNode,
+  SerializedPlot,
+  SerializedNode,
+} from './world';
+import { ObjectType } from 'convex/values';
+
+describe('serializedPlot schema', () => {
+  it('has required fields id, x, y', () => {
+    const obj: SerializedPlot = { id: 'plot:0', x: 14, y: 32 };
+    expect(obj.id).toBe('plot:0');
+    expect(obj.x).toBe(14);
+    expect(obj.y).toBe(32);
+  });
+
+  it('allows optional plantedAt and readyAt', () => {
+    const obj: SerializedPlot = {
+      id: 'plot:1', x: 16, y: 32,
+      plantedAt: Date.now(),
+      readyAt: Date.now() + 120_000,
+    };
+    expect(obj.plantedAt).toBeDefined();
+    expect(obj.readyAt).toBeDefined();
+  });
+
+  it('allows neither optional field', () => {
+    const obj: SerializedPlot = { id: 'plot:2', x: 18, y: 32 };
+    expect(obj.plantedAt).toBeUndefined();
+    expect(obj.readyAt).toBeUndefined();
+  });
+});
+
+describe('serializedNode schema', () => {
+  it('has required fields id, kind, x, y', () => {
+    const obj: SerializedNode = { id: 'node:0', kind: 'bush', x: 23, y: 30 };
+    expect(obj.id).toBe('node:0');
+    expect(obj.kind).toBe('bush');
+    expect(obj.x).toBe(23);
+    expect(obj.y).toBe(30);
+  });
+
+  it('allows optional depletedUntil', () => {
+    const obj: SerializedNode = {
+      id: 'node:1', kind: 'tree', x: 22, y: 36,
+      depletedUntil: Date.now() + 180_000,
+    };
+    expect(obj.depletedUntil).toBeDefined();
+  });
+
+  it('allows no depletedUntil', () => {
+    const obj: SerializedNode = { id: 'node:2', kind: 'rock', x: 24, y: 34 };
+    expect(obj.depletedUntil).toBeUndefined();
+  });
+});
+
+// ── World serialization round-trip (plots + nodes) ────────────────────────────
+
+import { World, serializedWorld, SerializedWorld } from './world';
+
+describe('World serialization (plots + nodes)', () => {
+  it('round-trips plots and nodes through serialize()', () => {
+    const plots: SerializedPlot[] = [
+      { id: 'plot:0', x: 14, y: 32 },
+      { id: 'plot:1', x: 16, y: 32, plantedAt: 100, readyAt: 500 },
+    ];
+    const nodes: SerializedNode[] = [
+      { id: 'node:0', kind: 'bush', x: 23, y: 30 },
+      { id: 'node:1', kind: 'tree', x: 22, y: 36, depletedUntil: 999 },
+    ];
+    const input = {
+      nextId: 42,
+      conversations: [],
+      players: [],
+      agents: [],
+      plots,
+      nodes,
+    } as SerializedWorld;
+    const world = new World(input);
+    expect(world.plots).toEqual(plots);
+    expect(world.nodes).toEqual(nodes);
+    const serialized = world.serialize();
+    expect(serialized.plots).toEqual(plots);
+    expect(serialized.nodes).toEqual(nodes);
+  });
+
+  it('defaults plots and nodes to empty arrays', () => {
+    const input = {
+      nextId: 1,
+      conversations: [],
+      players: [],
+      agents: [],
+    } as SerializedWorld;
+    const world = new World(input);
+    expect(world.plots).toEqual([]);
+    expect(world.nodes).toEqual([]);
+  });
+});
