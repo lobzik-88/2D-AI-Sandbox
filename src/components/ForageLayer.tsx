@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from '@pixi/react';
+import { TextStyle } from 'pixi.js';
 import { plotStage, nodeReady, GROW_MS, type NodeKind } from '../../convex/aiTown/forage.ts';
 import type { ServerGame } from '../hooks/serverGame.ts';
 import type { SerializedPlot, SerializedNode } from '../../convex/aiTown/world.ts';
@@ -214,7 +215,7 @@ export function ForageLayer({
               />
               <Text
                 text={d.text}
-                style={{ fontSize: 11, fill: 0xffffff, fontFamily: 'sans-serif, monospace', align: 'center' }}
+                style={new TextStyle({ fontSize: 11, fill: 0xffffff, fontFamily: 'sans-serif, monospace', align: 'center' })}
                 x={d.spriteX}
                 y={d.spriteY - 22}
                 anchor={0.5}
@@ -224,7 +225,7 @@ export function ForageLayer({
           {/* emoji */}
           <Text
             text={d.emoji}
-            style={{ fontSize: 24 }}
+            style={new TextStyle({ fontSize: 24 })}
             x={d.spriteX}
             y={d.spriteY - 12}
             anchor={0.5}
