@@ -153,3 +153,35 @@ export function pruneTrades(
     return distance(aPos, bPos) <= TRADE_BREAK_DISTANCE;
   });
 }
+
+export type TradeInviteKind = 'trade' | 'gift';
+
+export interface TradeInvite {
+  id: string;
+  fromId: string;
+  toId: string;
+  kind: TradeInviteKind;
+  created: number;
+  acceptedAt?: number;
+}
+
+export const TRADE_INVITE_TTL_MS = 60_000;
+export const TRADE_INVITE_WALK_TTL_MS = 120_000;
+
+export function pruneInvites(invites: TradeInvite[], now: number): TradeInvite[] {
+  return invites.filter((i) =>
+    i.acceptedAt != null
+      ? now - i.acceptedAt < TRADE_INVITE_WALK_TTL_MS
+      : now - i.created < TRADE_INVITE_TTL_MS,
+  );
+}
+
+export function findInviteBetween(
+  invites: TradeInvite[],
+  aId: string,
+  bId: string,
+): TradeInvite | undefined {
+  return invites.find(
+    (i) => (i.fromId === aId && i.toId === bId) || (i.fromId === bId && i.toId === aId),
+  );
+}

@@ -14,7 +14,9 @@ import { Location, locationFields, playerLocation } from './location';
 import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
-import { pruneTrades } from './trading';
+import { pruneTrades, pruneInvites, TRADE_DISTANCE, emptyOffer } from './trading';
+import { movePlayer } from './movement';
+import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
 import {
   AbstractGame,
@@ -204,6 +206,48 @@ export class Game extends AbstractGame {
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);
     this.world.trades = pruneTrades(this.world.trades, positions);
+
+    // Trade invites: expire, walk accepted pairs towards each other, create the trade on meeting.
+    {
+      const invites: any[] = pruneInvites((this.world.tradeInvites ?? []) as any[], now);
+      const nextInvites: any[] = [];
+      for (const inv of invites) {
+        const a = this.world.players.get(inv.fromId as any);
+        const b = this.world.players.get(inv.toId as any);
+        if (!a || !b) continue;
+        if (inv.acceptedAt != null) {
+          if (distance(a.position, b.position) <= TRADE_DISTANCE) {
+            const trade = {
+              id: 'trade:' + now + ':' + Math.random().toString(36).slice(2, 6),
+              aId: inv.fromId,
+              bId: inv.toId,
+              aOffer: emptyOffer(),
+              bOffer: emptyOffer(),
+              aConfirmed: false,
+              bConfirmed: false,
+              created: now,
+            };
+            this.world.trades = [...(this.world.trades ?? []), trade as any];
+            this.logEvent(now, inv.fromId, 'trade_created', { tradeId: trade.id, aId: inv.fromId, bId: inv.toId });
+            continue;
+          }
+          // Retarget whenever the partner has moved a tile away (or we are not walking):
+          // walking to a stale position makes the pair swap sides forever.
+          const targetA = { x: Math.floor(b.position.x), y: Math.floor(b.position.y) };
+          const targetB = { x: Math.floor(a.position.x), y: Math.floor(a.position.y) };
+          const staleA = !a.pathfinding || Math.abs(a.pathfinding.destination.x - targetA.x) >= 1 || Math.abs(a.pathfinding.destination.y - targetA.y) >= 1;
+          const staleB = !b.pathfinding || Math.abs(b.pathfinding.destination.x - targetB.x) >= 1 || Math.abs(b.pathfinding.destination.y - targetB.y) >= 1;
+          try {
+            if (staleA) movePlayer(this, now, a, targetA);
+          } catch { /* try next tick */ }
+          try {
+            if (staleB) movePlayer(this, now, b, targetB);
+          } catch { /* try next tick */ }
+        }
+        nextInvites.push(inv);
+      }
+      this.world.tradeInvites = nextInvites as any;
+    }
 
     for (const player of this.world.players.values()) {
       player.tick(this, now);

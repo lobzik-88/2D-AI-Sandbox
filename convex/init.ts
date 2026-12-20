@@ -62,6 +62,8 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     players: [],
     objects: [{ ...SHOP_STALL }],
     shops: [{ id: 'shop:0', name: 'Лавка', position: SHOP_STALL.position, stock: initialShopStock() }],
+    trades: [],
+    tradeInvites: [],
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,

@@ -128,6 +128,18 @@ export const agentDoSomething = internalAction({
       aConfirmed: v.boolean(),
       bConfirmed: v.boolean(),
     }))),
+    tradeInvites: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          fromId: v.string(),
+          toId: v.string(),
+          kind: v.string(),
+          created: v.number(),
+          acceptedAt: v.optional(v.number()),
+        }),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     const { player, agent } = args;
@@ -163,6 +175,7 @@ export const agentDoSomething = internalAction({
           items: args.items,
           selfId: player.id,
           trades: args.trades ?? [],
+          tradeInvites: args.tradeInvites ?? [],
         });
 
         // Auto-observation: remember newly seen items (das-22)

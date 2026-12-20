@@ -13,6 +13,13 @@ const KNOWN_TYPES = new Set<string>([
   'equip',
   'unequip',
   'record_thought',
+  'activity',
+  'trade_open',
+  'trade_offer',
+  'trade_confirm',
+  'trade_cancel',
+  'trade_accept',
+  'trade_decline',
 ]);
 
 // ---------------------------------------------------------------------------

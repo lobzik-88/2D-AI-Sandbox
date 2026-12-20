@@ -5,7 +5,6 @@ import { api } from '../../convex/_generated/api';
 import { useMutation } from 'convex/react';
 import { getPlayerToken } from '../playerToken';
 import { getItemType } from '../../convex/aiTown/itemTypes';
-import type { InventoryCell } from '../../convex/aiTown/inventory';
 import type { GameId } from '../../convex/aiTown/ids';
 
 interface TradeWindowProps {
@@ -15,10 +14,19 @@ interface TradeWindowProps {
 
 type Offer = { items: Array<{ itemType: string; count: number }>; gold: number };
 
+type Invite = {
+  id: string;
+  fromId: string;
+  toId: string;
+  kind: string;
+  created: number;
+  acceptedAt?: number;
+};
+
 export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   const { world, playerDescriptions } = game;
 
-  // Find the human player and an active trade involving them (plain values, no hooks yet).
+  // Plain values first — no hooks yet.
   const token = getPlayerToken();
   const me = [...world.players.values()].find(
     p => p.human === token && p.human !== undefined,
@@ -30,6 +38,10 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   const myInitial: Offer = trade
     ? (mine === 'a' ? trade.aOffer : trade.bOffer)
     : { items: [], gold: 0 };
+
+  const invites: Invite[] = ((world as any).tradeInvites ?? []) as Invite[];
+  const myIncoming = me ? invites.find(i => i.toId === me.id) : undefined;
+  const myOutgoing = me ? invites.find(i => i.fromId === me.id) : undefined;
 
   // All hooks must run unconditionally, before any early return (React rules of hooks).
   const [myItems, setMyItems] = useState<Record<string, number>>(() => {
@@ -43,10 +55,13 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   const [setErr, setSetErr] = useState<string | null>(null);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
   const [confirmErr, setConfirmErr] = useState<string | null>(null);
+  const [invErr, setInvErr] = useState<string | null>(null);
 
   const setTradeOffer = useMutation(api.world.humanSetTradeOffer);
   const confirmTrade = useMutation(api.world.humanConfirmTrade);
   const cancelTrade = useMutation(api.world.humanCancelTrade);
+  const acceptInvite = useMutation(api.world.humanAcceptTradeInvite);
+  const declineInvite = useMutation(api.world.humanDeclineTradeInvite);
 
   // Reset local offer state when another trade starts.
   useEffect(() => {
@@ -87,6 +102,27 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
     }
   }, [canSetOffer, myOffer, setTradeOffer, worldId, tradeId]);
 
+  const handleGift = useCallback(async () => {
+    if (!tradeId || !canSetOffer) return;
+    try {
+      await setTradeOffer({
+        worldId,
+        tradeId,
+        items: myOffer.items,
+        gold: myOffer.gold,
+        token: getPlayerToken(),
+      });
+      await confirmTrade({
+        worldId,
+        tradeId,
+        token: getPlayerToken(),
+      });
+      setSetErr(null);
+    } catch (e: unknown) {
+      setSetErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [canSetOffer, confirmTrade, myOffer, setTradeOffer, worldId, tradeId]);
+
   const handleConfirm = useCallback(async () => {
     if (!tradeId) return;
     try {
@@ -114,6 +150,27 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
       setCancelErr(e instanceof Error ? e.message : String(e));
     }
   }, [cancelTrade, worldId, tradeId]);
+
+  const activeInviteId = myIncoming?.id ?? myOutgoing?.id;
+  const handleAcceptInvite = useCallback(async () => {
+    if (!activeInviteId) return;
+    try {
+      await acceptInvite({ worldId, inviteId: activeInviteId, token: getPlayerToken() });
+      setInvErr(null);
+    } catch (e: unknown) {
+      setInvErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [acceptInvite, activeInviteId, worldId]);
+
+  const handleDeclineInvite = useCallback(async () => {
+    if (!activeInviteId) return;
+    try {
+      await declineInvite({ worldId, inviteId: activeInviteId, token: getPlayerToken() });
+      setInvErr(null);
+    } catch (e: unknown) {
+      setInvErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [declineInvite, activeInviteId, worldId]);
 
   const inventory = me?.inventory;
   const goldHave = me?.gold;
@@ -144,11 +201,85 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   }, [goldHave]);
 
   // Now safe to bail out — every hook above has already run.
-  if (!me || !trade) return null;
+  if (!me) return null;
+
+  const nameOf = (id: string) =>
+    playerDescriptions.get(id as GameId<'players'>)?.name ?? 'Сосед';
+
+  // 1) Incoming invite (someone invites me).
+  if (!trade && myIncoming) {
+    const fromName = nameOf(myIncoming.fromId);
+    return (
+      <div className="bg-gray-900/90 border border-gray-700 rounded-lg p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-yellow-400">Приглашение</h3>
+          <span className="text-gray-400 text-sm">{fromName}</span>
+        </div>
+        <div className="text-sm text-gray-200">
+          {myIncoming.kind === 'gift'
+            ? `${fromName} хочет подарить тебе подарок`
+            : `${fromName} предлагает обмен`}
+        </div>
+        {myIncoming.acceptedAt != null ? (
+          <div className="text-sm text-gray-300">Идём навстречу…</div>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              className="flex-1 py-2 rounded text-sm font-semibold bg-green-600 hover:bg-green-700 text-white"
+              onClick={handleAcceptInvite}
+            >
+              Принять
+            </button>
+            <button
+              className="flex-1 py-2 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white"
+              onClick={handleDeclineInvite}
+            >
+              Отказаться
+            </button>
+          </div>
+        )}
+        {invErr && <div className="text-amber-400 text-xs">{invErr}</div>}
+      </div>
+    );
+  }
+
+  // 2) Outgoing invite (I invited someone, waiting for the answer).
+  if (!trade && myOutgoing) {
+    const toName = nameOf(myOutgoing.toId);
+    return (
+      <div className="bg-gray-900/90 border border-gray-700 rounded-lg p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-yellow-400">
+            {myOutgoing.kind === 'gift' ? 'Подарок' : 'Обмен'}
+          </h3>
+          <span className="text-gray-400 text-sm">{toName}</span>
+        </div>
+        <div className="text-sm text-gray-200">
+          {myOutgoing.acceptedAt != null
+            ? `Идём навстречу: ${toName}…`
+            : `Ждём ответа: ${toName}…`}
+        </div>
+        <div className="flex gap-2">
+          <button
+            className="flex-1 py-2 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white"
+            onClick={handleDeclineInvite}
+          >
+            Отменить
+          </button>
+        </div>
+        {invErr && <div className="text-amber-400 text-xs">{invErr}</div>}
+      </div>
+    );
+  }
+
+  if (!trade) return null;
 
   const partnerId = trade.aId === me.id ? trade.bId : trade.aId;
-  const partnerName = playerDescriptions.get(partnerId as GameId<'players'>)?.name ?? 'Сосед';
+  const partnerName = nameOf(partnerId);
   const partnerOffer: Offer = mine === 'a' ? trade.bOffer : trade.aOffer;
+  const mySentOffer: Offer = mine === 'a' ? trade.aOffer : trade.bOffer;
+  const mySentNonEmpty = mySentOffer.items.length > 0 || mySentOffer.gold > 0;
+  const partnerHasOffer = partnerOffer.items.length > 0 || partnerOffer.gold > 0;
 
   // Gather unique item types from inventory
   const itemTypesInInv = new Set<string>();
@@ -158,8 +289,8 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
 
   // Status message
   let status: string;
-  if (!canSetOffer && (partnerOffer.items.length > 0 || partnerOffer.gold > 0)) {
-    status = 'Тебе предлагают подарок: подтверди, чтобы принять';
+  if (!canSetOffer && partnerHasOffer) {
+    status = `${partnerName} дарит тебе подарок — прими, чтобы забрать`;
   } else if (mine === 'a' ? trade.bConfirmed : trade.aConfirmed) {
     status = `${partnerName} подтвердил`;
   } else if (mine === 'a' ? trade.aConfirmed : trade.bConfirmed) {
@@ -169,6 +300,8 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   }
 
   const myConfirmed = mine === 'a' ? trade.aConfirmed : trade.bConfirmed;
+  const showConfirm = !myConfirmed && (mySentNonEmpty || partnerHasOffer);
+  const confirmLabel = partnerHasOffer && !mySentNonEmpty ? 'Принять' : 'Подтвердить';
 
   return (
     <div className="bg-gray-900/90 border border-gray-700 rounded-lg p-4 space-y-3">
@@ -233,18 +366,6 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
               <span className="text-gray-500 ml-1">[{me.gold ?? 0}]</span>
             </span>
           </div>
-          <button
-            className={`w-full mt-2 py-1.5 rounded text-sm font-semibold ${
-              canSetOffer
-                ? 'bg-green-600 hover:bg-green-700 text-white'
-                : 'bg-gray-700 text-gray-400 cursor-not-allowed'
-            }`}
-            disabled={!canSetOffer}
-            onClick={handleSetOffer}
-          >
-            Предложить
-          </button>
-          {setErr && <div className="text-amber-400 text-xs">{setErr}</div>}
         </div>
 
         {/* Partner column (read-only) */}
@@ -278,26 +399,53 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
       {/* Status */}
       <div className="text-sm text-gray-300">{status}</div>
 
-      {/* Action buttons */}
+      {/* Contextual confirmation (only when there is something to accept/confirm) */}
+      {showConfirm && (
+        <button
+          className="w-full py-2 rounded text-sm font-semibold bg-yellow-500 hover:bg-yellow-600 text-black"
+          onClick={handleConfirm}
+        >
+          {confirmLabel}
+        </button>
+      )}
+      {myConfirmed && (
+        <div className="w-full py-2 rounded text-sm font-semibold bg-green-600 text-white text-center">
+          ✓ Ты подтвердил
+        </div>
+      )}
+
+      {/* Action buttons: Предложить / Подарить / Отменить */}
       <div className="flex gap-2">
         <button
           className={`flex-1 py-2 rounded text-sm font-semibold ${
-            myConfirmed
-              ? 'bg-green-600 text-white cursor-default'
-              : 'bg-yellow-500 hover:bg-yellow-600 text-black'
+            canSetOffer
+              ? 'bg-green-600 hover:bg-green-700 text-white'
+              : 'bg-gray-700 text-gray-400 cursor-not-allowed'
           }`}
-          disabled={myConfirmed}
-          onClick={handleConfirm}
+          disabled={!canSetOffer}
+          onClick={handleSetOffer}
         >
-          {myConfirmed ? '✓ Подтверждено' : 'Подтвердить'}
+          Предложить
+        </button>
+        <button
+          className={`flex-1 py-2 rounded text-sm font-semibold ${
+            canSetOffer
+              ? 'bg-blue-600 hover:bg-blue-700 text-white'
+              : 'bg-gray-700 text-gray-400 cursor-not-allowed'
+          }`}
+          disabled={!canSetOffer}
+          onClick={handleGift}
+        >
+          Подарить
         </button>
         <button
           className="flex-1 py-2 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white"
           onClick={handleCancel}
         >
-          Отмена
+          Отменить
         </button>
       </div>
+      {setErr && <div className="text-amber-400 text-xs">{setErr}</div>}
       {confirmErr && <div className="text-amber-400 text-xs">{confirmErr}</div>}
       {cancelErr && <div className="text-amber-400 text-xs">{cancelErr}</div>}
     </div>

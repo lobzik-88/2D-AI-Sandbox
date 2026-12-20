@@ -59,6 +59,7 @@ export interface AgentPerception {
     agents: PerceptionAgent[];
   };
   myTrades: PerceptionTrade[];
+  tradeInvites: { id: string; fromId: string; fromName: string; kind: string }[];
 }
 
 export interface WorldItem {
@@ -76,10 +77,11 @@ type PerceptionParams = {
   names?: Record<string, string>;
   visionRadius?: number;
   trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean }>;
+  tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
 };
 
 export function buildPerception(params: PerceptionParams): AgentPerception {
-  const { map, players, items, selfId, names, visionRadius, trades } = params;
+  const { map, players, items, selfId, names, visionRadius, trades, tradeInvites: allInvites } = params;
   const radius = visionRadius ?? AGENT_VISION_RADIUS;
 
   // Find self player
@@ -192,6 +194,21 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  // Incoming trade invites (not yet accepted).
+  const tradeInvites: AgentPerception['tradeInvites'] = [];
+  if (allInvites) {
+    for (const inv of allInvites) {
+      if (inv.toId !== selfId) continue;
+      if (inv.acceptedAt != null) continue;
+      tradeInvites.push({
+        id: inv.id,
+        fromId: inv.fromId,
+        fromName: names?.[inv.fromId] ?? inv.fromId,
+        kind: inv.kind,
+      });
+    }
+  }
+
   return {
     self: {
       id: self.id,
@@ -210,5 +227,6 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       agents: visibleAgents,
     },
     myTrades,
+    tradeInvites,
   };
 }

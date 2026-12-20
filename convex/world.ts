@@ -302,7 +302,12 @@ export const humanExchange = mutation({
 });
 
 export const humanOpenTrade = mutation({
-  args: { worldId: v.id('worlds'), targetId: v.string(), token: v.optional(v.string()) },
+  args: {
+    worldId: v.id('worlds'),
+    targetId: v.string(),
+    kind: v.optional(v.union(v.literal('trade'), v.literal('gift'))),
+    token: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
@@ -310,7 +315,33 @@ export const humanOpenTrade = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    return await insertInput(ctx, args.worldId, 'openTrade', { playerId: human.id, targetId: args.targetId });
+    return await insertInput(ctx, args.worldId, 'openTrade', { playerId: human.id, targetId: args.targetId, kind: args.kind });
+  },
+});
+
+export const humanAcceptTradeInvite = mutation({
+  args: { worldId: v.id('worlds'), inviteId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'acceptTradeInvite', { playerId: human.id, inviteId: args.inviteId });
+  },
+});
+
+export const humanDeclineTradeInvite = mutation({
+  args: { worldId: v.id('worlds'), inviteId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'declineTradeInvite', { playerId: human.id, inviteId: args.inviteId });
   },
 });
 

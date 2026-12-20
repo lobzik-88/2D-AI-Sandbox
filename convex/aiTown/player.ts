@@ -418,7 +418,10 @@ export const playerInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       if (player.pendingCraft) {
-        throw new Error('Вы заняты крафтом');
+        // Movement interrupts crafting: progress is frozen into the capsule, craft can be continued later.
+        bakeCraftProgress(player, now);
+        player.pendingCraft = undefined;
+        player.activity = undefined;
       }
       if (args.destination) {
         if (player.human) {

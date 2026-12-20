@@ -68,6 +68,19 @@ export class Agent {
     const conversation = game.world.playerConversation(player);
     const member = conversation?.participants.get(player.id);
 
+    // --- Busy with a trade: do not consume the plan while trading / walking to a trade (R2D-6) ---
+    const busyTrade =
+      (game.world.trades ?? []).some((t: any) => t.aId === player.id || t.bId === player.id) ||
+      (game.world.tradeInvites ?? []).some(
+        (i: any) => i.acceptedAt != null && (i.fromId === player.id || i.toId === player.id),
+      );
+    if (busyTrade) {
+      if (!(player.activity && player.activity.until > now)) {
+        player.activity = { description: 'Занят обменом', emoji: '🤝', until: now + 3000 };
+      }
+      return;
+    }
+
     // --- Plan consumption (das-20) ---
     if (!conversation && !this.inProgressOperation) {
       const doingActivityNow = player.activity && player.activity.until > now;
@@ -134,6 +147,12 @@ export class Agent {
           case 'trade_cancel':
             try { game.handleInput(now, 'cancelTrade', { playerId: player.id, tradeId: action.tradeId }); } catch { /* ignore */ }
             break;
+          case 'trade_accept':
+            try { game.handleInput(now, 'acceptTradeInvite', { playerId: player.id, inviteId: action.inviteId }); } catch { /* ignore */ }
+            break;
+          case 'trade_decline':
+            try { game.handleInput(now, 'declineTradeInvite', { playerId: player.id, inviteId: action.inviteId }); } catch { /* ignore */ }
+            break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         return;
@@ -166,6 +185,7 @@ export class Agent {
         items: game.world.items,
         players: [...game.world.players.values()].map((p) => p.serialize()),
         trades: game.world.trades,
+        tradeInvites: game.world.tradeInvites ?? [],
       });
       return;
     }

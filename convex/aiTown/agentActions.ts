@@ -20,7 +20,9 @@ export type AgentAction =
   | { type: 'trade_open'; playerId: string }
   | { type: 'trade_offer'; tradeId: string; items: { itemType: string; count: number }[]; gold: number }
   | { type: 'trade_confirm'; tradeId: string; confirmed: boolean }
-  | { type: 'trade_cancel'; tradeId: string };
+  | { type: 'trade_cancel'; tradeId: string }
+  | { type: 'trade_accept'; inviteId: string }
+  | { type: 'trade_decline'; inviteId: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -35,6 +37,8 @@ const KNOWN_TYPES: Set<string> = new Set([
   'trade_offer',
   'trade_confirm',
   'trade_cancel',
+  'trade_accept',
+  'trade_decline',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -243,6 +247,22 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'trade_cancel', tradeId: tid } };
     }
 
+    case 'trade_accept': {
+      const iid = obj.inviteId;
+      if (typeof iid !== 'string' || iid.length === 0) {
+        return { ok: false, error: 'trade_accept.inviteId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'trade_accept', inviteId: iid } };
+    }
+
+    case 'trade_decline': {
+      const iid = obj.inviteId;
+      if (typeof iid !== 'string' || iid.length === 0) {
+        return { ok: false, error: 'trade_decline.inviteId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'trade_decline', inviteId: iid } };
+    }
+
     default: {
       // unreachable
       return { ok: false, error: `unknown action type "${type}"` };
@@ -377,6 +397,23 @@ export function validateAgentAction(
       }
       if (action.text.length > 300) {
         return `record_thought.text must be ≤ 300 chars, got ${action.text.length}`;
+      }
+      return undefined;
+    }
+
+    case 'activity': {
+      const a = ACTIVITIES[action.index];
+      if (!a || a.active === false) {
+        return `activity.index ${action.index} is not an active activity`;
+      }
+      return undefined;
+    }
+
+    case 'trade_accept':
+    case 'trade_decline': {
+      const ids = new Set(perception.tradeInvites.map((i) => i.id));
+      if (!ids.has(action.inviteId)) {
+        return `unknown trade invite "${action.inviteId}"`;
       }
       return undefined;
     }

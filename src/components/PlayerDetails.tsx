@@ -139,12 +139,13 @@ export default function PlayerDetails({
   // const pendingSuffix = (inputName: string) =>
   //   [...inflightInputs.values()].find((i) => i.name === inputName) ? ' opacity-50' : '';
 
-  const onStartTrade = async () => {
+  const onStartTrade = async (kind: 'trade' | 'gift' = 'trade') => {
     if (!humanPlayer || !playerId) return;
     try {
       await openTradeMutation({
         worldId,
         targetId: playerId,
+        kind,
         token: getPlayerToken(),
       });
       setTradeErr(null);
@@ -243,14 +244,24 @@ export default function PlayerDetails({
         </>
       )}
       {!isMe && !playerConversation && (
-        <a
-          className="mt-6 button text-white shadow-solid text-xl cursor-pointer pointer-events-auto"
-          onClick={onStartTrade}
-        >
-          <div className="h-full bg-clay-700 text-center">
-            <span>Обмен</span>
-          </div>
-        </a>
+        <div className="mt-6 flex gap-3">
+          <a
+            className="flex-1 button text-white shadow-solid text-xl cursor-pointer pointer-events-auto"
+            onClick={() => onStartTrade('trade')}
+          >
+            <div className="h-full bg-clay-700 text-center">
+              <span>Обмен</span>
+            </div>
+          </a>
+          <a
+            className="flex-1 button text-white shadow-solid text-xl cursor-pointer pointer-events-auto"
+            onClick={() => onStartTrade('gift')}
+          >
+            <div className="h-full bg-clay-700 text-center">
+              <span>Подарить</span>
+            </div>
+          </a>
+        </div>
       )}
       {tradeErr && <div className="text-amber-400 text-xs mt-1">{tradeErr}</div>}
       {!playerConversation && player.activity && player.activity.until > Date.now() && (

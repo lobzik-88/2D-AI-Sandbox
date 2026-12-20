@@ -27,6 +27,8 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"trade_offer","tradeId":"<id>","items":[{"itemType":"<type>","count":N}],"gold":N}
 - {"type":"trade_confirm","tradeId":"<id>","confirmed":true|false}
 - {"type":"trade_cancel","tradeId":"<id>"}
+- {"type":"trade_accept","inviteId":"<id>"}
+- {"type":"trade_decline","inviteId":"<id>"}
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,
@@ -39,6 +41,9 @@ myTrades — сделки с тобой: партнёр кладёт свою с
 завершает сделку; trade_cancel или trade_confirm false = отказ; пустая твоя сторона = принимаешь дар.
 Ты можешь сам открыть обмен с кем-то рядом (trade_open, playerId из visible.agents) и предложить/подарить
 через trade_offer.
+tradeInvites — входящие приглашения обменяться (kind trade) или принять дар (kind gift) от соседей.
+Хочешь — trade_accept (собеседник подойдёт, вы обменяетесь), не хочешь — trade_decline вежливо.
+Пока ты в обмене — ты занят и других действий не совершаешь.
 
 Item ids and entity names must come from the snapshot. What is not in the snapshot is not available.
 
