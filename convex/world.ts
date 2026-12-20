@@ -534,6 +534,27 @@ export const humanCraft = mutation({
   },
 });
 
+export const humanExperiment = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    items: v.array(v.object({ itemType: v.string(), count: v.number() })),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+
+    return await insertInput(ctx, args.worldId, 'experiment', {
+      playerId: human.id,
+      items: args.items,
+    });
+  },
+});
+
 export const humanSetName = mutation({
   args: { worldId: v.id('worlds'), token: v.optional(v.string()), name: v.string() },
   handler: async (ctx, args) => {

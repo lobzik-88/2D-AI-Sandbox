@@ -12,6 +12,8 @@ import {
   bakeProgress,
   bakeCraftProgress,
   capsuleDataValidator,
+  findRecipeByInputs,
+  EXPERIMENT_CHANCE,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
@@ -522,4 +524,102 @@ describe('no duplication across ALL recipes (start → capsule → finish simula
       expect(fin.some((c) => c != null && c.itemType === 'under_crafting')).toBe(false);
     });
   }
+});
+
+describe('findRecipeByInputs', () => {
+  it('finds hammer_1 recipe with exact inputs { stone: 1, stick: 1 }', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'stone', count: 1 },
+      { itemType: 'stick', count: 1 },
+    ]);
+    expect(recipe?.id).toBe('hammer_1');
+  });
+
+  it('finds hammer_1 recipe with reversed input order', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'stick', count: 1 },
+      { itemType: 'stone', count: 1 },
+    ]);
+    expect(recipe?.id).toBe('hammer_1');
+  });
+
+  it('finds fishing_rod_1 with stick:1 + rope:1', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'rope', count: 1 },
+      { itemType: 'stick', count: 1 },
+    ]);
+    expect(recipe?.id).toBe('fishing_rod_1');
+  });
+
+  it('finds upgrade_hammer with rope:1 (baseItem not in inputs)', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'rope', count: 1 },
+    ]);
+    expect(recipe?.id).toBe('upgrade_hammer');
+  });
+
+  it('returns undefined for extra item', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'stone', count: 1 },
+      { itemType: 'stick', count: 1 },
+      { itemType: 'gem', count: 1 },
+    ]);
+    expect(recipe).toBeUndefined();
+  });
+
+  it('returns undefined for missing item', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'stone', count: 1 },
+      // stick is missing
+    ]);
+    expect(recipe).toBeUndefined();
+  });
+
+  it('returns undefined for wrong item', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'stone', count: 1 },
+      { itemType: 'gem', count: 1 },
+    ]);
+    expect(recipe).toBeUndefined();
+  });
+
+  it('normalizes count > 0 and duplicates', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'stone', count: 1 },
+      { itemType: 'stone', count: 0 }, // dropped
+      { itemType: 'stone', count: -1 }, // dropped
+      { itemType: 'stick', count: 1 },
+    ]);
+    expect(recipe?.id).toBe('hammer_1');
+  });
+
+  it('finds stone_knife_2 with stone:2 + rope:1', () => {
+    const recipe = findRecipeByInputs([
+      { itemType: 'rope', count: 1 },
+      { itemType: 'stone', count: 2 },
+    ]);
+    expect(recipe?.id).toBe('stone_knife_2');
+  });
+
+  it('returns undefined for empty input', () => {
+    const recipe = findRecipeByInputs([]);
+    expect(recipe).toBeUndefined();
+  });
+});
+
+describe('EXPERIMENT_CHANCE', () => {
+  it('has full and upgrade keys', () => {
+    expect(EXPERIMENT_CHANCE).toHaveProperty('full');
+    expect(EXPERIMENT_CHANCE).toHaveProperty('upgrade');
+  });
+
+  it('full is a number between 0 and 1', () => {
+    expect(EXPERIMENT_CHANCE.full).toBeGreaterThanOrEqual(0);
+    expect(EXPERIMENT_CHANCE.full).toBeLessThanOrEqual(1);
+  });
+
+  it('upgrade is a number between 0 and 1', () => {
+    expect(EXPERIMENT_CHANCE.upgrade).toBeGreaterThanOrEqual(0);
+    expect(EXPERIMENT_CHANCE.upgrade).toBeLessThanOrEqual(1);
+  });
 });

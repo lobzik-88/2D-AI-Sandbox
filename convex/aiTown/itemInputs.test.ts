@@ -1,10 +1,10 @@
 import { Player, playerInputs } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
-import { getRecipe } from './crafting';
+import { getRecipe, findRecipeByInputs, EXPERIMENT_CHANCE } from './crafting';
 
 const {
-  pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft,
+  pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
   openTrade, setTradeOffer, confirmTrade, cancelTrade,
   plantSeed, waterPlot, harvestPlot, collectWater, gatherNode, fish,
 } = itemInputs;
@@ -1023,5 +1023,216 @@ describe('moveTo — pendingWork guard', () => {
         destination: { x: 15, y: 33 },
       }),
     ).toThrow('Вы заняты');
+  });
+});
+
+// ── Crafting: knownRecipe check ────────────────────────────────────────────────────────────
+
+describe('craft — knownRecipe check', () => {
+  function makeCraftGame(knownRecipeId?: string): MiniGame {
+    const player = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 2, y: 2 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      gold: 0,
+      knownRecipes: knownRecipeId ? [knownRecipeId] : [],
+      activity: undefined,
+    });
+    const players = new Map();
+    players.set(player.id, player);
+    return {
+      world: {
+        players,
+        items: [],
+        objects: [],
+        shops: [{ id: 'shop:0', stock: [{ itemType: 'stick', count: 10 }, { itemType: 'stone', count: 10 }] }],
+        trades: [],
+        plots: [{ id: 'plot:0', x: 14, y: 32 }],
+        nodes: [],
+      },
+      worldMap: { getZoneAt: () => ({ kind: 'shop' }) },
+      allocId: () => 'i:99',
+    };
+  }
+
+  it('throws "Рецепт неизвестен" when player does not know the recipe', () => {
+    const game = makeCraftGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stick', 1);
+    fillCell(player, 1, 'stone', 1);
+    expect(() => craft.handler(game, 0, { playerId: 'p:1', recipeId: 'hammer_1' }))
+      .toThrow('Рецепт неизвестен');
+  });
+
+  it('works when player knows the recipe (in knownRecipes)', () => {
+    const game = makeCraftGame('hammer_1');
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stick', 1);
+    fillCell(player, 1, 'stone', 1);
+    // Should not throw — player knows the recipe
+    expect(() => craft.handler(game, 0, { playerId: 'p:1', recipeId: 'hammer_1' })).not.toThrow();
+    // Player should have a capsule in inventory
+    expect(player.inventory[0]).not.toBeNull();
+    expect((player.inventory[0] as any).capsule?.recipeId).toBe('hammer_1');
+  });
+
+  it('continuing a capsule does NOT check knownRecipe — any player can finish', () => {
+    const game = makeCraftGame(); // does NOT know hammer_1
+    const player = game.world.players.get('p:1')!;
+    // Put an existing capsule in cell 0
+    player.inventory[0] = {
+      itemType: CAPSULE_ITEM_TYPE,
+      count: 1,
+      capsule: { recipeId: 'hammer_1', progressMs: 400, durationMs: 500, materials: [] },
+    };
+    // Continuing should work without knownRecipe check
+    expect(() => craft.handler(game, 0, { playerId: 'p:1', recipeId: 'hammer_1' })).not.toThrow();
+  });
+});
+
+// ── experiment input ───────────────────────────────────────────────────────────────────────
+
+describe('experiment', () => {
+  function makeExperimentGame(playerPos?: { x: number; y: number }): MiniGame {
+    const player = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: playerPos ?? { x: 2, y: 2 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      gold: 0,
+      knownRecipes: [],
+      activity: undefined,
+    });
+    const players = new Map();
+    players.set(player.id, player);
+    return {
+      world: {
+        players,
+        items: [],
+        objects: [],
+        shops: [],
+        trades: [],
+        plots: [{ id: 'plot:0', x: 14, y: 32 }],
+        nodes: [],
+      },
+      worldMap: { getZoneAt: () => ({ kind: 'shop' }) },
+      allocId: () => 'i:99',
+    };
+  }
+
+  it('throws "Вы заняты крафтом" when player has pending work', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    player.pendingWork = { kind: 'gather', targetId: 'node:0', tool: undefined, startedAt: 0, until: 99999 };
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }] }))
+      .toThrow('Вы заняты крафтом');
+  });
+
+  it('throws "Некорректные материалы" for empty items array', () => {
+    const game = makeExperimentGame();
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [] }))
+      .toThrow('Некорректные материалы');
+  });
+
+  it('throws "Некорректные материалы" for count ≤ 0', () => {
+    const game = makeExperimentGame();
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 0 }] }))
+      .toThrow('Некорректные материалы');
+  });
+
+  it('throws "Некорректные материалы" for non-integer count', () => {
+    const game = makeExperimentGame();
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1.5 }] }))
+      .toThrow('Некорректные материалы');
+  });
+
+  it('throws "Из этого ничего не выходит" for items that do not match any recipe', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'gem', 1);
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'gem', count: 1 }] }))
+      .toThrow('Из этого ничего не выходит');
+  });
+
+  it('throws "Не хватает материалов" when player does not have enough items', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    // Player has 1 stick but recipe needs 1 stone + 1 stick
+    fillCell(player, 0, 'stick', 1);
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] }))
+      .toThrow('Не хватает материалов');
+  });
+
+  it('succeeds with Math.random() < chance: items consumed, output added, recipe known, activity', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    // Spy on Math.random to force success
+    const spy = jest.spyOn(global.Math, 'random').mockReturnValue(0.1);
+    const now = 1000000;
+    const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
+    expect(result).toBeNull();
+    // Items consumed
+    expect(hasItemInGrid(player, 'stone', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
+    // Output added
+    expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
+    // Recipe known
+    expect(player.knownRecipes).toContain('hammer_1');
+    // Activity set
+    expect(player.activity?.description).toContain('Получилось!');
+    expect(player.activity?.description).toContain('hammer');
+    expect(player.activity?.emoji).toBe('✨');
+    expect(player.activity?.until).toBe(now + 5000);
+    spy.mockRestore();
+  });
+
+  it('fails with Math.random() >= chance: items untouched, no recipe known, activity', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    // Spy on Math.random to force failure
+    const spy = jest.spyOn(global.Math, 'random').mockReturnValue(0.9);
+    const now = 1000000;
+    const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
+    expect(result).toBeNull();
+    // Items NOT consumed
+    expect(hasItemInGrid(player, 'stone', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
+    // Recipe NOT known
+    expect(player.knownRecipes).toHaveLength(0);
+    // Activity set to failure
+    expect(player.activity?.description).toBe('Ничего не вышло…');
+    expect(player.activity?.emoji).toBe('💨');
+    expect(player.activity?.until).toBe(now + 4000);
+    spy.mockRestore();
+  });
+
+  it('returns "Нет места в инвентаре" and does not consume items when inventory is full', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    // Fill all inventory cells
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      fillCell(player, i, 'bread', 10);
+    }
+    fillCell(player, INVENTORY_SIZE - 1, 'bread', 1); // leave 9 spots (stack limit 10)
+    // But experiment consumes stone+stick (2 cells used), output needs 1 cell
+    // Let's fill everything completely
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      fillCell(player, i, 'bread', 10);
+    }
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    const spy = jest.spyOn(global.Math, 'random').mockReturnValue(0.1);
+    const result = experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
+    // Items should still be there (not consumed because output couldn't be added)
+    expect(hasItemInGrid(player, 'stone', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
+    spy.mockRestore();
   });
 });
