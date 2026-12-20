@@ -142,6 +142,7 @@ export class Agent {
         map: game.worldMap.serialize(),
         items: game.world.items,
         players: [...game.world.players.values()].map((p) => p.serialize()),
+        trades: game.world.trades,
       });
       return;
     }

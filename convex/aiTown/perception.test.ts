@@ -1,4 +1,4 @@
-import { buildPerception, AGENT_VISION_RADIUS, type AgentPerception, type PerceptionItem, type PerceptionAgent } from './perception';
+import { buildPerception, AGENT_VISION_RADIUS, type AgentPerception, type PerceptionItem, type PerceptionAgent, type PerceptionTrade } from './perception';
 import { WorldMap } from './worldMap';
 import { Player } from './player';
 import { ZONES } from '../../data/zones';
@@ -170,5 +170,74 @@ describe('perception', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.map.width).toBe(60);
     expect(result.map.height).toBe(40);
+  });
+
+  it('returns myTrades: [] when trades is not provided', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    expect(result.myTrades).toEqual([]);
+  });
+
+  it('builds myTrades for self as aId side', () => {
+    const tradeId = 't:1';
+    const trades = [{
+      id: tradeId,
+      aId: 'p:2',
+      bId: 'p:3',
+      aOffer: { items: [{ itemType: 'apple', count: 5 }], gold: 20 },
+      bOffer: { items: [{ itemType: 'coin', count: 3 }], gold: 10 },
+      aConfirmed: true,
+      bConfirmed: false,
+    }];
+    const result = buildPerception({ map, players, items, selfId: 'p:2', names, trades });
+    expect(result.myTrades.length).toBe(1);
+    const trade = result.myTrades[0] as PerceptionTrade;
+    expect(trade.id).toBe(tradeId);
+    expect(trade.partnerId).toBe('p:3');
+    expect(trade.partnerName).toBe('Борис');
+    expect(trade.myItems).toEqual([{ itemType: 'apple', count: 5 }]);
+    expect(trade.myGold).toBe(20);
+    expect(trade.myConfirmed).toBe(true);
+    expect(trade.partnerItems).toEqual([{ itemType: 'coin', count: 3 }]);
+    expect(trade.partnerGold).toBe(10);
+    expect(trade.partnerConfirmed).toBe(false);
+  });
+
+  it('builds myTrades for self as bId side (mirrored)', () => {
+    const tradeId = 't:2';
+    const trades = [{
+      id: tradeId,
+      aId: 'p:3',
+      bId: 'p:2',
+      aOffer: { items: [{ itemType: 'coin', count: 3 }], gold: 10 },
+      bOffer: { items: [{ itemType: 'apple', count: 5 }], gold: 20 },
+      aConfirmed: false,
+      bConfirmed: true,
+    }];
+    const result = buildPerception({ map, players, items, selfId: 'p:2', names, trades });
+    expect(result.myTrades.length).toBe(1);
+    const trade = result.myTrades[0] as PerceptionTrade;
+    expect(trade.id).toBe(tradeId);
+    expect(trade.partnerId).toBe('p:3');
+    expect(trade.partnerName).toBe('Борис');
+    expect(trade.myItems).toEqual([{ itemType: 'apple', count: 5 }]);
+    expect(trade.myGold).toBe(20);
+    expect(trade.myConfirmed).toBe(true);
+    expect(trade.partnerItems).toEqual([{ itemType: 'coin', count: 3 }]);
+    expect(trade.partnerGold).toBe(10);
+    expect(trade.partnerConfirmed).toBe(false);
+  });
+
+  it('excludes trades where self is not involved', () => {
+    const trades = [{
+      id: 't:3',
+      aId: 'p:3',
+      bId: 'p:4',
+      aOffer: { items: [], gold: 0 },
+      bOffer: { items: [], gold: 0 },
+      aConfirmed: true,
+      bConfirmed: true,
+    }];
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names, trades });
+    expect(result.myTrades.length).toBe(0);
   });
 });

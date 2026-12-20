@@ -112,6 +112,21 @@ export const agentDoSomething = internalAction({
     operationId: v.string(),
     items: v.array(v.object(serializedWorldItem)),
     players: v.array(v.object(serializedPlayer)),
+    trades: v.optional(v.array(v.object({
+      id: v.string(),
+      aId: v.string(),
+      bId: v.string(),
+      aOffer: v.object({
+        items: v.array(v.object({ itemType: v.string(), count: v.number() })),
+        gold: v.number(),
+      }),
+      bOffer: v.object({
+        items: v.array(v.object({ itemType: v.string(), count: v.number() })),
+        gold: v.number(),
+      }),
+      aConfirmed: v.boolean(),
+      bConfirmed: v.boolean(),
+    }))),
   },
   handler: async (ctx, args) => {
     const { player, agent } = args;
@@ -146,6 +161,7 @@ export const agentDoSomething = internalAction({
           players,
           items: args.items,
           selfId: player.id,
+          trades: args.trades ?? [],
         });
 
         // Auto-observation: remember newly seen items (das-22)
