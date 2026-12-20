@@ -307,6 +307,24 @@ export class Agent {
           case 'craft':
             try { game.handleInput(now, 'craft', { playerId: player.id, recipeId: action.recipeId }); } catch { /* no capsule / busy */ }
             break;
+          case 'plant_seed':
+            try { game.handleInput(now, 'plantSeed', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }
+            break;
+          case 'water_plot':
+            try { game.handleInput(now, 'waterPlot', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }
+            break;
+          case 'harvest_plot':
+            try { game.handleInput(now, 'harvestPlot', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }
+            break;
+          case 'gather_node':
+            try { game.handleInput(now, 'gatherNode', { playerId: player.id, nodeId: action.nodeId }); } catch { /* ignore */ }
+            break;
+          case 'fish':
+            try { game.handleInput(now, 'fish', { playerId: player.id }); } catch { /* ignore */ }
+            break;
+          case 'collect_water':
+            try { game.handleInput(now, 'collectWater', { playerId: player.id }); } catch { /* ignore */ }
+            break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         if (!this.plan) this.planUrgent = false;

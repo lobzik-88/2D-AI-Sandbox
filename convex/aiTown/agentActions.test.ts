@@ -626,3 +626,238 @@ describe('craft action (finish a capsule)', () => {
     expect(validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p)).toBeUndefined();
   });
 });
+
+// ===========================================================================
+// parseAgentActions — harvest/gather types
+// ===========================================================================
+
+describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_node / fish / collect_water', () => {
+  it('plant_seed ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'plant_seed', plotId: 'plot:0' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'plant_seed', plotId: 'plot:0' }]);
+  });
+
+  it('water_plot ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'water_plot', plotId: 'plot:0' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'water_plot', plotId: 'plot:0' }]);
+  });
+
+  it('harvest_plot ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'harvest_plot', plotId: 'plot:0' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'harvest_plot', plotId: 'plot:0' }]);
+  });
+
+  it('gather_node ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'gather_node', nodeId: 'node:0' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'gather_node', nodeId: 'node:0' }]);
+  });
+
+  it('fish ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'fish' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'fish' }]);
+  });
+
+  it('collect_water ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'collect_water' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'collect_water' }]);
+  });
+
+  it('plant_seed empty plotId → error', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'plant_seed', plotId: '' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('plotId must be a non-empty string');
+  });
+
+  it('plant_seed missing plotId → error', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'plant_seed' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('plotId must be a non-empty string');
+  });
+
+  it('water_plot empty plotId → error', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'water_plot', plotId: '' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('plotId must be a non-empty string');
+  });
+
+  it('harvest_plot empty plotId → error', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'harvest_plot', plotId: '' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('plotId must be a non-empty string');
+  });
+
+  it('gather_node empty nodeId → error', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'gather_node', nodeId: '' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('nodeId must be a non-empty string');
+  });
+
+  it('gather_node missing nodeId → error', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'gather_node' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.join(' ')).toContain('nodeId must be a non-empty string');
+  });
+
+  // Validation
+  it('validate: plant_seed on empty plot → ok', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty' }],
+        nodes: [],
+      },
+    });
+    expect(validateAgentAction({ type: 'plant_seed', plotId: 'plot:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: plant_seed on planted plot → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'planted' }],
+        nodes: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'plant_seed', plotId: 'plot:0' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('plot is not free');
+  });
+
+  it('validate: plant_seed on ripe plot → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'ripe' }],
+        nodes: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'plant_seed', plotId: 'plot:0' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('plot is not free');
+  });
+
+  it('validate: water_plot on planted plot → ok', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'planted' }],
+        nodes: [],
+      },
+    });
+    expect(validateAgentAction({ type: 'water_plot', plotId: 'plot:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: water_plot on empty plot → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty' }],
+        nodes: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'water_plot', plotId: 'plot:0' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('plot is not planted');
+  });
+
+  it('validate: harvest_plot on ripe plot → ok', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'ripe' }],
+        nodes: [],
+      },
+    });
+    expect(validateAgentAction({ type: 'harvest_plot', plotId: 'plot:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: harvest_plot on growing plot → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'growing' }],
+        nodes: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'harvest_plot', plotId: 'plot:0' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('plot is not ripe');
+  });
+
+  it('validate: harvest_plot on empty plot → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty' }],
+        nodes: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'harvest_plot', plotId: 'plot:0' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('plot is not ripe');
+  });
+
+  it('validate: gather_node on ready node → ok', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [],
+        nodes: [{ id: 'node:0', kind: 'tree', x: 10, y: 10, ready: true }],
+      },
+    });
+    expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: gather_node on depleted node → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [],
+        nodes: [{ id: 'node:0', kind: 'tree', x: 10, y: 10, ready: false }],
+      },
+    });
+    const reason = validateAgentAction({ type: 'gather_node', nodeId: 'node:0' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('node is depleted');
+  });
+
+  it('validate: plant_seed with unknown plotId → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:1', x: 10, y: 10, stage: 'empty' }],
+        nodes: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'plant_seed', plotId: 'plot:999' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('no such plot nearby');
+  });
+
+  it('validate: gather_node with unknown nodeId → rejected', () => {
+    const p = makePerception({
+      visible: {
+        items: [], agents: [],
+        plots: [],
+        nodes: [{ id: 'node:1', kind: 'tree', x: 10, y: 10, ready: true }],
+      },
+    });
+    const reason = validateAgentAction({ type: 'gather_node', nodeId: 'node:999' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('no such node nearby');
+  });
+
+  it('validate: fish → always ok (no perception check)', () => {
+    expect(validateAgentAction({ type: 'fish' }, makePerception())).toBeUndefined();
+  });
+
+  it('validate: collect_water → always ok (no perception check)', () => {
+    expect(validateAgentAction({ type: 'collect_water' }, makePerception())).toBeUndefined();
+  });
+});

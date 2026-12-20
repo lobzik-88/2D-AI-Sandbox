@@ -35,6 +35,12 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"trade_decline","inviteId":"<id>"}
 - {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty ПОЛОЖИТЕЛЬНОЕ, напр. {"itemType":"bread","qty":1}) или продать (qty ОТРИЦАТЕЛЬНОЕ, напр. {"itemType":"gem","qty":-1}) в лавке или таверне; только когда ты в зоне kind shop (лавка — ветки/верёвки/камни/семена; таверна — пироги/яблоки/мука/рыба/хлеб; покупают инструменты, заготовки, гемы; лавка ещё одежду)
 - {"type":"craft","recipeId":"<id>"} — доделать заготовку из своего инвентаря (self.capsules: recipeId, name, progressPct)
+- {"type":"plant_seed","plotId":"<id>"} — посадить семечко на пустую грядку (только empty stage, plot id из visible.plots)
+- {"type":"water_plot","plotId":"<id>"} — полить посаженную грядку (planted stage, plot id из visible.plots)
+- {"type":"harvest_plot","plotId":"<id>"} — собрать урожай с созревшей грядки (ripe stage, plot id из visible.plots)
+- {"type":"gather_node","nodeId":"<id>"} — собрать ресурс с узла (только ready===true, node id из visible.nodes)
+- {"type":"fish"} — рыбачить (только когда ты у пруда)
+- {"type":"collect_water"} — набрать воды (только когда ты у пруда)
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,
