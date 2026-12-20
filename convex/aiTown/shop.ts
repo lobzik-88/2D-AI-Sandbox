@@ -32,11 +32,16 @@ export interface ShopLot {
 }
 
 export const SHOP_ASSORTMENT: ShopLot[] = [
-  // Owner rule 20.12: the stall sells ONLY base resources (sticks, stones, rope) and clothes —
-  // food, seeds and tools are crafted/gathered, not bought.
+  // Owner rule 20.12: base resources (sticks, stones, rope) + seeds + food + clothes.
+  // Stone is deliberately pricey (50) so NPCs can spend their gems/gold properly.
   { itemType: 'stick', buyPrice: 2 },
-  { itemType: 'stone', buyPrice: 2 },
+  { itemType: 'stone', buyPrice: 50 },
   { itemType: 'rope', buyPrice: 6 },
+  { itemType: 'seeds', buyPrice: 4 },
+  { itemType: 'bread', buyPrice: 6 },
+  { itemType: 'apple', buyPrice: 4 },
+  { itemType: 'pie', buyPrice: 12 },
+  { itemType: 'fish', buyPrice: 8 },
   { itemType: 'hat', buyPrice: 10 },
   { itemType: 'outfit', buyPrice: 16 },
   { itemType: 'sandals', buyPrice: 8 },
@@ -52,9 +57,14 @@ export function buyPrice(itemType: string): number | undefined {
 }
 
 export const SHOP_INITIAL_STOCK: Record<string, number> = {
-  stick: 40,
-  stone: 40,
-  rope: 30,
+  stick: 50,
+  stone: 50,
+  rope: 50,
+  seeds: 50,
+  bread: 10,
+  apple: 10,
+  pie: 10,
+  fish: 10,
   hat: 10,
   outfit: 10,
   sandals: 10,

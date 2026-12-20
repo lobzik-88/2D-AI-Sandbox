@@ -31,6 +31,7 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"trade_cancel","tradeId":"<id>"}
 - {"type":"trade_accept","inviteId":"<id>"}
 - {"type":"trade_decline","inviteId":"<id>"}
+- {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty>0) или продать (qty<0) в лавке (только когда ты в зоне shop)
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,
@@ -46,6 +47,9 @@ myTrades — сделки с тобой: партнёр кладёт свою с
 Предложить/подарить — через trade_offer.
 tradeInvites — входящие приглашения обменяться (kind trade) или принять дар (kind gift) от соседей.
 Хочешь — trade_accept (собеседник подойдёт, вы обменяетесь), не хочешь — trade_decline вежливо.
+Лавка (snapshot.shops): там продаются базовые ресурсы (ветки, камень, верёвка), семена, еда и одежда —
+цены и остаток в shops[].items[] (buyPrice/stock). Лишнее можно продать (qty<0): платят стоимость предмета.
+Чтобы купить/продать: сначала move в зону «Лавка» (landmarks, kind shop, bounds), затем действие shop.
 Пока ты в обмене — ты занят и других действий не совершаешь (статус «Торгуется»).
 Отвечая на приглашение, копируй inviteId ТОЧНО из tradeInvites[].id (вид "tinv:<числа>:<буквы>") —
 не выдумывай id и не подставляй вместо него playerId.

@@ -141,6 +141,16 @@ export const agentDoSomething = internalAction({
         }),
       ),
     ),
+    shops: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          name: v.string(),
+          position: v.object({ x: v.number(), y: v.number() }),
+          stock: v.array(v.object({ itemType: v.string(), count: v.number() })),
+        }),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     const { player, agent } = args;
@@ -182,6 +192,7 @@ export const agentDoSomething = internalAction({
           selfId: player.id,
           trades: args.trades ?? [],
           tradeInvites: args.tradeInvites ?? [],
+          shops: args.shops ?? [],
         });
 
         // Auto-observation: remember newly seen items (das-22)

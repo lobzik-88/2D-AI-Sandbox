@@ -38,15 +38,15 @@ describe('shop location', () => {
   });
 });
 
-describe('assortment (owner rule: base resources + clothes only)', () => {
-  it('sells exactly stick, stone, rope and clothes', () => {
+describe('assortment (owner rule 20.12: base resources + seeds + food + clothes)', () => {
+  it('sells exactly base resources, seeds, food and clothes', () => {
     expect(SHOP_ASSORTMENT.map((l) => l.itemType).sort()).toEqual(
-      ['hat', 'mittens', 'outfit', 'rope', 'sandals', 'stick', 'stone'].sort(),
+      ['apple', 'bread', 'fish', 'hat', 'mittens', 'outfit', 'pie', 'rope', 'sandals', 'seeds', 'stick', 'stone'].sort(),
     );
   });
 
-  it('does NOT sell food, seeds, tools, compass or treasures', () => {
-    for (const id of ['seeds', 'bread', 'pie', 'hammer_1', 'hammer_2', 'hoe_1', 'hoe_2', 'fishing_rod_1', 'fishing_rod_2', 'stone_knife_1', 'stone_knife_2', 'compass', 'apple', 'fish', 'flower', 'book', 'gem', 'coin']) {
+  it('does NOT sell tools, compass, treasures or misc materials', () => {
+    for (const id of ['hammer_1', 'hammer_2', 'hoe_1', 'hoe_2', 'fishing_rod_1', 'fishing_rod_2', 'stone_knife_1', 'stone_knife_2', 'compass', 'flower', 'book', 'gem', 'coin']) {
       expect(buyPrice(id)).toBeUndefined();
     }
   });
@@ -65,8 +65,12 @@ describe('buyPrice', () => {
     expect(buyPrice('hat')).toBe(10);
   });
 
-  it('seeds → undefined (not sold anymore)', () => {
-    expect(buyPrice('seeds')).toBeUndefined();
+  it('seeds → 4', () => {
+    expect(buyPrice('seeds')).toBe(4);
+  });
+
+  it('stone → 50 (owner rule: pricey stone)', () => {
+    expect(buyPrice('stone')).toBe(50);
   });
 
   it('gem → undefined', () => {
@@ -83,10 +87,14 @@ describe('buyPrice', () => {
 });
 
 describe('SHOP_ASSORTMENT price rule', () => {
-  it.each(SHOP_ASSORTMENT)('buyPrice($itemType) === 2 * value', ({ itemType }) => {
+  it.each(SHOP_ASSORTMENT.filter((l) => l.itemType !== 'stone'))('buyPrice($itemType) === 2 * value', ({ itemType }) => {
     const info = getItemType(itemType);
     expect(info).toBeDefined();
     expect(buyPrice(itemType)).toBe(2 * info!.value);
+  });
+
+  it('stone is the single exception: 50 flat', () => {
+    expect(buyPrice('stone')).toBe(50);
   });
 });
 
@@ -136,15 +144,26 @@ describe('exchangeItems', () => {
     }
   });
 
-  it('duplicate lines are summed: [{stone,1},{stone,1}] → stone×2', () => {
+  it('duplicate lines are summed: [{stick,1},{stick,1}] → stick×2', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 20, [{ itemType: 'stone', qty: 1 }, { itemType: 'stone', qty: 1 }], AMPLE_STOCK);
+    const result = exchangeItems(inv, 20, [{ itemType: 'stick', qty: 1 }, { itemType: 'stick', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.gold).toBe(16);
       expect(result.paid).toBe(4);
-      expect(result.inventory[0]).toEqual({ itemType: 'stone', count: 2 });
+      expect(result.inventory[0]).toEqual({ itemType: 'stick', count: 2 });
+    }
+  });
+
+  it('buy 1 stone costs 50: gold 100 → 50', () => {
+    const inv = emptyInventory();
+    const result = exchangeItems(inv, 100, [{ itemType: 'stone', qty: 1 }], AMPLE_STOCK);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.gold).toBe(50);
+      expect(result.paid).toBe(50);
     }
   });
 
@@ -198,9 +217,9 @@ describe('exchangeItems', () => {
     }
   });
 
-  it('buy "seeds" (no longer sold) → "Нет в продаже"', () => {
+  it('buying a non-sold item ("flower") → "Нет в продаже"', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 20, [{ itemType: 'seeds', qty: 1 }], AMPLE_STOCK);
+    const result = exchangeItems(inv, 20, [{ itemType: 'flower', qty: 1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -497,9 +516,11 @@ describe('stockOf', () => {
 
   it('returns correct count for present itemType', () => {
     const stock = initialShopStock();
-    expect(stockOf(stock, 'stick')).toBe(40);
-    expect(stockOf(stock, 'stone')).toBe(40);
-    expect(stockOf(stock, 'rope')).toBe(30);
+    expect(stockOf(stock, 'stick')).toBe(50);
+    expect(stockOf(stock, 'stone')).toBe(50);
+    expect(stockOf(stock, 'rope')).toBe(50);
+    expect(stockOf(stock, 'seeds')).toBe(50);
+    expect(stockOf(stock, 'bread')).toBe(10);
     expect(stockOf(stock, 'hat')).toBe(10);
   });
 });

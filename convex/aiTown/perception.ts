@@ -3,6 +3,7 @@ import type { WorldMap } from './worldMap';
 import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
 import type { Zone } from '../../data/zones';
+import { buyPrice } from './shop';
 
 export const AGENT_VISION_RADIUS = 12;
 
@@ -62,6 +63,13 @@ export interface AgentPerception {
   };
   myTrades: PerceptionTrade[];
   tradeInvites: { id: string; fromId: string; fromName: string; kind: string }[];
+  // Public stall info: what is sold, at what price and how much is left.
+  shops: {
+    id: string;
+    name: string;
+    position: { x: number; y: number };
+    items: { itemType: string; name: string; emoji: string; buyPrice: number; stock: number }[];
+  }[];
 }
 
 export interface WorldItem {
@@ -80,6 +88,12 @@ type PerceptionParams = {
   visionRadius?: number;
   trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean }>;
   tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
+  shops?: Array<{
+    id: string;
+    name: string;
+    position: { x: number; y: number };
+    stock: { itemType: string; count: number }[];
+  }>;
 };
 
 export function buildPerception(params: PerceptionParams): AgentPerception {
@@ -220,6 +234,26 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  const shops: AgentPerception['shops'] = [];
+  for (const sh of params.shops ?? []) {
+    const items: AgentPerception['shops'][number]['items'] = [];
+    for (const st of sh.stock) {
+      const price = buyPrice(st.itemType);
+      if (price === undefined) {
+        continue;
+      }
+      const info = getItemType(st.itemType);
+      items.push({
+        itemType: st.itemType,
+        name: info?.name ?? st.itemType,
+        emoji: info?.emoji ?? '?',
+        buyPrice: price,
+        stock: st.count,
+      });
+    }
+    shops.push({ id: sh.id, name: sh.name, position: sh.position, items });
+  }
+
   return {
     self: {
       id: self.id,
@@ -240,5 +274,6 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     },
     myTrades,
     tradeInvites,
+    shops,
   };
 }

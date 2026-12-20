@@ -180,6 +180,9 @@ export class Agent {
           case 'trade_decline':
             try { game.handleInput(now, 'declineTradeInvite', { playerId: player.id, inviteId: action.inviteId }); } catch { /* ignore */ }
             break;
+          case 'shop':
+            try { game.handleInput(now, 'exchange', { playerId: player.id, lines: action.lines }); } catch { /* not in shop zone / bad line */ }
+            break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         return;
@@ -222,6 +225,7 @@ export class Agent {
         players: [...game.world.players.values()].map((p) => p.serialize()),
         trades: game.world.trades,
         tradeInvites: game.world.tradeInvites ?? [],
+        shops: game.world.shops ?? [],
       });
       return;
     }

@@ -22,7 +22,8 @@ export type AgentAction =
   | { type: 'trade_confirm'; tradeId: string; confirmed: boolean }
   | { type: 'trade_cancel'; tradeId: string }
   | { type: 'trade_accept'; inviteId: string }
-  | { type: 'trade_decline'; inviteId: string };
+  | { type: 'trade_decline'; inviteId: string }
+  | { type: 'shop'; lines: { itemType: string; qty: number }[] };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -39,6 +40,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'trade_cancel',
   'trade_accept',
   'trade_decline',
+  'shop',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -225,6 +227,27 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         ok: true,
         action: { type: 'trade_offer', tradeId: tid, items, gold },
       };
+    }
+
+    case 'shop': {
+      const lines = obj.lines;
+      if (!Array.isArray(lines) || lines.length === 0 || lines.length > 8) {
+        return { ok: false, error: 'shop.lines must be an array of 1..8 {itemType, qty} entries' };
+      }
+      for (const l of lines) {
+        if (!l || typeof l !== 'object' || Array.isArray(l)) {
+          return { ok: false, error: 'shop.lines entry must be an object' };
+        }
+        const itemType = (l as any).itemType;
+        if (typeof itemType !== 'string' || itemType.length === 0) {
+          return { ok: false, error: 'shop.lines[].itemType must be a non-empty string' };
+        }
+        const qty = (l as any).qty;
+        if (typeof qty !== 'number' || !Number.isInteger(qty) || qty === 0) {
+          return { ok: false, error: 'shop.lines[].qty must be a non-zero integer' };
+        }
+      }
+      return { ok: true, action: { type: 'shop', lines: lines as { itemType: string; qty: number }[] } };
     }
 
     case 'trade_confirm': {
@@ -414,6 +437,30 @@ export function validateAgentAction(
       const ids = new Set(perception.tradeInvites.map((i) => i.id));
       if (!ids.has(action.inviteId)) {
         return `unknown trade invite "${action.inviteId}"`;
+      }
+      return undefined;
+    }
+
+    case 'shop': {
+      if (perception.self.zoneId !== 'shop') {
+        return 'shop: ты не в лавке — сначала дойди до зоны «Лавка» (landmarks, kind shop)';
+      }
+      const shopItems = (perception.shops ?? []).flatMap((sh) => sh.items);
+      for (const line of action.lines) {
+        if (line.qty > 0) {
+          const lot = shopItems.find((it) => it.itemType === line.itemType);
+          if (!lot) {
+            return `shop: "${line.itemType}" не продаётся в лавке`;
+          }
+          if (lot.stock < line.qty) {
+            return `shop: в лавке недостаточно "${line.itemType}" (осталось ${lot.stock})`;
+          }
+        } else {
+          const owned = perception.self.inventory[line.itemType] ?? 0;
+          if (owned < -line.qty) {
+            return `shop: у тебя нет ${-line.qty} x "${line.itemType}" на продажу`;
+          }
+        }
       }
       return undefined;
     }
