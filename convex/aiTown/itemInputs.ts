@@ -3,9 +3,9 @@ import { getItemType } from './itemTypes';
 import { playerId, parseGameId } from './ids';
 import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
-import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
+import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, EXPERIMENT_CHANCE } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -813,6 +813,9 @@ export const itemInputs = {
           }
         } else {
           recipe = preferUpgradeRecipe(requested, player.inventory);
+          if (!(player.knownRecipes ?? []).includes(recipe.id)) {
+            throw new Error('Рецепт неизвестен — попробуй поэкспериментировать');
+          }
           const r = canStartCraft(player.inventory, player.equipment, recipe);
           if (!r.ok) {
             throw new Error(r.error);
@@ -836,6 +839,80 @@ export const itemInputs = {
         emoji: '🛠️',
         until: now + Math.max(0, cap.durationMs - cap.progressMs),
       };
+      return null;
+    },
+  },
+
+  experiment: {
+    args: {
+      playerId,
+      items: v.array(v.object({ itemType: v.string(), count: v.number() })),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; items: Array<{ itemType: string; count: number }> }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+
+      // Validate items
+      if (!args.items || args.items.length === 0) {
+        throw new Error('Некорректные материалы');
+      }
+      for (const it of args.items) {
+        if (!Number.isInteger(it.count) || it.count <= 0) {
+          throw new Error('Некорректные материалы');
+        }
+      }
+
+      const recipe = findRecipeByInputs(args.items);
+      if (!recipe) {
+        throw new Error('Из этого ничего не выходит');
+      }
+
+      // Check inventory has required materials
+      for (const input of recipe.inputs) {
+        if (totalItemCount(player.inventory, input.itemType) < input.count) {
+          throw new Error('Не хватает материалов');
+        }
+      }
+
+      const ok = Math.random() < (EXPERIMENT_CHANCE[recipe.method] ?? 0.5);
+
+      if (ok) {
+        // Consume materials
+        let inv = player.inventory;
+        for (const input of recipe.inputs) {
+          inv = removeItemsFromInventory(inv, input.itemType, input.count).inventory;
+        }
+
+        // Give output
+        const addResult = addItemsToInventory(inv, recipe.output, 1);
+        if (addResult.added < 1) {
+          throw new Error('Нет места в инвентаре');
+        }
+
+        player.inventory = addResult.inventory;
+        player.knownRecipes = Array.from(new Set([...(player.knownRecipes ?? []), recipe.id]));
+        player.activity = {
+          description: `Получилось! ${(getItemType(recipe.output)?.name ?? recipe.output)} — рецепт открыт`,
+          emoji: '✨',
+          until: now + 5000,
+        };
+      } else {
+        player.activity = {
+          description: 'Ничего не вышло…',
+          emoji: '💨',
+          until: now + 4000,
+        };
+      }
+
+      (game as any).logEvent?.(now, player.id, ok ? 'experiment_success' : 'experiment_failed', {
+        recipeId: recipe.id,
+        items: args.items,
+      });
+
       return null;
     },
   },
