@@ -146,6 +146,39 @@ export function plotStage(plot: PlotState, now: number): 'empty' | 'planted' | '
   return 'empty';
 }
 
+// ── Fish messages ─────────────────────────────────────────────────────────────
+
+export const FISH_MESSAGES = {
+  hands: {
+    first: 'Свежая рыба у Вас в руках, вы счастливы как Горлум',
+    ok: ['Рыба бьётся в ладонях — поймал голыми руками!', 'Свежая рыба в руках — Горлум бы одобрил!'],
+    fail: 'Рыба выскользнула из рук — только брызги',
+  },
+  pole: {
+    ok: ['Точный удар — рыба на палке!', 'Свежая рыба у вас!'],
+    fail: 'Мимо — рыба ушла в сторону',
+  },
+  rod: {
+    ok: ['Поплавок нырнул — рыба на крючке!', 'Свежая рыба у вас!'],
+    fail: 'Клевала! Но вы рано подсекли — в следующий раз точно получится',
+  },
+};
+
+export type FishMessageGroup = 'hands' | 'pole' | 'rod';
+
+export function pickFishMessage(
+  group: FishMessageGroup,
+  success: boolean,
+  firstHandsCatch?: boolean,
+): string {
+  if (success && group === 'hands' && firstHandsCatch) {
+    return FISH_MESSAGES.hands.first;
+  }
+  const msgs = success ? FISH_MESSAGES[group].ok : FISH_MESSAGES[group].fail;
+  if (typeof msgs === 'string') return msgs;
+  return msgs[Math.floor(Math.random() * msgs.length)];
+}
+
 // ── Node readiness ────────────────────────────────────────────────────────────
 
 export function nodeReady(

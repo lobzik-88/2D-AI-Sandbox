@@ -21,6 +21,18 @@ import { getItemType, StatName } from './itemTypes';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
 import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, type PendingCraft } from './crafting';
+import {
+  workDurationMs,
+  fishChance,
+  gatherYield,
+  GROW_MS,
+  HARVEST_YIELD,
+  NODE_RESPAWN_MS,
+  type WorkKind,
+  type FishMessageGroup,
+  type NodeKind,
+  pickFishMessage,
+} from './forage';
 
 const pathfinding = v.object({
   destination: point,
@@ -72,6 +84,14 @@ export const serializedPlayer = {
   })),
   gold: v.optional(v.number()),
   pendingCraft: v.optional(v.object({ recipeId: v.string(), cellIndex: v.number(), startedAt: v.number() })),
+  pendingWork: v.optional(v.object({
+    kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('collect_water'), v.literal('gather'), v.literal('fish')),
+    targetId: v.optional(v.string()),
+    tool: v.optional(v.string()),
+    startedAt: v.number(),
+    until: v.number(),
+  })),
+  fishByHands: v.optional(v.number()),
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
@@ -93,9 +113,11 @@ export class Player {
   gold: number;
   queue: PlayerTask[];
   pendingCraft?: PendingCraft;
+  pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number };
+  fishByHands: number;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -120,6 +142,8 @@ export class Player {
       this.queue = queue ?? [];
     }
     this.pendingCraft = pendingCraft;
+    this.pendingWork = pendingWork;
+    this.fishByHands = fishByHands ?? 0;
   }
 
   tick(game: Game, now: number) {
@@ -142,6 +166,93 @@ export class Player {
           this.pendingCraft = undefined;
         }
       } catch { /* тик не бросает */ }
+    }
+    if (this.pendingWork && now >= this.pendingWork.until) {
+      const w = this.pendingWork;
+      this.pendingWork = undefined;
+      try {
+        this.completeWork(game, w, now);
+      } catch { /* тик не бросает */ }
+    }
+  }
+
+  completeWork(game: Game, w: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number }, now: number) {
+    switch (w.kind) {
+      case 'plant': {
+        const plot = game.world.plots.find((p) => p.id === w.targetId);
+        if (plot && !plot.plantedAt && !plot.readyAt) {
+          plot.plantedAt = now;
+        }
+        break;
+      }
+      case 'water': {
+        const plot = game.world.plots.find((p) => p.id === w.targetId);
+        if (plot && plot.plantedAt && !plot.readyAt) {
+          plot.readyAt = now + GROW_MS;
+        }
+        break;
+      }
+      case 'harvest': {
+        const plot = game.world.plots.find((p) => p.id === w.targetId);
+        if (plot && plot.readyAt && now >= plot.readyAt) {
+          const r = addItemsToInventory(this.inventory, 'wheat_seeds', HARVEST_YIELD);
+          if (r.added === HARVEST_YIELD) {
+            this.inventory = r.inventory;
+            plot.plantedAt = undefined;
+            plot.readyAt = undefined;
+          }
+        }
+        break;
+      }
+      case 'collect_water': {
+        const r = addItemsToInventory(this.inventory, 'water', 1);
+        if (r.added) {
+          this.inventory = r.inventory;
+        }
+        break;
+      }
+      case 'gather': {
+        const node = game.world.nodes.find((n) => n.id === w.targetId);
+        if (node) {
+          const kind = node.kind as NodeKind;
+          const y = gatherYield(kind, w.tool);
+          const item = kind === 'rock' ? 'stone' : 'stick';
+          const r = addItemsToInventory(this.inventory, item, y);
+          if (r.added > 0) {
+            this.inventory = r.inventory;
+            node.depletedUntil = now + NODE_RESPAWN_MS;
+          }
+        }
+        break;
+      }
+      case 'fish': {
+        const chance = fishChance(w.tool);
+        const caught = Math.random() < chance;
+        let msg: string;
+        if (caught) {
+          const r = addItemsToInventory(this.inventory, 'fish', 1);
+          if (r.added) {
+            this.inventory = r.inventory;
+          }
+        }
+        let group: FishMessageGroup;
+        if (w.tool?.startsWith('fishing_rod_')) {
+          group = 'rod';
+        } else if (w.tool === 'stick' || w.tool === 'sharpened_stick') {
+          group = 'pole';
+        } else {
+          group = 'hands';
+        }
+        if (caught && group === 'hands') {
+          const first = this.fishByHands === 0;
+          msg = pickFishMessage('hands', true, first);
+          this.fishByHands += 1;
+        } else {
+          msg = pickFishMessage(group, caught);
+        }
+        this.activity = { description: msg, emoji: '🎣', until: now + 5000 };
+        break;
+      }
     }
   }
 
@@ -345,6 +456,7 @@ export class Player {
     if (this.pendingCraft) {
       bakeCraftProgress(this, now);
     }
+    this.pendingWork = undefined;
     // Stop our conversation if we're leaving the game.
     const conversation = [...game.world.conversations.values()].find((c) =>
       c.participants.has(this.id),
@@ -362,7 +474,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands } = this;
     return {
       id,
       human,
@@ -377,6 +489,8 @@ export class Player {
       gold,
       queue: serializePlayerQueue(this.queue),
       pendingCraft,
+      pendingWork,
+      fishByHands,
     };
   }
 }
