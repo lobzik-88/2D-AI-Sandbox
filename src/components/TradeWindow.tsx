@@ -33,7 +33,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   if (!trade) return null;
 
   const partnerId = trade.aId === me.id ? trade.bId : trade.aId;
-  const partnerName = playerDescriptions.get(partnerId)?.name ?? 'Сосед';
+  const partnerName = playerDescriptions.get(partnerId as GameId<'players'>)?.name ?? 'Сосед';
   const mine = trade.aId === me.id ? 'a' as const : 'b' as const;
 
   // Local offer state
