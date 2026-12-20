@@ -1,0 +1,38 @@
+{
+  "frames": {
+    "weapon_shop.png": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 176
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 176
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 176
+      }
+    }
+  },
+  "animations": {
+    "static": [
+      "weapon_shop.png"
+    ]
+  },
+  "meta": {
+    "image": "./spritesheets/weapon_shop.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 128,
+      "h": 176
+    },
+    "scale": "1"
+  }
+}

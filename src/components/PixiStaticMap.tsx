@@ -6,6 +6,7 @@ import * as gentlesparkle from '../../data/animations/gentlesparkle.json';
 import * as gentlewaterfall from '../../data/animations/gentlewaterfall.json';
 import * as gentlesplash from '../../data/animations/gentlesplash.json';
 import * as windmill from '../../data/animations/windmill.json';
+import * as weaponShop from '../../data/animations/weapon_shop.json';
 
 const animations = {
   'campfire.json': { spritesheet: campfire, url: '/ai-town/assets/spritesheets/campfire.png' },
@@ -20,6 +21,7 @@ const animations = {
   'windmill.json': { spritesheet: windmill, url: '/ai-town/assets/spritesheets/windmill.png' },
   'gentlesplash.json': { spritesheet: gentlesplash,
     url: '/ai-town/assets/spritesheets/gentlewaterfall32.png',},
+  'weapon_shop.json': { spritesheet: weaponShop, url: '/ai-town/assets/spritesheets/weapon_shop.png' },
 };
 
 export const PixiStaticMap = PixiComponent('StaticMap', {

@@ -117,7 +117,7 @@ export const PixiGame = (props: {
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
         <WorldItem key={item.id} item={item} tileDim={tileDim} onClick={props.onGroundItemClick} />
       ))}
-      {/* Shop stall — invisible hit area over the tent (tiles x 9..12, y 6..10). */}
+      {/* Shop stall — invisible hit area over the weapon_shop building (px x 272..400, y 144..320). */}
       {[...(props.game.world.objects ?? [])]
         .filter((obj) => obj.kind === 'shop')
         .map((obj) => (
@@ -129,10 +129,10 @@ export const PixiGame = (props: {
             interactive={true}
             cursor="pointer"
             hitArea={new PIXI.Rectangle(
-              -1.5 * tileDim,
               -2 * tileDim,
-              3 * tileDim,
+              -4 * tileDim,
               4 * tileDim,
+              5.5 * tileDim,
             )}
             pointerdown={(e: any) => {
               e.stopPropagation();
