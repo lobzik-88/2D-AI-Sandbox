@@ -3,7 +3,7 @@ import { useApp } from '@pixi/react';
 import { Player, SelectElement } from './Player.tsx';
 import { WorldItem } from './WorldItem.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { PixiStaticMap } from './PixiStaticMap.tsx';
+import { PixiStaticMap, PixiOverheadSprites } from './PixiStaticMap.tsx';
 import PixiViewport from './PixiViewport.tsx';
 import { Viewport } from 'pixi-viewport';
 import { Id } from '../../convex/_generated/dataModel';
@@ -158,6 +158,8 @@ export const PixiGame = (props: {
           historicalTime={props.historicalTime}
         />
       ))}
+      {/* Big buildings (map sprites with layer >= 3) — above characters, so walking behind a house is occluded. */}
+      <PixiOverheadSprites map={props.game.worldMap} />
     </PixiViewport>
   );
 };

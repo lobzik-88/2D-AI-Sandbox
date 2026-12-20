@@ -26,6 +26,52 @@ const animations = {
   'tavern.json': { spritesheet: tavern, url: '/ai-town/assets/spritesheets/tavern.png' },
 };
 
+// Sprites with layer >= OVERHEAD_LAYER (big buildings) are rendered in a separate layer above the
+// characters (see PixiGame) so players walking behind a building are visually occluded by it.
+const OVERHEAD_LAYER = 3;
+
+function addAnimatedSprites(container: PIXI.Container, sprites: AnimatedSprite[]) {
+const spritesBySheet = new Map<string, AnimatedSprite[]>();
+for (const sprite of sprites) {
+  const sheet = sprite.sheet;
+  if (!spritesBySheet.has(sheet)) {
+    spritesBySheet.set(sheet, []);
+  }
+  spritesBySheet.get(sheet)!.push(sprite);
+}
+for (const [sheet, sprites] of spritesBySheet.entries()) {
+  const animation = (animations as any)[sheet];
+  if (!animation) {
+    console.error('Could not find animation', sheet);
+    continue;
+  }
+  const { spritesheet, url } = animation;
+  const texture = PIXI.BaseTexture.from(url, {
+    scaleMode: PIXI.SCALE_MODES.NEAREST,
+  });
+  const spriteSheet = new PIXI.Spritesheet(texture, spritesheet);
+  spriteSheet.parse().then(() => {
+    for (const sprite of sprites) {
+      const pixiAnimation = spriteSheet.animations[sprite.animation];
+      if (!pixiAnimation) {
+        console.error('Failed to load animation', sprite);
+        continue;
+      }
+      const pixiSprite = new PIXI.AnimatedSprite(pixiAnimation);
+      pixiSprite.animationSpeed = 0.1;
+      pixiSprite.autoUpdate = true;
+      pixiSprite.x = sprite.x;
+      pixiSprite.y = sprite.y;
+      pixiSprite.width = sprite.w;
+      pixiSprite.height = sprite.h;
+      container.addChild(pixiSprite);
+      pixiSprite.play();
+    }
+  });
+}
+
+}
+
 export const PixiStaticMap = PixiComponent('StaticMap', {
   create: (props: { map: WorldMap; [k: string]: any }) => {
     const map = props.map;
@@ -69,45 +115,7 @@ export const PixiStaticMap = PixiComponent('StaticMap', {
       }
     }
 
-    // TODO: Add layers.
-    const spritesBySheet = new Map<string, AnimatedSprite[]>();
-    for (const sprite of map.animatedSprites) {
-      const sheet = sprite.sheet;
-      if (!spritesBySheet.has(sheet)) {
-        spritesBySheet.set(sheet, []);
-      }
-      spritesBySheet.get(sheet)!.push(sprite);
-    }
-    for (const [sheet, sprites] of spritesBySheet.entries()) {
-      const animation = (animations as any)[sheet];
-      if (!animation) {
-        console.error('Could not find animation', sheet);
-        continue;
-      }
-      const { spritesheet, url } = animation;
-      const texture = PIXI.BaseTexture.from(url, {
-        scaleMode: PIXI.SCALE_MODES.NEAREST,
-      });
-      const spriteSheet = new PIXI.Spritesheet(texture, spritesheet);
-      spriteSheet.parse().then(() => {
-        for (const sprite of sprites) {
-          const pixiAnimation = spriteSheet.animations[sprite.animation];
-          if (!pixiAnimation) {
-            console.error('Failed to load animation', sprite);
-            continue;
-          }
-          const pixiSprite = new PIXI.AnimatedSprite(pixiAnimation);
-          pixiSprite.animationSpeed = 0.1;
-          pixiSprite.autoUpdate = true;
-          pixiSprite.x = sprite.x;
-          pixiSprite.y = sprite.y;
-          pixiSprite.width = sprite.w;
-          pixiSprite.height = sprite.h;
-          container.addChild(pixiSprite);
-          pixiSprite.play();
-        }
-      });
-    }
+    addAnimatedSprites(container, map.animatedSprites.filter((s) => s.layer < OVERHEAD_LAYER));
 
     container.x = 0;
     container.y = 0;
@@ -128,3 +136,19 @@ export const PixiStaticMap = PixiComponent('StaticMap', {
     applyDefaultProps(instance, oldProps, newProps);
   },
 });
+
+export const PixiOverheadSprites = PixiComponent('OverheadSprites', {
+  create: (props: { map: WorldMap; [k: string]: any }) => {
+    const container = new PIXI.Container();
+    addAnimatedSprites(
+      container,
+      props.map.animatedSprites.filter((s) => s.layer >= OVERHEAD_LAYER),
+    );
+    return container;
+  },
+
+  applyProps: (instance, oldProps, newProps) => {
+    applyDefaultProps(instance, oldProps, newProps);
+  },
+});
+
