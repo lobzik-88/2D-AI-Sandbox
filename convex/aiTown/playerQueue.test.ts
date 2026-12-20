@@ -70,6 +70,46 @@ describe('isValidTask', () => {
     expect(isValidTask({ kind: 'walk_to', x: 5, y: 10, priority: 1 })).toBe(true);
     expect(isValidTask({ kind: 'pick_up', itemId: 'item-1', source: 'auto' })).toBe(true);
   });
+
+  it('accepts plant_seed with non-empty plotId', () => {
+    expect(isValidTask({ kind: 'plant_seed', plotId: 'plot-1' })).toBe(true);
+  });
+
+  it('rejects plant_seed with empty plotId', () => {
+    expect(isValidTask({ kind: 'plant_seed', plotId: '' })).toBe(false);
+  });
+
+  it('accepts water_plot with non-empty plotId', () => {
+    expect(isValidTask({ kind: 'water_plot', plotId: 'plot-2' })).toBe(true);
+  });
+
+  it('rejects water_plot with empty plotId', () => {
+    expect(isValidTask({ kind: 'water_plot', plotId: '' })).toBe(false);
+  });
+
+  it('accepts harvest_plot with non-empty plotId', () => {
+    expect(isValidTask({ kind: 'harvest_plot', plotId: 'plot-3' })).toBe(true);
+  });
+
+  it('rejects harvest_plot with empty plotId', () => {
+    expect(isValidTask({ kind: 'harvest_plot', plotId: '' })).toBe(false);
+  });
+
+  it('accepts gather_node with non-empty nodeId', () => {
+    expect(isValidTask({ kind: 'gather_node', nodeId: 'node-1' })).toBe(true);
+  });
+
+  it('rejects gather_node with empty nodeId', () => {
+    expect(isValidTask({ kind: 'gather_node', nodeId: '' })).toBe(false);
+  });
+
+  it('accepts fish (no args)', () => {
+    expect(isValidTask({ kind: 'fish' })).toBe(true);
+  });
+
+  it('accepts collect_water (no args)', () => {
+    expect(isValidTask({ kind: 'collect_water' })).toBe(true);
+  });
 });
 
 describe('parsePlayerQueue', () => {

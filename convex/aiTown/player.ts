@@ -367,6 +367,30 @@ export class Player {
         }
         break;
       }
+      case 'plant_seed': {
+        try { game.handleInput(now, 'plantSeed', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'water_plot': {
+        try { game.handleInput(now, 'waterPlot', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'harvest_plot': {
+        try { game.handleInput(now, 'harvestPlot', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'gather_node': {
+        try { game.handleInput(now, 'gatherNode', { playerId: this.id, nodeId: task.nodeId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'fish': {
+        try { game.handleInput(now, 'fish', { playerId: this.id }); } catch { /* ignore */ }
+        break;
+      }
+      case 'collect_water': {
+        try { game.handleInput(now, 'collectWater', { playerId: this.id }); } catch { /* ignore */ }
+        break;
+      }
     }
   }
 

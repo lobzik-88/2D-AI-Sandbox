@@ -199,6 +199,122 @@ export const humanPickUpItem = mutation({
   },
 });
 
+export const humanPlantSeed = mutation({
+  args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
+    if (!plot) throw new ConvexError('Грядка не найдена');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: plot.x, y: plot.y },
+        { kind: 'plant_seed', plotId: args.plotId },
+      ],
+    });
+  },
+});
+
+export const humanWaterPlot = mutation({
+  args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
+    if (!plot) throw new ConvexError('Грядка не найдена');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: plot.x, y: plot.y },
+        { kind: 'water_plot', plotId: args.plotId },
+      ],
+    });
+  },
+});
+
+export const humanHarvestPlot = mutation({
+  args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
+    if (!plot) throw new ConvexError('Грядка не найдена');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: plot.x, y: plot.y },
+        { kind: 'harvest_plot', plotId: args.plotId },
+      ],
+    });
+  },
+});
+
+export const humanGatherNode = mutation({
+  args: { worldId: v.id('worlds'), nodeId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const node = (world as any).nodes?.find((n: any) => n.id === args.nodeId);
+    if (!node) throw new ConvexError('Здесь нечего добывать');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: node.x, y: node.y },
+        { kind: 'gather_node', nodeId: args.nodeId },
+      ],
+    });
+  },
+});
+
+export const humanFish = mutation({
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [{ kind: 'fish' }],
+    });
+  },
+});
+
+export const humanCollectWater = mutation({
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [{ kind: 'collect_water' }],
+    });
+  },
+});
+
 export const humanTrade = mutation({
   args: { worldId: v.id('worlds'), token: v.optional(v.string()), shopId: v.optional(v.string()) },
   handler: async (ctx, args) => {

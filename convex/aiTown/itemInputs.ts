@@ -62,6 +62,12 @@ const playerTask = v.union(
   v.object({ kind: v.literal('walk_to'), x: v.number(), y: v.number() }),
   v.object({ kind: v.literal('pick_up'), itemId: v.string() }),
   v.object({ kind: v.literal('trade'), objectId: v.string() }),
+  v.object({ kind: v.literal('plant_seed'), plotId: v.string() }),
+  v.object({ kind: v.literal('water_plot'), plotId: v.string() }),
+  v.object({ kind: v.literal('harvest_plot'), plotId: v.string() }),
+  v.object({ kind: v.literal('gather_node'), nodeId: v.string() }),
+  v.object({ kind: v.literal('fish') }),
+  v.object({ kind: v.literal('collect_water') }),
 );
 
 export const itemInputs = {
