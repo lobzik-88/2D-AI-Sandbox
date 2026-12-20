@@ -107,6 +107,76 @@ export class Agent {
       player.activity = undefined;
     }
 
+    const decisionArgs = () => ({
+      worldId: game.worldId,
+      player: player.serialize(),
+      otherFreePlayers: [...game.world.players.values()]
+        .filter((p) => p.id !== player.id)
+        .filter(
+          (p) => ![...game.world.conversations.values()].find((c) => c.participants.has(p.id)),
+        )
+        .map((p) => p.serialize()),
+      agent: this.serialize(),
+      map: game.worldMap.serialize(),
+      items: game.world.items,
+      players: [...game.world.players.values()].map((p) => p.serialize()),
+      trades: game.world.trades,
+      tradeInvites: game.world.tradeInvites ?? [],
+      shops: game.world.shops ?? [],
+    });
+
+    // --- En-route sighting (owner 20.12) ---
+    // While walking, a NEW item in sight gives the MODEL a choice: "заметил X на (x,y) — поднять /
+    // пройти мимо / сменить цель". Nothing is interrupted deterministically.
+    if (!conversation && !this.inProgressOperation && !inActiveTrade && player.pathfinding) {
+      const SIGHTING_COOLDOWN_MS = 15_000;
+      const busyOther = [...game.world.agents.values()].some(
+        (ag) =>
+          ag.id !== this.id &&
+          ag.inProgressOperation &&
+          ag.inProgressOperation.name === 'agentDoSomething' &&
+          now - ag.inProgressOperation.started < 15_000,
+      );
+      if (!busyOther && (!this.lastSighting || now - this.lastSighting >= SIGHTING_COOLDOWN_MS)) {
+        let seen: string[] = [];
+        try {
+          const a = JSON.parse(this.seenItems ?? '[]');
+          if (Array.isArray(a)) seen = a.filter((x: unknown) => typeof x === 'string') as string[];
+        } catch { /* ignore */ }
+        const freshItems = game.world.items
+          .filter(
+            (it: any) =>
+              !seen.includes(it.id) &&
+              distance(player.position, it.position) <= AGENT_VISION_RADIUS,
+          )
+          .sort(
+            (x: any, y: any) =>
+              distance(player.position, x.position) - distance(player.position, y.position),
+          );
+        if (freshItems.length > 0) {
+          const it: any = freshItems[0];
+          const info = getItemType(it.type);
+          let nm = info?.name ?? it.type;
+          const cap = it.capsule;
+          if (it.type === 'under_crafting' && cap) {
+            const rec = getRecipe(cap.recipeId);
+            const outInfo = rec ? getItemType(rec.output) : undefined;
+            const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
+            nm = `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`;
+          }
+          const dist = Math.round(distance(player.position, it.position) * 10) / 10;
+          const notice =
+            `Во время движения ты заметил(а): ${nm} (itemId ${it.id}) на (` +
+            `${Math.floor(it.position.x)}, ${Math.floor(it.position.y)}), ${dist} тайл. Ты идёшь дальше. ` +
+            `Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо ` +
+            `(record_thought или ничего) или сменить цель (move в другую точку).`;
+          this.lastSighting = now;
+          this.startOperation(game, now, 'agentDoSomething', { ...decisionArgs(), notice });
+          return;
+        }
+      }
+    }
+
     // --- Plan consumption (das-20) ---
     // NOTE: do NOT skip plan consumption on incomingInvite — the NPC's own plan IS the
     // trade_accept/trade_decline answer; skipping it looped decisions forever.
@@ -235,76 +305,6 @@ export class Agent {
       }
     }
     // --- End plan consumption ---
-
-    const decisionArgs = () => ({
-      worldId: game.worldId,
-      player: player.serialize(),
-      otherFreePlayers: [...game.world.players.values()]
-        .filter((p) => p.id !== player.id)
-        .filter(
-          (p) => ![...game.world.conversations.values()].find((c) => c.participants.has(p.id)),
-        )
-        .map((p) => p.serialize()),
-      agent: this.serialize(),
-      map: game.worldMap.serialize(),
-      items: game.world.items,
-      players: [...game.world.players.values()].map((p) => p.serialize()),
-      trades: game.world.trades,
-      tradeInvites: game.world.tradeInvites ?? [],
-      shops: game.world.shops ?? [],
-    });
-
-    // --- En-route sighting (owner 20.12) ---
-    // While walking, a NEW item in sight gives the MODEL a choice: "заметил X на (x,y) — поднять /
-    // пройти мимо / сменить цель". Nothing is interrupted deterministically.
-    if (!conversation && !this.inProgressOperation && !inActiveTrade && player.pathfinding) {
-      const SIGHTING_COOLDOWN_MS = 15_000;
-      const busyOther = [...game.world.agents.values()].some(
-        (ag) =>
-          ag.id !== this.id &&
-          ag.inProgressOperation &&
-          ag.inProgressOperation.name === 'agentDoSomething' &&
-          now - ag.inProgressOperation.started < 15_000,
-      );
-      if (!busyOther && (!this.lastSighting || now - this.lastSighting >= SIGHTING_COOLDOWN_MS)) {
-        let seen: string[] = [];
-        try {
-          const a = JSON.parse(this.seenItems ?? '[]');
-          if (Array.isArray(a)) seen = a.filter((x: unknown) => typeof x === 'string') as string[];
-        } catch { /* ignore */ }
-        const freshItems = game.world.items
-          .filter(
-            (it: any) =>
-              !seen.includes(it.id) &&
-              distance(player.position, it.position) <= AGENT_VISION_RADIUS,
-          )
-          .sort(
-            (x: any, y: any) =>
-              distance(player.position, x.position) - distance(player.position, y.position),
-          );
-        if (freshItems.length > 0) {
-          const it: any = freshItems[0];
-          const info = getItemType(it.type);
-          let nm = info?.name ?? it.type;
-          const cap = it.capsule;
-          if (it.type === 'under_crafting' && cap) {
-            const rec = getRecipe(cap.recipeId);
-            const outInfo = rec ? getItemType(rec.output) : undefined;
-            const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
-            nm = `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`;
-          }
-          const dist = Math.round(distance(player.position, it.position) * 10) / 10;
-          const notice =
-            `Во время движения ты заметил(а): ${nm} (itemId ${it.id}) на (` +
-            `${Math.floor(it.position.x)}, ${Math.floor(it.position.y)}), ${dist} тайл. Ты идёшь дальше. ` +
-            `Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо ` +
-            `(record_thought или ничего) или сменить цель (move в другую точку).`;
-          this.lastSighting = now;
-          this.startOperation(game, now, 'agentDoSomething', { ...decisionArgs(), notice });
-          return;
-        }
-      }
-    }
 
     const recentlyAttemptedInvite =
       this.lastInviteAttempt && now < this.lastInviteAttempt + CONVERSATION_COOLDOWN;
