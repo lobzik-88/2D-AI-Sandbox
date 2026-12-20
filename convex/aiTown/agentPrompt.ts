@@ -19,6 +19,8 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"move","x":<int>,"y":<int>}
 - {"type":"pick_up","itemId":"<id>"}
 - {"type":"drop","itemType":"<type>"}
+- {"type":"equip","itemType":"<type>"} — надеть предмет из своего инвентаря (инструмент для работы носят в руке — equip)
+- {"type":"unequip","slot":"<slot>"} — снять надетое (slot из self.equipment)
 - {"type":"record_thought","text":"<text>"} (≤300 chars)
 - {"type":"activity","index":<int>}
 - {"type":"trade_open","playerId":"<id>"}

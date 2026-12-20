@@ -10,6 +10,8 @@ const KNOWN_TYPES = new Set<string>([
   'move',
   'pick_up',
   'drop',
+  'equip',
+  'unequip',
   'record_thought',
 ]);
 
