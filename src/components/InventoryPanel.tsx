@@ -68,6 +68,7 @@ export default function InventoryPanel({
   const humanSetName = useMutation(api.world.humanSetName);
   const dropGold = useMutation(api.world.humanDropGold);
   const craft = useMutation(api.world.humanCraft);
+  const experiment = useMutation(api.world.humanExperiment);
 
   const [selected, setSelected] = useState<Selection>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -88,6 +89,11 @@ export default function InventoryPanel({
   // --- Craft panel state ---
   const [craftOpen, setCraftOpen] = useState(false);
   const [craftError, setCraftError] = useState<string | null>(null);
+
+  // --- Experiment panel state ---
+  const [experimentOpen, setExperimentOpen] = useState(false);
+  const [experimentQty, setExperimentQty] = useState<Record<string, number>>({});
+  const [experimentError, setExperimentError] = useState<string | null>(null);
 
   const startRename = useCallback(() => {
     const name =
@@ -130,11 +136,15 @@ export default function InventoryPanel({
           setCraftOpen(false);
           setCraftError(null);
         }
+        if (experimentOpen) {
+          setExperimentOpen(false);
+          setExperimentError(null);
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [renaming, goldDropOpen, craftOpen]);
+  }, [renaming, goldDropOpen, craftOpen, experimentOpen]);
 
   // Focus input when rename starts
   useEffect(() => {
@@ -265,6 +275,16 @@ export default function InventoryPanel({
   }
 
   const player = currentPlayer;
+
+  // Aggregate inventory by itemType for experiment panel (skip capsules)
+  const experimentItems = (() => {
+    const counts: Record<string, number> = {};
+    for (const cell of player.inventory) {
+      if (!cell || cell.capsule) continue;
+      counts[cell.itemType] = (counts[cell.itemType] ?? 0) + cell.count;
+    }
+    return Object.entries(counts).map(([itemType, count]) => ({ itemType, count }));
+  })();
 
   // Filter recipes to only known ones
   const knownIds = player.knownRecipes ?? [];
@@ -476,6 +496,14 @@ export default function InventoryPanel({
         Крафт
       </button>
 
+      {/* Experiment button */}
+      <button
+        className={BTN_CLASS}
+        onClick={() => { setExperimentOpen((v) => !v); setExperimentError(null); }}
+      >
+        Эксперимент
+      </button>
+
       {/* Craft panel */}
       {craftOpen && (
         <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
@@ -560,6 +588,103 @@ export default function InventoryPanel({
           </div>
 
           {craftError != null && <p className="text-amber-400 text-xs mt-2">{craftError}</p>}
+        </div>
+      )}
+
+      {/* Experiment panel */}
+      {experimentOpen && (
+        <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+          <div className="flex items-center gap-2 mb-2">
+            <span className="font-display text-base">Эксперимент</span>
+          </div>
+
+          {experimentItems.length === 0 && (
+            <p className="text-xs text-brown-300 mb-2">Нет предметов для экспериментов.</p>
+          )}
+          {experimentItems.map((it) => {
+            const t = getItemType(it.itemType);
+            const qty = experimentQty[it.itemType] ?? 0;
+            return (
+              <div key={it.itemType} className="flex items-center gap-2 mb-1 pb-1 border-b border-brown-600 last:border-0">
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold flex items-center gap-1">
+                    <span>{t?.emoji ?? it.itemType}</span>
+                    <span>{t?.name ?? it.itemType}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    className={`px-2 py-1 text-xs rounded ${
+                      qty <= 0
+                        ? 'opacity-50 cursor-not-allowed bg-brown-800 border border-brown-700 text-brown-400'
+                        : 'bg-brown-600 hover:bg-brown-500 border border-brown-500 text-white cursor-pointer'
+                    }`}
+                    disabled={qty <= 0}
+                    type="button"
+                    onClick={() =>
+                      setExperimentQty((prev) => ({
+                        ...prev,
+                        [it.itemType]: Math.max(0, (prev[it.itemType] ?? 0) - 1),
+                      }))
+                    }
+                  >
+                    −
+                  </button>
+                  <span className="text-sm w-8 text-center">{qty}</span>
+                  <button
+                    className={`px-2 py-1 text-xs rounded ${
+                      qty >= it.count
+                        ? 'opacity-50 cursor-not-allowed bg-brown-800 border border-brown-700 text-brown-400'
+                        : 'bg-brown-600 hover:bg-brown-500 border border-brown-500 text-white cursor-pointer'
+                    }`}
+                    disabled={qty >= it.count}
+                    type="button"
+                    onClick={() =>
+                      setExperimentQty((prev) => ({
+                        ...prev,
+                        [it.itemType]: Math.min(it.count, (prev[it.itemType] ?? 0) + 1),
+                      }))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          <button
+            className={`mt-2 ${BTN_CLASS}`}
+            disabled={
+              Object.values(experimentQty).reduce((s, c) => s + c, 0) === 0
+                || player.pendingCraft != null
+                || player.pendingWork != null
+            }
+            title={
+              Object.values(experimentQty).reduce((s, c) => s + c, 0) === 0
+                ? 'Выберите предметы'
+                : player.pendingCraft != null
+                  ? 'Вы заняты крафтом'
+                  : player.pendingWork != null
+                    ? 'Вы заняты работой'
+                    : ''
+            }
+            onClick={async () => {
+              const items = Object.entries(experimentQty)
+                .filter(([, c]) => c > 0)
+                .map(([itemType, count]) => ({ itemType, count }));
+              try {
+                await experiment({ worldId, items, token: getPlayerToken() });
+                setExperimentQty({});
+                setExperimentError(null);
+              } catch (err) {
+                setExperimentError(err instanceof Error ? err.message : 'Не удалось');
+              }
+            }}
+          >
+            Попробовать
+          </button>
+          {experimentError != null && <p className="text-amber-400 text-xs mt-2">{experimentError}</p>}
         </div>
       )}
     </div>
