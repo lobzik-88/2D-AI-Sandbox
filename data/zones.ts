@@ -1,6 +1,8 @@
 // Named landmark zones on the map (tile coordinates, inclusive bounds).
 // No Convex imports — pure data + lookup utility.
 
+// 'craft' (мастерская g3+, купленная из казны) и 'home' (домовладения) оставлены в типе на будущее —
+// сами зоны home/kitchen/workshop из ZONES удалены 20.12.2026 как утратившие актуальность.
 export type ZoneKind = 'garden' | 'water' | 'fishing' | 'mining' | 'craft' | 'shop' | 'home';
 
 export interface ZoneBounds {
@@ -115,27 +117,6 @@ export const ZONES: Zone[] = [
     description: 'Залежи камня: здесь добывают камень (нужна палка или молоток).',
     kind: 'mining',
     bounds: { x: 0, y: 37, width: 4, height: 4 },
-  },
-  {
-    id: 'home',
-    name: 'Дом',
-    description: 'Главный дом поселения, центр общественной жизни.',
-    kind: 'home',
-    bounds: { x: 7, y: 14, width: 6, height: 7 },
-  },
-  {
-    id: 'kitchen',
-    name: 'Кухня',
-    description: 'Общественная кухня, где готовят еду для жителей.',
-    kind: 'craft',
-    bounds: { x: 44, y: 21, width: 8, height: 7 },
-  },
-  {
-    id: 'workshop',
-    name: 'Мастерская',
-    description: 'Мастерская для создания инструментов и предметов.',
-    kind: 'craft',
-    bounds: { x: 10, y: 22, width: 6, height: 5 },
   },
   {
     id: 'shop',
