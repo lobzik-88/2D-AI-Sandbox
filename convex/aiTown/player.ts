@@ -84,7 +84,13 @@ export const serializedPlayer = {
   })),
   gold: v.optional(v.number()),
   pendingCraft: v.optional(v.object({ recipeId: v.string(), cellIndex: v.number(), startedAt: v.number() })),
-  pendingWork: v.optional(v.object({ kind: v.string(), targetId: v.optional(v.string()), tool: v.optional(v.string()), startedAt: v.number(), until: v.number() })),
+  pendingWork: v.optional(v.object({
+    kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('collect_water'), v.literal('gather'), v.literal('fish')),
+    targetId: v.optional(v.string()),
+    tool: v.optional(v.string()),
+    startedAt: v.number(),
+    until: v.number(),
+  })),
   fishByHands: v.optional(v.number()),
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
 };

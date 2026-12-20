@@ -7,6 +7,8 @@ import {
   HARVEST_YIELD,
   NODE_RESPAWN_MS,
   WorkKind,
+  pickFishMessage,
+  FISH_MESSAGES,
 } from './forage';
 
 // ── Fake Game helper ──────────────────────────────────────────────────────────
@@ -175,5 +177,278 @@ describe('serializedPlayer schema', () => {
     expect(keys).toContain('inventory');
     expect(keys).toContain('equipment');
     expect(keys).toContain('gold');
+  });
+});
+
+// ── Player completeWork tests ──────────────────────────────────────────────────
+
+describe('Player completeWork — plant', () => {
+  it('does not change plot before until', () => {
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: undefined, readyAt: undefined };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'plant', targetId: 'plot:0', startedAt: 0, until: 1000 },
+    });
+    p.tick(game, 500);
+    expect(p.pendingWork).toBeDefined();
+    expect(plot.plantedAt).toBeUndefined();
+  });
+
+  it('sets plantedAt after until and clears pendingWork', () => {
+    const now = 1000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: undefined, readyAt: undefined };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'plant', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(plot.plantedAt).toBe(now);
+  });
+
+  it('ignores already-planted plot', () => {
+    const now = 1000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: 500, readyAt: undefined };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'plant', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(plot.plantedAt).toBe(500);
+  });
+});
+
+describe('Player completeWork — water', () => {
+  it('sets readyAt = now + GROW_MS on planted plot', () => {
+    const now = 1000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: 500, readyAt: undefined };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'water', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(plot.readyAt).toBe(now + GROW_MS);
+  });
+
+  it('ignores already-ready plot', () => {
+    const now = 1000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: 500, readyAt: 900 };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'water', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(plot.readyAt).toBe(900);
+  });
+});
+
+describe('Player completeWork — harvest', () => {
+  it('adds HARVEST_YIELD wheat_seeds and clears plot when ripe', () => {
+    const now = 1000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: 0, readyAt: 800 };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+    });
+    p.tick(game, now); // no pendingWork → no-op
+    // Now set up the work
+    const p2 = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'harvest', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p2.tick(game, now);
+    expect(p2.pendingWork).toBeUndefined();
+    expect(p2.inventory.find(c => c?.itemType === 'wheat_seeds')?.count).toBe(HARVEST_YIELD);
+    expect(plot.plantedAt).toBeUndefined();
+    expect(plot.readyAt).toBeUndefined();
+  });
+
+  it('does nothing when plot not ripe', () => {
+    const now = 1000;
+    const plot = { id: 'plot:0', x: 14, y: 32, plantedAt: 500, readyAt: now + 100 };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'harvest', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'wheat_seeds')).toBeUndefined();
+  });
+});
+
+describe('Player completeWork — gather', () => {
+  it('gathers stick from bush with stick tool', () => {
+    const now = 1000;
+    const node = { id: 'node:0', kind: 'bush' as const, x: 23, y: 30, depletedUntil: undefined };
+    const game = makeFakeGame([], [node]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'stick', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'stick')?.count).toBe(2);
+    expect(node.depletedUntil).toBe(now + NODE_RESPAWN_MS);
+  });
+
+  it('gathers stone from rock with hammer_1', () => {
+    const now = 1000;
+    const node = { id: 'node:0', kind: 'rock' as const, x: 24, y: 34, depletedUntil: undefined };
+    const game = makeFakeGame([], [node]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(2);
+    expect(node.depletedUntil).toBe(now + NODE_RESPAWN_MS);
+  });
+
+  it('gathers nothing from rock with hands', () => {
+    const now = 1000;
+    const node = { id: 'node:0', kind: 'rock' as const, x: 24, y: 34, depletedUntil: undefined };
+    const game = makeFakeGame([], [node]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'gather', targetId: 'node:0', tool: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.inventory.find(c => c?.itemType === 'stone')).toBeUndefined();
+  });
+});
+
+describe('Player completeWork — collect_water', () => {
+  it('adds 1 water to inventory', () => {
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'collect_water', targetId: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'water')?.count).toBe(1);
+  });
+});
+
+// ── Player completeWork — fish ─────────────────────────────────────────────────
+
+let __originalRandom: () => number;
+
+function mockRandom(value: number) {
+  __originalRandom = (Math as any).random;
+  (Math as any).random = () => value;
+}
+function restoreRandom() {
+  if (__originalRandom) (Math as any).random = __originalRandom;
+}
+
+describe('Player completeWork — fish', () => {
+  afterEach(restoreRandom);
+
+  it('catches fish with high chance (random=0.01, rod chance=0.75)', () => {
+    mockRandom(0.01);
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      fishByHands: 0,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: 'fishing_rod_1', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'fish')?.count).toBe(1);
+    expect(p.activity?.description).toContain('Рыба');
+    expect(p.fishByHands).toBe(0); // used rod, not hands
+  });
+
+  it('first catch by hands → Горлум message, fishByHands increments', () => {
+    mockRandom(0.01);
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      fishByHands: 0,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.pendingWork).toBeUndefined();
+    expect(p.inventory.find(c => c?.itemType === 'fish')?.count).toBe(1);
+    expect(p.activity?.description).toBe('Свежая рыба у Вас в руках, вы счастливы как Горлум');
+    expect(p.fishByHands).toBe(1);
+  });
+
+  it('second catch by hands → ok message, fishByHands increments', () => {
+    mockRandom(0.01);
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      fishByHands: 1,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.fishByHands).toBe(2);
+    expect(p.activity?.description).toContain('Рыба');
+  });
+
+  it('pole tool → pole group', () => {
+    mockRandom(0.01);
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: 'stick', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.activity?.description).toContain('Рыба');
+  });
+
+  it('fail → fail message, no fish added', () => {
+    mockRandom(0.99);
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: undefined, startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.inventory.find(c => c?.itemType === 'fish')).toBeUndefined();
+    expect(p.activity?.description).toContain('выскользнула');
+    expect(p.fishByHands).toBe(0);
+  });
+
+  it('sets activity.emoji and activity.until', () => {
+    mockRandom(0.01);
+    const now = 1000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: 'fishing_rod_1', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.activity?.emoji).toBe('🎣');
+    expect(p.activity?.until).toBe(now + 5000);
+  });
+});
+
+describe('Player leave()', () => {
+  it('clears pendingWork', () => {
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'fish', targetId: undefined, tool: undefined, startedAt: 0, until: 999 },
+    });
+    p.leave(game, 1000);
+    expect(game.world.players.has(p.id)).toBe(false);
   });
 });
