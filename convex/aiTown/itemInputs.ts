@@ -5,7 +5,7 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -775,32 +775,44 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      const recipe = getRecipe(args.recipeId);
-      if (!recipe) {
+      const requested = getRecipe(args.recipeId);
+      if (!requested) {
         throw new Error('Неизвестный рецепт');
       }
+      // Upgrade-first: if the requested recipe is a full craft but the player owns the base item
+      // of an upgrade recipe with the same output, use the upgrade recipe (it consumes the base).
+      let recipe = preferUpgradeRecipe(requested, player.inventory);
       let idx = -1;
       let cap: CapsuleData | undefined;
       if (args.cellIndex != null) {
         const cell = player.inventory[args.cellIndex];
-        if (!cell || cell.itemType !== CAPSULE_ITEM_TYPE || cell.capsule?.recipeId !== recipe.id) {
+        const cellRecipe = cell?.capsule ? getRecipe(cell.capsule.recipeId) : undefined;
+        if (!cell || cell.itemType !== CAPSULE_ITEM_TYPE || !cell.capsule || !cellRecipe || cellRecipe.output !== requested.output) {
           throw new Error('В этой клетке нет заготовки этого рецепта');
         }
         idx = args.cellIndex;
-        cap = player.inventory[idx]!.capsule!;
+        cap = cell.capsule;
+        recipe = cellRecipe;
         const r = canContinueCraft(player.equipment, recipe);
         if (!r.ok) {
           throw new Error(r.error);
         }
       } else {
-        idx = findCapsuleCell(player.inventory, recipe.id);
+        // Continue any existing capsule that produces the same output (full or upgrade variant).
+        idx = findCapsuleCellByOutput(player.inventory, requested.output);
         if (idx >= 0) {
-          cap = player.inventory[idx]!.capsule!;
+          const foundCap = player.inventory[idx]!.capsule;
+          if (!foundCap) {
+            throw new Error('В этой клетке нет заготовки этого рецепта');
+          }
+          cap = foundCap;
+          recipe = getRecipe(foundCap.recipeId) ?? recipe;
           const r = canContinueCraft(player.equipment, recipe);
           if (!r.ok) {
             throw new Error(r.error);
           }
         } else {
+          recipe = preferUpgradeRecipe(requested, player.inventory);
           const r = canStartCraft(player.inventory, player.equipment, recipe);
           if (!r.ok) {
             throw new Error(r.error);

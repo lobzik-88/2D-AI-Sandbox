@@ -12,6 +12,8 @@ import {
   bakeProgress,
   bakeCraftProgress,
   capsuleDataValidator,
+  preferUpgradeRecipe,
+  findCapsuleCellByOutput,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
@@ -522,4 +524,66 @@ describe('no duplication across ALL recipes (start → capsule → finish simula
       expect(fin.some((c) => c != null && c.itemType === 'under_crafting')).toBe(false);
     });
   }
+});
+
+
+describe('preferUpgradeRecipe (upgrade before full craft)', () => {
+  function invWith(items: Array<{ itemType: string; count: number }>): Inventory {
+    const inv = emptyInventory();
+    items.forEach((it, i) => { inv[i] = { itemType: it.itemType, count: it.count }; });
+    return inv;
+  }
+
+  it('full stone_knife_2 + stone_knife_1 in inventory → upgrade_stone_knife', () => {
+    const full = getRecipe('stone_knife_2')!;
+    const inv = invWith([{ itemType: 'stone_knife_1', count: 1 }, { itemType: 'stone', count: 5 }]);
+    expect(preferUpgradeRecipe(full, inv).id).toBe('upgrade_stone_knife');
+  });
+
+  it('full stone_knife_2 without the base item → stays full', () => {
+    const full = getRecipe('stone_knife_2')!;
+    const inv = invWith([{ itemType: 'stone', count: 5 }, { itemType: 'rope', count: 1 }]);
+    expect(preferUpgradeRecipe(full, inv).id).toBe('stone_knife_2');
+  });
+
+  it('every g2 full recipe resolves to its upgrade when the g1 base is owned', () => {
+    const pairs: Array<[string, string, string]> = [
+      ['fishing_rod_2', 'upgrade_fishing_rod', 'fishing_rod_1'],
+      ['hoe_2', 'upgrade_hoe', 'hoe_1'],
+      ['hammer_2', 'upgrade_hammer', 'hammer_1'],
+      ['stone_knife_2', 'upgrade_stone_knife', 'stone_knife_1'],
+    ];
+    for (const [fullId, upgradeId, base] of pairs) {
+      const inv = invWith([{ itemType: base, count: 1 }]);
+      expect(preferUpgradeRecipe(getRecipe(fullId)!, inv).id).toBe(upgradeId);
+      expect(preferUpgradeRecipe(getRecipe(fullId)!, emptyInventory()).id).toBe(fullId);
+    }
+  });
+
+  it('g1 full recipes have no upgrade variant → unchanged', () => {
+    const inv = invWith([{ itemType: 'stick', count: 10 }, { itemType: 'stone', count: 10 }]);
+    for (const id of ['fishing_rod_1', 'hoe_1', 'hammer_1', 'stone_knife_1']) {
+      expect(preferUpgradeRecipe(getRecipe(id)!, inv).id).toBe(id);
+    }
+  });
+
+  it('upgrade recipe passes through unchanged', () => {
+    const up = getRecipe('upgrade_stone_knife')!;
+    expect(preferUpgradeRecipe(up, invWith([{ itemType: 'stone_knife_1', count: 1 }])).id).toBe('upgrade_stone_knife');
+  });
+});
+
+describe('findCapsuleCellByOutput', () => {
+  it('finds a capsule by output regardless of recipe variant', () => {
+    const inv = emptyInventory();
+    const recipe = getRecipe('upgrade_hammer')!;
+    const placed = placeCapsule(inv, { recipeId: recipe.id, progressMs: 0, durationMs: 10000, materials: [] });
+    expect(placed.cellIndex).toBeGreaterThanOrEqual(0);
+    expect(findCapsuleCellByOutput(placed.inventory, 'hammer_2')).toBe(placed.cellIndex);
+    expect(findCapsuleCellByOutput(placed.inventory, 'hoe_2')).toBe(-1);
+  });
+
+  it('returns -1 on empty inventory', () => {
+    expect(findCapsuleCellByOutput(emptyInventory(), 'hammer_2')).toBe(-1);
+  });
 });
