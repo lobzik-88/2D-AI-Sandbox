@@ -128,6 +128,7 @@ export const agentDoSomething = internalAction({
       aConfirmed: v.boolean(),
       bConfirmed: v.boolean(),
       created: v.optional(v.number()),
+      kind: v.optional(v.string()),
     }))),
     tradeInvites: v.optional(
       v.array(

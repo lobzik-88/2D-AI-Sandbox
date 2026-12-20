@@ -163,7 +163,7 @@ export class Agent {
             break;
           }
           case 'trade_open':
-            try { game.handleInput(now, 'openTrade', { playerId: player.id, targetId: action.playerId }); } catch { /* ignore */ }
+            try { game.handleInput(now, 'openTrade', { playerId: player.id, targetId: action.playerId, kind: action.kind ?? 'trade' }); } catch { /* ignore */ }
             break;
           case 'trade_offer':
             try { game.handleInput(now, 'setTradeOffer', { playerId: player.id, tradeId: action.tradeId, items: action.items, gold: action.gold }); } catch { /* ignore */ }

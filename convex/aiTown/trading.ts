@@ -21,6 +21,8 @@ export interface Trade {
   aConfirmed: boolean;
   bConfirmed: boolean;
   created: number;
+  // 'trade' (both sides give something) or 'gift' (aId gives, bId receives deterministically).
+  kind?: string;
 }
 
 export const TRADE_DISTANCE = 1.5;

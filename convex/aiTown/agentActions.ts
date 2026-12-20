@@ -17,7 +17,7 @@ export type AgentAction =
   | { type: 'unequip'; slot: string }
   | { type: 'record_thought'; text: string }
   | { type: 'activity'; index: number }
-  | { type: 'trade_open'; playerId: string }
+  | { type: 'trade_open'; playerId: string; kind?: 'trade' | 'gift' }
   | { type: 'trade_offer'; tradeId: string; items: { itemType: string; count: number }[]; gold: number }
   | { type: 'trade_confirm'; tradeId: string; confirmed: boolean }
   | { type: 'trade_cancel'; tradeId: string }
@@ -194,7 +194,12 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       if (typeof pid !== 'string' || pid.length === 0) {
         return { ok: false, error: 'trade_open.playerId must be a non-empty string' };
       }
-      return { ok: true, action: { type: 'trade_open', playerId: pid } };
+      const rawKind = obj.kind;
+      if (rawKind !== undefined && rawKind !== null && rawKind !== '' && rawKind !== 'trade' && rawKind !== 'gift') {
+        return { ok: false, error: 'trade_open.kind must be "trade" or "gift"' };
+      }
+      const kind = rawKind === 'gift' ? ('gift' as const) : rawKind === 'trade' ? ('trade' as const) : undefined;
+      return { ok: true, action: kind ? { type: 'trade_open', playerId: pid, kind } : { type: 'trade_open', playerId: pid } };
     }
 
     case 'trade_offer': {

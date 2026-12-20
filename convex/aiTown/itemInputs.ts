@@ -647,14 +647,25 @@ export const itemInputs = {
         throw new Error('Вы не участник сделки');
       }
 
-      // An empty ↔ empty deal is not a deal: nothing to confirm until somebody puts something in.
       const isEmptyOffer = (o: { items: Array<{ count: number }>; gold: number } | undefined) =>
         !o || ((o.items?.length ?? 0) === 0 && (o.gold ?? 0) === 0);
       const myOffer = side === 'a' ? trade.aOffer : trade.bOffer;
       const partnerOffer = side === 'a' ? trade.bOffer : trade.aOffer;
-      const alreadyConfirmed = side === 'a' ? trade.aConfirmed : trade.bConfirmed;
-      if (!alreadyConfirmed && isEmptyOffer(myOffer) && isEmptyOffer(partnerOffer)) {
-        throw new Error('В сделке ничего нет — сначала положите свой вклад (trade_offer) или дождитесь партнёра');
+      const tradeKind = (trade as any).kind ?? 'trade';
+      if (tradeKind === 'trade') {
+        // Обмен: только когда на столе оба предложения (и своё, и партнёра).
+        if (isEmptyOffer(myOffer) || isEmptyOffer(partnerOffer)) {
+          throw new Error('Обмен (trade): сначала обе стороны кладут свой вклад (trade_offer), потом подтверждай');
+        }
+      } else {
+        // Подарок: даритель (aId) кладёт предметы; получатель (bId) просто принимает (пустая сторона = ок).
+        if (side === 'a') {
+          if (isEmptyOffer(myOffer)) {
+            throw new Error('Подарок пуст — сначала положи предметы (trade_offer)');
+          }
+        } else if (isEmptyOffer(partnerOffer)) {
+          throw new Error('Подарок ещё пуст — даритель ничего не положил');
+        }
       }
 
       const t = setTradeConfirmedFn(trade, side, true);

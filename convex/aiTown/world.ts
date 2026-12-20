@@ -49,6 +49,7 @@ export const serializedTrade = {
   aConfirmed: v.boolean(),
   bConfirmed: v.boolean(),
   created: v.number(),
+  kind: v.optional(v.string()),
 };
 export type SerializedTrade = ObjectType<typeof serializedTrade>;
 

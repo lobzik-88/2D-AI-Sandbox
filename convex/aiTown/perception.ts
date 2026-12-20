@@ -34,6 +34,7 @@ export interface PerceptionTrade {
   partnerGold: number;
   myConfirmed: boolean;
   partnerConfirmed: boolean;
+  kind: 'trade' | 'gift';
 }
 
 export interface AgentPerception {
@@ -86,7 +87,7 @@ type PerceptionParams = {
   selfId: string;
   names?: Record<string, string>;
   visionRadius?: number;
-  trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean }>;
+  trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean; kind?: string }>;
   tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
   shops?: Array<{
     id: string;
@@ -215,6 +216,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         partnerGold: sideA ? t.bOffer.gold : t.aOffer.gold,
         myConfirmed: sideA ? t.aConfirmed : t.bConfirmed,
         partnerConfirmed: sideA ? t.bConfirmed : t.aConfirmed,
+        kind: (t.kind ?? 'trade') as 'trade' | 'gift',
       });
     }
   }
