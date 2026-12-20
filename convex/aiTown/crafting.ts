@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { removeItemsFromInventory, placeCapsule, totalItemCount } from './inventory';
+import { removeItemsFromInventory, placeCapsule, totalItemCount, CAPSULE_ITEM_TYPE } from './inventory';
 import type { CapsuleData, Equipment, Inventory } from './inventory';
 import { getItemType } from './itemTypes';
 
@@ -93,6 +93,38 @@ export const capsuleDataValidator = v.object({
 
 export function getRecipe(id: string): CraftRecipe | undefined {
   return RECIPES.find((r) => r.id === id);
+}
+
+/**
+ * Upgrade-first resolution: when a player starts a FULL craft for an output that also has an
+ * UPGRADE recipe (e.g. `stone_knife_2` full vs `upgrade_stone_knife`), and the base item is in
+ * the inventory, the upgrade recipe must be used instead — so the old item is consumed and
+ * no duplicate g1 item is left behind. Falls back to the requested recipe if there is no base item.
+ */
+export function preferUpgradeRecipe(recipe: CraftRecipe, inv: Inventory): CraftRecipe {
+  if (recipe.method !== 'full') return recipe;
+  const upgrade = RECIPES.find(
+    (r) =>
+      r.method === 'upgrade' &&
+      r.output === recipe.output &&
+      r.baseItem != null &&
+      totalItemCount(inv, r.baseItem) > 0,
+  );
+  return upgrade ?? recipe;
+}
+
+/**
+ * Find a capsule cell whose recipe produces `output` (any variant: full or upgrade).
+ * Lets `craft` continue an existing capsule even if the caller named the other recipe variant.
+ */
+export function findCapsuleCellByOutput(inv: Inventory, output: string): number {
+  for (let i = 0; i < inv.length; i++) {
+    const cell = inv[i];
+    if (cell == null || cell.itemType !== CAPSULE_ITEM_TYPE || !cell.capsule) continue;
+    const r = getRecipe(cell.capsule.recipeId);
+    if (r && r.output === output) return i;
+  }
+  return -1;
 }
 
 export function gradeOf(itemType: string): number | undefined {

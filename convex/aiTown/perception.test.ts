@@ -85,13 +85,10 @@ describe('perception', () => {
 
   it('includes landmarks from all zones', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
-    expect(result.landmarks).toHaveLength(15);
+    expect(result.landmarks).toHaveLength(12);
     const zoneIds = result.landmarks.map((l) => l.id);
     expect(zoneIds).toContain('garden');
     expect(zoneIds).toContain('pond');
-    expect(zoneIds).toContain('home');
-    expect(zoneIds).toContain('kitchen');
-    expect(zoneIds).toContain('workshop');
     expect(zoneIds).toContain('shop');
     expect(zoneIds).toContain('tavern');
     expect(zoneIds).toContain('fishing_1');

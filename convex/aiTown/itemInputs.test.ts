@@ -1236,3 +1236,66 @@ describe('experiment', () => {
     spy.mockRestore();
   });
 });
+
+describe('craft — upgrade has priority over full craft', () => {
+  it('requesting full stone_knife_2 with stone_knife_1 in inventory → runs the upgrade (base knife consumed, no duplicate)', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    fillCell(player, 0, 'stone_knife_1', 1);
+    fillCell(player, 1, 'rope', 1);
+    fillCell(player, 2, 'stone', 5);
+    craft.handler(game, 1000, { playerId: 'p:1', recipeId: 'stone_knife_2' });
+    // upgrade consumed: base knife + rope; stones untouched
+    expect(hasItemInGrid(player, 'stone_knife_1', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'rope', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'stone', 5)).toBe(true);
+    const capsuleCell = player.inventory.find((c) => c?.itemType === 'under_crafting') as any;
+    expect(capsuleCell?.capsule?.recipeId).toBe('upgrade_stone_knife');
+    expect(player.pendingCraft?.recipeId).toBe('upgrade_stone_knife');
+  });
+
+  it('without the base item the same request uses the full recipe (2 stone + 1 rope)', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    fillCell(player, 0, 'stone', 2);
+    fillCell(player, 1, 'rope', 1);
+    craft.handler(game, 1000, { playerId: 'p:1', recipeId: 'stone_knife_2' });
+    expect(hasItemInGrid(player, 'stone', 2)).toBe(false);
+    expect(hasItemInGrid(player, 'rope', 1)).toBe(false);
+    const capsuleCell = player.inventory.find((c) => c?.itemType === 'under_crafting') as any;
+    expect(capsuleCell?.capsule?.recipeId).toBe('stone_knife_2');
+    expect(player.pendingCraft?.recipeId).toBe('stone_knife_2');
+  });
+
+  it('upgrade-first works for every g2 tool (hammer_2 with hammer_1 owned → upgrade_hammer, consumes rope+hammer_1)', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    fillCell(player, 0, 'hammer_1', 1);
+    fillCell(player, 1, 'rope', 1);
+    fillCell(player, 2, 'stone', 3);
+    craft.handler(game, 1000, { playerId: 'p:1', recipeId: 'hammer_2' });
+    expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'rope', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'stone', 3)).toBe(true);
+    expect(player.pendingCraft?.recipeId).toBe('upgrade_hammer');
+  });
+
+  it('continues an existing upgrade capsule when the full recipe id is requested again', () => {
+    const game = makeGame('garden');
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    fillCell(player, 0, 'stone_knife_1', 1);
+    fillCell(player, 1, 'rope', 1);
+    fillCell(player, 2, 'stone', 5);
+    craft.handler(game, 1000, { playerId: 'p:1', recipeId: 'stone_knife_2' });
+    // simulate that the craft was interrupted (progress baked, pendingCraft cleared)
+    player.pendingCraft = undefined;
+    craft.handler(game, 5000, { playerId: 'p:1', recipeId: 'stone_knife_2' });
+    expect((player as any).pendingCraft?.recipeId).toBe('upgrade_stone_knife');
+    expect(hasItemInGrid(player, 'stone', 5)).toBe(true);
+    expect(player.inventory.filter((c) => c?.itemType === 'under_crafting').length).toBe(1);
+  });
+});

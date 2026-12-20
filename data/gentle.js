@@ -326,6 +326,13 @@ export const animatedsprites = [
 { x: 272, y: 144, w: 128, h: 176, layer: 3, sheet: "weapon_shop.json", animation: "static" },
 
 { x: 1372, y: 168, w: 168, h: 152, layer: 3, sheet: "tavern.json", animation: "static" },
+{ x: 1274, y: 1400, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
+{ x: 1530, y: 1384, w: 140, h: 152, layer: 3, sheet: "cottage_2.json", animation: "static" },
+{ x: 1796, y: 1264, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
+{ x: 890, y: -8, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
+{ x: 506, y: 120, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
+{ x: 900, y: 624, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
+{ x: 132, y: 368, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
 { x: 704, y: 192, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
 { x: 896, y: 576, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
 { x: 896, y: 992, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },

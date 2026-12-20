@@ -3,8 +3,8 @@ import { WorldMap } from './worldMap';
 import { objmap, bgtiles } from '../../data/gentle.js';
 
 describe('ZONES', () => {
-  test('has 15 entries', () => {
-    expect(ZONES).toHaveLength(15);
+  test('has 12 entries', () => {
+    expect(ZONES).toHaveLength(12);
   });
 
   test('all zones have unique ids', () => {
@@ -127,7 +127,7 @@ describe('WorldMap zones', () => {
       ...minimalSerialized,
       zones: ZONES as never[],
     });
-    expect(map.zones).toHaveLength(15);
+    expect(map.zones).toHaveLength(12);
 
     const garden = map.getZoneAt(15, 30);
     expect(garden?.id).toBe('garden');
@@ -161,10 +161,10 @@ describe('WorldMap zones', () => {
     });
     const serialized = map.serialize();
     expect(serialized.zones).toBeDefined();
-    expect(serialized.zones).toHaveLength(15);
+    expect(serialized.zones).toHaveLength(12);
 
     const roundtrip = new WorldMap(serialized as never);
-    expect(roundtrip.zones).toHaveLength(15);
+    expect(roundtrip.zones).toHaveLength(12);
     expect(roundtrip.getZoneAt(15, 30)?.id).toBe('garden');
   });
 });

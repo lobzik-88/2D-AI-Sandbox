@@ -1,0 +1,38 @@
+{
+  "frames": {
+    "cottage.png": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 144
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 144
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 144
+      }
+    }
+  },
+  "animations": {
+    "static": [
+      "cottage.png"
+    ]
+  },
+  "meta": {
+    "image": "./spritesheets/cottage.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 120,
+      "h": 144
+    },
+    "scale": "1"
+  }
+}
