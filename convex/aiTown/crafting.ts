@@ -7,7 +7,7 @@ export interface CraftInput { itemType: string; count: number }
 
 export interface CraftRecipe {
   id: string; output: string; method: 'full' | 'upgrade';
-  inputs: CraftInput[]; baseItem?: string; needsHammer: boolean;
+  inputs: CraftInput[]; baseItem?: string; needsHammer: boolean; needsKnife?: boolean;
 }
 
 export interface PendingCraft { recipeId: string; cellIndex: number; startedAt: number }
@@ -41,6 +41,9 @@ export const RECIPES: CraftRecipe[] = [
   { id: 'stone_knife_2', output: 'stone_knife_2', method: 'full', inputs: [
     { itemType: 'stone', count: 2 }, { itemType: 'rope', count: 1 },
   ], needsHammer: true },
+  { id: 'sharpened_stick:full', output: 'sharpened_stick', method: 'full', inputs: [
+    { itemType: 'stick', count: 1 },
+  ], needsHammer: false, needsKnife: true },
   // Upgrades
   { id: 'upgrade_fishing_rod', output: 'fishing_rod_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },
@@ -86,6 +89,11 @@ export function hammerGradeInHand(equipment: Equipment): number | undefined {
   return maxGrade;
 }
 
+export function knifeInHand(equipment: Equipment): boolean {
+  return (equipment['leftHand']?.startsWith('stone_knife_') ?? false)
+    || (equipment['rightHand']?.startsWith('stone_knife_') ?? false);
+}
+
 export function craftDuration(recipe: CraftRecipe, hammerGrade?: number): number {
   const upgradeFactor = recipe.method === 'upgrade' ? 0.75 : 1;
   const hammerFactor = recipe.needsHammer && hammerGrade != null
@@ -128,6 +136,9 @@ export function canStartCraft(
   if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
     return { ok: false, error: 'Нужен молоток в руке' };
   }
+  if (recipe.needsKnife && !knifeInHand(equipment)) {
+    return { ok: false, error: 'Нужен нож в руке' };
+  }
   if (recipe.method === 'upgrade' && recipe.baseItem != null) {
     const baseGrade = gradeOf(recipe.baseItem);
     const hammerGrade = hammerGradeInHand(equipment);
@@ -162,6 +173,9 @@ export function canContinueCraft(
 ): { ok: true } | { ok: false; error: string } {
   if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
     return { ok: false, error: 'Нужен молоток в руке' };
+  }
+  if (recipe.needsKnife && !knifeInHand(equipment)) {
+    return { ok: false, error: 'Нужен нож в руке' };
   }
   return { ok: true };
 }
