@@ -24,6 +24,7 @@ import { serializedPlayer, Player } from './player';
 import { serializedWorldItem } from './world';
 import { buildPerception } from './perception';
 import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
+import { eventJson } from './events';
 import { serializePlan } from './agentPlan';
 import { chatCompletion } from '../util/llm';
 
@@ -180,11 +181,34 @@ export const agentDoSomething = internalAction({
         }
         const nextSeen = JSON.stringify([...seen, ...fresh.map((it) => it.id)].slice(-50));
 
+        const messagesForLlm = buildDecisionMessages(perception);
+        const t0 = Date.now();
         const { content } = await chatCompletion({
-          messages: buildDecisionMessages(perception),
+          messages: messagesForLlm,
           max_tokens: 400,
         });
-        const { valid } = parseDecisionReply(content, perception);
+        const latencyMs = Date.now() - t0;
+        const { valid, rejected } = parseDecisionReply(content, perception);
+        try {
+          await ctx.runMutation(internal.aiTown.events.append, {
+            worldId: args.worldId,
+            t: Date.now(),
+            actor: player.id,
+            kind: 'decision',
+            payload: eventJson({
+              agentId: agent.id,
+              model: process.env.LLM_MODEL ?? 'unknown',
+              promptChars: JSON.stringify(messagesForLlm).length,
+              latencyMs,
+              rawReply: String(content ?? '').slice(0, 2000),
+              valid: valid.map((a) => a.type),
+              rejected: (rejected ?? []).map((r: any) => ({
+                type: r.action?.type ?? r.type ?? '?',
+                reason: r.reason ?? String(r),
+              })),
+            }),
+          });
+        } catch { /* logging must not break the decision */ }
         for (const action of valid) {
           if (action.type === 'record_thought') {
             await rememberObservation(ctx, {
@@ -210,6 +234,19 @@ export const agentDoSomething = internalAction({
         // Fallback: random activity when LLM returns nothing valid
         const active = ACTIVITIES.filter((a) => a.active !== false);
         const activity = active[Math.floor(Math.random() * active.length)];
+        try {
+          await ctx.runMutation(internal.aiTown.events.append, {
+            worldId: args.worldId,
+            t: Date.now(),
+            actor: player.id,
+            kind: 'fallback',
+            payload: eventJson({
+              activity: activity.description,
+              emoji: activity.emoji,
+              duration: activity.duration,
+            }),
+          });
+        } catch { /* logging must not break the decision */ }
         await sleep(Math.random() * 1000);
         await ctx.runMutation(api.aiTown.main.sendInput, {
           worldId: args.worldId,
