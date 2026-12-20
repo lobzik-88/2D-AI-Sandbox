@@ -49,6 +49,9 @@ export const serializedWorldMap = {
 };
 export type SerializedWorldMap = ObjectType<typeof serializedWorldMap>;
 
+// Background tileset ids that are water (river/pond tiles in gentle.js bgtiles[0]).
+export const WATER_TILE_IDS = new Set([319, 361, 362, 363, 406, 407, 408, 451, 452, 453, 499, 544, 589, 634]);
+
 export class WorldMap {
   width: number;
   height: number;
@@ -94,6 +97,34 @@ export class WorldMap {
 
   getZoneAt(x: number, y: number): Zone | undefined {
     return findZoneAt(this.zones, x, y);
+  }
+
+  /** True when the background tile at (tileX, tileY) is a water tile (any of the water tileset ids). */
+  isWaterAt(tileX: number, tileY: number): boolean {
+    const layer = this.bgTiles[0];
+    if (!layer) return false;
+    const col = layer[Math.floor(tileX)];
+    if (!col) return false;
+    return WATER_TILE_IDS.has(col[Math.floor(tileY)] as number);
+  }
+
+  /**
+   * True when a player standing at (x, y) (position in tile units) is on land right next to water:
+   * any of the 8 neighbouring tiles is water and its centre is within 1.6 tiles (ortho ~1.0, diagonal ~1.41).
+   */
+  isWaterNear(x: number, y: number): boolean {
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        if (!this.isWaterAt(tx + dx, ty + dy)) continue;
+        const cx = tx + dx + 0.5;
+        const cy = ty + dy + 0.5;
+        if (Math.hypot(x - cx, y - cy) <= 1.6) return true;
+      }
+    }
+    return false;
   }
 
   getZoneById(id: string): Zone | undefined {

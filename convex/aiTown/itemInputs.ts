@@ -50,7 +50,10 @@ interface ItemInputsGame {
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   };
-  worldMap: { getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined };
+  worldMap: {
+    getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined;
+    isWaterNear?(x: number, y: number): boolean;
+  };
   allocId: (type: any) => any;
 }
 
@@ -972,7 +975,11 @@ export const itemInputs = {
       }
       assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      if (zone?.kind !== 'water') {
+      const waterZone = zone?.kind === 'water' || zone?.kind === 'fishing';
+      const nearWater = game.worldMap.isWaterNear
+        ? game.worldMap.isWaterNear(player.position.x, player.position.y)
+        : false;
+      if (!waterZone || !nearWater) {
         throw new Error('Нужно быть у воды');
       }
       const tool = handTool(player);
@@ -1054,8 +1061,8 @@ export const itemInputs = {
       }
       assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      if (zone?.kind !== 'water') {
-        throw new Error('Рыбачить можно только у пруда');
+      if (zone?.kind !== 'fishing') {
+        throw new Error('Рыбачить можно только на рыбном месте');
       }
       const tool = handTool(player);
       const dur = workDurationMs('fish', tool);

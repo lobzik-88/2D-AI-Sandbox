@@ -325,7 +325,23 @@ export const animatedsprites = [
 
 { x: 272, y: 144, w: 128, h: 176, layer: 3, sheet: "weapon_shop.json", animation: "static" },
 
-{ x: 1372, y: 168, w: 168, h: 152, layer: 3, sheet: "tavern.json", animation: "static" },];
+{ x: 1372, y: 168, w: 168, h: 152, layer: 3, sheet: "tavern.json", animation: "static" },
+{ x: 705, y: 161, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_a" },
+{ x: 716, y: 172, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_b" },
+{ x: 727, y: 183, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_c" },
+{ x: 929, y: 577, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_a" },
+{ x: 940, y: 588, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_b" },
+{ x: 951, y: 599, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_c" },
+{ x: 929, y: 961, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_a" },
+{ x: 940, y: 972, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_b" },
+{ x: 951, y: 983, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_c" },
+{ x: 1025, y: 1089, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_a" },
+{ x: 1036, y: 1100, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_b" },
+{ x: 1047, y: 1111, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_c" },
+{ x: 1185, y: 1121, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_a" },
+{ x: 1196, y: 1132, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_b" },
+{ x: 1207, y: 1143, w: 8, h: 8, layer: 2, sheet: "fish_ripple.json", animation: "ripple_c" },
+];
 
 export const mapwidth = bgtiles[0].length;
 export const mapheight = bgtiles[0][0].length;

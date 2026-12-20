@@ -19,7 +19,10 @@ interface MiniGame {
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   };
-  worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
+  worldMap: {
+    getZoneAt(x: number, y: number): { kind: string } | undefined;
+    isWaterNear?(x: number, y: number): boolean;
+  };
   allocId: (type: string) => string;
 }
 
@@ -771,7 +774,7 @@ describe('pickUpItem — capsule', () => {
 
 // ── Foraging inputs ────────────────────────────────────────────────────────────
 
-function makeGardenGame(playerPos: { x: number; y: number } = { x: 14, y: 32 }) {
+function makeGardenGame(playerPos: { x: number; y: number } = { x: 14, y: 32 }): MiniGame {
   const player = new Player({
     id: 'p:1',
     lastInput: 0,
@@ -904,8 +907,8 @@ describe('harvestPlot', () => {
 describe('collectWater', () => {
   it('sets pendingWork kind=collect_water, duration 5000, activity', () => {
     const game = makeGardenGame();
-    // Override worldMap to return water zone
-    game.worldMap = { getZoneAt: () => ({ kind: 'water' }) };
+    // Override worldMap to return water zone with water nearby
+    game.worldMap = { getZoneAt: () => ({ kind: 'water' }), isWaterNear: () => true };
     const player = game.world.players.get('p:1')!;
     const now = 1000000;
     collectWater.handler(game, now, { playerId: 'p:1' });
@@ -917,6 +920,21 @@ describe('collectWater', () => {
 
   it('throws "Нужно быть у воды" when not in water zone', () => {
     const game = makeGardenGame();
+    expect(() => collectWater.handler(game, 0, { playerId: 'p:1' }))
+      .toThrow('Нужно быть у воды');
+  });
+
+  it('works in a fishing spot zone when water is nearby', () => {
+    const game = makeGardenGame();
+    game.worldMap = { getZoneAt: () => ({ kind: 'fishing' }), isWaterNear: () => true };
+    const player = game.world.players.get('p:1')!;
+    collectWater.handler(game, 1000000, { playerId: 'p:1' });
+    expect(player.pendingWork?.kind).toBe('collect_water');
+  });
+
+  it('throws "Нужно быть у воды" in a water zone when no water is adjacent (standing inland)', () => {
+    const game = makeGardenGame();
+    game.worldMap = { getZoneAt: () => ({ kind: 'water' }), isWaterNear: () => false };
     expect(() => collectWater.handler(game, 0, { playerId: 'p:1' }))
       .toThrow('Нужно быть у воды');
   });
