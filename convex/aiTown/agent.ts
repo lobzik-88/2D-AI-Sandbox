@@ -186,7 +186,12 @@ export class Agent {
     // If we aren't doing an activity or moving, do something.
     // If we have been wandering but haven't thought about something to do for
     // a while, do something.
-    if (!conversation && !doingActivity && (!player.pathfinding || !recentlyAttemptedInvite)) {
+    // One shared local model: let only one agent decide at a time, otherwise requests pile up
+    // in the single llama-server slot and wait long enough to hit the HTTP timeout.
+    const anotherAgentBusy = [...game.world.agents.values()].some(
+      (ag) => ag.id !== this.id && ag.inProgressOperation && ag.inProgressOperation.name === 'agentDoSomething',
+    );
+    if (!conversation && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
       this.startOperation(game, now, 'agentDoSomething', {
         worldId: game.worldId,
         player: player.serialize(),
