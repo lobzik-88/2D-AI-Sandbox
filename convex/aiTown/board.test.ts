@@ -1,0 +1,261 @@
+import { objmap } from '../../data/gentle.js';
+import {
+  BOARD_POS,
+  BOARD_MAX_NOTES,
+  NOTE_MAX_WORDS,
+  NOTE_TTL_MS,
+  countWords,
+  validateNoteText,
+  activeNotes,
+  addNote,
+  removeNote,
+} from './board';
+
+// ---------------------------------------------------------------------------
+// BOARD_POS vs map tiles — board must be on a free tile (objmap)
+// ---------------------------------------------------------------------------
+
+const mapWidth = objmap[0].length;
+const mapHeight = objmap[0][0].length;
+
+function isBlocked(x: number, y: number): boolean {
+  return objmap.some((layer) => layer[x][y] !== -1);
+}
+
+describe('BOARD_POS vs map tiles', () => {
+  test('BOARD_POS is within map bounds', () => {
+    expect(BOARD_POS.x).toBeGreaterThanOrEqual(0);
+    expect(BOARD_POS.x).toBeLessThan(mapWidth);
+    expect(BOARD_POS.y).toBeGreaterThanOrEqual(0);
+    expect(BOARD_POS.y).toBeLessThan(mapHeight);
+  });
+
+  test('BOARD_POS tile is not blocked (walkable)', () => {
+    expect(isBlocked(BOARD_POS.x, BOARD_POS.y)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// countWords
+// ---------------------------------------------------------------------------
+
+describe('countWords', () => {
+  test('empty string → 0', () => {
+    expect(countWords('')).toBe(0);
+  });
+
+  test('whitespace only → 0', () => {
+    expect(countWords('   \n\t  ')).toBe(0);
+  });
+
+  test('one word → 1', () => {
+    expect(countWords('hello')).toBe(1);
+  });
+
+  test('multiple words → correct count', () => {
+    expect(countWords('one two three four five')).toBe(5);
+  });
+
+  test('extra whitespace between words ignored', () => {
+    expect(countWords('a   b\t\nc')).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// validateNoteText
+// ---------------------------------------------------------------------------
+
+describe('validateNoteText', () => {
+  test('empty string → "Пустая записка"', () => {
+    expect(validateNoteText('')).toEqual({ ok: false, error: 'Пустая записка' });
+  });
+
+  test('whitespace only → "Пустая записка"', () => {
+    expect(validateNoteText('   ')).toEqual({ ok: false, error: 'Пустая записка' });
+  });
+
+  test('valid short text → ok', () => {
+    expect(validateNoteText('Привет, как дела?')).toEqual({ ok: true });
+  });
+
+  test('exactly 50 words → ok', () => {
+    const text = Array(NOTE_MAX_WORDS).fill('word').join(' ');
+    expect(validateNoteText(text)).toEqual({ ok: true });
+  });
+
+  test('51 words → "Слишком длинно"', () => {
+    const text = Array(NOTE_MAX_WORDS + 1).fill('word').join(' ');
+    expect(validateNoteText(text)).toEqual({
+      ok: false,
+      error: 'Слишком длинно — не больше 50 слов',
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// activeNotes
+// ---------------------------------------------------------------------------
+
+describe('activeNotes', () => {
+  const now = 100_000;
+
+  test('fresh note is active', () => {
+    const note = {
+      id: 'n1',
+      authorId: 'u1',
+      authorName: 'Alice',
+      text: 'hello',
+      createdAt: now,
+    };
+    expect(activeNotes([note], now)).toEqual([note]);
+  });
+
+  test('old note (≥ TTL) is excluded', () => {
+    const old = {
+      id: 'n-old',
+      authorId: 'u1',
+      authorName: 'Bob',
+      text: 'old',
+      createdAt: now - NOTE_TTL_MS - 1,
+    };
+    const fresh = {
+      id: 'n-fresh',
+      authorId: 'u2',
+      authorName: 'Carol',
+      text: 'new',
+      createdAt: now - 100,
+    };
+    const result = activeNotes([old, fresh], now);
+    expect(result).toEqual([fresh]);
+  });
+
+  test('exactly at TTL boundary → excluded (< not ≤)', () => {
+    const note = {
+      id: 'n-bound',
+      authorId: 'u1',
+      authorName: 'Dave',
+      text: 'border',
+      createdAt: now - NOTE_TTL_MS,
+    };
+    expect(activeNotes([note], now)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// addNote
+// ---------------------------------------------------------------------------
+
+describe('addNote', () => {
+  const now = 100_000;
+
+  test('empty board → ok with note appended', () => {
+    const note = {
+      id: 'n1',
+      authorId: 'u1',
+      authorName: 'Alice',
+      text: 'hello',
+      createdAt: now,
+    };
+    expect(addNote([], note, now)).toEqual({ ok: true, notes: [note] });
+  });
+
+  test('12 active notes → "Доска заполчена"', () => {
+    const notes: any[] = [];
+    for (let i = 0; i < BOARD_MAX_NOTES; i++) {
+      notes.push({
+        id: `n${i}`,
+        authorId: 'u1',
+        authorName: 'User',
+        text: `note ${i}`,
+        createdAt: now,
+      });
+    }
+    const newNote = {
+      id: 'n13',
+      authorId: 'u2',
+      authorName: 'Other',
+      text: 'extra',
+      createdAt: now,
+    };
+    expect(addNote(notes, newNote, now)).toEqual({
+      ok: false,
+      error: 'Доска заполнена — негде повесить',
+    });
+  });
+
+  test('13 total but 1 expired → only 12 active → ok', () => {
+    const notes: any[] = [];
+    // 11 fresh notes
+    for (let i = 0; i < 11; i++) {
+      notes.push({
+        id: `n${i}`,
+        authorId: 'u1',
+        authorName: 'User',
+        text: `note ${i}`,
+        createdAt: now,
+      });
+    }
+    // 1 expired
+    notes.push({
+      id: 'n-expired',
+      authorId: 'u3',
+      authorName: 'Old',
+      text: 'expired',
+      createdAt: now - NOTE_TTL_MS - 1,
+    });
+
+    const newNote = {
+      id: 'n12',
+      authorId: 'u2',
+      authorName: 'New',
+      text: 'fresh',
+      createdAt: now,
+    };
+    const result = addNote(notes, newNote, now);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.notes).toHaveLength(12);
+      // expired should not be present
+      expect(result.notes.find((n) => n.id === 'n-expired')).toBeUndefined();
+      expect(result.notes.find((n) => n.id === 'n12')).toBeDefined();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// removeNote
+// ---------------------------------------------------------------------------
+
+describe('removeNote', () => {
+  const now = 100_000;
+
+  test('removes existing note by id', () => {
+    const notes = [
+      { id: 'n1', authorId: 'u1', authorName: 'A', text: 'x', createdAt: now },
+      { id: 'n2', authorId: 'u2', authorName: 'B', text: 'y', createdAt: now },
+    ];
+    expect(removeNote(notes, 'n1', now)).toEqual([
+      { id: 'n2', authorId: 'u2', authorName: 'B', text: 'y', createdAt: now },
+    ]);
+  });
+
+  test('no-op on non-existent id (still returns active list)', () => {
+    const notes = [
+      { id: 'n1', authorId: 'u1', authorName: 'A', text: 'x', createdAt: now },
+    ];
+    expect(removeNote(notes, 'nonexistent', now)).toEqual(notes);
+  });
+
+  test('expired notes already excluded; remove has no effect on them', () => {
+    const notes = [
+      {
+        id: 'n-expired',
+        authorId: 'u3',
+        authorName: 'Old',
+        text: 'old',
+        createdAt: now - NOTE_TTL_MS - 1,
+      },
+    ];
+    expect(removeNote(notes, 'n-expired', now)).toEqual([]);
+  });
+});
