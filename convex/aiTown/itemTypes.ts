@@ -48,7 +48,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'gem', name: 'Самоцвет', kind: 'treasure', emoji: '💎', description: 'Сверкающий самоцвет', value: 20 },
   { id: 'hat', name: 'Кепка', kind: 'gear', emoji: '🧢', description: 'Простая кепка', value: 5, equipSlot: 'hat' },
   { id: 'outfit', name: 'Футболка', kind: 'gear', emoji: '👕', description: 'Простая футболка', value: 8, equipSlot: 'outfit' },
-  { id: 'sandals', name: 'Шлёпки', kind: 'gear', emoji: '🩴', description: 'Лёгкие шлёпки', value: 4, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
+  { id: 'sandals', name: 'Шлёпки', kind: 'gear', emoji: '🩴', description: 'Лёгкие шлёпки. Кажется, в них по земле идти быстрее, чем босиком', value: 4, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
   { id: 'mittens', name: 'Перчатки', kind: 'gear', emoji: '🧤', description: 'Простые перчатки', value: 4, equipSlot: 'mittens' },
   { id: 'stick', name: 'Ветка', kind: 'material', emoji: '🌿', description: 'Крепкая ветка', value: 1 },
   { id: 'rope', name: 'Верёвка', kind: 'material', emoji: '🪢', description: 'Кусок верёвки', value: 3 },

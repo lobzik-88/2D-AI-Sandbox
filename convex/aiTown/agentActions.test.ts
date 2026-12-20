@@ -239,12 +239,12 @@ describe('validateAgentAction', () => {
   });
 
   it('unequip occupied slot → ok', () => {
-    const p = makePerception({ self: { ...makePerception().self, equipment: [{ slot: 'rightHand', itemType: 'hammer', name: 'Молот', emoji: '🔨' }] } });
+    const p = makePerception({ self: { ...makePerception().self, equipment: [{ slot: 'rightHand', itemType: 'hammer', name: 'Молот', emoji: '🔨', description: '' }] } });
     expect(validateAgentAction({ type: 'unequip', slot: 'rightHand' }, p)).toBeUndefined();
   });
 
   it('unequip empty slot → rejected', () => {
-    const p = makePerception({ self: { ...makePerception().self, equipment: [{ slot: 'rightHand', itemType: 'hammer', name: 'Молот', emoji: '🔨' }] } });
+    const p = makePerception({ self: { ...makePerception().self, equipment: [{ slot: 'rightHand', itemType: 'hammer', name: 'Молот', emoji: '🔨', description: '' }] } });
     const reason = validateAgentAction({ type: 'unequip', slot: 'hat' }, p);
     expect(reason).toBeDefined();
     expect(reason).toBe('slot is empty');

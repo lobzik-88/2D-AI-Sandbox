@@ -42,8 +42,10 @@ export interface AgentPerception {
     zoneId?: string;
     activity?: string;
     inventory: Record<string, number>;
+    // Same pockets, but with human-readable names & descriptions (the LLM never sees raw ids alone).
+    inventoryInfo: { itemType: string; name: string; description: string }[];
     gold: number;
-    equipment: { slot: string; itemType: string; name: string; emoji: string }[];
+    equipment: { slot: string; itemType: string; name: string; emoji: string; description: string }[];
   };
   map: { width: number; height: number };
   landmarks: {
@@ -108,6 +110,14 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  const inventoryInfo: AgentPerception['self']['inventoryInfo'] = [];
+  for (const itemType of Object.keys(inventory)) {
+    const info = getItemType(itemType);
+    if (info) {
+      inventoryInfo.push({ itemType, name: info.name, description: info.description });
+    }
+  }
+
   // Self equipment: only occupied slots, in EQUIPMENT_SLOTS order
   const selfEquipment: AgentPerception['self']['equipment'] = [];
   if (self.equipment) {
@@ -120,6 +130,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
           itemType,
           name: info?.name ?? itemType,
           emoji: info?.emoji ?? '?',
+          description: info?.description ?? '',
         });
       }
     }
@@ -216,6 +227,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       zoneId,
       activity,
       inventory,
+      inventoryInfo,
       gold: self.gold,
       equipment: selfEquipment,
     },
