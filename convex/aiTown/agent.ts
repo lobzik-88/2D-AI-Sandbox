@@ -325,6 +325,11 @@ export class Agent {
           case 'collect_water':
             try { game.handleInput(now, 'collectWater', { playerId: player.id }); } catch { /* ignore */ }
             break;
+          case 'experiment': {
+            const exp = next.action as { type: 'experiment'; items: { itemType: string; count: number }[] };
+            try { game.handleInput(now, 'experiment', { playerId: player.id, items: exp.items }); } catch { /* ignore */ }
+            break;
+          }
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         if (!this.plan) this.planUrgent = false;

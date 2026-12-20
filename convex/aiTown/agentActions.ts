@@ -30,7 +30,8 @@ export type AgentAction =
   | { type: 'harvest_plot'; plotId: string }
   | { type: 'gather_node'; nodeId: string }
   | { type: 'fish' }
-  | { type: 'collect_water' };
+  | { type: 'collect_water' }
+  | { type: 'experiment'; items: { itemType: string; count: number }[] };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -55,6 +56,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'gather_node',
   'fish',
   'collect_water',
+  'experiment',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -314,6 +316,33 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       // no payload fields required (extra fields are ignored)
       return { ok: true, action: { type } as AgentAction };
 
+    case 'experiment': {
+      const items = obj.items;
+      if (!Array.isArray(items)) {
+        return { ok: false, error: 'experiment.items must be an array' };
+      }
+      if (items.length === 0) {
+        return { ok: false, error: 'experiment items must be a non-empty array' };
+      }
+      for (const it of items) {
+        if (!it || typeof it !== 'object' || Array.isArray(it)) {
+          return { ok: false, error: 'experiment.items entry must be an object' };
+        }
+        const itemType = (it as any).itemType;
+        if (typeof itemType !== 'string' || itemType.length === 0) {
+          return { ok: false, error: 'experiment.items[].itemType must be a non-empty string' };
+        }
+        const count = (it as any).count;
+        if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
+          return { ok: false, error: 'experiment.items[].count must be a positive integer (≥ 1)' };
+        }
+      }
+      return {
+        ok: true,
+        action: { type: 'experiment', items: items as { itemType: string; count: number }[] },
+      };
+    }
+
     case 'trade_confirm': {
       const tid = obj.tradeId;
       if (typeof tid !== 'string' || tid.length === 0) {
@@ -506,6 +535,9 @@ export function validateAgentAction(
     }
 
     case 'craft': {
+      if (!perception.self.knownRecipes.includes(action.recipeId)) {
+        return 'recipe is unknown to you';
+      }
       const capsules = perception.self.capsules ?? [];
       if (!capsules.some((c) => c.recipeId === action.recipeId)) {
         return `craft: у тебя нет заготовки «${action.recipeId}» (доделать можно только начатую заготовку из self.capsules)`;
@@ -630,6 +662,17 @@ export function validateAgentAction(
     case 'collect_water':
       // no perception check — zone is verified by the engine
       return undefined;
+
+    case 'experiment': {
+      const inv = perception.self.inventory;
+      for (const it of action.items) {
+        const have = inv[it.itemType] ?? 0;
+        if (have < it.count) {
+          return 'not enough materials';
+        }
+      }
+      return undefined;
+    }
 
     default: {
       return `unknown action type "${(action as AgentAction).type}"`;

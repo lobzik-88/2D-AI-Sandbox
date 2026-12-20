@@ -19,6 +19,7 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
       position: { x: 15, y: 30 },
       inventory: { bread: 2, apple: 1 },
       gold: 10,
+      knownRecipes: [],
       ...overrides.self,
     },
     map: { width: 60, height: 40, ...overrides.map },
@@ -609,21 +610,139 @@ describe('craft action (finish a capsule)', () => {
     expect(parsed.errors.join(' ')).toContain('craft.recipeId');
   });
 
-  it('validate: no capsule → rejected with hint', () => {
-    const p = makePerception({ self: { ...makePerception().self, capsules: [] } as any });
+  it('validate: recipe unknown → rejected', () => {
+    const p = makePerception({ self: { ...makePerception().self, knownRecipes: [] } });
+    const reason = validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('unknown to you');
+  });
+
+  it('validate: known recipe but no capsule → rejected with hint', () => {
+    const p = makePerception({
+      self: {
+        ...makePerception().self,
+        knownRecipes: ['fishing_rod_1'],
+        capsules: [],
+      } as any,
+    });
     const reason = validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p);
     expect(reason).toBeDefined();
     expect(reason).toContain('нет заготовки');
   });
 
-  it('validate: capsule present → ok', () => {
+  it('validate: known recipe + capsule present → ok', () => {
     const p = makePerception({
       self: {
         ...makePerception().self,
+        knownRecipes: ['fishing_rod_1'],
         capsules: [{ recipeId: 'fishing_rod_1', name: 'Заготовка: Удочка 1 (готово 31%)', progressPct: 31 }],
       } as any,
     });
     expect(validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p)).toBeUndefined();
+  });
+});
+
+// ===========================================================================
+// parseAgentActions — experiment
+// ===========================================================================
+
+describe('parseAgentActions — experiment', () => {
+  it('parses {type:"experiment",items:[{itemType:"wood",count:3}]}', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [{ itemType: 'wood', count: 3 }] }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'experiment', items: [{ itemType: 'wood', count: 3 }] }]);
+  });
+
+  it('parses multiple items', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [{ itemType: 'wood', count: 2 }, { itemType: 'nail', count: 4 }] }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'experiment', items: [{ itemType: 'wood', count: 2 }, { itemType: 'nail', count: 4 }] }]);
+  });
+
+  it('empty items → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [] }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('non-empty array');
+  });
+
+  it('items not an array → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: 'wood' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('must be an array');
+  });
+
+  it('missing items → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('must be an array');
+  });
+
+  it('count 0 → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [{ itemType: 'wood', count: 0 }] }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('positive integer');
+  });
+
+  it('negative count → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [{ itemType: 'wood', count: -1 }] }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('positive integer');
+  });
+
+  it('float count → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [{ itemType: 'wood', count: 1.5 }] }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('positive integer');
+  });
+
+  it('empty itemType → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: [{ itemType: '', count: 1 }] }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('itemType must be a non-empty string');
+  });
+
+  it('non-object item entry → error', () => {
+    const raw = JSON.stringify([{ type: 'experiment', items: ['wood'] }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.join(' ')).toContain('entry must be an object');
+  });
+
+  it('validate: not enough materials → rejected', () => {
+    const p = makePerception({ self: { ...makePerception().self, inventory: { wood: 1 } } });
+    const reason = validateAgentAction(
+      { type: 'experiment', items: [{ itemType: 'wood', count: 3 }] },
+      p,
+    );
+    expect(reason).toBeDefined();
+    expect(reason).toContain('not enough materials');
+  });
+
+  it('validate: enough materials → ok', () => {
+    const p = makePerception({ self: { ...makePerception().self, inventory: { wood: 5, nail: 10 } } });
+    expect(validateAgentAction(
+      { type: 'experiment', items: [{ itemType: 'wood', count: 2 }, { itemType: 'nail', count: 4 }] },
+      p,
+    )).toBeUndefined();
+  });
+
+  it('validate: missing item type → rejected', () => {
+    const p = makePerception({ self: { ...makePerception().self, inventory: { wood: 2 } } });
+    const reason = validateAgentAction(
+      { type: 'experiment', items: [{ itemType: 'nail', count: 1 }] },
+      p,
+    );
+    expect(reason).toBeDefined();
+    expect(reason).toContain('not enough materials');
   });
 });
 
