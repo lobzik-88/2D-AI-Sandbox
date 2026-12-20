@@ -51,6 +51,13 @@ tradeInvites — входящие приглашения обменяться (k
 ответь {"type":"trade_confirm","tradeId":"<id>","confirmed":true}: пустая твоя сторона = принимаешь дар.
 Хочешь что-то дать взамен — сначала trade_offer (свой вклад из self.inventory/self.gold), затем trade_confirm true.
 Отказаться — trade_cancel или trade_confirm false. Это твои действия, не жди — решай сам.
+tradeId в trade_offer/trade_confirm/trade_cancel копируй ТОЧНО из myTrades[].id (вид "trade:<число>:<буквы>"):
+не пиши заглушек вроде "current_trade_id_placeholder", "none", "null", не подставляй playerId.
+Если myTrades пуст — не вызывай trade_offer/trade_confirm/trade_cancel.
+Пустой обмен не открывай и пустую сделку не подтверждай: если у обоих в сделке ничего нет — сначала
+положи свой вклад через trade_offer (или подожди, пока партнёр положит свой), и только потом trade_confirm true.
+Если ты уже подтвердил сделку (myConfirmed true) — не подтверждай её снова; жди (wait / record_thought)
+или предложи свой вклад через trade_offer.
 
 Item ids and entity names must come from the snapshot. What is not in the snapshot is not available.
 

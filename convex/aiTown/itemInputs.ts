@@ -647,6 +647,16 @@ export const itemInputs = {
         throw new Error('Вы не участник сделки');
       }
 
+      // An empty ↔ empty deal is not a deal: nothing to confirm until somebody puts something in.
+      const isEmptyOffer = (o: { items: Array<{ count: number }>; gold: number } | undefined) =>
+        !o || ((o.items?.length ?? 0) === 0 && (o.gold ?? 0) === 0);
+      const myOffer = side === 'a' ? trade.aOffer : trade.bOffer;
+      const partnerOffer = side === 'a' ? trade.bOffer : trade.aOffer;
+      const alreadyConfirmed = side === 'a' ? trade.aConfirmed : trade.bConfirmed;
+      if (!alreadyConfirmed && isEmptyOffer(myOffer) && isEmptyOffer(partnerOffer)) {
+        throw new Error('В сделке ничего нет — сначала положите свой вклад (trade_offer) или дождитесь партнёра');
+      }
+
       const t = setTradeConfirmedFn(trade, side, true);
       if (!isReadyToSettle(t)) {
         const idx = trades.findIndex((tr) => tr.id === args.tradeId);
