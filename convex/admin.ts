@@ -4,6 +4,7 @@ import { internal } from './_generated/api';
 import { insertInput } from './aiTown/insertInput';
 import * as gentleMap from '../data/gentle';
 import { ZONES } from '../data/zones';
+import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -145,5 +146,43 @@ export const refreshMap = mutation({
       });
     }
     return 'map refreshed';
+  },
+});
+
+// Local sandbox helper: make sure the default world has every shop from SHOP_DEFS
+// (objects + shops with per-shop assortment/zoneId/stock). Keeps existing stock counts.
+export const refreshShops = mutation({
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const objects = [...((world.objects ?? []) as any[])];
+    for (const d of SHOP_DEFS) {
+      const ex = objects.find((o) => o.id === d.objectId);
+      if (ex) { ex.kind = 'shop'; ex.position = d.position; }
+      else objects.push({ id: d.objectId, kind: 'shop', position: d.position });
+    }
+    const shops = [...((world.shops ?? []) as any[])];
+    for (const d of SHOP_DEFS) {
+      const ex = shops.find((sh) => sh.id === d.id);
+      if (ex) {
+        ex.name = d.name; ex.zoneId = d.zoneId; ex.position = d.position;
+        // ensure every lot has a stock entry (keep existing counts)
+        const stock = [...(ex.stock ?? [])];
+        for (const lot of initialShopStock(d.id)) {
+          if (!stock.some((e) => e.itemType === lot.itemType)) stock.push(lot);
+        }
+        ex.stock = stock;
+      } else {
+        shops.push({ id: d.id, name: d.name, zoneId: d.zoneId, position: d.position, stock: initialShopStock(d.id) });
+      }
+    }
+    const fresh = await ctx.db.get(world._id);
+    await ctx.db.patch(world._id, { objects: objects as any, shops: shops as any });
+    const after = await ctx.db.get(world._id);
+    // @ts-ignore
+    const dbg = { before: { objects: (world.objects ?? []).length, shops: (world.shops ?? []).length }, fresh: { objects: (fresh?.objects ?? []).length, shops: (fresh?.shops ?? []).length }, after: { objects: (after?.objects ?? []).length, shops: (after?.shops ?? []).length } };
+    return `shops refreshed ${JSON.stringify(dbg)}`;
   },
 });

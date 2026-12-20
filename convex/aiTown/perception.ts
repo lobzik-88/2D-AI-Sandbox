@@ -74,6 +74,7 @@ export interface AgentPerception {
   shops: {
     id: string;
     name: string;
+    zoneId?: string;
     position: { x: number; y: number };
     items: { itemType: string; name: string; emoji: string; buyPrice: number; stock: number }[];
   }[];
@@ -99,6 +100,7 @@ type PerceptionParams = {
   shops?: Array<{
     id: string;
     name: string;
+    zoneId?: string;
     position: { x: number; y: number };
     stock: { itemType: string; count: number }[];
   }>;
@@ -278,7 +280,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   for (const sh of params.shops ?? []) {
     const items: AgentPerception['shops'][number]['items'] = [];
     for (const st of sh.stock) {
-      const price = buyPrice(st.itemType);
+      const price = buyPrice(st.itemType, sh.id);
       if (price === undefined) {
         continue;
       }
@@ -291,7 +293,13 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         stock: st.count,
       });
     }
-    shops.push({ id: sh.id, name: sh.name, position: sh.position, items });
+    shops.push({
+      id: sh.id,
+      name: sh.name,
+      zoneId: sh.zoneId ?? (sh.id === 'shop:0' ? 'shop' : undefined),
+      position: sh.position,
+      items,
+    });
   }
 
   return {

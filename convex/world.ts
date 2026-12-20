@@ -10,7 +10,7 @@ import {
   IDLE_WORLD_TIMEOUT,
   WORLD_HEARTBEAT_INTERVAL,
 } from './constants';
-import { SHOP_APPROACH } from './aiTown/shop';
+import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
 import { kickEngine, startEngine, stopEngine } from './aiTown/main';
@@ -200,7 +200,7 @@ export const humanPickUpItem = mutation({
 });
 
 export const humanTrade = mutation({
-  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()), shopId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
@@ -208,12 +208,14 @@ export const humanTrade = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    const shop = (world.objects ?? []).find((o: { kind: string; id: string }) => o.kind === 'shop');
+    // Walk to the selected shop (default: the first one, Лавка).
+    const def = (args.shopId ? shopDef(args.shopId) : undefined) ?? SHOP_DEFS[0];
+    const shop = (world.objects ?? []).find((o: { kind: string; id: string }) => o.id === def.objectId);
     if (!shop) return null;
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
-        { kind: 'walk_to', x: SHOP_APPROACH.x, y: SHOP_APPROACH.y },
+        { kind: 'walk_to', x: def.approach.x, y: def.approach.y },
         { kind: 'trade', objectId: shop.id },
       ],
     });

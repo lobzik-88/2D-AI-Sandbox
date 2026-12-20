@@ -80,4 +80,11 @@ export const ZONES: Zone[] = [
     kind: 'shop',
     bounds: { x: 8, y: 4, width: 6, height: 7 },
   },
+  {
+    id: 'tavern',
+    name: 'Таверна',
+    description: 'Деревенская таверна: здесь продают еду и покупают добычу.',
+    kind: 'shop',
+    bounds: { x: 42, y: 10, width: 6, height: 2 },
+  },
 ];

@@ -33,6 +33,7 @@ export type SerializedWorldObject = ObjectType<typeof serializedWorldObject>;
 export const serializedShop = {
   id: v.string(),
   name: v.string(),
+  zoneId: v.optional(v.string()),
   position: point,
   stock: v.array(v.object({ itemType: v.string(), count: v.number() })),
 };

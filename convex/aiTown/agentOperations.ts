@@ -147,6 +147,7 @@ export const agentDoSomething = internalAction({
         v.object({
           id: v.string(),
           name: v.string(),
+          zoneId: v.optional(v.string()),
           position: v.object({ x: v.number(), y: v.number() }),
           stock: v.array(v.object({ itemType: v.string(), count: v.number() })),
         }),

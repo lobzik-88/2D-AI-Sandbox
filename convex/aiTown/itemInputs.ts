@@ -45,12 +45,12 @@ interface ItemInputsGame {
     players: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
-    shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
+    shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   };
-  worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
+  worldMap: { getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined };
   allocId: (type: any) => any;
 }
 
@@ -385,11 +385,13 @@ export const itemInputs = {
       if (zone?.kind !== 'shop') {
         throw new Error('Вы не в лавке');
       }
-      const shop = game.world.shops?.[0];
+      const shop = (game.world.shops ?? []).find(
+        (sh) => (sh.zoneId ?? (sh.id === 'shop:0' ? 'shop' : undefined)) === (zone as any).id,
+      );
       if (!shop) {
         throw new Error('Лавка не найдена');
       }
-      const r = exchangeItems(player.inventory, player.gold, args.lines, shop.stock);
+      const r = exchangeItems(player.inventory, player.gold, args.lines, shop.stock, shop.id);
       if (!r.ok) {
         throw new Error(r.error);
       }

@@ -3,7 +3,7 @@ import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { getItemType } from '../../convex/aiTown/itemTypes';
-import { SHOP_ASSORTMENT, buyPrice, sellPrice, exchangeItems, stockOf } from '../../convex/aiTown/shop';
+import { SHOP_DEFS, shopDef, shopByZone, buyPrice, sellPrice, exchangeItems, stockOf } from '../../convex/aiTown/shop';
 import { getPlayerToken } from '../playerToken';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { ServerGame } from '../hooks/serverGame';
@@ -24,11 +24,13 @@ export default function ShopPopup({
   game,
   open,
   onClose,
+  shopId = 'shop:0',
 }: {
   worldId: Id<'worlds'>;
   game: ServerGame;
   open: boolean;
   onClose: () => void;
+  shopId?: string;
 }) {
   const exchange = useMutation(api.world.humanExchange);
   const trade = useMutation(api.world.humanTrade);
@@ -62,10 +64,12 @@ export default function ShopPopup({
 
   const player = humanPlayer;
 
-  const inShop = findZoneAt(ZONES, Math.floor(player.position.x), Math.floor(player.position.y))?.kind === 'shop';
+  const def = shopDef(shopId) ?? SHOP_DEFS[0];
+  const zone = findZoneAt(ZONES, Math.floor(player.position.x), Math.floor(player.position.y));
+  const inShop = zone?.kind === 'shop' && shopByZone(zone.id)?.id === def.id;
 
-  // Shop stock from world state (das-59)
-  const shopStock = game.world.shops?.[0]?.stock ?? [];
+  // Shop stock from world state (per shop, das-59 + second shop)
+  const shopStock = game.world.shops?.find((sh) => sh.id === def.id)?.stock ?? [];
 
   // Aggregate inventory: itemType -> total count
   const inventoryMap = new Map<string, number>();
@@ -80,7 +84,7 @@ export default function ShopPopup({
   // Showcase: items with shop stock > 0 or player owns them
   // Order: SHOP_ASSORTMENT first, then remaining inventory types (by order of appearance)
   const showcaseSet = new Set<string>();
-  for (const lot of SHOP_ASSORTMENT) {
+  for (const lot of def.sells) {
     if (stockOf(shopStock, lot.itemType) > 0 || owned(lot.itemType) > 0) {
       showcaseSet.add(lot.itemType);
     }
@@ -92,13 +96,13 @@ export default function ShopPopup({
   }
 
   const showcase: string[] = [];
-  for (const lot of SHOP_ASSORTMENT) {
+  for (const lot of def.sells) {
     if (showcaseSet.has(lot.itemType)) {
       showcase.push(lot.itemType);
     }
   }
   for (const [t] of inventoryMap) {
-    if (showcaseSet.has(t) && !SHOP_ASSORTMENT.some((l) => l.itemType === t)) {
+    if (showcaseSet.has(t) && !def.sells.some((l) => l.itemType === t)) {
       showcase.push(t);
     }
   }
@@ -107,7 +111,7 @@ export default function ShopPopup({
   const lines = Object.entries(qty).filter(([, v]) => v !== 0).map(([itemType, q]) => ({ itemType, qty: q as number }));
 
   // Preview = trial exchange against current state
-  const preview = lines.length ? exchangeItems(player.inventory, player.gold, lines, shopStock) : null;
+  const preview = lines.length ? exchangeItems(player.inventory, player.gold, lines, shopStock, def.id) : null;
 
   // canStep(t, +1/-1) → {ok:true} | {ok:false; error:string}
   const canStep = (t: string, delta: 1 | -1): { ok: true } | { ok: false; error: string } => {
@@ -120,8 +124,9 @@ export default function ShopPopup({
     if (next === 0) return { ok: true };
 
     if (next < 0) {
-      // Selling: must be sellable
-      if (sellPrice(t) === undefined) return { ok: false, error: 'Не продаётся' };
+      // Selling: must be sellable to this shop (capsules: only if the shop buys them)
+      const sellable = t === 'under_crafting' ? def.buys.capsules : sellPrice(t, def.id) !== undefined;
+      if (!sellable) return { ok: false, error: 'Не продаётся' };
       // Must have enough
       if (next < -owned(t)) return { ok: false, error: 'У вас столько нет' };
     }
@@ -138,7 +143,7 @@ export default function ShopPopup({
       else trialLines.push({ itemType: t, qty: next });
     }
 
-    const trialPreview = exchangeItems(player.inventory, player.gold, trialLines, shopStock);
+    const trialPreview = exchangeItems(player.inventory, player.gold, trialLines, shopStock, def.id);
     if (!trialPreview.ok) return { ok: false, error: trialPreview.error };
 
     return { ok: true };
@@ -162,10 +167,11 @@ export default function ShopPopup({
     const emoji = info?.emoji ?? itemType;
     const name = info?.name ?? itemType;
 
-    const buy = buyPrice(itemType);
-    const sell = sellPrice(itemType);
+    const isCapsule = itemType === 'under_crafting';
+    const buy = isCapsule ? undefined : buyPrice(itemType, def.id);
+    const sell = isCapsule ? undefined : sellPrice(itemType, def.id);
     const buyStr = buy != null ? `${buy}🪙` : '—';
-    const sellStr = sell != null ? `${sell}🪙` : '—';
+    const sellStr = isCapsule ? (def.buys.capsules ? '½🪙' : '—') : sell != null ? `${sell}🪙` : '—';
 
     const current = qty[itemType] ?? 0;
     const stepAdd = canStep(itemType, 1);
@@ -229,7 +235,7 @@ export default function ShopPopup({
           <div className="relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body">
             {/* Header bar */}
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-2xl tracking-wider">Лавка</h2>
+              <h2 className="font-display text-2xl tracking-wider">{def.name}</h2>
               <div className="flex items-center gap-2">
                 <span className="text-sm">Ваше золото: {player.gold} 🪙</span>
                 <button
@@ -245,14 +251,14 @@ export default function ShopPopup({
             {!inShop ? (
               <>
                 <div className="text-center text-brown-300 py-4">
-                  Подойди к палатке-лавке и нажми «Торговать»
+                  Подойди к этому зданию и нажми «Торговать»
                 </div>
                 <button
                   className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
                   onClick={async () => {
                     setError(null);
                     try {
-                      await trade({ worldId, token: getPlayerToken() });
+                      await trade({ worldId, token: getPlayerToken(), shopId: def.id });
                     } catch (err: unknown) {
                       setError(err instanceof Error ? err.message : 'Нельзя торговать');
                     }

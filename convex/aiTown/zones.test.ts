@@ -3,8 +3,8 @@ import { WorldMap } from './worldMap';
 import { objmap } from '../../data/gentle.js';
 
 describe('ZONES', () => {
-  test('has 6 entries', () => {
-    expect(ZONES).toHaveLength(6);
+  test('has 7 entries', () => {
+    expect(ZONES).toHaveLength(7);
   });
 
   test('all zones have unique ids', () => {
@@ -109,13 +109,17 @@ describe('WorldMap zones', () => {
       ...minimalSerialized,
       zones: ZONES as never[],
     });
-    expect(map.zones).toHaveLength(6);
+    expect(map.zones).toHaveLength(7);
 
     const garden = map.getZoneAt(15, 30);
     expect(garden?.id).toBe('garden');
 
     const pond = map.getZoneById('pond');
     expect(pond?.id).toBe('pond');
+
+    const tavern = map.getZoneAt(45, 11);
+    expect(tavern?.id).toBe('tavern');
+    expect(tavern?.kind).toBe('shop');
 
     const missing = map.getZoneById('nonexistent');
     expect(missing).toBeUndefined();
@@ -128,10 +132,10 @@ describe('WorldMap zones', () => {
     });
     const serialized = map.serialize();
     expect(serialized.zones).toBeDefined();
-    expect(serialized.zones).toHaveLength(6);
+    expect(serialized.zones).toHaveLength(7);
 
     const roundtrip = new WorldMap(serialized as never);
-    expect(roundtrip.zones).toHaveLength(6);
+    expect(roundtrip.zones).toHaveLength(7);
     expect(roundtrip.getZoneAt(15, 30)?.id).toBe('garden');
   });
 });

@@ -465,10 +465,11 @@ export function validateAgentAction(
     }
 
     case 'shop': {
-      if (perception.self.zoneId !== 'shop') {
-        return 'shop: ты не в лавке — сначала дойди до зоны «Лавка» (landmarks, kind shop)';
+      const curShop = (perception.shops ?? []).find((sh) => sh.zoneId === perception.self.zoneId);
+      if (!curShop) {
+        return 'shop: ты не в лавке и не в таверне — сначала дойди до зоны kind shop (landmarks)';
       }
-      const shopItems = (perception.shops ?? []).flatMap((sh) => sh.items);
+      const shopItems = curShop.items;
       let cost = 0;
       for (const line of action.lines) {
         if (line.qty > 0) {

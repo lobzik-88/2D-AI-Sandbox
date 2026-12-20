@@ -18,6 +18,7 @@ import { SHOW_DEBUG_UI } from './Game.tsx';
 import { Container } from '@pixi/react';
 import { ServerGame } from '../hooks/serverGame.ts';
 import { getPlayerToken } from '../playerToken';
+import { SHOP_DEFS } from '../../convex/aiTown/shop';
 
 export const PixiGame = (props: {
   worldId: Id<'worlds'>;
@@ -28,7 +29,7 @@ export const PixiGame = (props: {
   height: number;
   setSelectedElement: SelectElement;
   onGroundItemClick?: (item: { id: string; type: string; position: { x: number; y: number } }) => void;
-  onShopClick?: () => void;
+  onShopClick?: (shopId: string) => void;
 }) => {
   // PIXI setup.
   const pixiApp = useApp();
@@ -99,29 +100,22 @@ export const PixiGame = (props: {
     });
   }, [humanPlayerId]);
 
-  // Shop building click: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
-  // World-px hit rect of the weapon_shop building around the shop object: ±2 tiles X, -4..+1.5 tiles Y
-  // (px 272..400 x 144..320 for obj at (10,8), tileDim 32).
+  // Shop buildings click: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
+  // Each shop def carries a world-px hitRect of its building (weapon_shop / tavern).
   useEffect(() => {
     const view: HTMLCanvasElement | undefined = (pixiApp as any)?.view ?? (pixiApp as any)?.canvas;
     if (!view) return;
-    const shopObj = (props.game.world.objects ?? []).find((o: any) => o.kind === 'shop') as
-      | { position: { x: number; y: number } }
-      | undefined;
     const handler = (e: PointerEvent) => {
       const viewport = viewportRef.current;
-      if (!viewport || !shopObj) return;
+      if (!viewport) return;
       const rect = view.getBoundingClientRect();
       const wp = viewport.toWorld(e.clientX - rect.left, e.clientY - rect.top) as { x: number; y: number };
-      const cx = shopObj.position.x * tileDim + tileDim / 2;
-      const cy = shopObj.position.y * tileDim + tileDim / 2;
-      if (
-        wp.x >= cx - 2 * tileDim &&
-        wp.x <= cx + 2 * tileDim &&
-        wp.y >= cy - 4 * tileDim &&
-        wp.y <= cy + 1.5 * tileDim
-      ) {
-        props.onShopClick?.();
+      for (const d of SHOP_DEFS) {
+        const r = d.hitRect;
+        if (wp.x >= r.x1 && wp.x <= r.x2 && wp.y >= r.y1 && wp.y <= r.y2) {
+          props.onShopClick?.(d.id);
+          return;
+        }
       }
     };
     view.addEventListener('pointerdown', handler);
@@ -165,7 +159,8 @@ export const PixiGame = (props: {
             )}
             pointerdown={(e: any) => {
               e.stopPropagation();
-              props.onShopClick?.();
+              const def = SHOP_DEFS.find((d) => d.objectId === obj.id);
+              props.onShopClick?.(def?.id ?? 'shop:0');
             }}
           />
         ))}

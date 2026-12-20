@@ -14,7 +14,7 @@ interface MiniGame {
     players: Map<any, Player>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
-    shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
+    shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
@@ -59,7 +59,7 @@ function makeGame(
       plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
       nodes: [],
     },
-    worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
+    worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind, id: zoneKind === 'shop' ? 'shop' : zoneKind }) },
     allocId: () => 'i:99',
   };
 }

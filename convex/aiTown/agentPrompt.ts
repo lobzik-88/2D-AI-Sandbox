@@ -33,7 +33,7 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"trade_cancel","tradeId":"<id>"}
 - {"type":"trade_accept","inviteId":"<id>"}
 - {"type":"trade_decline","inviteId":"<id>"}
-- {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty ПОЛОЖИТЕЛЬНОЕ, напр. {"itemType":"bread","qty":1}) или продать (qty ОТРИЦАТЕЛЬНОЕ, напр. {"itemType":"gem","qty":-1}) в лавке; только когда ты в зоне shop
+- {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — купить (qty ПОЛОЖИТЕЛЬНОЕ, напр. {"itemType":"bread","qty":1}) или продать (qty ОТРИЦАТЕЛЬНОЕ, напр. {"itemType":"gem","qty":-1}) в лавке или таверне; только когда ты в зоне kind shop (лавка — ветки/верёвки/камни/семена; таверна — пироги/яблоки/мука/рыба/хлеб; покупают инструменты, заготовки, гемы; лавка ещё одежду)
 - {"type":"craft","recipeId":"<id>"} — доделать заготовку из своего инвентаря (self.capsules: recipeId, name, progressPct)
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.

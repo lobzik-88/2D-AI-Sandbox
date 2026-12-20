@@ -26,7 +26,8 @@ export default function Game() {
     id: GameId<'players'>;
   }>();
   const [selectedGroundItem, setSelectedGroundItem] = useState<GroundItem | null>(null);
-  const [shopOpen, setShopOpen] = useState(false);
+  const [shopId, setShopId] = useState<string | null>(null);
+  const shopOpen = shopId !== null;
   const [gameWrapperRef, { width, height }] = useElementSize();
 
   const worldStatus = useQuery(api.world.defaultWorldStatus);
@@ -43,8 +44,8 @@ export default function Game() {
 
   const scrollViewRef = useRef<HTMLDivElement>(null);
 
-  const handleShopClick = () => {
-    setShopOpen(true);
+  const handleShopClick = (id: string) => {
+    setShopId(id);
   };
 
   if (!worldId || !engineId || !game) {
@@ -93,7 +94,8 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             worldId={worldId}
             game={game}
             open={shopOpen}
-            onClose={() => setShopOpen(false)}
+            shopId={shopId ?? 'shop:0'}
+            onClose={() => setShopId(null)}
           />
         )}
         <div
