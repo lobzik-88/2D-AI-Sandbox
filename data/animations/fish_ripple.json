@@ -4,124 +4,258 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "sourceSize": {
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       }
     },
-    "r0.png": {
+    "a0.png": {
       "frame": {
-        "x": 8,
+        "x": 32,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "sourceSize": {
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       }
     },
-    "r1.png": {
+    "a1.png": {
       "frame": {
-        "x": 16,
+        "x": 64,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "sourceSize": {
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       }
     },
-    "r2.png": {
+    "a2.png": {
       "frame": {
-        "x": 24,
+        "x": 96,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
       },
       "sourceSize": {
-        "w": 8,
-        "h": 8
+        "w": 32,
+        "h": 32
+      }
+    },
+    "b0.png": {
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "b1.png": {
+      "frame": {
+        "x": 160,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "b2.png": {
+      "frame": {
+        "x": 192,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "c0.png": {
+      "frame": {
+        "x": 224,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "c1.png": {
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "c2.png": {
+      "frame": {
+        "x": 288,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
       }
     }
   },
   "animations": {
-    "ripple_a": [
+    "ripple": [
       "empty.png",
       "empty.png",
       "empty.png",
       "empty.png",
       "empty.png",
       "empty.png",
-      "r0.png",
-      "r1.png",
-      "r2.png"
-    ],
-    "ripple_b": [
       "empty.png",
       "empty.png",
       "empty.png",
       "empty.png",
-      "r0.png",
-      "r1.png",
-      "r2.png",
-      "empty.png",
-      "empty.png"
-    ],
-    "ripple_c": [
       "empty.png",
       "empty.png",
-      "r0.png",
-      "r1.png",
-      "r2.png",
+      "a0.png",
+      "a1.png",
+      "a2.png",
       "empty.png",
       "empty.png",
       "empty.png",
-      "empty.png"
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "b0.png",
+      "b1.png",
+      "b2.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "empty.png",
+      "c0.png",
+      "c1.png",
+      "c2.png"
     ]
   },
   "meta": {
     "image": "./spritesheets/fish_ripple.png",
     "format": "RGBA8888",
     "size": {
-      "w": 32,
-      "h": 8
+      "w": 320,
+      "h": 32
     },
     "scale": "1"
   }
