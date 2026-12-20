@@ -325,7 +325,13 @@ export const animatedsprites = [
 
 { x: 272, y: 144, w: 128, h: 176, layer: 3, sheet: "weapon_shop.json", animation: "static" },
 
-{ x: 1372, y: 168, w: 168, h: 152, layer: 3, sheet: "tavern.json", animation: "static" },];
+{ x: 1372, y: 168, w: 168, h: 152, layer: 3, sheet: "tavern.json", animation: "static" },
+{ x: 704, y: 160, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
+{ x: 928, y: 576, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
+{ x: 928, y: 960, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
+{ x: 1024, y: 1088, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
+{ x: 1184, y: 1120, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
+];
 
 export const mapwidth = bgtiles[0].length;
 export const mapheight = bgtiles[0][0].length;

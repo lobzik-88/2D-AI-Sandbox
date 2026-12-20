@@ -1,10 +1,10 @@
 import { ZONES, findZoneAt } from '../../data/zones';
 import { WorldMap } from './worldMap';
-import { objmap } from '../../data/gentle.js';
+import { objmap, bgtiles } from '../../data/gentle.js';
 
 describe('ZONES', () => {
-  test('has 7 entries', () => {
-    expect(ZONES).toHaveLength(7);
+  test('has 14 entries', () => {
+    expect(ZONES).toHaveLength(14);
   });
 
   test('all zones have unique ids', () => {
@@ -24,6 +24,7 @@ describe('ZONES', () => {
     const validKinds = new Set([
       'garden',
       'water',
+      'fishing',
       'craft',
       'shop',
       'home',
@@ -47,18 +48,32 @@ describe('ZONES', () => {
     }
   });
 
-  test('no two zones overlap', () => {
+  test('zones overlap only as a fishing spot nested inside a water zone', () => {
     for (let i = 0; i < ZONES.length; i++) {
       for (let j = i + 1; j < ZONES.length; j++) {
-        const a = ZONES[i].bounds;
-        const b = ZONES[j].bounds;
+        const za = ZONES[i];
+        const zb = ZONES[j];
+        const a = za.bounds;
+        const b = zb.bounds;
         // Inclusive overlap check
         const overlap =
           a.x <= b.x + b.width &&
           b.x <= a.x + a.width &&
           a.y <= b.y + b.height &&
           b.y <= a.y + a.height;
-        expect(overlap).toBe(false);
+        if (!overlap) continue;
+        const fish = za.kind === 'fishing' ? za : zb.kind === 'fishing' ? zb : null;
+        const water = za.kind === 'water' ? za : zb.kind === 'water' ? zb : null;
+        expect(fish).not.toBeNull();
+        expect(water).not.toBeNull();
+        if (fish && water) {
+          const f = fish.bounds;
+          const w = water.bounds;
+          expect(f.x).toBeGreaterThanOrEqual(w.x);
+          expect(f.y).toBeGreaterThanOrEqual(w.y);
+          expect(f.x + f.width).toBeLessThanOrEqual(w.x + w.width);
+          expect(f.y + f.height).toBeLessThanOrEqual(w.y + w.height);
+        }
       }
     }
   });
@@ -75,7 +90,9 @@ describe('findZoneAt', () => {
       const cx = z.bounds.x + Math.floor(z.bounds.width / 2);
       const cy = z.bounds.y + Math.floor(z.bounds.height / 2);
       const result = findZoneAt(ZONES, cx, cy);
-      expect(result?.id).toBe(z.id);
+      // A water zone's centre may fall inside a nested fishing spot (spots win in findZoneAt).
+      const nestedSpot = z.kind === 'water' && result?.kind === 'fishing';
+      expect(nestedSpot || result?.id === z.id).toBe(true);
     }
   });
 
@@ -109,7 +126,7 @@ describe('WorldMap zones', () => {
       ...minimalSerialized,
       zones: ZONES as never[],
     });
-    expect(map.zones).toHaveLength(7);
+    expect(map.zones).toHaveLength(14);
 
     const garden = map.getZoneAt(15, 30);
     expect(garden?.id).toBe('garden');
@@ -120,6 +137,12 @@ describe('WorldMap zones', () => {
     const tavern = map.getZoneAt(45, 11);
     expect(tavern?.id).toBe('tavern');
     expect(tavern?.kind).toBe('shop');
+
+    // fishing spot wins over the surrounding water zone (spots are listed first)
+    expect(map.getZoneAt(28.5, 29.5)?.id).toBe('fishing_3');
+    expect(map.getZoneAt(28.5, 29.5)?.kind).toBe('fishing');
+    // mid-river away from a spot is plain water
+    expect(map.getZoneAt(30.5, 10.5)?.kind).toBe('water');
 
     const missing = map.getZoneById('nonexistent');
     expect(missing).toBeUndefined();
@@ -132,10 +155,10 @@ describe('WorldMap zones', () => {
     });
     const serialized = map.serialize();
     expect(serialized.zones).toBeDefined();
-    expect(serialized.zones).toHaveLength(7);
+    expect(serialized.zones).toHaveLength(14);
 
     const roundtrip = new WorldMap(serialized as never);
-    expect(roundtrip.zones).toHaveLength(7);
+    expect(roundtrip.zones).toHaveLength(14);
     expect(roundtrip.getZoneAt(15, 30)?.id).toBe('garden');
   });
 });
@@ -150,6 +173,13 @@ const mapHeight = objmap[0][0].length;
 /** A tile is blocked when any object layer has a non-–1 value at [x][y]. */
 function isBlocked(x: number, y: number): boolean {
   return objmap.some(layer => layer[x][y] !== -1);
+}
+
+// Same water tile ids as WORLD water helper (gentle.js bgtiles[0]).
+const WATER_IDS = new Set([319, 361, 362, 363, 406, 407, 408, 451, 452, 453, 499, 544, 589, 634]);
+function isWater(x: number, y: number): boolean {
+  const layer = (bgtiles as number[][][])[0];
+  return layer[x] !== undefined && WATER_IDS.has(layer[x][y]);
 }
 
 describe('ZONES vs map tiles', () => {
@@ -177,7 +207,7 @@ describe('ZONES vs map tiles', () => {
 
   test('non-water zone centres are walkable', () => {
     for (const z of ZONES) {
-      if (z.kind === 'water') continue;
+      if (z.kind === 'water' || z.kind === 'fishing') continue;
       const cx = z.bounds.x + Math.floor(z.bounds.width / 2);
       const cy = z.bounds.y + Math.floor(z.bounds.height / 2);
       expect(isBlocked(cx, cy)).toBe(false);
@@ -186,7 +216,7 @@ describe('ZONES vs map tiles', () => {
 
   test('non-water zones: blocked tiles ≤ 25 % of all tiles in bounds', () => {
     for (const z of ZONES) {
-      if (z.kind === 'water') continue;
+      if (z.kind === 'water' || z.kind === 'fishing') continue;
       const { x, y, width, height } = z.bounds;
       let total = 0, blocked = 0;
       for (let ix = x; ix <= x + width; ix++) {
@@ -200,20 +230,45 @@ describe('ZONES vs map tiles', () => {
     }
   });
 
-  test('water zone: ≥ 10 % walkable tiles (shore)', () => {
-    const water = ZONES.find(z => z.kind === 'water');
-    expect(water).toBeDefined();
-    if (!water) return;
-
-    const { x, y, width, height } = water.bounds;
-    let total = 0, walkable = 0;
-    for (let ix = x; ix <= x + width; ix++) {
-      for (let iy = y; iy <= y + height; iy++) {
-        total++;
-        if (!isBlocked(ix, iy)) walkable++;
+  test('water zones: ≥ 10 % walkable tiles (shore) and at least one water tile', () => {
+    const waterZones = ZONES.filter(z => z.kind === 'water');
+    expect(waterZones.length).toBe(3); // pond, river, river_lower
+    for (const water of waterZones) {
+      const { x, y, width, height } = water.bounds;
+      let total = 0, walkable = 0, waterTiles = 0;
+      for (let ix = x; ix <= x + width; ix++) {
+        for (let iy = y; iy <= y + height; iy++) {
+          total++;
+          if (!isBlocked(ix, iy)) walkable++;
+          if (isWater(ix, iy)) waterTiles++;
+        }
       }
+      expect(walkable / total).toBeGreaterThanOrEqual(0.1);
+      expect(waterTiles).toBeGreaterThanOrEqual(1);
     }
-    const ratio = walkable / total;
-    expect(ratio).toBeGreaterThanOrEqual(0.1);
+  });
+
+  test('fishing spots: 5 tiny 2x2 zones, each with water tile(s) and a walkable shore tile', () => {
+    const spots = ZONES.filter(z => z.kind === 'fishing');
+    expect(spots.length).toBe(5);
+    for (const spot of spots) {
+      const { x, y, width, height } = spot.bounds;
+      let waterTiles = 0, shoreTiles = 0;
+      for (let ix = x; ix <= x + width; ix++) {
+        for (let iy = y; iy <= y + height; iy++) {
+          if (isWater(ix, iy)) waterTiles++;
+          else if (!isBlocked(ix, iy)) {
+            // shore tile must be orthogonally adjacent to water inside the spot
+            let adjWater = false;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              if (isWater(ix + dx, iy + dy)) adjWater = true;
+            }
+            if (adjWater) shoreTiles++;
+          }
+        }
+      }
+      expect(waterTiles).toBeGreaterThanOrEqual(1);
+      expect(shoreTiles).toBeGreaterThanOrEqual(1);
+    }
   });
 });

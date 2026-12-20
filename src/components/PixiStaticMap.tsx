@@ -8,6 +8,7 @@ import * as gentlesplash from '../../data/animations/gentlesplash.json';
 import * as windmill from '../../data/animations/windmill.json';
 import * as weaponShop from '../../data/animations/weapon_shop.json';
 import * as tavern from '../../data/animations/tavern.json';
+import * as fishRipple from '../../data/animations/fish_ripple.json';
 
 const animations = {
   'campfire.json': { spritesheet: campfire, url: '/ai-town/assets/spritesheets/campfire.png' },
@@ -24,6 +25,7 @@ const animations = {
     url: '/ai-town/assets/spritesheets/gentlewaterfall32.png',},
   'weapon_shop.json': { spritesheet: weaponShop, url: '/ai-town/assets/spritesheets/weapon_shop.png' },
   'tavern.json': { spritesheet: tavern, url: '/ai-town/assets/spritesheets/tavern.png' },
+  'fish_ripple.json': { spritesheet: fishRipple, url: '/ai-town/assets/spritesheets/fish_ripple.png' },
 };
 
 // Sprites with layer >= OVERHEAD_LAYER (big buildings) are rendered in a separate layer above the
