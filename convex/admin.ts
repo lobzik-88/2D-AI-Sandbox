@@ -2,6 +2,8 @@ import { v } from 'convex/values';
 import { mutation } from './_generated/server';
 import { internal } from './_generated/api';
 import { insertInput } from './aiTown/insertInput';
+import * as gentleMap from '../data/gentle';
+import { ZONES } from '../data/zones';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -113,5 +115,35 @@ export const grantItems = mutation({
       });
     }
     return `scheduled grantItem(${args.itemType} x${args.count}) for ${targets.length} ${args.target}`;
+  },
+});
+
+// Local sandbox helper: refresh the default world's map document from data/gentle.js
+// (bgTiles/objectTiles/animatedSprites/zones) WITHOUT wiping the world. Run `convex dev --once`
+// after editing data/gentle.js, then `convex run admin:refreshMap`; clients pick it up on reload.
+export const refreshMap = mutation({
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    const maps = await ctx.db
+      .query('maps')
+      .withIndex('worldId', (q) => q.eq('worldId', ws.worldId))
+      .collect();
+    if (maps.length === 0) throw new Error('No map document for world');
+    for (const m of maps) {
+      await ctx.db.patch(m._id, {
+        width: gentleMap.mapwidth,
+        height: gentleMap.mapheight,
+        tileSetUrl: gentleMap.tilesetpath,
+        tileSetDimX: gentleMap.tilesetpxw,
+        tileSetDimY: gentleMap.tilesetpxh,
+        tileDim: gentleMap.tiledim,
+        bgTiles: gentleMap.bgtiles as any,
+        objectTiles: gentleMap.objmap as any,
+        animatedSprites: gentleMap.animatedsprites as any,
+        zones: ZONES as any,
+      });
+    }
+    return 'map refreshed';
   },
 });

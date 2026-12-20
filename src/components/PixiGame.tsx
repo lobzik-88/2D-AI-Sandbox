@@ -99,6 +99,35 @@ export const PixiGame = (props: {
     });
   }, [humanPlayerId]);
 
+  // Shop building click: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
+  // World-px hit rect of the weapon_shop building around the shop object: ±2 tiles X, -4..+1.5 tiles Y
+  // (px 272..400 x 144..320 for obj at (10,8), tileDim 32).
+  useEffect(() => {
+    const view: HTMLCanvasElement | undefined = (pixiApp as any)?.view ?? (pixiApp as any)?.canvas;
+    if (!view) return;
+    const shopObj = (props.game.world.objects ?? []).find((o: any) => o.kind === 'shop') as
+      | { position: { x: number; y: number } }
+      | undefined;
+    const handler = (e: PointerEvent) => {
+      const viewport = viewportRef.current;
+      if (!viewport || !shopObj) return;
+      const rect = view.getBoundingClientRect();
+      const wp = viewport.toWorld(e.clientX - rect.left, e.clientY - rect.top) as { x: number; y: number };
+      const cx = shopObj.position.x * tileDim + tileDim / 2;
+      const cy = shopObj.position.y * tileDim + tileDim / 2;
+      if (
+        wp.x >= cx - 2 * tileDim &&
+        wp.x <= cx + 2 * tileDim &&
+        wp.y >= cy - 4 * tileDim &&
+        wp.y <= cy + 1.5 * tileDim
+      ) {
+        props.onShopClick?.();
+      }
+    };
+    view.addEventListener('pointerdown', handler);
+    return () => view.removeEventListener('pointerdown', handler);
+  }, [pixiApp, props.game.world.objects, props.onShopClick, tileDim]);
+
   return (
     <PixiViewport
       app={pixiApp}
