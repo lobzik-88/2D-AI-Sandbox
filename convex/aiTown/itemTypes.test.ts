@@ -2,14 +2,14 @@ import { ITEM_TYPES, getItemType, stackLimitFor, DEFAULT_STACK_LIMIT } from './i
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 26 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(26);
+  it('has exactly 28 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(28);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(26);
+    expect(unique.size).toBe(28);
   });
 
   it('every item has non-empty name, emoji, description', () => {
@@ -52,6 +52,40 @@ describe('ITEM_TYPES catalog', () => {
     expect(capsule!.value).toBe(0);
     expect(capsule!.stackLimit).toBe(1);
     expect(capsule!.equipSlot).toBeUndefined();
+  });
+  it('wheat_seeds is defined as material', () => {
+    const wheat = getItemType('wheat_seeds');
+    expect(wheat).toBeDefined();
+    expect(wheat!.id).toBe('wheat_seeds');
+    expect(wheat!.name).toBe('Семена пшеницы');
+    expect(wheat!.kind).toBe('material');
+    expect(wheat!.emoji).toBe('🌾');
+    expect(wheat!.value).toBe(2);
+    expect(wheat!.equipSlot).toBeUndefined();
+  });
+
+  it('water is defined as material with stackLimit 10', () => {
+    const water = getItemType('water');
+    expect(water).toBeDefined();
+    expect(water!.id).toBe('water');
+    expect(water!.name).toBe('Вода');
+    expect(water!.kind).toBe('material');
+    expect(water!.emoji).toBe('💧');
+    expect(water!.value).toBe(0);
+    expect(water!.stackLimit).toBe(10);
+    expect(water!.equipSlot).toBeUndefined();
+  });
+
+  it('sharpened_stick is defined as tool with rightHand slot', () => {
+    const stick = getItemType('sharpened_stick');
+    expect(stick).toBeDefined();
+    expect(stick!.id).toBe('sharpened_stick');
+    expect(stick!.name).toBe('Заострённая палка');
+    expect(stick!.kind).toBe('tool');
+    expect(stick!.emoji).toBe('🗡️');
+    expect(stick!.value).toBe(3);
+    expect(stick!.equipSlot).toBe('rightHand');
+    expect(stick!.stackLimit).toBe(1);
   });
 });
 
