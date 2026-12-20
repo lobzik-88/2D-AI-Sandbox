@@ -12,7 +12,7 @@ import {
   bakeCraftProgress,
   capsuleDataValidator,
 } from './crafting';
-import { emptyInventory, INVENTORY_SIZE } from './inventory';
+import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
 import { getItemType } from './itemTypes';
 
@@ -395,4 +395,58 @@ describe('upgrade consumes the base item (no duplication)', () => {
       { itemType: 'hammer_1', count: 1 },
     ]);
   });
+});
+
+describe('no duplication across ALL recipes (start → capsule → finish simulation)', () => {
+  const recipes = RECIPES;
+  for (const recipe of recipes) {
+    it(`${recipe.id} (${recipe.method}, output ${recipe.output}): consumes base+inputs, yields exactly 1 output`, () => {
+      // inventory: base (if upgrade) + exact inputs + free cell
+      const inv0: Inventory = new Array(INVENTORY_SIZE).fill(null);
+      let slot = 0;
+      if (recipe.method === 'upgrade' && recipe.baseItem) {
+        inv0[slot++] = { itemType: recipe.baseItem, count: 1 };
+      }
+      for (const inp of recipe.inputs) {
+        // merge into existing cell if same type
+        const ex = inv0.findIndex((c) => c != null && c.itemType === inp.itemType);
+        if (ex >= 0) inv0[ex]!.count += inp.count;
+        else inv0[slot++] = { itemType: inp.itemType, count: inp.count };
+      }
+      const before = inv0.reduce((m: Record<string, number>, c) => {
+        if (c) m[c.itemType] = (m[c.itemType] ?? 0) + c.count;
+        return m;
+      }, {});
+
+      const equip = recipe.needsHammer ? { rightHand: 'hammer_2' } : {};
+      const start = canStartCraft(inv0, equip as any, recipe);
+      expect(start.ok).toBe(true);
+
+      const after = consumeCraftInputs(inv0, recipe);
+      const capsule = newCapsule(recipe, 10);
+      const placed = placeCapsule(after, capsule);
+      expect(placed.cellIndex).toBeGreaterThanOrEqual(0);
+
+      // simulate completion (as player.tick does)
+      const fin = [...placed.inventory];
+      fin[placed.cellIndex] = { itemType: recipe.output, count: 1 };
+      const final = fin.reduce((m: Record<string, number>, c) => {
+        if (c) m[c.itemType] = (m[c.itemType] ?? 0) + c.count;
+        return m;
+      }, {});
+
+      // inputs consumed
+      for (const inp of recipe.inputs) {
+        expect(final[inp.itemType] ?? 0).toBe((before[inp.itemType] ?? 0) - inp.count);
+      }
+      // upgrade base consumed
+      if (recipe.method === 'upgrade' && recipe.baseItem) {
+        expect(final[recipe.baseItem] ?? 0).toBe((before[recipe.baseItem] ?? 0) - 1);
+      }
+      // exactly one output (plus whatever existed before, if any)
+      expect(final[recipe.output] ?? 0).toBe((before[recipe.output] ?? 0) + 1);
+      // no leftover capsule cells
+      expect(fin.some((c) => c != null && c.itemType === 'under_crafting')).toBe(false);
+    });
+  }
 });
