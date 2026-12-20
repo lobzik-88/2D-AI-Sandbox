@@ -45,7 +45,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'flower', name: 'Цветок', kind: 'material', emoji: '🌸', description: 'Полевой цветок', value: 1 },
   { id: 'book', name: 'Книга', kind: 'material', emoji: '📖', description: 'Старая книга в кожаном переплёте', value: 5 },
   { id: 'compass', name: 'Компас', kind: 'tool', emoji: '🧭', description: 'Латунный компас', value: 10 },
-  { id: 'gem', name: 'Самоцвет', kind: 'treasure', emoji: '💎', description: 'Сверкающий самоцвет', value: 20 },
+  { id: 'gem', name: 'Самоцвет', kind: 'treasure', emoji: '💎', description: 'Сверкающий самоцвет', value: 50 },
   { id: 'hat', name: 'Кепка', kind: 'gear', emoji: '🧢', description: 'Простая кепка', value: 5, equipSlot: 'hat' },
   { id: 'outfit', name: 'Футболка', kind: 'gear', emoji: '👕', description: 'Простая футболка', value: 8, equipSlot: 'outfit' },
   { id: 'sandals', name: 'Шлёпки', kind: 'gear', emoji: '🩴', description: 'Лёгкие шлёпки. Кажется, в них по земле идти быстрее, чем босиком', value: 4, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },

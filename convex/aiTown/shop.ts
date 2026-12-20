@@ -33,9 +33,9 @@ export interface ShopLot {
 
 export const SHOP_ASSORTMENT: ShopLot[] = [
   // Owner rule 20.12: base resources (sticks, stones, rope) + seeds + food + clothes.
-  // Stone is deliberately pricey (50) so NPCs can spend their gems/gold properly.
+  // (Owner mixed up the two stones: plain stone is cheap 2, the gem is the pricey one — value 50.)
   { itemType: 'stick', buyPrice: 2 },
-  { itemType: 'stone', buyPrice: 50 },
+  { itemType: 'stone', buyPrice: 2 },
   { itemType: 'rope', buyPrice: 6 },
   { itemType: 'seeds', buyPrice: 4 },
   { itemType: 'bread', buyPrice: 6 },

@@ -19,8 +19,8 @@ describe('sellPrice', () => {
     expect(sellPrice('bread')).toBe(3);
   });
 
-  it('gem → 20', () => {
-    expect(sellPrice('gem')).toBe(20);
+  it('gem → 50', () => {
+    expect(sellPrice('gem')).toBe(50);
   });
 
   it('unknown type → undefined', () => {
@@ -69,8 +69,8 @@ describe('buyPrice', () => {
     expect(buyPrice('seeds')).toBe(4);
   });
 
-  it('stone → 50 (owner rule: pricey stone)', () => {
-    expect(buyPrice('stone')).toBe(50);
+  it('stone → 2 (plain stone is cheap; gem is the pricey one)', () => {
+    expect(buyPrice('stone')).toBe(2);
   });
 
   it('gem → undefined', () => {
@@ -87,14 +87,10 @@ describe('buyPrice', () => {
 });
 
 describe('SHOP_ASSORTMENT price rule', () => {
-  it.each(SHOP_ASSORTMENT.filter((l) => l.itemType !== 'stone'))('buyPrice($itemType) === 2 * value', ({ itemType }) => {
+  it.each(SHOP_ASSORTMENT)('buyPrice($itemType) === 2 * value', ({ itemType }) => {
     const info = getItemType(itemType);
     expect(info).toBeDefined();
     expect(buyPrice(itemType)).toBe(2 * info!.value);
-  });
-
-  it('stone is the single exception: 50 flat', () => {
-    expect(buyPrice('stone')).toBe(50);
   });
 });
 
@@ -156,14 +152,15 @@ describe('exchangeItems', () => {
     }
   });
 
-  it('buy 1 stone costs 50: gold 100 → 50', () => {
+  it('selling a gem pays 50: gold 0 → 50, gem removed', () => {
     const inv = emptyInventory();
-    const result = exchangeItems(inv, 100, [{ itemType: 'stone', qty: 1 }], AMPLE_STOCK);
+    inv[0] = { itemType: 'gem', count: 1 };
+    const result = exchangeItems(inv, 0, [{ itemType: 'gem', qty: -1 }], AMPLE_STOCK);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.gold).toBe(50);
-      expect(result.paid).toBe(50);
+      expect(result.earned).toBe(50);
     }
   });
 
