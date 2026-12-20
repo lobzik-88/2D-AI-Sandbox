@@ -15,6 +15,7 @@ import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades } from './trading';
+import { recordEvent, eventJson } from './events';
 import {
   AbstractGame,
   EngineUpdate,
@@ -41,6 +42,7 @@ const gameStateDiff = v.object({
   agentDescriptions: v.optional(v.array(v.object(serializedAgentDescription))),
   worldMap: v.optional(v.object(serializedWorldMap)),
   agentOperations: v.array(v.object({ name: v.string(), args: v.any() })),
+  events: v.optional(v.array(v.object({ t: v.number(), actor: v.string(), kind: v.string(), payload: v.string() }))),
 });
 type GameStateDiff = Infer<typeof gameStateDiff>;
 
@@ -60,6 +62,8 @@ export class Game extends AbstractGame {
   agentDescriptions: Map<GameId<'agents'>, AgentDescription>;
 
   pendingOperations: Array<{ name: string; args: any }> = [];
+
+  pendingEvents: Array<{ t: number; actor: string; kind: string; payload: string }> = [];
 
   numPathfinds: number;
 
@@ -155,6 +159,10 @@ export class Game extends AbstractGame {
     this.pendingOperations.push({ name, args });
   }
 
+  logEvent(t: number, actor: string, kind: string, payload: unknown) {
+    this.pendingEvents.push({ t, actor, kind, payload: eventJson(payload) });
+  }
+
   handleInput<Name extends InputNames>(now: number, name: Name, args: InputArgs<Name>) {
     const handler = inputs[name]?.handler;
     if (!handler) {
@@ -169,7 +177,15 @@ export class Game extends AbstractGame {
         player.lastInput = now;
       }
     }
-    return handler(this, now, args as any);
+    const actor = String((args as { playerId?: string }).playerId ?? 'system');
+    try {
+      const result = handler(this, now, args as any);
+      this.logEvent(now, actor, 'input', { name, args, ok: true });
+      return result;
+    } catch (e: any) {
+      this.logEvent(now, actor, 'input', { name, args, ok: false, error: String(e?.message ?? e) });
+      throw e;
+    }
   }
 
   beginStep(_now: number) {
@@ -251,9 +267,11 @@ export class Game extends AbstractGame {
     this.historicalLocations.clear();
 
     const result: GameStateDiff = {
+      events: this.pendingEvents,
       world: { ...this.world.serialize(), historicalLocations },
       agentOperations: this.pendingOperations,
     };
+    this.pendingEvents = [];
     this.pendingOperations = [];
     if (this.descriptionsModified) {
       result.playerDescriptions = serializeMap(this.playerDescriptions);
@@ -360,6 +378,10 @@ export class Game extends AbstractGame {
     // Start the desired agent operations.
     for (const operation of diff.agentOperations) {
       await runAgentOperation(ctx, operation.name, operation.args);
+    }
+    // Persist queued input events.
+    for (const ev of diff.events ?? []) {
+      await recordEvent(ctx, { worldId, ...ev });
     }
   }
 }
