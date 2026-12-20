@@ -22,6 +22,18 @@ export interface PerceptionAgent {
   activity?: string;
 }
 
+export interface PerceptionTrade {
+  id: string;
+  partnerId: string;
+  partnerName?: string;
+  myItems: { itemType: string; count: number }[];
+  myGold: number;
+  partnerItems: { itemType: string; count: number }[];
+  partnerGold: number;
+  myConfirmed: boolean;
+  partnerConfirmed: boolean;
+}
+
 export interface AgentPerception {
   self: {
     id: string;
@@ -44,6 +56,7 @@ export interface AgentPerception {
     items: PerceptionItem[];
     agents: PerceptionAgent[];
   };
+  myTrades: PerceptionTrade[];
 }
 
 export interface WorldItem {
@@ -59,10 +72,11 @@ type PerceptionParams = {
   selfId: string;
   names?: Record<string, string>;
   visionRadius?: number;
+  trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean }>;
 };
 
 export function buildPerception(params: PerceptionParams): AgentPerception {
-  const { map, players, items, selfId, names, visionRadius } = params;
+  const { map, players, items, selfId, names, visionRadius, trades } = params;
   const radius = visionRadius ?? AGENT_VISION_RADIUS;
 
   // Find self player
@@ -132,6 +146,31 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   }
   visibleAgents.sort((a, b) => a.distance - b.distance);
 
+  // My trades: all trades where self is aId or bId
+  const myTrades: AgentPerception['myTrades'] = [];
+  if (trades) {
+    for (const t of trades) {
+      let sideA = false;
+      if (t.aId === selfId) {
+        sideA = true;
+      } else if (t.bId !== selfId) {
+        continue;
+      }
+      const partnerId = sideA ? t.bId : t.aId;
+      myTrades.push({
+        id: t.id,
+        partnerId,
+        partnerName: names?.[partnerId],
+        myItems: sideA ? t.aOffer.items : t.bOffer.items,
+        myGold: sideA ? t.aOffer.gold : t.bOffer.gold,
+        partnerItems: sideA ? t.bOffer.items : t.aOffer.items,
+        partnerGold: sideA ? t.bOffer.gold : t.aOffer.gold,
+        myConfirmed: sideA ? t.aConfirmed : t.bConfirmed,
+        partnerConfirmed: sideA ? t.bConfirmed : t.aConfirmed,
+      });
+    }
+  }
+
   return {
     self: {
       id: self.id,
@@ -148,5 +187,6 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       items: visibleItems,
       agents: visibleAgents,
     },
+    myTrades,
   };
 }

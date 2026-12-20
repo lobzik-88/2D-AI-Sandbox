@@ -31,7 +31,8 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
       ...overrides.visible,
     },
     ...overrides,
-  };
+    myTrades: overrides.myTrades ?? [],
+  } as AgentPerception;
 }
 
 // ===========================================================================
