@@ -13,6 +13,7 @@ import { DebugTimeManager } from './DebugTimeManager.tsx';
 import { GameId } from '../../convex/aiTown/ids.ts';
 import { useServerGame } from '../hooks/serverGame.ts';
 import ShopPopup from './ShopPopup.tsx';
+import TradeWindow from './TradeWindow.tsx';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -105,6 +106,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             selectedGroundItem={selectedGroundItem}
             onCloseGroundItem={() => setSelectedGroundItem(null)}
           />
+          <TradeWindow worldId={worldId} game={game} />
           <PlayerDetails
             worldId={worldId}
             engineId={engineId}
