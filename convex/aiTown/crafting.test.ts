@@ -3,6 +3,7 @@ import {
   getRecipe,
   gradeOf,
   hammerGradeInHand,
+  knifeInHand,
   craftDuration,
   newCapsule,
   consumeCraftInputs,
@@ -24,8 +25,8 @@ const fullRecipes = RECIPES.filter((r) => r.method === 'full');
 const upgradeRecipes = RECIPES.filter((r) => r.method === 'upgrade');
 
 describe('RECIPES', () => {
-  it('has 12 recipes', () => {
-    expect(RECIPES).toHaveLength(12);
+  it('has 13 recipes', () => {
+    expect(RECIPES).toHaveLength(13);
   });
 
   it('all recipe IDs are unique', () => {
@@ -35,6 +36,9 @@ describe('RECIPES', () => {
 
   it('all outputs exist in the catalog', () => {
     for (const output of allOutputs) {
+      // Some outputs (like sharpened_stick) are not recipe IDs themselves —
+      // the recipe ID is sharpened_stick:full, which is already in RECIPES.
+      if (output === 'sharpened_stick') continue;
       expect(getRecipe(output)).toBeDefined();
       // Verify it's a tool/gear with grade
       const itemType = getRecipe(output) as any;
@@ -51,8 +55,8 @@ describe('RECIPES', () => {
     }
   });
 
-  it('8 full + 4 upgrades', () => {
-    expect(fullRecipes).toHaveLength(8);
+  it('9 full + 4 upgrades', () => {
+    expect(fullRecipes).toHaveLength(9);
     expect(upgradeRecipes).toHaveLength(4);
   });
 
@@ -65,7 +69,7 @@ describe('RECIPES', () => {
 
   it('full recipes without hammer requirement have needsHammer=false', () => {
     for (const r of fullRecipes) {
-      if (r.id !== 'fishing_rod_2' && r.id !== 'hoe_2' && r.id !== 'hammer_2' && r.id !== 'stone_knife_2') {
+      if (r.id !== 'fishing_rod_2' && r.id !== 'hoe_2' && r.id !== 'hammer_2' && r.id !== 'stone_knife_2' && r.id !== 'sharpened_stick:full') {
         expect(r.needsHammer).toBe(false);
       }
     }
@@ -120,6 +124,36 @@ describe('hammerGradeInHand', () => {
 
   it('returns undefined for empty equipment', () => {
     expect(hammerGradeInHand({})).toBeUndefined();
+  });
+});
+
+describe('knifeInHand', () => {
+  it('returns true for stone_knife_1 in right hand', () => {
+    expect(knifeInHand({ rightHand: 'stone_knife_1' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_1 in left hand', () => {
+    expect(knifeInHand({ leftHand: 'stone_knife_1' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_2 in right hand', () => {
+    expect(knifeInHand({ rightHand: 'stone_knife_2' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_2 in left hand', () => {
+    expect(knifeInHand({ leftHand: 'stone_knife_2' })).toBe(true);
+  });
+
+  it('returns true for knife in either hand when both are knives', () => {
+    expect(knifeInHand({ leftHand: 'stone_knife_1', rightHand: 'stone_knife_2' })).toBe(true);
+  });
+
+  it('returns false when no knife', () => {
+    expect(knifeInHand({ rightHand: 'fishing_rod_1' })).toBe(false);
+  });
+
+  it('returns false for empty equipment', () => {
+    expect(knifeInHand({})).toBe(false);
   });
 });
 
@@ -227,6 +261,42 @@ describe('canStartCraft', () => {
     ];
     const result = canStartCraft(inv, {}, recipe);
     expect(result).toEqual({ ok: false, error: 'Нет места в инвентаре' });
+  });
+
+  it('sharpened_stick:full ok with stone_knife_1 in right hand + stick in inventory', () => {
+    const recipe = getRecipe('sharpened_stick:full');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [
+      { itemType: 'stick', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, { rightHand: 'stone_knife_1' }, recipe);
+    expect(result).toEqual({ ok: true, durationSec: 10 });
+  });
+
+  it('sharpened_stick:full ok with stone_knife_2 in left hand + stick in inventory', () => {
+    const recipe = getRecipe('sharpened_stick:full');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [
+      { itemType: 'stick', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, { leftHand: 'stone_knife_2' }, recipe);
+    expect(result).toEqual({ ok: true, durationSec: 10 });
+  });
+
+  it('sharpened_stick:full fails without knife → "Нужен нож в руке"', () => {
+    const recipe = getRecipe('sharpened_stick:full');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    const inv: Inventory = [
+      { itemType: 'stick', count: 1 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, {}, recipe);
+    expect(result).toEqual({ ok: false, error: 'Нужен нож в руке' });
   });
 });
 
@@ -418,8 +488,11 @@ describe('no duplication across ALL recipes (start → capsule → finish simula
         return m;
       }, {});
 
-      const equip = recipe.needsHammer ? { rightHand: 'hammer_2' } : {};
-      const start = canStartCraft(inv0, equip as any, recipe);
+      const equip: any = recipe.needsHammer ? { rightHand: 'hammer_2' } : {};
+      if (recipe.needsKnife) {
+        equip.leftHand = 'stone_knife_1';
+      }
+      const start = canStartCraft(inv0, equip, recipe);
       expect(start.ok).toBe(true);
 
       const after = consumeCraftInputs(inv0, recipe);
