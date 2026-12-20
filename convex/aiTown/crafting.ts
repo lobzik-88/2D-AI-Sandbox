@@ -14,6 +14,33 @@ export interface PendingCraft { recipeId: string; cellIndex: number; startedAt: 
 
 export const BASE_TIME_SEC = 10;
 
+export const EXPERIMENT_CHANCE: Record<'full' | 'upgrade', number> = { full: 0.5, upgrade: 0.3 };
+
+/** Normalize items: drop count ≤ 0, sort by itemType, deduplicate sums. */
+function normalizeItems(raw: { itemType: string; count: number }[]): Array<{ itemType: string; count: number }> {
+  const map = new Map<string, number>();
+  for (const it of raw) {
+    if (typeof it.count === 'number' && it.count > 0) {
+      map.set(it.itemType, (map.get(it.itemType) ?? 0) + it.count);
+    }
+  }
+  return Array.from(map.entries())
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([itemType, count]) => ({ itemType, count }));
+}
+
+/** Match *items* against RECIPES as multisets; return first match or undefined. */
+export function findRecipeByInputs(items: { itemType: string; count: number }[]): CraftRecipe | undefined {
+  const norm = normalizeItems(items);
+  const key = norm.map(i => `${i.itemType}:${i.count}`).join(',');
+  for (const recipe of RECIPES) {
+    if (normalizeItems(recipe.inputs).map(i => `${i.itemType}:${i.count}`).join(',') === key) {
+      return recipe;
+    }
+  }
+  return undefined;
+}
+
 export const RECIPES: CraftRecipe[] = [
   // Full crafts (g1 — no tool needed)
   { id: 'fishing_rod_1', output: 'fishing_rod_1', method: 'full', inputs: [
