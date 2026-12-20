@@ -14,7 +14,7 @@ import { Location, locationFields, playerLocation } from './location';
 import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
-import { pruneTrades, pruneInvites, TRADE_DISTANCE, emptyOffer } from './trading';
+import { pruneTrades, pruneInvites, TRADE_DISTANCE, TRADE_EXPIRE_MS, emptyOffer } from './trading';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
@@ -205,7 +205,24 @@ export class Game extends AbstractGame {
   tick(now: number) {
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);
-    this.world.trades = pruneTrades(this.world.trades, positions);
+    const aliveTrades = pruneTrades(this.world.trades, positions);
+    // Deals that drag on expire: 60s to agree + 30s last-call countdown.
+    {
+      const keep: any[] = [];
+      for (const tr of (aliveTrades ?? []) as any[]) {
+        if (typeof tr.created === 'number' && now - tr.created > TRADE_EXPIRE_MS) {
+          this.logEvent(now, tr.aId, 'trade_expired', {
+            tradeId: tr.id,
+            aId: tr.aId,
+            bId: tr.bId,
+            ageMs: now - tr.created,
+          });
+        } else {
+          keep.push(tr);
+        }
+      }
+      this.world.trades = keep;
+    }
 
     // Gift trades: an NPC receiver always consents (empty side is fine — deterministic accept).
     // setTradeOffer resets confirmations, so re-assert it every tick.

@@ -195,6 +195,7 @@ export const agentDoSomething = internalAction({
           trades: args.trades ?? [],
           tradeInvites: args.tradeInvites ?? [],
           shops: args.shops ?? [],
+          now,
         });
 
         // Auto-observation: remember newly seen items (das-22)

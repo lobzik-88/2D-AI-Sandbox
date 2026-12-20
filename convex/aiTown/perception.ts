@@ -4,6 +4,7 @@ import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
 import type { Zone } from '../../data/zones';
 import { buyPrice } from './shop';
+import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 
 export const AGENT_VISION_RADIUS = 12;
@@ -36,6 +37,8 @@ export interface PerceptionTrade {
   myConfirmed: boolean;
   partnerConfirmed: boolean;
   kind: 'trade' | 'gift';
+  // Seconds left before the deal expires (60s to agree + 30s last-call countdown).
+  secondsLeft: number;
 }
 
 export interface AgentPerception {
@@ -88,8 +91,9 @@ type PerceptionParams = {
   selfId: string;
   names?: Record<string, string>;
   visionRadius?: number;
-  trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean; kind?: string }>;
+  trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created?: number; kind?: string }>;
   tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
+  now?: number;
   shops?: Array<{
     id: string;
     name: string;
@@ -226,6 +230,10 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         myConfirmed: sideA ? t.aConfirmed : t.bConfirmed,
         partnerConfirmed: sideA ? t.bConfirmed : t.aConfirmed,
         kind: (t.kind ?? 'trade') as 'trade' | 'gift',
+        secondsLeft:
+          typeof t.created === 'number'
+            ? Math.max(0, Math.ceil((t.created + TRADE_EXPIRE_MS - (params.now ?? Date.now())) / 1000))
+            : 90,
       });
     }
   }

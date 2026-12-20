@@ -27,6 +27,10 @@ export interface Trade {
 
 export const TRADE_DISTANCE = 1.5;
 export const TRADE_BREAK_DISTANCE = 2.5;
+// A deal has 60s to be agreed and then 30s "last call" countdown; after that it expires.
+export const TRADE_NEGOTIATION_MS = 60_000;
+export const TRADE_LAST_CALL_MS = 30_000;
+export const TRADE_EXPIRE_MS = TRADE_NEGOTIATION_MS + TRADE_LAST_CALL_MS;
 
 export function emptyOffer(): TradeOffer {
   return { items: [], gold: 0 };

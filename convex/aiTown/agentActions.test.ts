@@ -536,6 +536,7 @@ describe('validateAgentAction — trade types', () => {
         partnerItems: [], partnerGold: 0,
         myConfirmed: false, partnerConfirmed: false,
         kind: 'trade' as const,
+        secondsLeft: 90,
       }],
     });
     expect(validateAgentAction({ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: 'bread', count: 1 }], gold: 0 }, perception)).toBeUndefined();
@@ -557,6 +558,7 @@ describe('validateAgentAction — trade types', () => {
         partnerItems: [], partnerGold: 0,
         myConfirmed: false, partnerConfirmed: false,
         kind: 'trade' as const,
+        secondsLeft: 90,
       }],
     });
     expect(validateAgentAction({ type: 'trade_confirm', tradeId: 't:1', confirmed: true }, perception)).toBeUndefined();
@@ -578,6 +580,7 @@ describe('validateAgentAction — trade types', () => {
         partnerItems: [], partnerGold: 0,
         myConfirmed: false, partnerConfirmed: false,
         kind: 'trade' as const,
+        secondsLeft: 90,
       }],
     });
     expect(validateAgentAction({ type: 'trade_cancel', tradeId: 't:1' }, perception)).toBeUndefined();
