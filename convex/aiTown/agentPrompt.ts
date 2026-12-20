@@ -21,12 +21,22 @@ Shape: {"actions": [ ... ]}. At most 4 actions. Only these action types:
 - {"type":"drop","itemType":"<type>"}
 - {"type":"record_thought","text":"<text>"} (≤300 chars)
 - {"type":"activity","index":<int>}
+- {"type":"trade_open","playerId":"<id>"}
+- {"type":"trade_offer","tradeId":"<id>","items":[{"itemType":"<type>","count":N}],"gold":N}
+- {"type":"trade_confirm","tradeId":"<id>","confirmed":true|false}
+- {"type":"trade_cancel","tradeId":"<id>"}
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,
 status is held for the activity duration; choose by circumstance and character; if nothing fits — just wait.
 Do NOT use internal IDs (never write p:14, i:3, or any item/player/coord ids); refer to entities as «сосед», «человек»,
 «прохожий», «предмет» etc. — in words, not codes.
+
+myTrades — сделки с тобой: партнёр кладёт свою сторону (partnerItems/partnerGold), ты свою
+(trade_offer, только из своего self.inventory и self.gold); когда оба согласны — trade_confirm true
+завершает сделку; trade_cancel или trade_confirm false = отказ; пустая твоя сторона = принимаешь дар.
+Ты можешь сам открыть обмен с кем-то рядом (trade_open, playerId из visible.agents) и предложить/подарить
+через trade_offer.
 
 Item ids and entity names must come from the snapshot. What is not in the snapshot is not available.
 

@@ -111,6 +111,18 @@ export class Agent {
             }
             break;
           }
+          case 'trade_open':
+            try { game.handleInput(now, 'openTrade', { playerId: player.id, targetId: next.action.playerId }); } catch { /* ignore */ }
+            break;
+          case 'trade_offer':
+            try { game.handleInput(now, 'setTradeOffer', { playerId: player.id, tradeId: next.action.tradeId, items: next.action.items, gold: next.action.gold }); } catch { /* ignore */ }
+            break;
+          case 'trade_confirm':
+            try { game.handleInput(now, next.action.confirmed ? 'confirmTrade' : 'cancelTrade', { playerId: player.id, tradeId: next.action.tradeId }); } catch { /* ignore */ }
+            break;
+          case 'trade_cancel':
+            try { game.handleInput(now, 'cancelTrade', { playerId: player.id, tradeId: next.action.tradeId }); } catch { /* ignore */ }
+            break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         return;

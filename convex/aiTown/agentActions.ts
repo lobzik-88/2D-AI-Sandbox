@@ -13,7 +13,11 @@ export type AgentAction =
   | { type: 'pick_up'; itemId: string }
   | { type: 'drop'; itemType: string }
   | { type: 'record_thought'; text: string }
-  | { type: 'activity'; index: number };
+  | { type: 'activity'; index: number }
+  | { type: 'trade_open'; playerId: string }
+  | { type: 'trade_offer'; tradeId: string; items: { itemType: string; count: number }[]; gold: number }
+  | { type: 'trade_confirm'; tradeId: string; confirmed: boolean }
+  | { type: 'trade_cancel'; tradeId: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -22,6 +26,10 @@ const KNOWN_TYPES: Set<string> = new Set([
   'drop',
   'record_thought',
   'activity',
+  'trade_open',
+  'trade_offer',
+  'trade_confirm',
+  'trade_cancel',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -154,6 +162,66 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'activity', index: idx } };
     }
 
+    case 'trade_open': {
+      const pid = obj.playerId;
+      if (typeof pid !== 'string' || pid.length === 0) {
+        return { ok: false, error: 'trade_open.playerId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'trade_open', playerId: pid } };
+    }
+
+    case 'trade_offer': {
+      const tid = obj.tradeId;
+      if (typeof tid !== 'string' || tid.length === 0) {
+        return { ok: false, error: 'trade_offer.tradeId must be a non-empty string' };
+      }
+      const items = obj.items;
+      if (!Array.isArray(items)) {
+        return { ok: false, error: 'trade_offer.items must be an array' };
+      }
+      for (const it of items) {
+        if (!it || typeof it !== 'object' || Array.isArray(it)) {
+          return { ok: false, error: 'trade_offer.items entry must be an object' };
+        }
+        const itemType = it.itemType;
+        if (typeof itemType !== 'string' || itemType.length === 0) {
+          return { ok: false, error: 'trade_offer.items[].itemType must be a non-empty string' };
+        }
+        const count = it.count;
+        if (typeof count !== 'number' || !Number.isInteger(count) || count <= 0) {
+          return { ok: false, error: 'trade_offer.items[].count must be a positive integer' };
+        }
+      }
+      const gold = obj.gold;
+      if (typeof gold !== 'number' || !Number.isInteger(gold) || gold < 0) {
+        return { ok: false, error: 'trade_offer.gold must be a non-negative integer' };
+      }
+      return {
+        ok: true,
+        action: { type: 'trade_offer', tradeId: tid, items, gold },
+      };
+    }
+
+    case 'trade_confirm': {
+      const tid = obj.tradeId;
+      if (typeof tid !== 'string' || tid.length === 0) {
+        return { ok: false, error: 'trade_confirm.tradeId must be a non-empty string' };
+      }
+      const confirmed = obj.confirmed;
+      if (typeof confirmed !== 'boolean') {
+        return { ok: false, error: 'trade_confirm.confirmed must be a boolean' };
+      }
+      return { ok: true, action: { type: 'trade_confirm', tradeId: tid, confirmed } };
+    }
+
+    case 'trade_cancel': {
+      const tid = obj.tradeId;
+      if (typeof tid !== 'string' || tid.length === 0) {
+        return { ok: false, error: 'trade_cancel.tradeId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'trade_cancel', tradeId: tid } };
+    }
+
     default: {
       // unreachable
       return { ok: false, error: `unknown action type "${type}"` };
@@ -272,6 +340,38 @@ export function validateAgentAction(
       }
       if (action.text.length > 300) {
         return `record_thought.text must be ≤ 300 chars, got ${action.text.length}`;
+      }
+      return undefined;
+    }
+
+    case 'trade_open': {
+      const visibleIds = new Set(perception.visible.agents.map((a) => a.id));
+      if (!visibleIds.has(action.playerId)) {
+        return `trade_open.playerId "${action.playerId}" is not visible`;
+      }
+      return undefined;
+    }
+
+    case 'trade_offer': {
+      const tradeIds = new Set(perception.myTrades.map((t) => t.id));
+      if (!tradeIds.has(action.tradeId)) {
+        return `trade_offer: unknown trade "${action.tradeId}"`;
+      }
+      return undefined;
+    }
+
+    case 'trade_confirm': {
+      const tradeIds = new Set(perception.myTrades.map((t) => t.id));
+      if (!tradeIds.has(action.tradeId)) {
+        return `trade_confirm: unknown trade "${action.tradeId}"`;
+      }
+      return undefined;
+    }
+
+    case 'trade_cancel': {
+      const tradeIds = new Set(perception.myTrades.map((t) => t.id));
+      if (!tradeIds.has(action.tradeId)) {
+        return `trade_cancel: unknown trade "${action.tradeId}"`;
       }
       return undefined;
     }
