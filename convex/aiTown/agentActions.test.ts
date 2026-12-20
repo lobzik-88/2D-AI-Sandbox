@@ -30,6 +30,8 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
         { id: 'item-2', type: 'apple', name: 'Apple', emoji: '🍎', distance: 2.5 },
       ],
       agents: [],
+      plots: [],
+      nodes: [],
       ...overrides.visible,
     },
     ...overrides,
@@ -515,13 +517,13 @@ describe('parseAgentActions — trade types', () => {
 describe('validateAgentAction — trade types', () => {
   it('trade_open with visible agent → ok', () => {
     const perception = makePerception({
-      visible: { items: [], agents: [{ id: 'p:2', name: 'Alice', position: { x: 10, y: 20 }, distance: 3 }] },
+      visible: { items: [], agents: [{ id: 'p:2', name: 'Alice', position: { x: 10, y: 20 }, distance: 3 }], plots: [], nodes: [] },
     });
     expect(validateAgentAction({ type: 'trade_open', playerId: 'p:2' }, perception)).toBeUndefined();
   });
 
   it('trade_open with invisible agent → rejected', () => {
-    const perception = makePerception({ visible: { items: [], agents: [] } });
+    const perception = makePerception({ visible: { items: [], agents: [], plots: [], nodes: [] } });
     const reason = validateAgentAction({ type: 'trade_open', playerId: 'p:99' }, perception);
     expect(reason).toBeDefined();
     expect(reason).toContain('is not visible');

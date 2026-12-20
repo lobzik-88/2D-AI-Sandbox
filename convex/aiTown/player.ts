@@ -92,6 +92,7 @@ export const serializedPlayer = {
     until: v.number(),
   })),
   fishByHands: v.optional(v.number()),
+  knownRecipes: v.optional(v.array(v.string())),
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
@@ -115,9 +116,10 @@ export class Player {
   pendingCraft?: PendingCraft;
   pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number };
   fishByHands: number;
+  knownRecipes: string[];
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -144,6 +146,7 @@ export class Player {
     this.pendingCraft = pendingCraft;
     this.pendingWork = pendingWork;
     this.fishByHands = fishByHands ?? 0;
+    this.knownRecipes = knownRecipes ?? [];
   }
 
   tick(game: Game, now: number) {
@@ -474,7 +477,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = this;
     return {
       id,
       human,
@@ -491,6 +494,7 @@ export class Player {
       pendingCraft,
       pendingWork,
       fishByHands,
+      knownRecipes,
     };
   }
 }
