@@ -49,6 +49,26 @@ describe('AGENT_DECISION_SYSTEM_PROMPT', () => {
     expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"activity"');
   });
 
+  it('mentions trade_open', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_open');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_open"');
+  });
+
+  it('mentions trade_offer', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_offer');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_offer"');
+  });
+
+  it('mentions trade_confirm', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_confirm');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_confirm"');
+  });
+
+  it('mentions trade_cancel', () => {
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('trade_cancel');
+    expect(AGENT_DECISION_SYSTEM_PROMPT).toContain('"type":"trade_cancel"');
+  });
+
   it('contains Russian language requirement for record_thought', () => {
     expect(AGENT_DECISION_SYSTEM_PROMPT).toMatch(/русск|Russian/i);
   });

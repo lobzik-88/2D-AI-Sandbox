@@ -330,3 +330,201 @@ describe('parseAgentActions — activity', () => {
     expect(result.actions).toEqual([]);
   });
 });
+
+// ===========================================================================
+// parseAgentActions — trade types
+// ===========================================================================
+
+describe('parseAgentActions — trade types', () => {
+  it('trade_open ok', () => {
+    const raw = JSON.stringify([{ type: 'trade_open', playerId: 'p:2' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'trade_open', playerId: 'p:2' }]);
+  });
+
+  it('trade_open empty playerId → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_open', playerId: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_open missing playerId → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_open' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_offer ok (with items and gold)', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: 'bread', count: 2 }], gold: 5 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: 'bread', count: 2 }], gold: 5 }]);
+  });
+
+  it('trade_offer ok (empty items, zero gold)', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: 't:1', items: [], gold: 0 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'trade_offer', tradeId: 't:1', items: [], gold: 0 }]);
+  });
+
+  it('trade_offer count 0 → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: 'bread', count: 0 }], gold: 0 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_offer fractional count → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: 'bread', count: 1.5 }], gold: 0 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_offer negative gold → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: 't:1', items: [], gold: -1 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_offer empty tradeId → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: '', items: [], gold: 0 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_offer empty itemType → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: '', count: 1 }], gold: 0 }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_confirm ok (true)', () => {
+    const raw = JSON.stringify([{ type: 'trade_confirm', tradeId: 't:1', confirmed: true }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'trade_confirm', tradeId: 't:1', confirmed: true }]);
+  });
+
+  it('trade_confirm ok (false)', () => {
+    const raw = JSON.stringify([{ type: 'trade_confirm', tradeId: 't:1', confirmed: false }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'trade_confirm', tradeId: 't:1', confirmed: false }]);
+  });
+
+  it('trade_confirm missing tradeId → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_confirm', confirmed: true }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_confirm confirmed not boolean → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_confirm', tradeId: 't:1', confirmed: 'yes' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+
+  it('trade_cancel ok', () => {
+    const raw = JSON.stringify([{ type: 'trade_cancel', tradeId: 't:1' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'trade_cancel', tradeId: 't:1' }]);
+  });
+
+  it('trade_cancel empty tradeId → error', () => {
+    const raw = JSON.stringify([{ type: 'trade_cancel', tradeId: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.actions).toEqual([]);
+  });
+});
+
+// ===========================================================================
+// validateAgentAction — trade types
+// ===========================================================================
+
+describe('validateAgentAction — trade types', () => {
+  it('trade_open with visible agent → ok', () => {
+    const perception = makePerception({
+      visible: { agents: [{ id: 'p:2', name: 'Alice', position: { x: 10, y: 20 }, distance: 3 }] },
+    });
+    expect(validateAgentAction({ type: 'trade_open', playerId: 'p:2' }, perception)).toBeUndefined();
+  });
+
+  it('trade_open with invisible agent → rejected', () => {
+    const perception = makePerception({ visible: { agents: [] } });
+    const reason = validateAgentAction({ type: 'trade_open', playerId: 'p:99' }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('is not visible');
+  });
+
+  it('trade_offer with known tradeId → ok', () => {
+    const perception = makePerception({
+      myTrades: [{
+        id: 't:1',
+        partnerId: 'p:2',
+        myItems: [], myGold: 0,
+        partnerItems: [], partnerGold: 0,
+        myConfirmed: false, partnerConfirmed: false,
+      }],
+    });
+    expect(validateAgentAction({ type: 'trade_offer', tradeId: 't:1', items: [{ itemType: 'bread', count: 1 }], gold: 0 }, perception)).toBeUndefined();
+  });
+
+  it('trade_offer with unknown tradeId → rejected', () => {
+    const perception = makePerception({ myTrades: [] });
+    const reason = validateAgentAction({ type: 'trade_offer', tradeId: 't:999', items: [], gold: 0 }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('unknown trade');
+  });
+
+  it('trade_confirm with known tradeId → ok', () => {
+    const perception = makePerception({
+      myTrades: [{
+        id: 't:1',
+        partnerId: 'p:2',
+        myItems: [], myGold: 0,
+        partnerItems: [], partnerGold: 0,
+        myConfirmed: false, partnerConfirmed: false,
+      }],
+    });
+    expect(validateAgentAction({ type: 'trade_confirm', tradeId: 't:1', confirmed: true }, perception)).toBeUndefined();
+  });
+
+  it('trade_confirm with unknown tradeId → rejected', () => {
+    const perception = makePerception({ myTrades: [] });
+    const reason = validateAgentAction({ type: 'trade_confirm', tradeId: 't:999', confirmed: false }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('unknown trade');
+  });
+
+  it('trade_cancel with known tradeId → ok', () => {
+    const perception = makePerception({
+      myTrades: [{
+        id: 't:1',
+        partnerId: 'p:2',
+        myItems: [], myGold: 0,
+        partnerItems: [], partnerGold: 0,
+        myConfirmed: false, partnerConfirmed: false,
+      }],
+    });
+    expect(validateAgentAction({ type: 'trade_cancel', tradeId: 't:1' }, perception)).toBeUndefined();
+  });
+
+  it('trade_cancel with unknown tradeId → rejected', () => {
+    const perception = makePerception({ myTrades: [] });
+    const reason = validateAgentAction({ type: 'trade_cancel', tradeId: 't:999' }, perception);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('unknown trade');
+  });
+});
