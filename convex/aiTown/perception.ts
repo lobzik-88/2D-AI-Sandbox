@@ -6,6 +6,7 @@ import type { Zone } from '../../data/zones';
 import { buyPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
+import { plotStage, nodeReady } from './forage';
 
 export const AGENT_VISION_RADIUS = 12;
 
@@ -41,6 +42,23 @@ export interface PerceptionTrade {
   secondsLeft: number;
 }
 
+export interface PerceptionPlot {
+  id: string;
+  x: number;
+  y: number;
+  stage: 'empty' | 'planted' | 'growing' | 'ripe';
+  readyInSec?: number;
+}
+
+export interface PerceptionNode {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  ready: boolean;
+  backInSec?: number;
+}
+
 export interface AgentPerception {
   self: {
     id: string;
@@ -54,6 +72,8 @@ export interface AgentPerception {
     capsules: { recipeId: string; name: string; progressPct: number }[];
     gold: number;
     equipment: { slot: string; itemType: string; name: string; emoji: string; description: string }[];
+    // Recipes discovered so far.
+    knownRecipes: string[];
   };
   map: { width: number; height: number };
   landmarks: {
@@ -67,6 +87,8 @@ export interface AgentPerception {
   visible: {
     items: PerceptionItem[];
     agents: PerceptionAgent[];
+    plots: PerceptionPlot[];
+    nodes: PerceptionNode[];
   };
   myTrades: PerceptionTrade[];
   tradeInvites: { id: string; fromId: string; fromName: string; kind: string }[];
@@ -96,6 +118,8 @@ type PerceptionParams = {
   trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created?: number; kind?: string }>;
   tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
   now?: number;
+  plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
+  nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   shops?: Array<{
     id: string;
     name: string;
@@ -105,7 +129,7 @@ type PerceptionParams = {
 };
 
 export function buildPerception(params: PerceptionParams): AgentPerception {
-  const { map, players, items, selfId, names, visionRadius, trades, tradeInvites: allInvites } = params;
+  const { map, players, items, selfId, names, visionRadius, trades, tradeInvites: allInvites, now, plots: worldPlots, nodes: worldNodes } = params;
   const radius = visionRadius ?? AGENT_VISION_RADIUS;
 
   // Find self player
@@ -294,6 +318,37 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     shops.push({ id: sh.id, name: sh.name, position: sh.position, items });
   }
 
+  // Visible plots: within radius, with stage
+  const visiblePlots: PerceptionPlot[] = [];
+  const tNow = now ?? Date.now();
+  for (const p of worldPlots ?? []) {
+    const dist = distance(self.position, { x: p.x + 0.5, y: p.y + 0.5 });
+    if (dist <= radius) {
+      const stage = plotStage(p, tNow);
+      const plot: PerceptionPlot = { id: p.id, x: p.x, y: p.y, stage };
+      if (stage === 'growing' && p.readyAt !== undefined) {
+        const readyIn = Math.ceil((p.readyAt - tNow) / 1000);
+        if (readyIn > 0) plot.readyInSec = readyIn;
+      }
+      visiblePlots.push(plot);
+    }
+  }
+
+  // Visible nodes: within radius, with ready status
+  const visibleNodes: PerceptionNode[] = [];
+  for (const n of worldNodes ?? []) {
+    const dist = distance(self.position, { x: n.x + 0.5, y: n.y + 0.5 });
+    if (dist <= radius) {
+      const ready = nodeReady(n, tNow);
+      const node: PerceptionNode = { id: n.id, kind: n.kind, x: n.x, y: n.y, ready };
+      if (!ready && n.depletedUntil !== undefined) {
+        const backIn = Math.ceil((n.depletedUntil - tNow) / 1000);
+        if (backIn >= 1) node.backInSec = backIn;
+      }
+      visibleNodes.push(node);
+    }
+  }
+
   return {
     self: {
       id: self.id,
@@ -305,6 +360,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       capsules,
       gold: self.gold,
       equipment: selfEquipment,
+      knownRecipes: self.knownRecipes ?? [],
     },
     map: { width: map.width, height: map.height },
     landmarks,
@@ -312,6 +368,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     visible: {
       items: visibleItems,
       agents: visibleAgents,
+      plots: visiblePlots,
+      nodes: visibleNodes,
     },
     myTrades,
     tradeInvites,

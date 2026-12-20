@@ -273,4 +273,113 @@ describe('perception', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names, trades });
     expect(result.myTrades.length).toBe(0);
   });
+
+  // ── perception: knownRecipes ───────────────────────────────────────────────────
+
+  describe('self.knownRecipes', () => {
+    it('is empty when player has no knownRecipes', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', names: {} });
+      expect(result.self.knownRecipes).toEqual([]);
+    });
+
+    it('reflects player knownRecipes', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      (self2 as any).knownRecipes = ['bread', 'coal'];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', names: {} });
+      expect(result.self.knownRecipes).toEqual(['bread', 'coal']);
+    });
+  });
+
+  // ── perception: plots ─────────────────────────────────────────────────────────
+
+  describe('visible.plots', () => {
+    const baseNow = 1_000_000;
+
+    it('marks ripe plot (readyAt in the past) without readyInSec', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const plots = [
+        { id: 'plot-ripe', x: 15, y: 30, plantedAt: 0, readyAt: baseNow - 1000 },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', plots, now: baseNow });
+      const ripe = result.visible.plots.find(p => p.id === 'plot-ripe');
+      expect(ripe).toBeDefined();
+      expect(ripe!.stage).toBe('ripe');
+      expect(ripe!.readyInSec).toBeUndefined();
+    });
+
+    it('marks growing plot with readyInSec', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const plots = [
+        { id: 'plot-grow', x: 15, y: 30, plantedAt: 0, readyAt: baseNow + 60_000 },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', plots, now: baseNow });
+      const grow = result.visible.plots.find(p => p.id === 'plot-grow');
+      expect(grow).toBeDefined();
+      expect(grow!.stage).toBe('growing');
+      expect(grow!.readyInSec).toBe(60);
+    });
+
+    it('excludes plots outside vision radius', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const plots = [
+        { id: 'plot-far', x: 50, y: 50, plantedAt: 0, readyAt: undefined },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', plots, now: baseNow });
+      const far = result.visible.plots.find(p => p.id === 'plot-far');
+      expect(far).toBeUndefined();
+    });
+
+    it('excludes plots when no plots provided', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1' });
+      expect(result.visible.plots).toEqual([]);
+    });
+  });
+
+  // ── perception: nodes ─────────────────────────────────────────────────────────
+
+  describe('visible.nodes', () => {
+    const baseNow = 1_000_000;
+
+    it('marks ready node as ready=true', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const nodes = [
+        { id: 'node-ready', kind: 'bush', x: 15, y: 30, depletedUntil: undefined },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', nodes, now: baseNow });
+      const ready = result.visible.nodes.find(n => n.id === 'node-ready');
+      expect(ready).toBeDefined();
+      expect(ready!.ready).toBe(true);
+      expect(ready!.backInSec).toBeUndefined();
+    });
+
+    it('marks exhausted node with backInSec', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const nodes = [
+        { id: 'node-busy', kind: 'rock', x: 16, y: 30, depletedUntil: baseNow + 30_000 },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', nodes, now: baseNow });
+      const busy = result.visible.nodes.find(n => n.id === 'node-busy');
+      expect(busy).toBeDefined();
+      expect(busy!.ready).toBe(false);
+      expect(busy!.backInSec).toBe(30);
+    });
+
+    it('excludes nodes outside vision radius', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const nodes = [
+        { id: 'node-far', kind: 'bush', x: 50, y: 50, depletedUntil: undefined },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', nodes, now: baseNow });
+      const far = result.visible.nodes.find(n => n.id === 'node-far');
+      expect(far).toBeUndefined();
+    });
+
+    it('excludes nodes when no nodes provided', () => {
+      const self2 = makePlayer('p:1', 15, 30);
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1' });
+      expect(result.visible.nodes).toEqual([]);
+    });
+  });
 });

@@ -178,6 +178,40 @@ describe('serializedPlayer schema', () => {
     expect(keys).toContain('equipment');
     expect(keys).toContain('gold');
   });
+
+  it('includes knownRecipes field', () => {
+    const keys = Object.keys(serializedPlayer);
+    expect(keys).toContain('knownRecipes');
+  });
+});
+
+describe('Player knownRecipes', () => {
+  it('defaults to empty array', () => {
+    const p = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+    });
+    expect(p.knownRecipes).toEqual([]);
+  });
+
+  it('preserves knownRecipes through serialize/unserialize', () => {
+    const s = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      knownRecipes: ['bread', 'coal'],
+    });
+    expect(s.knownRecipes).toEqual(['bread', 'coal']);
+    const s2 = s.serialize();
+    expect(s2.knownRecipes).toEqual(['bread', 'coal']);
+    const p2 = new Player(s2);
+    expect(p2.knownRecipes).toEqual(['bread', 'coal']);
+  });
 });
 
 // ── Player completeWork tests ──────────────────────────────────────────────────
