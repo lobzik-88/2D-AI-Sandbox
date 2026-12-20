@@ -73,6 +73,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     nodes: GATHER_NODES.map((n, i) => ({ id: 'node:' + i, kind: n.kind, x: n.x, y: n.y })),
     trades: [],
     tradeInvites: [],
+    notes: [],
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,
