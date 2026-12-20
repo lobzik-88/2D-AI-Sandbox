@@ -246,6 +246,7 @@ export const agentDoSomething = internalAction({
               promptChars: JSON.stringify(messagesForLlm).length,
               latencyMs,
               rawReply: String(content ?? '').slice(0, 2000),
+              notice: args.notice ? String(args.notice).slice(0, 240) : undefined,
               valid: valid.map((a) => a.type),
               rejected: (rejected ?? []).map((r: any) => ({
                 type: r.action?.type ?? r.type ?? '?',

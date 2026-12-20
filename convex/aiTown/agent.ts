@@ -39,10 +39,11 @@ export class Agent {
   plan?: string;
   seenItems?: string;
   lastSighting?: number;
+  lastAlertedItemId?: string;
   planUrgent = false;
 
   constructor(serialized: SerializedAgent) {
-    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting } = serialized;
+    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId } = serialized;
     const playerId = parseGameId('players', serialized.playerId);
     this.id = parseGameId('agents', id);
     this.playerId = playerId;
@@ -56,6 +57,7 @@ export class Agent {
     this.plan = plan;
     this.seenItems = seenItems;
     this.lastSighting = lastSighting;
+    this.lastAlertedItemId = lastAlertedItemId;
   }
 
   tick(game: Game, now: number) {
@@ -143,16 +145,19 @@ export class Agent {
           const a = JSON.parse(this.seenItems ?? '[]');
           if (Array.isArray(a)) seen = a.filter((x: unknown) => typeof x === 'string') as string[];
         } catch { /* ignore */ }
+        // New items always alert; a previously seen item gets a second chance when the NPC
+        // walks right past it (<= 4 tiles) and it wasn't alerted for a while.
         const freshItems = game.world.items
-          .filter(
-            (it: any) =>
-              !seen.includes(it.id) &&
-              distance(player.position, it.position) <= AGENT_VISION_RADIUS,
-          )
-          .sort(
-            (x: any, y: any) =>
-              distance(player.position, x.position) - distance(player.position, y.position),
-          );
+          .map((it: any) => ({ it, d: distance(player.position, it.position) }))
+          .filter(({ it, d }: any) => {
+            if (d > AGENT_VISION_RADIUS) return false;
+            if (!seen.includes(it.id)) return true;
+            const repeatOk =
+              it.id !== this.lastAlertedItemId || now - (this.lastSighting ?? 0) >= 60_000;
+            return d <= 4 && repeatOk;
+          })
+          .sort((a: any, b: any) => a.d - b.d)
+          .map((x: any) => x.it);
         if (freshItems.length > 0) {
           const it: any = freshItems[0];
           const info = getItemType(it.type);
@@ -171,6 +176,7 @@ export class Agent {
             `Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо ` +
             `(record_thought или ничего) или сменить цель (move в другую точку).`;
           this.lastSighting = now;
+          this.lastAlertedItemId = it.id;
           this.startOperation(game, now, 'agentDoSomething', { ...decisionArgs(), notice });
           return;
         }
@@ -512,6 +518,7 @@ export class Agent {
       plan: this.plan,
       seenItems: this.seenItems,
       lastSighting: this.lastSighting,
+      lastAlertedItemId: this.lastAlertedItemId,
     };
   }
 }
@@ -532,6 +539,7 @@ export const serializedAgent = {
   plan: v.optional(v.string()),
   seenItems: v.optional(v.string()),
   lastSighting: v.optional(v.number()),
+  lastAlertedItemId: v.optional(v.string()),
 };
 export type SerializedAgent = ObjectType<typeof serializedAgent>;
 
