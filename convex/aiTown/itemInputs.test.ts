@@ -1,4 +1,4 @@
-import { Player } from './player';
+import { Player, playerInputs } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
 import { getRecipe } from './crafting';
@@ -814,7 +814,7 @@ describe('plantSeed', () => {
     expect(player.activity?.description).toBe('Сажает пшеницу');
     expect(player.activity?.emoji).toBe('🌱');
     expect(player.activity?.until).toBe(now + 25000);
-    expect(hasItemInGrid(player, 'wheat_seeds', 0)).toBe(false);
+    expect(hasItemInGrid(player, 'wheat_seeds', 1)).toBe(false);
   });
 
   it('duration uses stick tool: 25000*0.95=23750, tool=stick', () => {
@@ -823,7 +823,7 @@ describe('plantSeed', () => {
     fillCell(player, 0, 'wheat_seeds', 1);
     fillCell(player, 1, 'stick', 1);
     // Put stick in right hand
-    player.equipment = { rightHand: 'stick', ...player.equipment };
+    player.equipment = { ...player.equipment, rightHand: 'stick' };
     const now = 1000000;
     plantSeed.handler(game, now, { playerId: 'p:1', plotId: 'plot:0' });
     expect(player.pendingWork?.tool).toBe('stick');
@@ -867,7 +867,7 @@ describe('waterPlot', () => {
     expect(player.pendingWork?.until).toBe(now + 5000);
     expect(player.activity?.description).toBe('Поливает грядку');
     expect(player.activity?.emoji).toBe('💧');
-    expect(hasItemInGrid(player, 'water', 0)).toBe(false);
+    expect(hasItemInGrid(player, 'water', 1)).toBe(false);
   });
 
   it('throws "Нечего поливать" when plot is empty', () => {
@@ -971,9 +971,8 @@ describe('moveTo — pendingWork guard', () => {
       startedAt: 0,
       until: 99999,
     };
-    const { playerInputs } = require('./player');
     expect(() =>
-      playerInputs.moveTo.handler(game, 0, {
+      (playerInputs.moveTo.handler as any)(game, 0, {
         playerId: 'p:1',
         destination: { x: 15, y: 33 },
       }),

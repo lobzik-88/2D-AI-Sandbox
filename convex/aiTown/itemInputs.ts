@@ -848,7 +848,7 @@ export const itemInputs = {
       if (!hasSeeds) {
         throw new Error('Нет семян пшеницы');
       }
-      removeItemsFromInventory(player.inventory, 'wheat_seeds', 1);
+      player.inventory = removeItemsFromInventory(player.inventory, 'wheat_seeds', 1).inventory;
       const tool = handTool(player);
       const dur = workDurationMs('plant', tool);
       player.pendingWork = {
@@ -895,7 +895,7 @@ export const itemInputs = {
       if (!hasWater) {
         throw new Error('Нет воды');
       }
-      removeItemsFromInventory(player.inventory, 'water', 1);
+      player.inventory = removeItemsFromInventory(player.inventory, 'water', 1).inventory;
       const tool = handTool(player);
       const dur = workDurationMs('water', tool);
       player.pendingWork = {
