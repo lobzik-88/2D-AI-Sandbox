@@ -46,7 +46,7 @@ describe('ITEM_TYPES catalog', () => {
     const capsule = getItemType('under_crafting');
     expect(capsule).toBeDefined();
     expect(capsule!.id).toBe('under_crafting');
-    expect(capsule!.name).toBe('Капсула крафта');
+    expect(capsule!.name).toBe('Заготовка');
     expect(capsule!.kind).toBe('material');
     expect(capsule!.emoji).toBe('🛠️');
     expect(capsule!.value).toBe(0);

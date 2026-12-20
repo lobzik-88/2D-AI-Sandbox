@@ -4,6 +4,7 @@ import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
 import type { Zone } from '../../data/zones';
 import { buyPrice } from './shop';
+import { getRecipe } from './crafting';
 
 export const AGENT_VISION_RADIUS = 12;
 
@@ -166,10 +167,18 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const dist = distance(self.position, item.position);
     if (dist <= radius) {
       const itemType = getItemType(item.type);
+      let name = itemType?.name ?? item.type;
+      const cap = (item as any).capsule;
+      if (item.type === 'under_crafting' && cap) {
+        const rec = getRecipe(cap.recipeId);
+        const outInfo = rec ? getItemType(rec.output) : undefined;
+        const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
+        name = `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`;
+      }
       visibleItems.push({
         id: item.id,
         type: item.type,
-        name: itemType?.name ?? item.type,
+        name,
         emoji: itemType?.emoji ?? '?',
         count: item.count ?? 1,
         distance: Math.round(dist * 100) / 100,
