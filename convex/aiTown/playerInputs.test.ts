@@ -12,16 +12,25 @@ interface MiniGame {
 }
 
 function makeGame(playerOverrides: Partial<Player> = {}): MiniGame {
-  const player = new Player(
-    parseGameId('players', 'player:0'),
-    { x: 14.5, y: 33.5 },
-    [null, null, null],
-    0,
-    {},
-    { leftHand: undefined, rightHand: undefined, head: undefined, body: undefined, feet: undefined },
-    {},
-    playerOverrides,
-  );
+  const player = new Player({
+    id: parseGameId('players', 'player:0'),
+    lastInput: 0,
+    position: { x: 14.5, y: 33.5 },
+    facing: { dx: 1, dy: 0 },
+    speed: 0,
+    inventory: [null, null, null],
+    equipment: {
+      hat: undefined,
+      outfit: undefined,
+      sandals: undefined,
+      leftHand: undefined,
+      rightHand: undefined,
+      mittens: undefined,
+    },
+    gold: 0,
+    queue: [],
+    ...playerOverrides,
+  });
   return {
     world: {
       players: new Map([[parseGameId('players', 'player:0'), player]]),
@@ -42,10 +51,10 @@ describe('moveTo guard with pendingWork', () => {
         startedAt: Date.now(),
         until: Date.now() + 5000,
       },
-    });
+    } as unknown as Partial<Player>);
     const now = Date.now();
     expect(() =>
-      playerInputs.moveTo.handler(game, now, {
+      (playerInputs.moveTo.handler as any)(game, now, {
         playerId: 'player:0',
         destination: { x: 15, y: 33 },
       }),

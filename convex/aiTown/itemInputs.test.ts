@@ -17,7 +17,7 @@ interface MiniGame {
     shops?: Array<{ id: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
-    nodes?: Array<{ id: string; kind: string; position: { x: number; y: number }; respawnAt?: number }>;
+    nodes?: Array<{ id: string; kind: string; x: number; y: number; respawnAt?: number }>;
   };
   worldMap: { getZoneAt(x: number, y: number): { kind: string } | undefined };
   allocId: (type: string) => string;
@@ -56,7 +56,7 @@ function makeGame(
         },
       ],
       trades: [],
-      plots: [{ id: 'plot:0', x: 14, y: 32 }],
+      plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
       nodes: [],
     },
     worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind }) },
@@ -766,5 +766,217 @@ describe('pickUpItem — capsule', () => {
     // Inventory unchanged
     expect(player.inventory[0]).not.toBeNull();
     expect(game.world.items).toHaveLength(1);
+  });
+});
+
+// ── Foraging inputs ────────────────────────────────────────────────────────────
+
+function makeGardenGame(playerPos: { x: number; y: number } = { x: 14, y: 32 }) {
+  const player = new Player({
+    id: 'p:1',
+    lastInput: 0,
+    position: playerPos,
+    facing: { dx: 1, dy: 0 },
+    speed: 0,
+    gold: 0,
+  });
+  const players = new Map();
+  players.set(player.id, player);
+  return {
+    world: {
+      players,
+      items: [] as Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>,
+      objects: [],
+      shops: [],
+      trades: [],
+      plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
+      nodes: [],
+    },
+    worldMap: { getZoneAt: () => ({ kind: 'garden' }) },
+    allocId: () => 'i:99',
+  };
+}
+
+describe('plantSeed', () => {
+  it('sets pendingWork with duration and activity, removes seed', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    const now = 1000000;
+    plantSeed.handler(game, now, { playerId: 'p:1', plotId: 'plot:0' });
+    expect(player.pendingWork).toEqual({
+      kind: 'plant',
+      targetId: 'plot:0',
+      tool: undefined,
+      startedAt: now,
+      until: now + 25000,
+    });
+    expect(player.activity?.description).toBe('Сажает пшеницу');
+    expect(player.activity?.emoji).toBe('🌱');
+    expect(player.activity?.until).toBe(now + 25000);
+    expect(hasItemInGrid(player, 'wheat_seeds', 0)).toBe(false);
+  });
+
+  it('duration uses stick tool: 25000*0.95=23750, tool=stick', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    fillCell(player, 1, 'stick', 1);
+    // Put stick in right hand
+    player.equipment = { rightHand: 'stick', ...player.equipment };
+    const now = 1000000;
+    plantSeed.handler(game, now, { playerId: 'p:1', plotId: 'plot:0' });
+    expect(player.pendingWork?.tool).toBe('stick');
+    expect(player.pendingWork?.until).toBe(now + 23750);
+  });
+
+  it('throws "Нет семян пшеницы" when player has no seeds', () => {
+    const game = makeGardenGame();
+    expect(() => plantSeed.handler(game, 0, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Нет семян пшеницы');
+  });
+
+  it('throws "Грядка занята" when plot has plantedAt', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    game.world.plots![0].plantedAt = 500;
+    expect(() => plantSeed.handler(game, 1000000, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Грядка занята');
+  });
+
+  it('throws "Слишком далеко" when player is far from plot', () => {
+    const game = makeGardenGame({ x: 0, y: 0 });
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    expect(() => plantSeed.handler(game, 0, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Слишком далеко');
+  });
+});
+
+describe('waterPlot', () => {
+  it('sets pendingWork kind=water, duration 5000, activity, removes water', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    fillCell(player, 1, 'water', 1);
+    const now = 1000000;
+    game.world.plots![0].plantedAt = 900000;
+    waterPlot.handler(game, now, { playerId: 'p:1', plotId: 'plot:0' });
+    expect(player.pendingWork?.kind).toBe('water');
+    expect(player.pendingWork?.until).toBe(now + 5000);
+    expect(player.activity?.description).toBe('Поливает грядку');
+    expect(player.activity?.emoji).toBe('💧');
+    expect(hasItemInGrid(player, 'water', 0)).toBe(false);
+  });
+
+  it('throws "Нечего поливать" when plot is empty', () => {
+    const game = makeGardenGame();
+    fillCell(game.world.players.get('p:1')!, 0, 'water', 1);
+    expect(() => waterPlot.handler(game, 0, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Нечего поливать');
+  });
+});
+
+describe('harvestPlot', () => {
+  it('sets pendingWork kind=harvest, duration 10000, activity', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    const now = 1000000;
+    game.world.plots![0].readyAt = 900000; // ripe because now >= readyAt
+    harvestPlot.handler(game, now, { playerId: 'p:1', plotId: 'plot:0' });
+    expect(player.pendingWork?.kind).toBe('harvest');
+    expect(player.pendingWork?.until).toBe(now + 10000);
+    expect(player.activity?.description).toBe('Собирает урожай');
+    expect(player.activity?.emoji).toBe('🌾');
+  });
+
+  it('throws "Урожай ещё не готов" when plot is not ripe', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    game.world.plots![0].plantedAt = 900000; // planted, not ripe
+    expect(() => harvestPlot.handler(game, 1000000, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Урожай ещё не готов');
+  });
+});
+
+describe('collectWater', () => {
+  it('sets pendingWork kind=collect_water, duration 5000, activity', () => {
+    const game = makeGardenGame();
+    // Override worldMap to return water zone
+    game.worldMap = { getZoneAt: () => ({ kind: 'water' }) };
+    const player = game.world.players.get('p:1')!;
+    const now = 1000000;
+    collectWater.handler(game, now, { playerId: 'p:1' });
+    expect(player.pendingWork?.kind).toBe('collect_water');
+    expect(player.pendingWork?.until).toBe(now + 5000);
+    expect(player.activity?.description).toBe('Набирает воду');
+    expect(player.activity?.emoji).toBe('💧');
+  });
+
+  it('throws "Нужно быть у воды" when not in water zone', () => {
+    const game = makeGardenGame();
+    expect(() => collectWater.handler(game, 0, { playerId: 'p:1' }))
+      .toThrow('Нужно быть у воды');
+  });
+});
+
+describe('plantSeed — plot occupied', () => {
+  it('throws "Занято" when another player has pendingWork on the plot', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    // Add another player occupying the plot
+    const other = new Player({
+      id: 'p:2',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      gold: 0,
+    });
+    other.pendingWork = {
+      kind: 'plant',
+      targetId: 'plot:0',
+      tool: undefined,
+      startedAt: 0,
+      until: 99999999,
+    };
+    game.world.players.set(other.id, other);
+    expect(() => plantSeed.handler(game, 1000000, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Занято');
+  });
+});
+
+describe('plantSeed — pendingWork guard', () => {
+  it('throws "Вы заняты" when player already has pendingWork', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    player.pendingWork = { kind: 'gather', targetId: 'node:0', tool: undefined, startedAt: 0, until: 99999 };
+    expect(() => plantSeed.handler(game, 1000000, { playerId: 'p:1', plotId: 'plot:0' }))
+      .toThrow('Вы заняты');
+  });
+});
+
+describe('moveTo — pendingWork guard', () => {
+  it('throws "Вы заняты" when player has pendingWork', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    player.pendingWork = {
+      kind: 'gather',
+      targetId: 'node:0',
+      tool: undefined,
+      startedAt: 0,
+      until: 99999,
+    };
+    const { playerInputs } = require('./player');
+    expect(() =>
+      playerInputs.moveTo.handler(game, 0, {
+        playerId: 'p:1',
+        destination: { x: 15, y: 33 },
+      }),
+    ).toThrow('Вы заняты');
   });
 });
