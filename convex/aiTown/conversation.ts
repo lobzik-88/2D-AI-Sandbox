@@ -4,7 +4,7 @@ import { conversationId, playerId } from './ids';
 import { Player } from './player';
 import { inputHandler } from './inputHandler';
 
-import { TYPING_TIMEOUT, CONVERSATION_DISTANCE } from '../constants';
+import { TYPING_TIMEOUT, CONVERSATION_DISTANCE, PLAYER_CONVERSATION_COOLDOWN } from '../constants';
 import { distance, normalize, vector } from '../util/geometry';
 import { Point } from '../util/types';
 import { Game } from './game';
@@ -134,6 +134,17 @@ export class Conversation {
       console.log(reason);
       return { error: reason };
     }
+    // Pair cooldown: check both agents' talkedWith records.
+    const agentA = [...game.world.agents.values()].find((a) => a.playerId === player.id);
+    const agentB = [...game.world.agents.values()].find((a) => a.playerId === invitee.id);
+    const lastTalkedA = agentA?.talkedWith[invitee.id];
+    const lastTalkedB = agentB?.talkedWith[player.id];
+    if ((lastTalkedA !== undefined && now - lastTalkedA < PLAYER_CONVERSATION_COOLDOWN) ||
+        (lastTalkedB !== undefined && now - lastTalkedB < PLAYER_CONVERSATION_COOLDOWN)) {
+      const reason = `Вы недавно разговаривали — подождите пару минут`;
+      console.log(reason);
+      return { error: reason };
+    }
     const conversationId = game.allocId('conversations');
     console.log(`Creating conversation ${conversationId}`);
     game.world.conversations.set(
@@ -192,11 +203,24 @@ export class Conversation {
 
   stop(game: Game, now: number) {
     delete this.isTyping;
+    const playerIds = [...this.participants.keys()];
     for (const [playerId, member] of this.participants.entries()) {
       const agent = [...game.world.agents.values()].find((a) => a.playerId === playerId);
       if (agent) {
         agent.lastConversation = now;
         agent.toRemember = this.id;
+      }
+    }
+    // Record last-talk time per pair so the same pair gets a cooldown before restarting.
+    for (let i = 0; i < playerIds.length; i++) {
+      const pid = playerIds[i];
+      for (let j = 0; j < playerIds.length; j++) {
+        if (i === j) continue;
+        const partnerId = playerIds[j];
+        const agent = [...game.world.agents.values()].find((a) => a.playerId === pid);
+        if (agent) {
+          agent.talkedWith[partnerId] = now;
+        }
       }
     }
     game.world.conversations.delete(this.id);

@@ -24,8 +24,8 @@ export const CONVERSATION_COOLDOWN = 15000;
 // Don't do another activity for 10s after doing one.
 export const ACTIVITY_COOLDOWN = 10_000;
 
-// Don't talk to a player within 60s of talking to them.
-export const PLAYER_CONVERSATION_COOLDOWN = 60000;
+// Don't talk to a player within 2 min of talking to them.
+export const PLAYER_CONVERSATION_COOLDOWN = 120_000;
 
 // Invite 80% of invites that come from other agents.
 export const INVITE_ACCEPT_PROBABILITY = 0.8;
