@@ -98,63 +98,103 @@ function makeAgent(
 describe('per-NPC personal cooldown (R2D-11)', () => {
   it('rejects Боб within 300 000 ms of last conversation', () => {
     const game = makeFakeGame();
-    const bobId = 'players:bob';
-    game.world.players.set(bobId, new Player({
-      id: parseGameId('players', bobId),
+    // p:1 = NPC agent, p:2 = other participant (distinct, not self)
+    const npcId = 'p:1';
+    const otherId = 'p:2';
+    game.world.players.set(npcId, new Player({
+      id: parseGameId('players', npcId),
       lastInput: 0,
       position: { x: 5, y: 5 },
       facing: { dx: 1, dy: 0 },
       speed: 0,
     }));
-    game.playerDescriptions.set(bobId, { name: 'Боб' });
-    makeAgent(game, bobId, 0); // lastConversation = 0
+    game.world.players.set(otherId, new Player({
+      id: parseGameId('players', otherId),
+      lastInput: 0,
+      position: { x: 6, y: 5 },
+      facing: { dx: -1, dy: 0 },
+      speed: 0,
+    }));
+    game.playerDescriptions.set(npcId, { name: 'Боб' });
+    makeAgent(game, npcId, 0); // lastConversation = 0
 
-    const result = Conversation.start(game as any, 299_999, game.world.players.get(bobId)!, game.world.players.get(bobId)!);
+    const npc = game.world.players.get(npcId)!;
+    const other = game.world.players.get(otherId)!;
+
+    // Boundary: rejected at lastConversation + N - 1 = 299 999
+    const result = Conversation.start(game as any, 299_999, other, npc);
     expect(result).toEqual({ error: 'Боб не расположен(а) к разговору — попробуйте позже' });
 
-    const ok = Conversation.start(game as any, 300_001, game.world.players.get(bobId)!, game.world.players.get(bobId)!);
+    // Allowed at lastConversation + N + 1 = 300 001
+    const ok = Conversation.start(game as any, 300_001, other, npc);
     expect(ok.error).toBeUndefined();
     expect(ok.conversationId).toBeDefined();
   });
 
   it('rejects Стелла within 60 000 ms of last conversation', () => {
     const game = makeFakeGame();
-    const stellaId = 'players:stella';
-    game.world.players.set(stellaId, new Player({
-      id: parseGameId('players', stellaId),
+    const npcId = 'p:1';
+    const otherId = 'p:2';
+    game.world.players.set(npcId, new Player({
+      id: parseGameId('players', npcId),
       lastInput: 0,
       position: { x: 5, y: 5 },
       facing: { dx: 1, dy: 0 },
       speed: 0,
     }));
-    game.playerDescriptions.set(stellaId, { name: 'Стелла' });
-    makeAgent(game, stellaId, 0);
+    game.world.players.set(otherId, new Player({
+      id: parseGameId('players', otherId),
+      lastInput: 0,
+      position: { x: 6, y: 5 },
+      facing: { dx: -1, dy: 0 },
+      speed: 0,
+    }));
+    game.playerDescriptions.set(npcId, { name: 'Стелла' });
+    makeAgent(game, npcId, 0);
 
-    const result = Conversation.start(game as any, 59_999, game.world.players.get(stellaId)!, game.world.players.get(stellaId)!);
+    const npc = game.world.players.get(npcId)!;
+    const other = game.world.players.get(otherId)!;
+
+    // Boundary: rejected at 59 999
+    const result = Conversation.start(game as any, 59_999, other, npc);
     expect(result).toEqual({ error: 'Стелла не расположен(а) к разговору — попробуйте позже' });
 
-    const ok = Conversation.start(game as any, 60_001, game.world.players.get(stellaId)!, game.world.players.get(stellaId)!);
+    // Allowed at 60 001
+    const ok = Conversation.start(game as any, 60_001, other, npc);
     expect(ok.error).toBeUndefined();
     expect(ok.conversationId).toBeDefined();
   });
 
   it('rejects NPC with default cooldown (120 000 ms)', () => {
     const game = makeFakeGame();
-    const luckyId = 'players:lucky';
-    game.world.players.set(luckyId, new Player({
-      id: parseGameId('players', luckyId),
+    const npcId = 'p:1';
+    const otherId = 'p:2';
+    game.world.players.set(npcId, new Player({
+      id: parseGameId('players', npcId),
       lastInput: 0,
       position: { x: 5, y: 5 },
       facing: { dx: 1, dy: 0 },
       speed: 0,
     }));
-    game.playerDescriptions.set(luckyId, { name: 'Лаки' });
-    makeAgent(game, luckyId, 0);
+    game.world.players.set(otherId, new Player({
+      id: parseGameId('players', otherId),
+      lastInput: 0,
+      position: { x: 6, y: 5 },
+      facing: { dx: -1, dy: 0 },
+      speed: 0,
+    }));
+    game.playerDescriptions.set(npcId, { name: 'Лаки' });
+    makeAgent(game, npcId, 0);
 
-    const result = Conversation.start(game as any, 119_999, game.world.players.get(luckyId)!, game.world.players.get(luckyId)!);
+    const npc = game.world.players.get(npcId)!;
+    const other = game.world.players.get(otherId)!;
+
+    // Boundary: rejected at 119 999
+    const result = Conversation.start(game as any, 119_999, other, npc);
     expect(result).toEqual({ error: 'Лаки не расположен(а) к разговору — попробуйте позже' });
 
-    const ok = Conversation.start(game as any, 120_001, game.world.players.get(luckyId)!, game.world.players.get(luckyId)!);
+    // Allowed at 120 001
+    const ok = Conversation.start(game as any, 120_001, other, npc);
     expect(ok.error).toBeUndefined();
     expect(ok.conversationId).toBeDefined();
   });
@@ -163,8 +203,8 @@ describe('per-NPC personal cooldown (R2D-11)', () => {
 
   it('rejects when human invites NPC that is in personal cooldown', () => {
     const game = makeFakeGame();
-    const humanId = 'players:alice';
-    const npcId = 'players:bob';
+    const humanId = 'p:1';
+    const npcId = 'p:2';
 
     game.world.players.set(humanId, new Player({
       id: parseGameId('players', humanId),
@@ -187,14 +227,15 @@ describe('per-NPC personal cooldown (R2D-11)', () => {
     const human = game.world.players.get(humanId)!;
     const npc = game.world.players.get(npcId)!;
 
-    const result = Conversation.start(game as any, 300_000, human, npc);
+    // NPC in cooldown — rejected (boundary: 299 999 < 300 000)
+    const result = Conversation.start(game as any, 299_999, human, npc);
     expect(result).toEqual({ error: 'Боб не расположен(а) к разговору — попробуйте позже' });
   });
 
   it('human–human: no personal cooldown applied', () => {
     const game = makeFakeGame();
-    const aliceId = 'players:alice';
-    const bobId = 'players:bob';
+    const aliceId = 'p:1';
+    const bobId = 'p:2';
 
     game.world.players.set(aliceId, new Player({
       id: parseGameId('players', aliceId),
@@ -224,8 +265,8 @@ describe('per-NPC personal cooldown (R2D-11)', () => {
 
   it('invitee in cooldown: NPC initiating toward a player', () => {
     const game = makeFakeGame();
-    const bobId = 'players:bob';
-    const aliceId = 'players:alice';
+    const bobId = 'p:1';
+    const aliceId = 'p:2';
 
     game.world.players.set(bobId, new Player({
       id: parseGameId('players', bobId),
@@ -247,15 +288,17 @@ describe('per-NPC personal cooldown (R2D-11)', () => {
     const bob = game.world.players.get(bobId)!;
     const alice = game.world.players.get(aliceId)!;
 
-    // Bob (invitee) is in cooldown, so even if Bob initiates, Alice cannot
-    // join — the invitee cooldown is checked too.
+    // Bob (invitee) is in cooldown — even if Bob initiates, Alice cannot start
+    // because the invitee cooldown is checked too.
+    // Boundary: 299 999 < 300 000
     const result = Conversation.start(game as any, 299_999, bob, alice);
     expect(result).toEqual({ error: 'Боб не расположен(а) к разговору — попробуйте позже' });
   });
 
   it('agent without name falls back to default cooldown', () => {
     const game = makeFakeGame();
-    const npcId = 'players:unknown';
+    const npcId = 'p:1';
+    const otherId = 'p:2';
     game.world.players.set(npcId, new Player({
       id: parseGameId('players', npcId),
       lastInput: 0,
@@ -263,15 +306,25 @@ describe('per-NPC personal cooldown (R2D-11)', () => {
       facing: { dx: 1, dy: 0 },
       speed: 0,
     }));
+    game.world.players.set(otherId, new Player({
+      id: parseGameId('players', otherId),
+      lastInput: 0,
+      position: { x: 6, y: 5 },
+      facing: { dx: -1, dy: 0 },
+      speed: 0,
+    }));
     // No entry in playerDescriptions — name is undefined.
     makeAgent(game, npcId, 0);
 
     const npc = game.world.players.get(npcId)!;
+    const other = game.world.players.get(otherId)!;
 
-    const result = Conversation.start(game as any, 119_999, npc, npc);
-    expect(result).toEqual({ error: 'unknown не расположен(а) к разговору — попробуйте позже' });
+    // Boundary: rejected at 119 999 (default 120 000 cooldown)
+    const result = Conversation.start(game as any, 119_999, other, npc);
+    expect(result).toEqual({ error: 'p:1 не расположен(а) к разговору — попробуйте позже' });
 
-    const ok = Conversation.start(game as any, 120_001, npc, npc);
+    // Allowed at 120 001
+    const ok = Conversation.start(game as any, 120_001, other, npc);
     expect(ok.error).toBeUndefined();
     expect(ok.conversationId).toBeDefined();
   });

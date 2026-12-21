@@ -150,7 +150,7 @@ export class Conversation {
     for (const participant of [player, invitee]) {
       const agent = [...game.world.agents.values()].find((a) => a.playerId === participant.id);
       if (!agent) continue; // no agent → human, no personal cooldown
-      const name = game.playerDescriptions.get(participant.id)?.name;
+      const name = game.playerDescriptions?.get(participant.id)?.name;
       const cooldown = conversationCooldownMsForName(name);
       if (agent.lastConversation !== undefined && now < agent.lastConversation + cooldown) {
         const reason = `${name ?? participant.id} не расположен(а) к разговору — попробуйте позже`;
