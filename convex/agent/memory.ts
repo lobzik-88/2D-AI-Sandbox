@@ -23,21 +23,108 @@ export type MemoryOfType<T extends MemoryType> = Omit<Memory, 'data'> & {
 
 export async function rememberObservation(
   ctx: ActionCtx,
-  args: { agentId: GameId<'agents'>; playerId: GameId<'players'>; description: string },
+  args: {
+    agentId: GameId<'agents'>;
+    playerId: GameId<'players'>;
+    description: string;
+    kind?: 'sighting' | 'thought';
+  },
 ): Promise<void> {
   const description = args.description.trim().slice(0, 300);
   if (!description) return;
+  const kind = args.kind ?? 'thought';
+  const importance = kind === 'sighting' ? 1 : 3;
   const { embedding } = await fetchEmbedding(description);
   await ctx.runMutation(selfInternal.insertMemory, {
     agentId: args.agentId,
     playerId: args.playerId,
     description,
-    importance: 3,
+    importance,
     lastAccess: Date.now(),
-    data: { type: 'observation' },
+    data: { type: 'observation', kind },
     embedding,
   });
 }
+
+// ─── Prompt-memory selection ───────────────────────────────────────────────
+
+export type PromptMemoryEntry = {
+  description: string;
+  kind?: 'sighting' | 'thought' | 'conversation';
+  _creationTime: number;
+};
+
+/**
+ * Pick memories for the decision prompt.
+ *
+ * Rules:
+ *  1. Sort by _creationTime desc (fresh first).
+ *  2. Deduplicate by description — first occurrence wins.
+ *  3. If any `conversation` row is < 24 h old, the newest one gets 1 slot.
+ *  4. Cap `sighting` at 2 in the final selection.
+ *  5. Fill remaining slots with remaining unique entries (thoughts, stale conversations).
+ */
+export function pickPromptMemories(
+  entries: PromptMemoryEntry[],
+  limit: number,
+  nowMs: number,
+): string[] {
+  if (entries.length === 0 || limit <= 0) return [];
+
+  // 1. Sort fresh first
+  const sorted = [...entries].sort(
+    (a, b) => b._creationTime - a._creationTime,
+  );
+
+  // 2. Deduplicate by description (keep first = newest)
+  const seen = new Set<string>();
+  const unique: PromptMemoryEntry[] = [];
+  for (const entry of sorted) {
+    if (seen.has(entry.description)) continue;
+    seen.add(entry.description);
+    unique.push(entry);
+  }
+
+  const HOURS_24 = 24 * 60 * 60 * 1000;
+  const cutoff = nowMs - HOURS_24;
+
+  // 3. Find forced conversation (fresh, type = 'conversation')
+  let forcedConversation: PromptMemoryEntry | null = null;
+  for (const entry of unique) {
+    if (entry.kind === 'conversation' && entry._creationTime > cutoff) {
+      forcedConversation = entry;
+      break;
+    }
+  }
+
+  const result: PromptMemoryEntry[] = [];
+  let sightingCount = 0;
+
+  // Helper: add entry if we haven't exceeded limit and sighting cap
+  function tryAdd(entry: PromptMemoryEntry): boolean {
+    if (result.length >= limit) return false;
+    if (entry.kind === 'sighting' && sightingCount >= 2) return false;
+    result.push(entry);
+    if (entry.kind === 'sighting') sightingCount++;
+    return true;
+  }
+
+  // 4. Forced conversation gets its slot
+  if (forcedConversation) {
+    tryAdd(forcedConversation);
+  }
+
+  // 5. Fill remaining from unique list
+  for (const entry of unique) {
+    if (entry === forcedConversation) continue;
+    if (result.length >= limit) break;
+    tryAdd(entry);
+  }
+
+  return result.map((e) => e.description);
+}
+
+// ─── Legacy helpers ────────────────────────────────────────────────────────
 
 export async function rememberConversation(
   ctx: ActionCtx,
@@ -471,18 +558,40 @@ export async function latestMemoryOfType<T extends MemoryType>(
   return entry as MemoryOfType<T>;
 }
 
-// Last N observation memories for one player — fed into the decision prompt ("что ты видел").
+// Last N observation + conversation memories for one player —
+// fetched as full rows, then pickPromptMemories selects the best.
 export const recentObservations = internalQuery({
   args: { playerId, limit: v.number() },
   handler: async (ctx, args) => {
     const n = Math.max(1, Math.min(10, Math.floor(args.limit)));
-    const rows = await ctx.db
+
+    // Fetch both observation and conversation types
+    const observations = await ctx.db
       .query('memories')
       .withIndex('playerId_type', (q: any) =>
         q.eq('playerId', args.playerId as any).eq('data.type', 'observation'),
       )
       .order('desc')
       .take(n);
-    return rows.map((r) => r.description);
+
+    const conversations = await ctx.db
+      .query('memories')
+      .withIndex('playerId_type', (q: any) =>
+        q.eq('playerId', args.playerId as any).eq('data.type', 'conversation'),
+      )
+      .order('desc')
+      .take(n);
+
+    // Merge and deduplicate by description (keep newest)
+    const merged: typeof observations = [];
+    const seenDescriptions = new Set<string>();
+    const all = [...observations, ...conversations];
+    for (const m of all) {
+      if (seenDescriptions.has(m.description)) continue;
+      seenDescriptions.add(m.description);
+      merged.push(m);
+    }
+
+    return merged;
   },
 });
