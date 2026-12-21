@@ -1173,26 +1173,41 @@ describe('experiment', () => {
       .toThrow('Не хватает материалов');
   });
 
-  it('correct recipe ALWAYS succeeds (no random chance): items consumed, output added, recipe known, activity', () => {
+  it('correct recipe ALWAYS succeeds (no random chance): capsule created, items consumed, recipe known, activity', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
     fillCell(player, 0, 'stone', 1);
     fillCell(player, 1, 'stick', 1);
     const origRandom = Math.random;
-    // Even a "bad" random value must not cause failure — experiment is deterministic now.
     Math.random = () => 0.999;
-    const now = 1000000;
+    const now = 1_000_000;
     try {
       const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
       expect(result).toBeNull();
+      // Inputs consumed
       expect(hasItemInGrid(player, 'stone', 1)).toBe(false);
       expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
-      expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
+      // No output item yet — a capsule is placed instead
+      expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(false);
       expect(player.knownRecipes).toContain('hammer_1');
-      expect(player.activity?.description).toContain('Получилось!');
-      expect(player.activity?.description).toContain('Молоток');
-      expect(player.activity?.emoji).toBe('✨');
-      expect(player.activity?.until).toBe(now + 5000);
+      // Activity: hammer emoji, "Крафтит"
+      expect(player.activity?.emoji).toBe('🛠️');
+      expect(player.activity?.description).toContain('Крафтит');
+      expect(player.activity?.until).toBe(now + 10_000);
+      // Capsule in inventory
+      const capCellIdx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE && c?.capsule);
+      expect(capCellIdx).toBeGreaterThanOrEqual(0);
+      const capCell = player.inventory[capCellIdx] as any;
+      expect(capCell.capsule.recipeId).toBe('hammer_1');
+      expect(capCell.capsule.durationMs).toBe(10_000);
+      expect(capCell.capsule.progressMs).toBe(0);
+      // pendingCraft
+      expect(player.pendingCraft).toEqual({ recipeId: 'hammer_1', cellIndex: capCellIdx, startedAt: now });
+      // Tick after full duration → output produced
+      const tickAfter = now + 10_001;
+      player.tick(game as any, tickAfter);
+      expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
+      expect(player.pendingCraft).toBeUndefined();
     } finally { Math.random = origRandom; }
   });
 
@@ -1211,7 +1226,7 @@ describe('experiment', () => {
     expect(player.activity?.until).toBe(now + 6000);
   });
 
-  it('recipe with knife requirement: knife equipped → sharpened_stick always succeeds', () => {
+  it('recipe with knife requirement: knife equipped → capsule created, not instant output', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
     player.equipment = { ...player.equipment, leftHand: 'stone_knife_1' };
@@ -1219,9 +1234,20 @@ describe('experiment', () => {
     const now = 7000;
     experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stick', count: 1 }] });
     expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
-    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(true);
+    // No sharpened_stick yet — a capsule is placed
+    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(false);
+    // Capsule for sharpened_stick:full
+    const capCellIdx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE && c?.capsule);
+    expect(capCellIdx).toBeGreaterThanOrEqual(0);
+    const capCell = player.inventory[capCellIdx] as any;
+    expect(capCell.capsule.recipeId).toBe('sharpened_stick:full');
     expect(player.knownRecipes).toContain('sharpened_stick:full');
-    expect(player.activity?.emoji).toBe('✨');
+    expect(player.activity?.emoji).toBe('🛠️');
+    expect(player.activity?.description).toContain('Крафтит');
+    // Tick after its duration → sharpened_stick appears
+    player.tick(game as any, now + 10_001);
+    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(true);
+    expect(player.pendingCraft).toBeUndefined();
   });
 
   it('returns "Нет места в инвентаре" and does not consume items when inventory is full', () => {
