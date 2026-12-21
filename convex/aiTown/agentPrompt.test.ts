@@ -11,7 +11,7 @@ import type { AgentPerception } from './perception';
 // ---------------------------------------------------------------------------
 
 function makePerception(
-  overrides: Partial<AgentPerception> & { self?: Partial<AgentPerception['self']> } = {} as any,
+  overrides: Omit<Partial<AgentPerception>, 'self'> & { self?: Partial<AgentPerception['self']> } = {},
 ): AgentPerception {
   const self: AgentPerception['self'] = {
     id: 'p:1',
@@ -29,6 +29,7 @@ function makePerception(
   }
 
   return {
+    ...overrides,
     self,
     map: { width: 60, height: 40, ...overrides.map },
     landmarks: [],
@@ -43,7 +44,6 @@ function makePerception(
       nodes: [],
       ...overrides.visible,
     },
-    ...overrides,
     myTrades: overrides.myTrades ?? [],
     tradeInvites: overrides.tradeInvites ?? [],
     shops: overrides.shops ?? [],
@@ -263,9 +263,13 @@ describe('buildDecisionMessages', () => {
     expect(descs).toContain('читает книгу');
     expect(descs).toContain('перебирает книги');
     expect(descs).toContain('читает древние тексты');
-    // Home activities still available
-    expect(descs).toContain('готовит');
+    // Activities without zone requirements always available
     expect(descs).toContain('мечтает');
+    expect(descs).toContain('сидит в тишине');
+    expect(descs).toContain('рассказывает истории');
+    // Home-only activities NOT available in library
+    expect(descs).not.toContain('готовит');
+    expect(descs).not.toContain('месит тесто');
   });
 
   it('activities in garden with seeds → includes gardening ones', () => {

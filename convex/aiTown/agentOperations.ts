@@ -282,10 +282,10 @@ export const agentDoSomething = internalAction({
           return;
         }
         // Fallback: random available activity when LLM returns nothing valid
-        const available = ACTIVITIES
-          .filter((a) => a.active !== false)
-          .filter((a, i) => activityAvailable(i, perception.self) === undefined);
-        const activity = available[Math.floor(Math.random() * available.length)] ?? ACTIVITIES[0];
+        const available = ACTIVITIES.filter((a, idx) =>
+          a.active !== false && activityAvailable(idx, perception.self) === undefined,
+        );
+        const activity = available[Math.floor(Math.random() * available.length)] ?? ACTIVITIES[1];
         try {
           await ctx.runMutation(internal.aiTown.events.append, {
             worldId: args.worldId,

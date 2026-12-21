@@ -383,8 +383,8 @@ function makeSelf(overrides: Partial<ActivitySelf> = {}): ActivitySelf {
 
 describe('activityAvailable', () => {
   it('no requires → available everywhere', () => {
-    // index 0 "читает книгу" has no requires → available everywhere
-    expect(activityAvailable(0, makeSelf())).toBeUndefined();
+    // index 1 "мечтает" has no requires → available everywhere
+    expect(activityAvailable(1, makeSelf())).toBeUndefined();
   });
 
   it('inactive activity → rejected', () => {

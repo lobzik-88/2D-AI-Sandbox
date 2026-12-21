@@ -82,7 +82,7 @@ export type ActivityEntry = {
 // Фоллбэк-статусы NPC; записи с active: false — задел под будущие механики
 // (художник, отношения, политика, доска объявлений, кузница), в случайный выбор не попадают.
 export const ACTIVITIES: ActivityEntry[] = [
-  { description: 'читает книгу', emoji: '📖', duration: 60_000 },
+  { description: 'читает книгу', emoji: '📖', duration: 60_000, requires: { zones: ['library'] } },
   { description: 'мечтает', emoji: '🤔', duration: 60_000 },
   { description: 'возится в огороде', emoji: '🥕', duration: 60_000, requires: { zones: ['garden'] } },
   { description: 'пишет в дневник', emoji: '📝', duration: 45_000, requires: { items: ['diary'] } },
