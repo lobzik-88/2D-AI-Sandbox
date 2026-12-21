@@ -137,10 +137,10 @@ export class Conversation {
     // Pair cooldown: check both agents' talkedWith records.
     const agentA = [...game.world.agents.values()].find((a) => a.playerId === player.id);
     const agentB = [...game.world.agents.values()].find((a) => a.playerId === invitee.id);
-    const lastTalkedA = agentA?.talkedWith[invitee.id] ?? 0;
-    const lastTalkedB = agentB?.talkedWith[player.id] ?? 0;
-    const lastTalked = Math.max(lastTalkedA, lastTalkedB);
-    if (lastTalked > 0 && now - lastTalked < PLAYER_CONVERSATION_COOLDOWN) {
+    const lastTalkedA = agentA?.talkedWith[invitee.id];
+    const lastTalkedB = agentB?.talkedWith[player.id];
+    if ((lastTalkedA !== undefined && now - lastTalkedA < PLAYER_CONVERSATION_COOLDOWN) ||
+        (lastTalkedB !== undefined && now - lastTalkedB < PLAYER_CONVERSATION_COOLDOWN)) {
       const reason = `Вы недавно разговаривали — подождите пару минут`;
       console.log(reason);
       return { error: reason };

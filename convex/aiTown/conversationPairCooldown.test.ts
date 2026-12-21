@@ -26,6 +26,7 @@ class FakeGame extends AbstractGame {
     conversations: Map<any, Conversation>;
     items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
     playerConversation: (player: any) => any;
+    nextId: number;
   };
 
   constructor() {
@@ -41,6 +42,7 @@ class FakeGame extends AbstractGame {
       conversations: new Map(),
       items: [],
       playerConversation: () => undefined,
+      nextId: 0,
     };
   }
 
@@ -54,6 +56,15 @@ class FakeGame extends AbstractGame {
 
   async saveStep(_ctx: any, _update: any) {
     /* no-op */
+  }
+
+  allocId<T extends string>(idType: T): string {
+    const short = { agents: 'a', conversations: 'c', players: 'p', operations: 'o', items: 'i', trades: 't' } as Record<string, string>;
+    const code = short[idType];
+    if (!code) throw new Error(`Unknown idType: ${idType}`);
+    const id = `${code}:${this.world.nextId}` as any;
+    this.world.nextId += 1;
+    return id;
   }
 }
 
