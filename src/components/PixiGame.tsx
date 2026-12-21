@@ -23,8 +23,7 @@ import { getPlayerToken } from '../playerToken';
 import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
-import BoardPanel from './BoardPanel.tsx';
-import { BOARD_POSITIONS, NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
+import { BOARD_POSITIONS } from '../../convex/aiTown/board';
 import { PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 
 export const PixiGame = (props: {
@@ -37,6 +36,7 @@ export const PixiGame = (props: {
   setSelectedElement: SelectElement;
   onGroundItemClick?: (item: { id: string; type: string; position: { x: number; y: number } }) => void;
   onShopClick?: (shopId: string) => void;
+  onBoardClick?: (boardId: string) => void;
 }) => {
   // PIXI setup.
   const pixiApp = useApp();
@@ -54,13 +54,9 @@ export const PixiGame = (props: {
   const mGatherNode = useMutation(api.world.humanGatherNode);
   const mFish = useMutation(api.world.humanFish);
   const mCollectWater = useMutation(api.world.humanCollectWater);
-  const mPostNote = useMutation(api.world.humanPostNote);
-  const mRemoveNote = useMutation(api.world.humanRemoveNote);
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
-  // Set when a click landed on a board: the map must not treat that click as a walk command.
-  const skipMapClickRef = useRef(false);
   const onMapPointerDown = (e: any) => {
     // https://pixijs.download/dev/docs/PIXI.FederatedPointerEvent.html
     dragStart.current = { screenX: e.screenX, screenY: e.screenY };
@@ -71,6 +67,9 @@ export const PixiGame = (props: {
     y: number;
     t: number;
   } | null>(null);
+
+  // Hovered plot signpost (world px of the sprite's top-left) — shows a tooltip for the human player.
+  const [signHover, setSignHover] = useState<{ x: number; y: number } | null>(null);
 
   // Context-menu state for plots and nodes.
   interface MenuPos { screenX: number; screenY: number }
@@ -94,34 +93,6 @@ export const PixiGame = (props: {
     setNodeMenu({ id: nodeId, pos: { screenX: screen.x, screenY: screen.y + 18 } });
   };
 
-  // Board panel state.
-  const [boardOpen, setBoardOpen] = useState(false);
-  const [boardId, setBoardId] = useState('board:0');
-  // Hovered plot signpost (world px of the sprite's top-left) — shows a tooltip for the human player.
-  const [signHover, setSignHover] = useState<{ x: number; y: number } | null>(null);
-  const activeNotes: BoardNote[] = (
-    props.game.world.notes ?? []
-  ).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS);
-
-  const handleBoardClick = (id: string) => {
-    setBoardId(id);
-    setBoardOpen(true);
-  };
-
-  const handleBoardPost = async (text: string) => {
-    if (!humanPlayerId) return;
-    await toastOnError(
-      mPostNote({ worldId: props.worldId, text, boardId, token: getPlayerToken() }),
-    );
-  };
-
-  const handleBoardRemove = async (noteId: string) => {
-    if (!humanPlayerId) return;
-    await toastOnError(
-      mRemoveNote({ worldId: props.worldId, noteId, boardId, token: getPlayerToken() }),
-    );
-  };
-
   // Plot action handler.
   const handlePlotAction = async (plotId: string, action: 'plant' | 'water' | 'harvest') => {
     if (!humanPlayerId) return;
@@ -142,11 +113,6 @@ export const PixiGame = (props: {
   };
   const onMapPointerUp = async (e: any) => {
     closeMenus();
-    if (skipMapClickRef.current) {
-      // Click was consumed by a board (see native canvas listener below).
-      skipMapClickRef.current = false;
-      return;
-    }
     if (dragStart.current) {
       const { screenX, screenY } = dragStart.current;
       dragStart.current = null;
@@ -170,20 +136,30 @@ export const PixiGame = (props: {
       x: gameSpacePx.x / tileDim,
       y: gameSpacePx.y / tileDim,
     };
-    setLastDestination({ t: Date.now(), ...gameSpaceTiles });
     const roundedTiles = {
       x: Math.floor(gameSpaceTiles.x),
       y: Math.floor(gameSpaceTiles.y),
     };
+    // Boards are baked map sprites: a click on the board tile opens the notice board instead of moving there.
+    const board = BOARD_POSITIONS.find((b) => b.x === roundedTiles.x && b.y === roundedTiles.y);
+    if (board) {
+      // BoardPanel lives in Game.tsx (DOM tree): a DOM component cannot be rendered inside <Stage>.
+      props.onBoardClick?.(board.id);
+      return;
+    }
+    setLastDestination({ t: Date.now(), ...gameSpaceTiles });
     console.log(`Moving to ${JSON.stringify(roundedTiles)}`);
     await toastOnError(moveTo({ playerId: humanPlayerId, destination: roundedTiles }));
   };
   const { width, height, tileDim } = props.game.worldMap;
   const players = [...props.game.world.players.values()];
 
-  // Zoom on the user's avatar when it is created
+  // Zoom on the user's avatar when it is created (only once per human player: re-renders must not re-center the camera)
+  const zoomedForHumanRef = useRef<string | null>(null);
   useEffect(() => {
     if (!viewportRef.current || humanPlayerId === undefined) return;
+    if (zoomedForHumanRef.current === humanPlayerId) return;
+    zoomedForHumanRef.current = humanPlayerId;
 
     const humanPlayer = props.game.world.players.get(humanPlayerId)!;
     viewportRef.current.animate({
@@ -192,8 +168,8 @@ export const PixiGame = (props: {
     });
   }, [humanPlayerId]);
 
-  // Shop & board clicks: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
-  // Shops use SHOP_DEFS[].hitRect; boards are the baked map sprites at BOARD_POSITIONS (one tile each).
+  // Shop clicks: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
+  // Shops use SHOP_DEFS[].hitRect; boards are handled in onMapPointerUp by tile (BOARD_POSITIONS), same path as map clicks.
   useEffect(() => {
     const view: HTMLCanvasElement | undefined = (pixiApp as any)?.view ?? (pixiApp as any)?.canvas;
     if (!view) return;
@@ -224,18 +200,11 @@ export const PixiGame = (props: {
           wp.y <= sp.y + sp.h + 4,
       );
     const handler = (e: PointerEvent) => {
-      skipMapClickRef.current = false;
       const wp = toWorld(e.clientX, e.clientY);
       if (!wp) return;
       const shop = hitShop(wp);
       if (shop) {
         props.onShopClick?.(shop.id);
-        return;
-      }
-      const board = hitBoard(wp);
-      if (board) {
-        skipMapClickRef.current = true;
-        handleBoardClick(board.id);
       }
     };
     const moveHandler = (e: PointerEvent) => {
@@ -328,14 +297,6 @@ export const PixiGame = (props: {
       {/* Big buildings (map sprites with layer >= 3) — above characters, so walking behind a house is occluded. */}
       <PixiOverheadSprites map={props.game.worldMap} />
     </PixiViewport>
-      {/* Board panel overlay */}
-      <BoardPanel
-        worldId={props.worldId}
-        boardId={boardId}
-        notes={activeNotes}
-        open={boardOpen}
-        onClose={() => setBoardOpen(false)}
-      />
     </>
   );
 };

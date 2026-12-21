@@ -173,8 +173,7 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - Взаимодействие: `nearBoard(pos)` — расстояние ≤ `BOARD_REACH = 1.5` от центра тайла доски; проверяется
   в `postNote`/`removeNote` (convex/aiTown/itemInputs.ts). Доска общая: `world.notes`, ≤12 записок,
   ≤50 слов, TTL 24 ч.
-- Клик: нативный canvas-слушатель в `PixiGame.tsx` по квадрату тайла доски (курсор-рука); клик не уходит
-  в карту (не сдвигает персонажа) и открывает `BoardPanel` («📌 Объявления»), в запросах — `boardId`.
+- Клик: `onMapPointerUp` в `PixiGame.tsx` — если тайл клика совпал с `BOARD_POSITIONS`, вызывается `onBoardClick` (клик не уходит в карту, персонаж не идёт); курсор-рука — нативный `pointermove`. `BoardPanel` («📌 Объявления») рендерится в `Game.tsx` рядом с `ShopPopup` — **DOM-компонент нельзя рендерить внутри `<Stage>`** (@pixi/react: это PIXI-дерево; вложенный DOM-компонент ломает Stage → карта пропадает, камера «прыгает» на персонажа при входе).
 
 ## Участки под дома (план от 20.12.2026; на карте — указатели участков)
 

@@ -80,9 +80,11 @@ export default function BoardPanel({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div onClick={(e) => e.stopPropagation()}>
+      <div onMouseDown={(e) => e.stopPropagation()}>
         <ExpandFromCenter open={open} className="w-[500px] max-w-[95vw]">
           <div className={PANEL_CLASS}>
             {/* Header */}

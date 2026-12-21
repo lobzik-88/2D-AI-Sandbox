@@ -13,6 +13,8 @@ import { DebugTimeManager } from './DebugTimeManager.tsx';
 import { GameId } from '../../convex/aiTown/ids.ts';
 import { useServerGame } from '../hooks/serverGame.ts';
 import ShopPopup from './ShopPopup.tsx';
+import BoardPanel from './BoardPanel.tsx';
+import { NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
 import TradeWindow from './TradeWindow.tsx';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
@@ -28,6 +30,8 @@ export default function Game() {
   const [selectedGroundItem, setSelectedGroundItem] = useState<GroundItem | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
   const shopOpen = shopId !== null;
+  const [boardId, setBoardId] = useState<string | null>(null);
+  const boardOpen = boardId !== null;
   const [gameWrapperRef, { width, height }] = useElementSize();
 
   const worldStatus = useQuery(api.world.defaultWorldStatus);
@@ -46,6 +50,10 @@ export default function Game() {
 
   const handleShopClick = (id: string) => {
     setShopId(id);
+  };
+
+  const handleBoardClick = (id: string) => {
+    setBoardId(id);
   };
 
   if (!worldId || !engineId || !game) {
@@ -73,6 +81,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                     setSelectedElement={setSelectedElement}
                     onGroundItemClick={setSelectedGroundItem}
                     onShopClick={handleShopClick}
+                    onBoardClick={handleBoardClick}
                   />
                 </ConvexProvider>
               </Stage>
@@ -96,6 +105,16 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             open={shopOpen}
             shopId={shopId ?? 'shop:0'}
             onClose={() => setShopId(null)}
+          />
+        )}
+        {/* Board panel overlay (DOM — must live outside <Stage>, like ShopPopup) */}
+        {worldId && (
+          <BoardPanel
+            worldId={worldId}
+            boardId={boardId ?? 'board:0'}
+            notes={((game.world.notes ?? []) as BoardNote[]).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS)}
+            open={boardOpen}
+            onClose={() => setBoardId(null)}
           />
         )}
         <div
