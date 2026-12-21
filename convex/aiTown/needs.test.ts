@@ -139,7 +139,9 @@ describe('hunger model (das-118)', () => {
     expect(needsHints({ hunger: { value: 5 } })[0]).toContain('Голод подбирается');
     expect(needsHints({ hunger: { value: 4 } })[0]).toContain('−10%');
     expect(needsHints({ hunger: { value: 2 } })[0]).toContain('−30%');
+    expect(needsHints({ hunger: { value: 2 } })[0]).toContain('без удочки');
     expect(needsHints({ hunger: { value: 0 } })[0]).toContain('голодный обморок');
+    expect(needsHints({ hunger: { value: 0 } })[0]).toContain('Не вызывай eat с предметом, которого нет');
     expect(needsHints({ hunger: { value: 8 } })).toEqual([]);
 
     const prompt = buildSystemPrompt(base);
