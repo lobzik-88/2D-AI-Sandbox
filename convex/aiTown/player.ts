@@ -439,6 +439,14 @@ export class Player {
         try { game.handleInput(now, 'collectWater', { playerId: this.id }); } catch { /* ignore */ }
         break;
       }
+      case 'post_note': {
+        try { game.handleInput(now, 'postNote', { playerId: this.id, text: task.text }); } catch { /* ignore */ }
+        break;
+      }
+      case 'remove_note': {
+        try { game.handleInput(now, 'removeNote', { playerId: this.id, noteId: task.noteId }); } catch { /* ignore */ }
+        break;
+      }
     }
   }
 
