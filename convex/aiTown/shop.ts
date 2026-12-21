@@ -43,17 +43,27 @@ export interface ShopDef {
 
 const hasItem = (id: string) => getItemType(id) !== undefined;
 
+// Economy 20.12.2026 (owner): all world prices ×10; shop sells at item price +10%, buys from player at item price.
+// Item price = ITEM_TYPES[].value (already in the new ×10 scale). E.g. ветка: цена 10, продажа игроку 11, скупка 10.
+export const SHOP_MARKUP_PERCENT = 10;
+
+export function shopLotPrice(itemType: string): number | undefined {
+  const info = getItemType(itemType);
+  if (!info || info.value <= 0) return undefined;
+  return Math.round((info.value * (100 + SHOP_MARKUP_PERCENT)) / 100);
+}
+
+function shopLot(itemType: string): ShopLot {
+  return { itemType, buyPrice: shopLotPrice(itemType) ?? 0 };
+}
+
 function tavernSells(): ShopLot[] {
   const lots: ShopLot[] = [];
-  if (hasItem('apple_pie')) lots.push({ itemType: 'apple_pie', buyPrice: 12 });
-  else if (hasItem('pie')) lots.push({ itemType: 'pie', buyPrice: 12 });
-  if (hasItem('fish_pie')) lots.push({ itemType: 'fish_pie', buyPrice: 12 });
-  if (hasItem('flour')) lots.push({ itemType: 'flour', buyPrice: 10 });
-  lots.push(
-    { itemType: 'apple', buyPrice: 4 },
-    { itemType: 'fish', buyPrice: 8 },
-    { itemType: 'bread', buyPrice: 6 },
-  );
+  if (hasItem('apple_pie')) lots.push(shopLot('apple_pie'));
+  else if (hasItem('pie')) lots.push(shopLot('pie'));
+  if (hasItem('fish_pie')) lots.push(shopLot('fish_pie'));
+  if (hasItem('flour')) lots.push(shopLot('flour'));
+  lots.push(shopLot('apple'), shopLot('fish'), shopLot('bread'));
   return lots;
 }
 
@@ -71,7 +81,7 @@ function tavernStock(): Record<string, number> {
 
 const TAVERN_FOODS = ['apple_pie', 'fish_pie', 'flour', 'apple', 'fish', 'bread', 'pie'].filter(hasItem);
 
-// Owner spec 20.12.2026:
+// Owner spec 20.12.2026 (prices updated evening: ×10 scale, shop sells at +10% of item price):
 //  - Лавка (weapon_shop): sells sticks/rope/stone/wheat_seeds; buys those + tools + capsules + clothes + gems.
 //    Does NOT sell food/tools/clothes anymore.
 //  - Таверна (tavern): sells pies (both), apples, flour, fish, bread; buys those + gems + tools + capsules.
@@ -84,12 +94,7 @@ export const SHOP_DEFS: ShopDef[] = [
     position: { x: 10, y: 8 },
     hitRect: { x1: 272, y1: 144, x2: 400, y2: 320 },
     approach: { x: SHOP_APPROACH.x, y: SHOP_APPROACH.y },
-    sells: [
-      { itemType: 'stick', buyPrice: 2 },
-      { itemType: 'stone', buyPrice: 2 },
-      { itemType: 'rope', buyPrice: 6 },
-      { itemType: 'wheat_seeds', buyPrice: 4 },
-    ],
+    sells: [shopLot('stick'), shopLot('stone'), shopLot('rope'), shopLot('wheat_seeds')],
     initialStock: { stick: 50, stone: 50, rope: 50, wheat_seeds: 50 },
     buys: { types: ['stick', 'rope', 'stone', 'wheat_seeds', 'gem'], kinds: ['tool', 'gear'], capsules: true },
   },

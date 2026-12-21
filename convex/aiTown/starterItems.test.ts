@@ -33,8 +33,8 @@ describe('HUMAN_STARTER_INVENTORY', () => {
 });
 
 describe('HUMAN_STARTER_GOLD', () => {
-  it('is 12', () => {
-    expect(HUMAN_STARTER_GOLD).toBe(12);
+  it('is 120 (цены ×10 с 20.12.2026)', () => {
+    expect(HUMAN_STARTER_GOLD).toBe(120);
   });
 });
 

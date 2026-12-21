@@ -20,4 +20,4 @@ export const HUMAN_STARTER_INVENTORY: StarterItem[] = [
   { itemType: 'gem', count: 10 },
 ];
 
-export const HUMAN_STARTER_GOLD = 12;
+export const HUMAN_STARTER_GOLD = 120;

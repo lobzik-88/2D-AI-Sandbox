@@ -50,14 +50,14 @@ describe('shops: zones and definitions', () => {
 });
 
 describe('Лавка (shop:0): sells base resources only; buys base + tools + clothes + gems + capsules', () => {
-  test('sells stick/stone/rope/wheat_seeds at fixed prices', () => {
+  test('sells stick/stone/rope/wheat_seeds: item price +10%', () => {
     expect(shopDef('shop:0')!.sells.map((l) => l.itemType).sort()).toEqual(
       ['rope', 'stick', 'stone', 'wheat_seeds'].sort(),
     );
-    expect(buyPrice('stick')).toBe(2);
-    expect(buyPrice('stone')).toBe(2);
-    expect(buyPrice('rope')).toBe(6);
-    expect(buyPrice('wheat_seeds')).toBe(4);
+    expect(buyPrice('stick')).toBe(11);
+    expect(buyPrice('stone')).toBe(11);
+    expect(buyPrice('rope')).toBe(33);
+    expect(buyPrice('wheat_seeds')).toBe(22);
   });
 
   test('does NOT sell food, clothes, tools or gems', () => {
@@ -66,20 +66,23 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
     }
   });
 
-  test('buy prices are 2x item value', () => {
-    for (const lot of shopDef('shop:0')!.sells) {
-      const info = getItemType(lot.itemType)!;
-      expect(lot.buyPrice).toBe(2 * info.value);
+  test('buy prices are item value +10% (value is the ×10 price scale)', () => {
+    for (const def of SHOP_DEFS) {
+      for (const lot of def.sells) {
+        const info = getItemType(lot.itemType)!;
+        expect(lot.buyPrice).toBe((info.value * 11) / 10);
+        expect(buyPrice(lot.itemType, def.id)).toBe(lot.buyPrice);
+      }
     }
   });
 
   test('buys base resources, tools, clothes, gems', () => {
-    expect(sellPrice('stick')).toBe(1);
-    expect(sellPrice('gem')).toBe(50);
-    expect(sellPrice('hammer_1')).toBe(8);
-    expect(sellPrice('fishing_rod_2')).toBe(16);
-    expect(sellPrice('hat')).toBe(5);
-    expect(sellPrice('sandals')).toBe(4);
+    expect(sellPrice('stick')).toBe(10);
+    expect(sellPrice('gem')).toBe(500);
+    expect(sellPrice('hammer_1')).toBe(80);
+    expect(sellPrice('fishing_rod_2')).toBe(160);
+    expect(sellPrice('hat')).toBe(50);
+    expect(sellPrice('sandals')).toBe(40);
   });
 
   test('does NOT buy food', () => {
@@ -101,37 +104,37 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
 
   const STOCK: ShopStockEntry[] = initialShopStock('shop:0');
 
-  test('buy sticks: 2 sticks cost 4 gold, stock decreases', () => {
-    const r = exchangeItems(emptyInventory(), 20, [{ itemType: 'stick', qty: 2 }], STOCK);
+  test('buy sticks: 2 sticks cost 22 gold, stock decreases', () => {
+    const r = exchangeItems(emptyInventory(), 50, [{ itemType: 'stick', qty: 2 }], STOCK);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.paid).toBe(4);
-    expect(r.net).toBe(4);
-    expect(r.gold).toBe(16);
+    expect(r.paid).toBe(22);
+    expect(r.net).toBe(22);
+    expect(r.gold).toBe(28);
     expect(stockOf(r.stock, 'stick')).toBe(48);
   });
 
-  test('sell a gem +50, sell a hat +5', () => {
+  test('sell a gem +500, sell a hat +50', () => {
     const inv = invWith([{ itemType: 'gem', count: 1 }]);
     const r = exchangeItems(inv, 0, [{ itemType: 'gem', qty: -1 }], STOCK);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.earned).toBe(50);
-    expect(r.gold).toBe(50);
+    expect(r.earned).toBe(500);
+    expect(r.gold).toBe(500);
     expect(invWith([{ itemType: 'hat', count: 1 }]).some((c) => c?.itemType === 'hat')).toBe(true);
     const r2 = exchangeItems(invWith([{ itemType: 'hat', count: 1 }]), 0, [{ itemType: 'hat', qty: -1 }], STOCK);
-    expect(r2.ok && r2.earned).toBe(5);
+    expect(r2.ok && r2.earned).toBe(50);
   });
 
-  test('sell clothes + buy resources in one deal: rope(6) bought, hat(5) sold → net 1', () => {
+  test('sell clothes + buy resources in one deal: rope(33) bought, hat(50) sold → net -17', () => {
     const r = exchangeItems(invWith([{ itemType: 'hat', count: 1 }]), 10, [
       { itemType: 'rope', qty: 1 },
       { itemType: 'hat', qty: -1 },
     ], STOCK);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.net).toBe(1);
-    expect(r.gold).toBe(9);
+    expect(r.net).toBe(-17);
+    expect(r.gold).toBe(27);
   });
 
   test('rejects buying food from Лавка', () => {
@@ -147,8 +150,8 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
   });
 
   test('merges duplicate lines; empty lines rejected; non-integer qty rejected', () => {
-    const r = exchangeItems(emptyInventory(), 20, [{ itemType: 'stick', qty: 1 }, { itemType: 'stick', qty: 1 }], STOCK);
-    expect(r.ok && r.net).toBe(4);
+    const r = exchangeItems(emptyInventory(), 50, [{ itemType: 'stick', qty: 1 }, { itemType: 'stick', qty: 1 }], STOCK);
+    expect(r.ok && r.net).toBe(22);
     expect(exchangeItems(emptyInventory(), 10, [], STOCK).ok).toBe(false);
     expect(exchangeItems(emptyInventory(), 10, [{ itemType: 'stick', qty: 1.5 }], STOCK).ok).toBe(false);
   });
@@ -183,10 +186,10 @@ describe('Таверна (shop:1): sells food; buys food + gems + tools + capsul
   const T = 'shop:1';
 
   test('sells apple/fish/bread (and pie while it is the only pie id)', () => {
-    expect(buyPrice('apple', T)).toBe(4);
-    expect(buyPrice('fish', T)).toBe(8);
-    expect(buyPrice('bread', T)).toBe(6);
-    expect(buyPrice('pie', T) ?? buyPrice('apple_pie', T)).toBe(12);
+    expect(buyPrice('apple', T)).toBe(22);
+    expect(buyPrice('fish', T)).toBe(44);
+    expect(buyPrice('bread', T)).toBe(33);
+    expect(buyPrice('pie', T) ?? buyPrice('apple_pie', T)).toBe(66);
     expect(initialShopStock(T).length).toBe(shopDef(T)!.sells.length);
     expect(stockOf(STOCK, 'apple')).toBe(10);
   });
@@ -198,26 +201,26 @@ describe('Таверна (shop:1): sells food; buys food + gems + tools + capsul
   });
 
   test('buys food at value, gems and tools too, but not clothes or base resources', () => {
-    expect(sellPrice('bread', T)).toBe(3);
-    expect(sellPrice('apple', T)).toBe(2);
-    expect(sellPrice('fish', T)).toBe(4);
-    expect(sellPrice('gem', T)).toBe(50);
-    expect(sellPrice('hammer_2', T)).toBe(16);
+    expect(sellPrice('bread', T)).toBe(30);
+    expect(sellPrice('apple', T)).toBe(20);
+    expect(sellPrice('fish', T)).toBe(40);
+    expect(sellPrice('gem', T)).toBe(500);
+    expect(sellPrice('hammer_2', T)).toBe(160);
     expect(sellPrice('hat', T)).toBeUndefined();
     expect(sellPrice('sandals', T)).toBeUndefined();
     expect(sellPrice('stick', T)).toBeUndefined();
     expect(sellPrice('stone', T)).toBeUndefined();
   });
 
-  test('buy bread: costs 6, stock decreases; sell apple: +2', () => {
-    const r = exchangeItems(invWith([{ itemType: 'apple', count: 1 }]), 10, [
+  test('buy bread: costs 33, stock decreases; sell apple: +20', () => {
+    const r = exchangeItems(invWith([{ itemType: 'apple', count: 1 }]), 60, [
       { itemType: 'bread', qty: 1 },
       { itemType: 'apple', qty: -1 },
     ], STOCK, T);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.net).toBe(4);
-    expect(r.gold).toBe(6);
+    expect(r.net).toBe(13);
+    expect(r.gold).toBe(47);
     expect(stockOf(r.stock, 'bread')).toBe(9);
     expect(stockOf(r.stock, 'apple')).toBe(11);
   });
@@ -238,20 +241,20 @@ describe('Capsules (under_crafting): bought for half of the resulting item value
 
   test('capsuleSellPrice = floor(output value / 2)', () => {
     expect(capsuleSellPrice('hammer_1')).toBe(Math.floor(getItemType('hammer_1')!.value / 2));
-    expect(capsuleSellPrice('hammer_1')).toBe(4);
-    expect(capsuleSellPrice('hammer_2')).toBe(8);
-    expect(capsuleSellPrice('fishing_rod_2')).toBe(8);
-    expect(capsuleSellPrice('stone_knife_1')).toBe(2);
+    expect(capsuleSellPrice('hammer_1')).toBe(40);
+    expect(capsuleSellPrice('hammer_2')).toBe(80);
+    expect(capsuleSellPrice('fishing_rod_2')).toBe(80);
+    expect(capsuleSellPrice('stone_knife_1')).toBe(20);
     expect(capsuleSellPrice('no_such_recipe')).toBeUndefined();
   });
 
-  test('selling a fresh hammer_1 capsule to Лавка pays 4 and removes the capsule', () => {
+  test('selling a fresh hammer_1 capsule to Лавка pays 40 and removes the capsule', () => {
     const placed = invWithCapsule('hammer_1', 0);
     const r = exchangeItems(placed.inventory, 0, [{ itemType: 'under_crafting', qty: -1 }], STOCK);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.earned).toBe(4);
-    expect(r.gold).toBe(4);
+    expect(r.earned).toBe(40);
+    expect(r.gold).toBe(40);
     expect(r.inventory[placed.cellIndex]).toBeNull();
   });
 
@@ -260,21 +263,21 @@ describe('Capsules (under_crafting): bought for half of the resulting item value
     const b = invWithCapsule('fishing_rod_2', 9800);
     const ra = exchangeItems(a.inventory, 0, [{ itemType: 'under_crafting', qty: -1 }], STOCK);
     const rb = exchangeItems(b.inventory, 0, [{ itemType: 'under_crafting', qty: -1 }], STOCK);
-    expect(ra.ok && ra.earned).toBe(8);
-    expect(rb.ok && rb.earned).toBe(8);
+    expect(ra.ok && ra.earned).toBe(80);
+    expect(rb.ok && rb.earned).toBe(80);
   });
 
   test('mixed capsules sold together sum their half-values; untaken capsules stay', () => {
-    let inv = invWithCapsule('hammer_1', 0).inventory; // 4
-    const second = placeCapsule(inv, newCapsule(RECIPES.find((r) => r.id === 'hammer_2')!, 10)); // 8
+    let inv = invWithCapsule('hammer_1', 0).inventory; // 40
+    const second = placeCapsule(inv, newCapsule(RECIPES.find((r) => r.id === 'hammer_2')!, 10)); // 80
     inv = second.inventory;
-    const third = placeCapsule(inv, newCapsule(RECIPES.find((r) => r.id === 'hoe_1')!, 10)); // 4
+    const third = placeCapsule(inv, newCapsule(RECIPES.find((r) => r.id === 'hoe_1')!, 10)); // 40
     inv = third.inventory;
     const r = exchangeItems(inv, 0, [{ itemType: 'under_crafting', qty: -2 }], STOCK);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.earned).toBe(4 + 8);
-    expect(r.gold).toBe(12);
+    expect(r.earned).toBe(40 + 80);
+    expect(r.gold).toBe(120);
     const left = r.inventory.filter((c) => c != null && c.itemType === 'under_crafting');
     expect(left.length).toBe(1);
     expect((left[0] as any).capsule.recipeId).toBe('hoe_1');
@@ -291,6 +294,6 @@ describe('Capsules (under_crafting): bought for half of the resulting item value
     expect(!buy.ok && buy.error).toBe('Нет в продаже');
     const inv = invWithCapsule('hammer_1', 0);
     const r = exchangeItems(inv.inventory, 0, [{ itemType: 'under_crafting', qty: -1 }], initialShopStock('shop:1'), 'shop:1');
-    expect(r.ok && r.earned).toBe(4);
+    expect(r.ok && r.earned).toBe(40);
   });
 });

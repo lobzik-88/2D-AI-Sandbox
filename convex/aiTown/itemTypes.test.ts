@@ -60,7 +60,7 @@ describe('ITEM_TYPES catalog', () => {
     expect(wheat!.name).toBe('Семена пшеницы');
     expect(wheat!.kind).toBe('material');
     expect(wheat!.emoji).toBe('🌾');
-    expect(wheat!.value).toBe(2);
+    expect(wheat!.value).toBe(20);
     expect(wheat!.equipSlot).toBeUndefined();
   });
 
@@ -83,7 +83,7 @@ describe('ITEM_TYPES catalog', () => {
     expect(stick!.name).toBe('Заострённая палка');
     expect(stick!.kind).toBe('tool');
     expect(stick!.emoji).toBe('🗡️');
-    expect(stick!.value).toBe(3);
+    expect(stick!.value).toBe(30);
     expect(stick!.equipSlot).toBe('rightHand');
     expect(stick!.stackLimit).toBe(1);
   });
@@ -95,7 +95,7 @@ describe('getItemType', () => {
     expect(bread).toBeDefined();
     expect(bread!.id).toBe('bread');
     expect(bread!.kind).toBe('food');
-    expect(bread!.value).toBe(3);
+    expect(bread!.value).toBe(30);
   });
 
   it('returns undefined for unknown id', () => {
@@ -138,14 +138,14 @@ describe('getItemType', () => {
     const hammer2 = getItemType('hammer_2');
     expect(hammer2).toBeDefined();
     expect(hammer2!.grade).toBe(2);
-    expect(hammer2!.value).toBe(16);
+    expect(hammer2!.value).toBe(160);
   });
 
   it('stone is a material', () => {
     const stone = getItemType('stone');
     expect(stone).toBeDefined();
     expect(stone!.kind).toBe('material');
-    expect(stone!.value).toBe(1);
+    expect(stone!.value).toBe(10);
   });
 
   it('new tools have correct ids and grades', () => {

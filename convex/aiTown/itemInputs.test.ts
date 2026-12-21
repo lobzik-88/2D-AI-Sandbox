@@ -575,16 +575,16 @@ describe('dropGold', () => {
 });
 
 describe('exchange', () => {
-  it('exchange in shop zone: buy 1 rope → gold 10→4, inventory has rope', () => {
+  it('exchange in shop zone: buy 1 rope (33g) → gold 40→7, inventory has rope', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
-    player.gold = 10;
+    player.gold = 40;
     exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'rope', qty: 1 }] });
     expect(hasItemInGrid(player, 'rope', 1)).toBe(true);
-    expect(player.gold).toBe(4);
+    expect(player.gold).toBe(7);
   });
 
-  it('exchange in shop zone: sell 1 rope → gold 0→3, inventory rope×2→1', () => {
+  it('exchange in shop zone: sell 1 rope (30g) → gold 0→30, inventory rope×2→1', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
     player.gold = 0;
@@ -592,7 +592,7 @@ describe('exchange', () => {
     exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'rope', qty: -1 }] });
     expect(hasItemInGrid(player, 'rope', 1)).toBe(true);
     expect(hasItemInGrid(player, 'rope', 2)).toBe(false);
-    expect(player.gold).toBe(3);
+    expect(player.gold).toBe(30);
   });
 
   it('throws when outside shop zone → "Вы не в лавке"', () => {
@@ -627,14 +627,14 @@ describe('exchange', () => {
     expect(JSON.stringify(player.inventory)).toBe(invBefore);
   });
 
-  it('buy from shop: stock stick 10→8 after buying 2', () => {
+  it('buy from shop: 2 sticks cost 22 (11 each), stock 10→8', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
-    player.gold = 20;
+    player.gold = 50;
     const stockBefore = JSON.stringify(game.world.shops![0].stock);
     exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'stick', qty: 2 }] });
     expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
-    expect(player.gold).toBe(16);
+    expect(player.gold).toBe(28);
     // stick stock decreased
     const stickStock = game.world.shops![0].stock.find((e) => e.itemType === 'stick');
     expect(stickStock!.count).toBe(8);
@@ -645,14 +645,14 @@ describe('exchange', () => {
     expect(JSON.stringify(game.world.shops![0].stock)).not.toBe(stockBefore);
   });
 
-  it('sell to shop: stock hat 5→6 after selling 1 hat', () => {
+  it('sell to shop: hat sells for 50, stock +1 after selling 1 hat', () => {
     const game = makeGame('shop');
     const player = game.world.players.get('p:1')!;
     player.gold = 0;
     fillCell(player, 0, 'hat', 1);
     const hatStockBefore = game.world.shops![0].stock.find((e) => e.itemType === 'hat')!.count;
     exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'hat', qty: -1 }] });
-    expect(player.gold).toBe(5);
+    expect(player.gold).toBe(50);
     expect(hasItemInGrid(player, 'hat', 1)).toBe(false);
     // hat stock increased
     const hatStock = game.world.shops![0].stock.find((e) => e.itemType === 'hat');
