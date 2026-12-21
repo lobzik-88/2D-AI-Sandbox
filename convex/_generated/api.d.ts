@@ -14,6 +14,7 @@ import type * as agent_embeddingsCache from "../agent/embeddingsCache.js";
 import type * as agent_memory from "../agent/memory.js";
 import type * as aiTown_agent from "../aiTown/agent.js";
 import type * as aiTown_agentActions from "../aiTown/agentActions.js";
+import type * as aiTown_agentApproach from "../aiTown/agentApproach.js";
 import type * as aiTown_agentDescription from "../aiTown/agentDescription.js";
 import type * as aiTown_agentInputs from "../aiTown/agentInputs.js";
 import type * as aiTown_agentOperations from "../aiTown/agentOperations.js";
@@ -83,6 +84,7 @@ declare const fullApi: ApiFromModules<{
   "agent/memory": typeof agent_memory;
   "aiTown/agent": typeof aiTown_agent;
   "aiTown/agentActions": typeof aiTown_agentActions;
+  "aiTown/agentApproach": typeof aiTown_agentApproach;
   "aiTown/agentDescription": typeof aiTown_agentDescription;
   "aiTown/agentInputs": typeof aiTown_agentInputs;
   "aiTown/agentOperations": typeof aiTown_agentOperations;
