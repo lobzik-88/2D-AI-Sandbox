@@ -17,7 +17,6 @@ import {
   findRecipeByInputs,
   findRecipesByInputs,
   planExperiment,
-  EXPERIMENT_CHANCE,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
@@ -672,24 +671,6 @@ describe('findRecipeByInputs', () => {
     expect(recipe).toBeUndefined();
   });
 });
-
-describe('EXPERIMENT_CHANCE', () => {
-  it('has full and upgrade keys', () => {
-    expect(EXPERIMENT_CHANCE).toHaveProperty('full');
-    expect(EXPERIMENT_CHANCE).toHaveProperty('upgrade');
-  });
-
-  it('full is a number between 0 and 1', () => {
-    expect(EXPERIMENT_CHANCE.full).toBeGreaterThanOrEqual(0);
-    expect(EXPERIMENT_CHANCE.full).toBeLessThanOrEqual(1);
-  });
-
-  it('upgrade is a number between 0 and 1', () => {
-    expect(EXPERIMENT_CHANCE.upgrade).toBeGreaterThanOrEqual(0);
-    expect(EXPERIMENT_CHANCE.upgrade).toBeLessThanOrEqual(1);
-  });
-});
-
 
 describe('planExperiment — requirements & hints', () => {
   const fill = (cells: any[]): Inventory => [...cells, ...Array(INVENTORY_SIZE - cells.length).fill(null)];

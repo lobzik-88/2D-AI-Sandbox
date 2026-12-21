@@ -5,7 +5,7 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, EXPERIMENT_CHANCE } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -893,40 +893,32 @@ export const itemInputs = {
       }
       const recipe = plan.recipe;
 
-      const ok = Math.random() < (EXPERIMENT_CHANCE[recipe.method] ?? 0.5);
-
-      if (ok) {
-        // Consume materials (and the base item when experimenting an upgrade recipe)
-        let inv = player.inventory;
-        for (const input of recipe.inputs) {
-          inv = removeItemsFromInventory(inv, input.itemType, input.count).inventory;
-        }
-        if (recipe.method === 'upgrade' && recipe.baseItem) {
-          inv = removeItemsFromInventory(inv, recipe.baseItem, 1).inventory;
-        }
-
-        // Give output
-        const addResult = addItemsToInventory(inv, recipe.output, 1);
-        if (addResult.added < 1) {
-          throw new Error('Нет места в инвентаре');
-        }
-
-        player.inventory = addResult.inventory;
-        player.knownRecipes = Array.from(new Set([...(player.knownRecipes ?? []), recipe.id]));
-        player.activity = {
-          description: `Получилось! ${(getItemType(recipe.output)?.name ?? recipe.output)} — рецепт открыт`,
-          emoji: '✨',
-          until: now + 5000,
-        };
-      } else {
-        player.activity = {
-          description: 'Ничего не вышло…',
-          emoji: '💨',
-          until: now + 4000,
-        };
+      // Deterministic (21.12.2026, владелец): a correct recipe with satisfied requirements ALWAYS
+      // succeeds — no random chance. "Wrong" attempts are rejected earlier with a hint/error and
+      // never consume materials.
+      let inv = player.inventory;
+      for (const input of recipe.inputs) {
+        inv = removeItemsFromInventory(inv, input.itemType, input.count).inventory;
+      }
+      if (recipe.method === 'upgrade' && recipe.baseItem) {
+        inv = removeItemsFromInventory(inv, recipe.baseItem, 1).inventory;
       }
 
-      (game as any).logEvent?.(now, player.id, ok ? 'experiment_success' : 'experiment_failed', {
+      // Give output
+      const addResult = addItemsToInventory(inv, recipe.output, 1);
+      if (addResult.added < 1) {
+        throw new Error('Нет места в инвентаре');
+      }
+
+      player.inventory = addResult.inventory;
+      player.knownRecipes = Array.from(new Set([...(player.knownRecipes ?? []), recipe.id]));
+      player.activity = {
+        description: `Получилось! ${(getItemType(recipe.output)?.name ?? recipe.output)} — рецепт открыт`,
+        emoji: '✨',
+        until: now + 5000,
+      };
+
+      (game as any).logEvent?.(now, player.id, 'experiment_success', {
         recipeId: recipe.id,
         items: args.items,
       });

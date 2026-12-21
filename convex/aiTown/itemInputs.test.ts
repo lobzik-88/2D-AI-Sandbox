@@ -1,7 +1,7 @@
 import { Player, playerInputs } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
-import { getRecipe, findRecipeByInputs, EXPERIMENT_CHANCE } from './crafting';
+import { getRecipe, findRecipeByInputs } from './crafting';
 
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
@@ -1173,24 +1173,22 @@ describe('experiment', () => {
       .toThrow('Не хватает материалов');
   });
 
-  it('succeeds with Math.random() < chance: items consumed, output added, recipe known, activity', () => {
+  it('correct recipe ALWAYS succeeds (no random chance): items consumed, output added, recipe known, activity', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
     fillCell(player, 0, 'stone', 1);
     fillCell(player, 1, 'stick', 1);
-    const origRandom = Math.random; Math.random = () => 0.1;
+    const origRandom = Math.random;
+    // Even a "bad" random value must not cause failure — experiment is deterministic now.
+    Math.random = () => 0.999;
     const now = 1000000;
     try {
       const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
       expect(result).toBeNull();
-      // Items consumed
       expect(hasItemInGrid(player, 'stone', 1)).toBe(false);
       expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
-      // Output added
       expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
-      // Recipe known
       expect(player.knownRecipes).toContain('hammer_1');
-      // Activity set
       expect(player.activity?.description).toContain('Получилось!');
       expect(player.activity?.description).toContain('Молоток');
       expect(player.activity?.emoji).toBe('✨');
@@ -1198,47 +1196,46 @@ describe('experiment', () => {
     } finally { Math.random = origRandom; }
   });
 
-  it('fails with Math.random() >= chance: items untouched, no recipe known, activity', () => {
+  it('recipe with knife requirement: no knife in hand → hint in activity, nothing consumed, no roll', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
-    fillCell(player, 0, 'stone', 1);
-    fillCell(player, 1, 'stick', 1);
-    const origRandom = Math.random; Math.random = () => 0.9;
-    const now = 1000000;
-    try {
-      const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] });
-      expect(result).toBeNull();
-      // Items NOT consumed
-      expect(hasItemInGrid(player, 'stone', 1)).toBe(true);
-      expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
-      // Recipe NOT known
-      expect(player.knownRecipes).toHaveLength(0);
-      // Activity set to failure
-      expect(player.activity?.description).toBe('Ничего не вышло…');
-      expect(player.activity?.emoji).toBe('💨');
-      expect(player.activity?.until).toBe(now + 4000);
-    } finally { Math.random = origRandom; }
+    fillCell(player, 0, 'stick', 1);
+    const now = 5000;
+    const result = experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stick', count: 1 }] });
+    expect(result).toBeNull();
+    expect(hasItemInGrid(player, 'stick', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(false);
+    expect(player.knownRecipes ?? []).toHaveLength(0);
+    expect(player.activity?.description).toContain('нож');
+    expect(player.activity?.emoji).toBe('💡');
+    expect(player.activity?.until).toBe(now + 6000);
+  });
+
+  it('recipe with knife requirement: knife equipped → sharpened_stick always succeeds', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { ...player.equipment, leftHand: 'stone_knife_1' };
+    fillCell(player, 0, 'stick', 1);
+    const now = 7000;
+    experiment.handler(game, now, { playerId: 'p:1', items: [{ itemType: 'stick', count: 1 }] });
+    expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(true);
+    expect(player.knownRecipes).toContain('sharpened_stick:full');
+    expect(player.activity?.emoji).toBe('✨');
   });
 
   it('returns "Нет места в инвентаре" and does not consume items when inventory is full', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
-    // Fill all 36 cells with bread
     for (let i = 0; i < INVENTORY_SIZE; i++) {
       fillCell(player, i, 'bread', 10);
     }
-    // Override first two cells with stone and stick (stacked to 2 each)
     fillCell(player, 0, 'stone', 2);
     fillCell(player, 1, 'stick', 2);
-    // After consuming stone:stick (1 each), bread cells still have 10 — no free cell
-    const origRandom = Math.random; Math.random = () => 0.1;
-    try {
-      expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] }))
-        .toThrow('Нет места в инвентаре');
-      // Items should still be there (not consumed because output couldn't be added)
-      expect(hasItemInGrid(player, 'stone', 2)).toBe(true);
-      expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
-    } finally { Math.random = origRandom; }
+    expect(() => experiment.handler(game, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }] }))
+      .toThrow('Нет места в инвентаре');
+    expect(hasItemInGrid(player, 'stone', 2)).toBe(true);
+    expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
   });
 });
 

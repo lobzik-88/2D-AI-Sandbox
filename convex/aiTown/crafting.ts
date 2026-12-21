@@ -14,8 +14,6 @@ export interface PendingCraft { recipeId: string; cellIndex: number; startedAt: 
 
 export const BASE_TIME_SEC = 10;
 
-export const EXPERIMENT_CHANCE: Record<'full' | 'upgrade', number> = { full: 0.5, upgrade: 0.3 };
-
 /** Normalize items: drop count ≤ 0, sort by itemType, deduplicate sums. */
 function normalizeItems(raw: { itemType: string; count: number }[]): Array<{ itemType: string; count: number }> {
   const map = new Map<string, number>();
