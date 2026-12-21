@@ -15,26 +15,36 @@ export const PLOT_POSITIONS = [
 export type NodeKind = 'bush' | 'tree' | 'rock';
 
 export const GATHER_NODES: { kind: NodeKind; x: number; y: number }[] = [
-  { kind: 'bush', x: 23, y: 30 },
-  { kind: 'bush', x: 24, y: 30 },
-  { kind: 'bush', x: 22, y: 31 },
-  { kind: 'tree', x: 22, y: 36 },
+  // Ветки (21.12.2026): три дерева в роще x45 (y=36/38/40); тайлы деревьев непроходимы — собирают с соседнего тайла (46,y).
+  { kind: 'tree', x: 45, y: 36 },
+  { kind: 'tree', x: 45, y: 38 },
+  { kind: 'tree', x: 45, y: 40 },
   { kind: 'rock', x: 1, y: 39 },
   { kind: 'rock', x: 2, y: 39 },
 ];
+
+// Проходимые тайлы-подходы к узлам, которые стоят на непроходимых тайлах (ключ "x,y").
+export const GATHER_NODE_APPROACH: Record<string, { x: number; y: number }> = {
+  '45,36': { x: 46, y: 36 },
+  '45,38': { x: 46, y: 38 },
+  '45,40': { x: 46, y: 40 },
+};
+export function nodeApproach(x: number, y: number): { x: number; y: number } {
+  return GATHER_NODE_APPROACH[`${x},${y}`] ?? { x, y };
+}
 
 // ── Duration constants (milliseconds) ─────────────────────────────────────────
 
 export const PLANT_MS = 25_000;
 export const WATER_PLOT_MS = 5_000;
 export const HARVEST_MS = 10_000;
-export const GROW_MS = 120_000;
+export const GROW_MS = 300_000;
 export const FISH_MS = 25_000;
 export const GATHER_MS = 25_000;
 export const COLLECT_WATER_MS = 5_000;
-export const NODE_RESPAWN_MS = 180_000;
-// Rock nodes recover much faster than berries/branches: 30 s instead of 3 min.
-export const ROCK_RESPAWN_MS = 30_000;
+// 21.12.2026 (владелец): ветки и камень восстанавливаются за 10 с.
+export const NODE_RESPAWN_MS = 10_000;
+export const ROCK_RESPAWN_MS = 10_000;
 
 export function nodeRespawnMs(nodeKind: NodeKind): number {
   return nodeKind === 'rock' ? ROCK_RESPAWN_MS : NODE_RESPAWN_MS;

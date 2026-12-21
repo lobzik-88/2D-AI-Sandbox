@@ -25,7 +25,7 @@ import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { BOARD_POSITIONS, BOARD_REACH } from '../../convex/aiTown/board';
-import { PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
+import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 type HoverTip = { x: number; y: number; text: string };
 
 export const PixiGame = (props: {
@@ -162,7 +162,8 @@ export const PixiGame = (props: {
     const tipAt = (wp: { x: number; y: number }): { pointer: boolean; tip: HoverTip | null } => {
       const sp = hitSign(wp);
       if (sp) {
-        return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text: PLOT_SIGN_TEXT } };
+        const def = ALL_SIGNS.find((s) => Math.abs(s.x * t + 8 - sp.x) < 1 && Math.abs(s.y * t - sp.y) < 1);
+        return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text: def?.text ?? PLOT_SIGN_TEXT } };
       }
       if (hitShop(wp) || hitBoard(wp)) return { pointer: true, tip: null };
       return { pointer: false, tip: null };

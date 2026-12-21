@@ -12,6 +12,7 @@ import {
 } from './constants';
 import { boardDef } from './aiTown/board';
 import { FISHING_APPROACH } from '../data/zones';
+import { nodeApproach } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
@@ -275,10 +276,11 @@ export const humanGatherNode = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const node = (world as any).nodes?.find((n: any) => n.id === args.nodeId);
     if (!node) throw new ConvexError('Здесь нечего добывать');
+    const ap = nodeApproach(node.x, node.y);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
-        { kind: 'walk_to', x: node.x, y: node.y },
+        { kind: 'walk_to', x: ap.x, y: ap.y },
         { kind: 'gather_node', nodeId: args.nodeId },
       ],
     });

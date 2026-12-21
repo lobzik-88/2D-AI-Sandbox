@@ -1069,12 +1069,11 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      const waterZone = zone?.kind === 'water' || zone?.kind === 'fishing';
+      // Достаточно стоять на берегу вплотную к воде (isWaterNear): тайлы кромки часто вне bounds водных зон.
       const nearWater = game.worldMap.isWaterNear
         ? game.worldMap.isWaterNear(player.position.x, player.position.y)
         : false;
-      if (!waterZone || !nearWater) {
+      if (!nearWater) {
         throw new Error('Нужно быть у воды');
       }
       const tool = handTool(player);

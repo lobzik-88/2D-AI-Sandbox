@@ -116,12 +116,9 @@ export default function Game() {
       }
       if (best) interaction = { label: best.label, run: best.run };
     }
-    // 3) Water at the bank: collect water.
-    if (!interaction) {
-      const zone = wm.getZoneAt(px, py);
-      if ((zone?.kind === 'water' || zone?.kind === 'fishing') && wm.isWaterNear(px, py)) {
-        interaction = { label: '🤝 Взаимодействовать: набрать воды', run: () => mCollectWater({ worldId }) };
-      }
+    // 3) Water at the bank: collect water (any shore tile next to water, even outside the water zone bounds).
+    if (!interaction && wm.isWaterNear(px, py)) {
+      interaction = { label: '🤝 Взаимодействовать: набрать воды', run: () => mCollectWater({ worldId }) };
     }
   }
   return (

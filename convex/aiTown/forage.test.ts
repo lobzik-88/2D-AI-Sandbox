@@ -1,6 +1,7 @@
 import {
   PLOT_POSITIONS,
   GATHER_NODES,
+  nodeApproach,
   PLANT_MS,
   WATER_PLOT_MS,
   HARVEST_MS,
@@ -44,25 +45,23 @@ describe('constants', () => {
     expect(PLOT_POSITIONS).toHaveLength(4);
   });
 
-  it('GATHER_NODES has 6 entries', () => {
-    expect(GATHER_NODES).toHaveLength(6);
-  });
-
-  it('GATHER_NODES has 3 bush, 1 tree, 2 rock', () => {
+  it('GATHER_NODES has 5 entries: 3 trees at x45 (36/38/40) + 2 rocks', () => {
+    expect(GATHER_NODES).toHaveLength(5);
     const counts: Record<NodeKind, number> = { bush: 0, tree: 0, rock: 0 };
     for (const n of GATHER_NODES) counts[n.kind]++;
-    expect(counts).toEqual({ bush: 3, tree: 1, rock: 2 });
+    expect(counts).toEqual({ bush: 0, tree: 3, rock: 2 });
+    expect(GATHER_NODES.filter((n) => n.kind === 'tree').map((n) => `${n.x},${n.y}`)).toEqual(['45,36', '45,38', '45,40']);
   });
 
   it('duration constants have expected values', () => {
     expect(PLANT_MS).toBe(25_000);
     expect(WATER_PLOT_MS).toBe(5_000);
     expect(HARVEST_MS).toBe(10_000);
-    expect(GROW_MS).toBe(120_000);
+    expect(GROW_MS).toBe(300_000);
     expect(FISH_MS).toBe(25_000);
     expect(GATHER_MS).toBe(25_000);
     expect(COLLECT_WATER_MS).toBe(5_000);
-    expect(NODE_RESPAWN_MS).toBe(180_000);
+    expect(NODE_RESPAWN_MS).toBe(10_000);
   });
 
   it('HARVEST_YIELD is 10', () => {
@@ -99,9 +98,13 @@ describe('GATHER_NODES location', () => {
     }
   });
 
-  it('all nodes are on walkable tiles', () => {
+  it('every node is reachable: its tile is walkable or it has a walkable adjacent approach tile', () => {
     for (const n of GATHER_NODES) {
-      expect(isBlocked(n.x, n.y)).toBe(false);
+      if (isBlocked(n.x, n.y)) {
+        const ap = nodeApproach(n.x, n.y);
+        expect(isBlocked(ap.x, ap.y)).toBe(false);
+        expect(Math.abs(ap.x - n.x) + Math.abs(ap.y - n.y)).toBe(1);
+      }
     }
   });
 });
@@ -434,11 +437,11 @@ describe('pickFishMessage', () => {
 
 
 describe('rock respawn & bonus chances', () => {
-  it('rock respawns in 30 s; bush/tree keep 180 s', () => {
-    expect(ROCK_RESPAWN_MS).toBe(30_000);
-    expect(nodeRespawnMs('rock')).toBe(30_000);
-    expect(nodeRespawnMs('bush')).toBe(180_000);
-    expect(nodeRespawnMs('tree')).toBe(180_000);
+  it('all nodes respawn in 10 s (branches and rock alike)', () => {
+    expect(ROCK_RESPAWN_MS).toBe(10_000);
+    expect(nodeRespawnMs('rock')).toBe(10_000);
+    expect(nodeRespawnMs('bush')).toBe(10_000);
+    expect(nodeRespawnMs('tree')).toBe(10_000);
   });
 
   it('hammer_1: gem 5%, extra stone 25%', () => {

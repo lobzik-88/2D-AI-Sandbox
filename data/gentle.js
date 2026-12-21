@@ -339,6 +339,7 @@ export const animatedsprites = [
 { x: 520, y: 128, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p5 [16,4]
 { x: 904, y: 640, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p6 [28,20]
 { x: 136, y: 384, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p7 [4,12]
+{ x: 168, y: 1120, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost mill [5,35]
 ];
 
 export const mapwidth = bgtiles[0].length;

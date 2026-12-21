@@ -188,8 +188,24 @@ export const refreshShops = mutation({
   },
 });
 
+// Local sandbox helper: rebuild the world's gather nodes from GATHER_NODES (positions/kinds/count).
+// Run with the engine stopped: testing:stop -> refreshNodes -> testing:resume.
+export const refreshNodes = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const nodes = GATHER_NODES.map((n, i) => ({ id: 'node:' + i, kind: n.kind, x: n.x, y: n.y }));
+    await ctx.db.patch(world._id, { nodes });
+    return `nodes refreshed: ${nodes.map((n: any) => n.id + ':' + n.kind + '@' + n.x + ',' + n.y).join(', ')}`;
+  },
+});
+
 // Local sandbox helper: move the world's rock gathering nodes to the positions from GATHER_NODES
 // (каменоломня). Run with the engine stopped: testing:stop -> refreshMineNodes -> testing:resume.
+
 export const refreshMineNodes = mutation({
   handler: async (ctx) => {
     const ws = await ctx.db.query('worldStatus').first();

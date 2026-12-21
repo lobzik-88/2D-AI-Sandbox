@@ -83,13 +83,16 @@ describe('perception', () => {
     expect(result.self.equipment).toEqual([]);
   });
 
-  it('includes landmarks from all zones + 7 plot signposts', () => {
+  it('includes landmarks from all zones + 7 plot signposts + the mill signpost', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
-    expect(result.landmarks).toHaveLength(19);
+    expect(result.landmarks).toHaveLength(20);
     const signs = result.landmarks.filter((l) => l.kind === 'plot_sign');
-    expect(signs).toHaveLength(7);
+    expect(signs).toHaveLength(8);
     expect(signs[0].id).toBe('plot_sign_p1');
     expect(signs[0].description).toContain('Участок скоро можно будет купить');
+    const mill = signs.find((l) => l.id === 'plot_sign_mill');
+    expect(mill).toBeDefined();
+    expect(mill!.description).toContain('Заброшенная мельница, скоро в продаже');
     const zoneIds = result.landmarks.map((l) => l.id);
     expect(zoneIds).toContain('garden');
     expect(zoneIds).toContain('pond');
