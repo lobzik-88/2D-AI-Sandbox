@@ -1,0 +1,79 @@
+import { chooseTargetShop, approachForAction } from './agentApproach';
+import { Player } from './player';
+import { FISHING_APPROACH } from '../../data/zones';
+
+function playerAt(x: number, y: number): Player {
+  return new Player({
+    id: 'p:1',
+    position: { x, y },
+    facing: { dx: 1, dy: 0 },
+    speed: 0,
+    lastInput: 0,
+  } as any);
+}
+
+describe('agentApproach', () => {
+  it('chooseTargetShop picks a shop that can serve all lines and prefers current zone', () => {
+    expect(chooseTargetShop([{ itemType: 'stick', qty: 2 }])?.id).toBe('shop:0');
+    expect(chooseTargetShop([{ itemType: 'bread', qty: 1 }])?.id).toBe('shop:1');
+    expect(chooseTargetShop([{ itemType: 'stick', qty: 1 }, { itemType: 'bread', qty: 1 }])).toBeUndefined();
+    expect(chooseTargetShop([{ itemType: 'stick', qty: 1 }], {
+      stocks: { 'shop:0': { stick: 1 } },
+    })?.id).toBe('shop:0');
+    expect(chooseTargetShop([{ itemType: 'stick', qty: 2 }], {
+      stocks: { 'shop:0': { stick: 1 } },
+    })).toBeUndefined();
+  });
+
+  it('shop approach is target approach when outside its zone, undefined inside', () => {
+    const game = {
+      worldMap: { getZoneAt: () => ({ id: 'garden', kind: 'garden' }) },
+      world: { shops: [] },
+    };
+    const p = playerAt(2, 2);
+    expect(approachForAction(game as any, p, { type: 'shop', lines: [{ itemType: 'stick', qty: 1 }] }))
+      .toEqual({ x: 10, y: 10 });
+    game.worldMap.getZoneAt = () => ({ id: 'shop', kind: 'shop' });
+    expect(approachForAction(game as any, p, { type: 'shop', lines: [{ itemType: 'stick', qty: 1 }] }))
+      .toBeUndefined();
+  });
+
+  it('plots and nodes approach tile/approach when far, undefined when in reach', () => {
+    const game = {
+      worldMap: { getZoneAt: () => undefined },
+      world: {
+        plots: [{ id: 'plot:0', x: 14, y: 32 }],
+        nodes: [{ id: 'node:0', kind: 'tree', x: 45, y: 36 }],
+      },
+    };
+    const far = playerAt(2, 2);
+    expect(approachForAction(game as any, far, { type: 'plant_seed', plotId: 'plot:0' }))
+      .toEqual({ x: 14, y: 32 });
+    expect(approachForAction(game as any, far, { type: 'gather_node', nodeId: 'node:0' }))
+      .toEqual({ x: 46, y: 36 });
+    const near = playerAt(14, 32);
+    expect(approachForAction(game as any, near, { type: 'plant_seed', plotId: 'plot:0' }))
+      .toBeUndefined();
+    const nearNode = playerAt(46, 36);
+    expect(approachForAction(game as any, nearNode, { type: 'gather_node', nodeId: 'node:0' }))
+      .toBeUndefined();
+  });
+
+  it('fish approaches nearest fishing approach only when not near a fishing spot', () => {
+    const game = {
+      worldMap: {
+        getZoneAt: () => undefined,
+        isNearZoneKind: () => false,
+      },
+      world: {},
+    };
+    const p = playerAt(2, 2);
+    const ap = approachForAction(game as any, p, { type: 'fish' });
+    const expected = Object.values(FISHING_APPROACH)[0];
+    expect(ap).toBeDefined();
+    expect(Object.values(FISHING_APPROACH)).toContainEqual(ap);
+    game.worldMap.isNearZoneKind = () => true;
+    expect(approachForAction(game as any, p, { type: 'fish' })).toBeUndefined();
+    expect(expected).toBeDefined();
+  });
+});

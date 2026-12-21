@@ -24,6 +24,85 @@ import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agent
 import { getItemType } from './itemTypes';
 import { getRecipe } from './crafting';
 import { AGENT_VISION_RADIUS } from './perception';
+import type { Player } from './player';
+import type { AgentAction } from './agentActions';
+import { approachForAction, chooseTargetShop } from './agentApproach';
+import { nearBoard, BOARD_POSITIONS, type BoardDef } from './board';
+import { shopByZone } from './shop';
+
+type LastActionErrorState = {
+  signature: string;
+  action: string;
+  message: string;
+  context: string;
+  attempts: number;
+  at: number;
+};
+
+function parseLastActionError(raw: string | undefined): LastActionErrorState | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.signature === 'string') return parsed as LastActionErrorState;
+  } catch { /* ignore */ }
+  return undefined;
+}
+
+export function actionContextKey(game: any, player: Player, action: AgentAction): string {
+  try {
+    const zone = game?.worldMap?.getZoneAt?.(player.position.x, player.position.y);
+    const inv: Record<string, number> = {};
+    for (const c of player.inventory ?? []) {
+      if (c) inv[c.itemType] = (inv[c.itemType] ?? 0) + c.count;
+    }
+    let target: any = undefined;
+    if (action.type === 'plant_seed' || action.type === 'water_plot' || action.type === 'harvest_plot') {
+      const plot = (game?.world?.plots ?? []).find((p: any) => p.id === action.plotId);
+      target = plot ? { plantedAt: plot.plantedAt ?? null, readyAt: plot.readyAt ?? null } : null;
+    } else if (action.type === 'gather_node') {
+      const node = (game?.world?.nodes ?? []).find((n: any) => n.id === action.nodeId);
+      target = node ? { depletedUntil: node.depletedUntil ?? null } : null;
+    } else if (action.type === 'shop') {
+      const shops = game?.world?.shops ?? [];
+      target = shops.length > 0 ? shops.map((s: any) => ({ id: s.id, stock: s.stock ?? [] })) : null;
+    }
+    return JSON.stringify({
+      x: Math.floor(player.position?.x ?? 0),
+      y: Math.floor(player.position?.y ?? 0),
+      zoneId: zone?.id ?? null,
+      gold: player.gold ?? 0,
+      inv,
+      hand: player.equipment?.rightHand ?? null,
+      target,
+    });
+  } catch {
+    return '';
+  }
+}
+
+function approachLabelFor(action: AgentAction): string {
+  switch (action.type) {
+    case 'shop': return 'лавка/таверна';
+    case 'plant_seed':
+    case 'water_plot':
+    case 'harvest_plot': return 'грядка';
+    case 'gather_node': return 'узел';
+    case 'fish': return 'рыбное место';
+    case 'post_note':
+    case 'remove_note': return 'доска объявлений';
+    default: return action.type;
+  }
+}
+
+function nearestBoard(pos: { x: number; y: number }): BoardDef {
+  let best = BOARD_POSITIONS[0];
+  let bestD = Infinity;
+  for (const b of BOARD_POSITIONS) {
+    const d = Math.hypot(pos.x - (b.x + 0.5), pos.y - (b.y + 0.5));
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  return best;
+}
 
 export class Agent {
   id: GameId<'agents'>;
@@ -42,9 +121,12 @@ export class Agent {
   lastAlertedItemId?: string;
   planUrgent = false;
   talkedWith: Record<string, number> = {};
+  lastActionError?: string;
+  approach?: string;
+  lastBoardReadAt?: number;
 
   constructor(serialized: SerializedAgent) {
-    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId, talkedWith: talkedWithStr } = serialized;
+    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId, talkedWith: talkedWithStr, lastActionError, approach, lastBoardReadAt } = serialized;
     const playerId = parseGameId('players', serialized.playerId);
     this.id = parseGameId('agents', id);
     this.playerId = playerId;
@@ -59,6 +141,9 @@ export class Agent {
     this.seenItems = seenItems;
     this.lastSighting = lastSighting;
     this.lastAlertedItemId = lastAlertedItemId;
+    this.lastActionError = lastActionError;
+    this.approach = approach;
+    this.lastBoardReadAt = lastBoardReadAt;
     try {
       this.talkedWith = typeof talkedWithStr === 'string' ? JSON.parse(talkedWithStr) : {};
       if (typeof this.talkedWith !== 'object' || this.talkedWith === null || Array.isArray(this.talkedWith)) {
@@ -84,6 +169,20 @@ export class Agent {
     }
     const conversation = game.world.playerConversation(player);
     const member = conversation?.participants.get(player.id);
+    const invitedNow = !!(conversation && member && member.status.kind === 'invited');
+    let invitedOtherId: string | undefined;
+    if (invitedNow && conversation) {
+      invitedOtherId = [...conversation.participants.keys()].find((id) => id !== player.id) as string | undefined;
+      // Incoming conversation invite is a decision: stop walking/approach and answer it first.
+      if (player.pathfinding) delete player.pathfinding;
+      this.approach = undefined;
+      if (player.activity && player.activity.until > now) player.activity = undefined;
+      const queuedTalk = parseStoredPlan(this.plan);
+      if (!queuedTalk.some((a) => a.type === 'talk_accept' || a.type === 'talk_decline')) {
+        this.plan = undefined;
+        this.planUrgent = false;
+      }
+    }
 
     // --- Busy with a trade (R2D-6 / R2D-10) ---
     // Walking to an accepted invite: no decisions, just go.
@@ -118,6 +217,8 @@ export class Agent {
       if (player.activity && player.activity.until > now) {
         player.activity = undefined;
       }
+      if (player.pathfinding) delete player.pathfinding;
+      this.approach = undefined;
       // Drop a non-trade plan (e.g. mining) so the next tick goes straight to the LLM
       // decision that can emit trade_accept / trade_decline; never drop a plan that already
       // contains the answer, otherwise the answer would be lost before execution.
@@ -146,6 +247,19 @@ export class Agent {
       shops: game.world.shops ?? [],
       plots: game.world.plots ?? [],
       nodes: game.world.nodes ?? [],
+      notes: (game.world as any).notes ?? [],
+      lastBoardReadAt: this.lastBoardReadAt ?? 0,
+      ...(invitedNow && invitedOtherId
+        ? (() => {
+            const nm = (game as any).playerDescriptions?.get?.(invitedOtherId as any)?.name;
+            return {
+              conversationInvite: {
+                playerId: invitedOtherId,
+                ...(typeof nm === 'string' && nm ? { name: nm } : {}),
+              },
+            };
+          })()
+        : {}),
     });
 
     // --- En-route sighting (owner 20.12) ---
@@ -198,7 +312,9 @@ export class Agent {
             `(record_thought или ничего) или сменить цель (move в другую точку).`;
           this.lastSighting = now;
           this.lastAlertedItemId = it.id;
+          this.approach = undefined;
           this.startOperation(game, now, 'agentDoSomething', { ...decisionArgs(), notice });
+          if (nearBoard(player.position)) this.lastBoardReadAt = now;
           return;
         }
       }
@@ -207,7 +323,7 @@ export class Agent {
     // --- Plan consumption (das-20) ---
     // NOTE: do NOT skip plan consumption on incomingInvite — the NPC's own plan IS the
     // trade_accept/trade_decline answer; skipping it looped decisions forever.
-    if (!conversation && !this.inProgressOperation) {
+    if ((!conversation || invitedNow) && !this.inProgressOperation) {
       if (!this.plan) this.planUrgent = false;
       const doingActivityNow = player.activity && player.activity.until > now;
       if (doingActivityNow && !inActiveTrade) {
@@ -254,12 +370,96 @@ export class Agent {
       const next = shiftPlan(parseStoredPlan(this.plan));
       if (next) {
         const action = next.action;
+        if (invitedNow) {
+          if (action.type === 'talk_accept') {
+            if (player.pathfinding) delete player.pathfinding;
+            this.approach = undefined;
+            conversation!.acceptInvite(game, player);
+          } else if (action.type === 'talk_decline') {
+            if (player.pathfinding) delete player.pathfinding;
+            this.approach = undefined;
+            conversation!.rejectInvite(game, now, player);
+          }
+          this.plan = undefined;
+          this.planUrgent = false;
+          return;
+        }
         if (inActiveTrade && !['trade_offer', 'trade_confirm', 'trade_cancel', 'record_thought', 'wait'].includes(action.type)) {
           // While in a trade, drop everything that is not about the trade.
           this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
           return;
         }
-        switch (action.type) {
+        // Same action + unchanged relevant context while it is still failing: skip it
+        // (no flat cooldown); context change or a success clears/retries.
+        const errState = parseLastActionError(this.lastActionError);
+        const ctxKey = actionContextKey(game, player, action);
+        if (errState && errState.signature === JSON.stringify(action) && errState.context === ctxKey) {
+          errState.attempts = Math.min(10, (errState.attempts ?? 0) + 1);
+          errState.at = now;
+          this.lastActionError = JSON.stringify(errState);
+          this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
+          if (!this.plan) this.planUrgent = false;
+          return;
+        }
+        // Board actions: walk to the nearest board approach first.
+        if ((action.type === 'post_note' || action.type === 'remove_note') && !nearBoard(player.position)) {
+          const b = nearestBoard(player.position);
+          try { movePlayer(game, now, player, { x: b.approach.x, y: b.approach.y }); } catch { /* ignore */ }
+          if (player.pathfinding) {
+            this.plan = serializePlan([action, ...next.rest]);
+            this.planUrgent = false;
+            this.approach = JSON.stringify({
+              label: 'доска объявлений',
+              action: action.type,
+              x: b.approach.x,
+              y: b.approach.y,
+              startedAt: now,
+            });
+            return;
+          }
+        }
+        // Auto-approach: walk to the action target before executing it.
+        const ap = approachForAction(game, player, action);
+        if (ap) {
+          try { movePlayer(game, now, player, ap); } catch { /* ignore */ }
+          if (player.pathfinding) {
+            this.plan = serializePlan([action, ...next.rest]);
+            this.planUrgent = false;
+            this.approach = JSON.stringify({
+              label: approachLabelFor(action),
+              action: action.type,
+              x: ap.x,
+              y: ap.y,
+              startedAt: now,
+            });
+            return;
+          }
+        }
+        let lastInputError: string | undefined;
+        let lastInputOk = false;
+        const origHandleInput = (game as any).handleInput;
+        (game as any).handleInput = (...callArgs: any[]) => {
+          try {
+            const res = origHandleInput?.apply(game, callArgs);
+            lastInputOk = true;
+            return res;
+          } catch (e: any) {
+            lastInputError = e instanceof Error ? e.message : String(e);
+            lastInputOk = false;
+            throw e;
+          }
+        };
+        let shopZoneRejected = false;
+        if (action.type === 'shop') {
+          const z = game.worldMap?.getZoneAt?.(player.position.x, player.position.y);
+          const target = chooseTargetShop(action.lines, { currentZoneId: z?.id });
+          const zShop = shopByZone(z?.id);
+          if (!(z && z.kind === 'shop' && target && zShop?.id === target.id)) {
+            shopZoneRejected = true;
+            lastInputError = 'не в зоне нужной лавки';
+          }
+        }
+        try { if (!shopZoneRejected) switch (action.type) {
           case 'wait':
             player.activity = { description: 'ждёт', emoji: '⏳', until: now + action.seconds * 1000 };
             break;
@@ -354,7 +554,34 @@ export class Agent {
           case 'talk':
             try { game.handleInput(now, 'startConversation', { playerId: player.id, invitee: action.playerId }); } catch { /* ignored: busy / already in conversation / target unavailable */ }
             break;
+          case 'post_note':
+            try { game.handleInput(now, 'postNote', { playerId: player.id, text: action.text }); } catch { /* ignore */ }
+            break;
+          case 'remove_note':
+            try { game.handleInput(now, 'removeNote', { playerId: player.id, noteId: action.noteId }); } catch { /* ignore */ }
+            break;
+        } } finally {
+          (game as any).handleInput = origHandleInput;
         }
+        if (lastInputError) {
+          const msg = lastInputError.startsWith(`${action.type}:`)
+            ? lastInputError
+            : `${action.type}: ${lastInputError}`;
+          this.lastActionError = JSON.stringify({
+            signature: JSON.stringify(action),
+            action: action.type,
+            message: msg,
+            context: actionContextKey(game, player, action),
+            attempts: 0,
+            at: now,
+          });
+        } else if (lastInputOk) {
+          const prev = parseLastActionError(this.lastActionError);
+          if (prev && prev.signature === JSON.stringify(action)) {
+            this.lastActionError = undefined;
+          }
+        }
+        this.approach = undefined;
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         if (!this.plan) this.planUrgent = false;
         return;
@@ -381,32 +608,15 @@ export class Agent {
         ag.inProgressOperation.name === 'agentDoSomething' &&
         now - ag.inProgressOperation.started < 15_000,
     );
-    if (!conversation && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
+    if ((!conversation || invitedNow) && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
       this.startOperation(game, now, 'agentDoSomething', decisionArgs());
-      return;
-    }
-    // Accept or reject an invite right away, before remembering past conversations,
-    // so a fresh invite (especially from a human) is not delayed by memory summaries.
-    if (conversation && member && member.status.kind === 'invited') {
-      const [otherPlayerId] = [...conversation.participants.entries()].find(
-        ([id]) => id !== player.id,
-      )!;
-      const otherPlayer = game.world.players.get(otherPlayerId)!;
-      // Accept a conversation with another agent with some probability and with
-      // a human unconditionally.
-      if (otherPlayer.human || Math.random() < INVITE_ACCEPT_PROBABILITY) {
-        console.log(`Agent ${player.id} accepting invite from ${otherPlayer.id}`);
-        conversation.acceptInvite(game, player);
-        // Stop moving so we can start walking towards the other player.
-        if (player.pathfinding) {
-          delete player.pathfinding;
-        }
-      } else {
-        console.log(`Agent ${player.id} rejecting invite from ${otherPlayer.id}`);
-        conversation.rejectInvite(game, now, player);
+      if (nearBoard(player.position)) {
+        this.lastBoardReadAt = now;
       }
       return;
     }
+    // Conversation invites are answered by the agent itself (talk_accept / talk_decline in its plan);
+    // there is no deterministic accept/reject here.
     // Check to see if we have a conversation we need to remember.
     if (this.toRemember) {
       // Fire off the action to remember the conversation.
@@ -570,6 +780,9 @@ export class Agent {
       lastSighting: this.lastSighting,
       lastAlertedItemId: this.lastAlertedItemId,
       talkedWith: Object.keys(this.talkedWith).length > 0 ? JSON.stringify(this.talkedWith) : undefined,
+      lastActionError: this.lastActionError,
+      approach: this.approach,
+      lastBoardReadAt: this.lastBoardReadAt,
     };
   }
 }
@@ -592,6 +805,9 @@ export const serializedAgent = {
   lastSighting: v.optional(v.number()),
   lastAlertedItemId: v.optional(v.string()),
   talkedWith: v.optional(v.string()),
+  lastActionError: v.optional(v.string()),
+  approach: v.optional(v.string()),
+  lastBoardReadAt: v.optional(v.number()),
 };
 export type SerializedAgent = ObjectType<typeof serializedAgent>;
 

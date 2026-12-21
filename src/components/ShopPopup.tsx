@@ -25,12 +25,14 @@ export default function ShopPopup({
   open,
   onClose,
   shopId = 'shop:0',
+  onWalkingToShop,
 }: {
   worldId: Id<'worlds'>;
   game: ServerGame;
   open: boolean;
   onClose: () => void;
   shopId?: string;
+  onWalkingToShop?: (shopId: string) => void;
 }) {
   const exchange = useMutation(api.world.humanExchange);
   const trade = useMutation(api.world.humanTrade);
@@ -261,6 +263,7 @@ export default function ShopPopup({
                     setError(null);
                     try {
                       await trade({ worldId, token: getPlayerToken(), shopId: def.id });
+                      onWalkingToShop?.(def.id);
                     } catch (err: unknown) {
                       setError(err instanceof Error ? err.message : 'Нельзя торговать');
                     }

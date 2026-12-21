@@ -1032,6 +1032,7 @@ describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_
   // Validation
   it('validate: plant_seed on empty plot → ok', () => {
     const p = makePerception({
+      self: { inventory: { wheat_seeds: 1 } },
       visible: {
         items: [], agents: [],
         plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty' }],
@@ -1039,6 +1040,18 @@ describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_
       },
     });
     expect(validateAgentAction({ type: 'plant_seed', plotId: 'plot:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: plant_seed without seeds → rejected', () => {
+    const p = makePerception({
+      self: { inventory: {} },
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty' }],
+        nodes: [],
+      },
+    });
+    expect(validateAgentAction({ type: 'plant_seed', plotId: 'plot:0' }, p)).toContain('нет семян');
   });
 
   it('validate: plant_seed on planted plot → rejected', () => {
@@ -1069,6 +1082,7 @@ describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_
 
   it('validate: water_plot on planted plot → ok', () => {
     const p = makePerception({
+      self: { inventory: { water: 1 } },
       visible: {
         items: [], agents: [],
         plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'planted' }],
@@ -1076,6 +1090,18 @@ describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_
       },
     });
     expect(validateAgentAction({ type: 'water_plot', plotId: 'plot:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: water_plot without water → rejected', () => {
+    const p = makePerception({
+      self: { inventory: {} },
+      visible: {
+        items: [], agents: [],
+        plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'planted' }],
+        nodes: [],
+      },
+    });
+    expect(validateAgentAction({ type: 'water_plot', plotId: 'plot:0' }, p)).toContain('нет воды');
   });
 
   it('validate: water_plot on empty plot → rejected', () => {

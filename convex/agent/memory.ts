@@ -27,13 +27,13 @@ export async function rememberObservation(
     agentId: GameId<'agents'>;
     playerId: GameId<'players'>;
     description: string;
-    kind?: 'sighting' | 'thought';
+    kind?: 'sighting' | 'thought' | 'outcome';
   },
 ): Promise<void> {
   const description = args.description.trim().slice(0, 300);
   if (!description) return;
   const kind = args.kind ?? 'thought';
-  const importance = kind === 'sighting' ? 1 : 3;
+  const importance = kind === 'outcome' ? 1 : kind === 'sighting' ? 1 : 3;
   const { embedding } = await fetchEmbedding(description);
   await ctx.runMutation(selfInternal.insertMemory, {
     agentId: args.agentId,
@@ -46,11 +46,42 @@ export async function rememberObservation(
   });
 }
 
+export const THOUGHT_DEDUPE_WINDOW_MS = 15 * 60_000;
+export const SIGHTING_DEDUPE_WINDOW_MS = 5 * 60_000;
+export const OUTCOME_DEDUPE_WINDOW_MS = 60 * 60_000;
+
+export function normalizeMemoryDescription(description: string): string {
+  return description.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?;:]+$/u, '');
+}
+
+export function isDuplicateObservation(
+  existing: { description: string; data?: any; lastAccess?: number; _creationTime?: number }[],
+  incoming: { description: string; data?: any },
+  now: number,
+): boolean {
+  const desc = normalizeMemoryDescription(incoming.description);
+  for (const row of existing) {
+    if (row.data?.type !== 'observation') continue;
+    if (normalizeMemoryDescription(row.description) !== desc) continue;
+    const kind = row.data?.kind ?? 'thought';
+    const windowMs =
+      kind === 'outcome'
+        ? OUTCOME_DEDUPE_WINDOW_MS
+        : kind === 'sighting'
+          ? SIGHTING_DEDUPE_WINDOW_MS
+          : THOUGHT_DEDUPE_WINDOW_MS;
+    const at = row.lastAccess ?? row._creationTime ?? 0;
+    if (now - at < windowMs) return true;
+  }
+  return false;
+}
+
 // ─── Prompt-memory selection ───────────────────────────────────────────────
 
 export type PromptMemoryEntry = {
   description: string;
-  kind?: 'sighting' | 'thought' | 'conversation';
+  kind?: 'sighting' | 'thought' | 'conversation' | 'outcome';
+  importance?: number;
   _creationTime: number;
 };
 
@@ -71,10 +102,16 @@ export function pickPromptMemories(
 ): string[] {
   if (entries.length === 0 || limit <= 0) return [];
 
-  // 1. Sort fresh first
-  const sorted = [...entries].sort(
-    (a, b) => b._creationTime - a._creationTime,
-  );
+  // 1. Sort by importance-decayed score (newer + more important wins; ties: newer first).
+  const DECAY_TAU_MS = 3 * 24 * 60 * 60 * 1000;
+  const scoreOf = (e: PromptMemoryEntry): number => {
+    const age = Math.max(0, nowMs - e._creationTime);
+    return (e.importance ?? 3) * Math.exp(-age / DECAY_TAU_MS);
+  };
+  const sorted = [...entries].sort((a, b) => {
+    const diff = scoreOf(b) - scoreOf(a);
+    return diff !== 0 ? diff : b._creationTime - a._creationTime;
+  });
 
   // 2. Deduplicate by description (keep first = newest)
   const seen = new Set<string>();
@@ -381,6 +418,14 @@ export const insertMemory = internalMutation({
     ...memoryFieldsWithoutEmbeddingId,
   },
   handler: async (ctx, { agentId: _, embedding, ...memory }): Promise<void> => {
+    const recent = await ctx.db
+      .query('memories')
+      .withIndex('playerId', (q) => q.eq('playerId', memory.playerId))
+      .order('desc')
+      .take(30);
+    if (isDuplicateObservation(recent as any[], { description: memory.description, data: memory.data }, Date.now())) {
+      return;
+    }
     const embeddingId = await ctx.db.insert('memoryEmbeddings', {
       playerId: memory.playerId,
       embedding,

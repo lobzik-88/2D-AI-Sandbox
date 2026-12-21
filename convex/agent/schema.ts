@@ -29,7 +29,7 @@ export const memoryFields = {
     }),
     v.object({
       type: v.literal('observation'),
-      kind: v.optional(v.union(v.literal('sighting'), v.literal('thought'))),
+      kind: v.optional(v.union(v.literal('sighting'), v.literal('thought'), v.literal('outcome'))),
     }),
   ),
 };

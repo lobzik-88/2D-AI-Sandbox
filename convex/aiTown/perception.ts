@@ -7,7 +7,8 @@ import type { Zone } from '../../data/zones';
 import { buyPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
-import { plotStage, nodeReady } from './forage';
+import { plotStage, nodeReady, canGather } from './forage';
+import { BOARD_POSITIONS, BOARD_REACH, activeNotes, type BoardNote } from './board';
 
 export const AGENT_VISION_RADIUS = 12;
 
@@ -49,6 +50,9 @@ export interface PerceptionPlot {
   y: number;
   stage: 'empty' | 'planted' | 'growing' | 'ripe';
   readyInSec?: number;
+  canPlant?: boolean;
+  canWater?: boolean;
+  canHarvest?: boolean;
 }
 
 export interface PerceptionNode {
@@ -58,6 +62,8 @@ export interface PerceptionNode {
   y: number;
   ready: boolean;
   backInSec?: number;
+  canGather?: boolean;
+  neededTool?: string;
 }
 
 export interface AgentPerception {
@@ -75,6 +81,10 @@ export interface AgentPerception {
     equipment: { slot: string; itemType: string; name: string; emoji: string; description: string }[];
     // Recipes discovered so far.
     knownRecipes: string[];
+    // Last failed action (from Agent.lastActionError), formatted for the LLM.
+    lastError?: string;
+    // Current auto-walk intent: "иду к X, чтобы выполнить action".
+    approach?: { label: string; action: string; x: number; y: number };
   };
   map: { width: number; height: number };
   landmarks: {
@@ -96,13 +106,33 @@ export interface AgentPerception {
   };
   myTrades: PerceptionTrade[];
   tradeInvites: { id: string; fromId: string; fromName: string; kind: string }[];
+  // Incoming conversation invite (answer FIRST with talk_accept / talk_decline).
+  conversationInvite?: { playerId: string; name?: string };
+  // Boards with attributed notes and isNew since the agent's last read.
+  boards?: {
+    id: string;
+    x: number;
+    y: number;
+    approach: { x: number; y: number };
+    distance: number;
+    inReach: boolean;
+    notes: {
+      id: string;
+      authorId: string;
+      authorName: string;
+      text: string;
+      createdAt: number;
+      isNew: boolean;
+    }[];
+  }[];
   // Public stall info: what is sold, at what price and how much is left.
   shops: {
     id: string;
     name: string;
     zoneId?: string;
     position: { x: number; y: number };
-    items: { itemType: string; name: string; emoji: string; buyPrice: number; stock: number }[];
+    inZone?: boolean;
+    items: { itemType: string; name: string; emoji: string; buyPrice: number; stock: number; canAfford?: boolean }[];
   }[];
 }
 
@@ -125,6 +155,11 @@ type PerceptionParams = {
   now?: number;
   plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
   nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+  lastActionError?: string;
+  conversationInvite?: { playerId: string; name?: string };
+  notes?: BoardNote[];
+  lastBoardReadAt?: number;
+  approach?: { label: string; action: string; x: number; y: number };
   shops?: Array<{
     id: string;
     name: string;
@@ -341,6 +376,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const shops: AgentPerception['shops'] = [];
   for (const sh of params.shops ?? []) {
     const items: AgentPerception['shops'][number]['items'] = [];
+    const shopZoneId = sh.zoneId ?? (sh.id === 'shop:0' ? 'shop' : undefined);
     for (const st of sh.stock) {
       const price = buyPrice(st.itemType, sh.id);
       if (price === undefined) {
@@ -353,25 +389,36 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         emoji: info?.emoji ?? '?',
         buyPrice: price,
         stock: st.count,
+        canAfford: (self.gold ?? 0) >= price && st.count > 0,
       });
     }
     shops.push({
       id: sh.id,
       name: sh.name,
-      zoneId: sh.zoneId ?? (sh.id === 'shop:0' ? 'shop' : undefined),
+      zoneId: shopZoneId,
       position: sh.position,
+      inZone: !!shopZoneId && shopZoneId === zoneId,
       items,
     });
   }
 
-  // Visible plots: within radius, with stage
+  // Visible plots: within radius, with stage and precondition flags
   const visiblePlots: PerceptionPlot[] = [];
   const tNow = now ?? Date.now();
+  const rightHandItemType = self.equipment?.rightHand;
   for (const p of worldPlots ?? []) {
     const dist = distance(self.position, { x: p.x + 0.5, y: p.y + 0.5 });
     if (dist <= radius) {
       const stage = plotStage(p, tNow);
-      const plot: PerceptionPlot = { id: p.id, x: p.x, y: p.y, stage };
+      const plot: PerceptionPlot = {
+        id: p.id,
+        x: p.x,
+        y: p.y,
+        stage,
+        canPlant: stage === 'empty' && (inventory.wheat_seeds ?? 0) >= 1,
+        canWater: stage === 'planted' && (inventory.water ?? 0) >= 1,
+        canHarvest: stage === 'ripe',
+      };
       if (stage === 'growing' && p.readyAt !== undefined) {
         const readyIn = Math.ceil((p.readyAt - tNow) / 1000);
         if (readyIn > 0) plot.readyInSec = readyIn;
@@ -380,13 +427,21 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
-  // Visible nodes: within radius, with ready status
+  // Visible nodes: within radius, with ready status and gather permissions
   const visibleNodes: PerceptionNode[] = [];
   for (const n of worldNodes ?? []) {
     const dist = distance(self.position, { x: n.x + 0.5, y: n.y + 0.5 });
     if (dist <= radius) {
       const ready = nodeReady(n, tNow);
-      const node: PerceptionNode = { id: n.id, kind: n.kind, x: n.x, y: n.y, ready };
+      const node: PerceptionNode = {
+        id: n.id,
+        kind: n.kind,
+        x: n.x,
+        y: n.y,
+        ready,
+        canGather: canGather(n.kind as any, rightHandItemType),
+        ...(n.kind === 'rock' ? { neededTool: 'палка или молоток' } : {}),
+      };
       if (!ready && n.depletedUntil !== undefined) {
         const backIn = Math.ceil((n.depletedUntil - tNow) / 1000);
         if (backIn >= 1) node.backInSec = backIn;
@@ -394,6 +449,52 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       visibleNodes.push(node);
     }
   }
+
+  // Last action error formatted for LLM.
+  let lastError: string | undefined;
+  if (params.lastActionError) {
+    try {
+      const parsed = JSON.parse(params.lastActionError);
+      if (parsed && typeof parsed.message === 'string') {
+        const prefix = typeof parsed.action === 'string' && parsed.action ? `${parsed.action}: ` : '';
+        const base = prefix && parsed.message.startsWith(prefix)
+          ? parsed.message
+          : `${prefix}${parsed.message}`;
+        let msg = base;
+        if (typeof parsed.attempts === 'number' && parsed.attempts >= 3) {
+          msg += ` (не получается ${parsed.attempts} раз — смени действие или исправь условия)`;
+        }
+        lastError = msg;
+      } else {
+        lastError = params.lastActionError;
+      }
+    } catch {
+      lastError = params.lastActionError;
+    }
+  }
+
+  // Boards with active attributed notes + isNew since last read.
+  const lastRead = params.lastBoardReadAt ?? 0;
+  const active = activeNotes(params.notes ?? [], tNow);
+  const boards: NonNullable<AgentPerception['boards']> = BOARD_POSITIONS.map((b) => {
+    const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
+    return {
+      id: b.id,
+      x: b.x,
+      y: b.y,
+      approach: b.approach,
+      distance: Math.round(d * 100) / 100,
+      inReach: d <= BOARD_REACH,
+      notes: active.map((n) => ({
+        id: n.id,
+        authorId: n.authorId,
+        authorName: n.authorName,
+        text: n.text,
+        createdAt: n.createdAt,
+        isNew: n.createdAt > lastRead,
+      })),
+    };
+  });
 
   return {
     self: {
@@ -407,6 +508,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       gold: self.gold,
       equipment: selfEquipment,
       knownRecipes: self.knownRecipes ?? [],
+      ...(lastError !== undefined ? { lastError } : {}),
+      ...(params.approach ? { approach: params.approach } : {}),
     },
     map: { width: map.width, height: map.height },
     landmarks,
@@ -419,6 +522,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     },
     myTrades,
     tradeInvites,
+    ...(params.conversationInvite ? { conversationInvite: params.conversationInvite } : {}),
+    boards,
     shops,
   };
 }

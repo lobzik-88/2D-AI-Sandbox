@@ -1,6 +1,10 @@
 import { ACTIVITIES, type ActivityRequirement } from '../constants';
 import type { AgentPerception } from './perception';
 import { EQUIPMENT_SLOTS } from './itemTypes';
+import { canGather } from './forage';
+import { validateNoteText, BOARD_MAX_NOTES } from './board';
+import { shopByZone, canSellToShop, shopDef, buyPrice } from './shop';
+import { chooseTargetShop } from './agentApproach';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
 
@@ -89,7 +93,11 @@ export type AgentAction =
   | { type: 'fish' }
   | { type: 'collect_water' }
   | { type: 'experiment'; items: { itemType: string; count: number }[] }
-  | { type: 'talk'; playerId: string };
+  | { type: 'talk'; playerId: string }
+  | { type: 'talk_accept' }
+  | { type: 'talk_decline' }
+  | { type: 'post_note'; text: string }
+  | { type: 'remove_note'; noteId: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -116,6 +124,10 @@ const KNOWN_TYPES: Set<string> = new Set([
   'collect_water',
   'experiment',
   'talk',
+  'talk_accept',
+  'talk_decline',
+  'post_note',
+  'remove_note',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -372,8 +384,26 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
 
     case 'fish':
     case 'collect_water':
+    case 'talk_accept':
+    case 'talk_decline':
       // no payload fields required (extra fields are ignored)
       return { ok: true, action: { type } as AgentAction };
+
+    case 'post_note': {
+      const text = obj.text;
+      if (typeof text !== 'string' || text.length === 0) {
+        return { ok: false, error: 'post_note.text must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'post_note', text } };
+    }
+
+    case 'remove_note': {
+      const noteId = obj.noteId;
+      if (typeof noteId !== 'string' || noteId.length === 0) {
+        return { ok: false, error: 'remove_note.noteId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'remove_note', noteId } };
+    }
 
     case 'experiment': {
       const items = obj.items;
@@ -605,6 +635,32 @@ export function validateAgentAction(
       return undefined;
     }
 
+    case 'talk_accept':
+    case 'talk_decline': {
+      if (!perception.conversationInvite?.playerId) {
+        return `${action.type}: no incoming conversation invite`;
+      }
+      return undefined;
+    }
+
+    case 'post_note': {
+      const vRes = validateNoteText(action.text);
+      if (!vRes.ok) return vRes.error;
+      const boards = perception.boards ?? [];
+      if (boards.length > 0 && boards.every((b) => b.notes.length >= BOARD_MAX_NOTES)) {
+        return 'post_note: все доски заполнены';
+      }
+      return undefined;
+    }
+
+    case 'remove_note': {
+      const notes = (perception.boards ?? []).flatMap((b) => b.notes);
+      const note = notes.find((n) => n.id === action.noteId);
+      if (!note) return 'remove_note: unknown noteId';
+      if (note.authorId !== perception.self.id) return 'remove_note: можно убирать только свои записки';
+      return undefined;
+    }
+
     case 'craft': {
       if (!perception.self.knownRecipes.includes(action.recipeId)) {
         return 'recipe is unknown to you';
@@ -617,26 +673,41 @@ export function validateAgentAction(
     }
 
     case 'shop': {
-      const curShop = (perception.shops ?? []).find((sh) => sh.zoneId === perception.self.zoneId);
-      if (!curShop) {
-        return 'shop: ты не в лавке и не в таверне — сначала дойди до зоны kind shop (landmarks)';
+      const stocks: Record<string, Record<string, number>> = {};
+      for (const sh of perception.shops ?? []) {
+        const m: Record<string, number> = {};
+        for (const it of sh.items) m[it.itemType] = it.stock;
+        stocks[sh.id] = m;
       }
-      const shopItems = curShop.items;
+      const target = chooseTargetShop(action.lines, {
+        currentZoneId: perception.self.zoneId,
+        stocks,
+      });
+      if (!target) {
+        return 'shop: нет лавки, которая может купить/продать эти позиции (проверь shops[])';
+      }
+      const curShop = (perception.shops ?? []).find((sh) => sh.id === target.id);
+      const def = shopDef(target.id);
       let cost = 0;
       for (const line of action.lines) {
         if (line.qty > 0) {
-          const lot = shopItems.find((it) => it.itemType === line.itemType);
-          if (!lot) {
+          const lot = curShop?.items.find((it) => it.itemType === line.itemType);
+          const price = lot?.buyPrice ?? buyPrice(line.itemType, target.id);
+          if (!lot && price === undefined) {
             return `shop: "${line.itemType}" не продаётся в лавке (qty>0 — покупка только из shops[].items[])`;
           }
-          if (lot.stock < line.qty) {
-            return `shop: в лавке недостаточно "${line.itemType}" (осталось ${lot.stock})`;
+          const stock = lot ? lot.stock : (def?.initialStock[line.itemType] ?? 0);
+          if (stock < line.qty) {
+            return `shop: в лавке недостаточно "${line.itemType}" (осталось ${stock})`;
           }
-          cost += line.qty * lot.buyPrice;
+          cost += line.qty * (price ?? 0);
         } else {
           const owned = perception.self.inventory[line.itemType] ?? 0;
           if (owned < -line.qty) {
             return `shop: у тебя нет ${-line.qty} x "${line.itemType}" на продажу (qty<0 — продажа; чтобы КУПИТЬ, поставь qty>0)`;
+          }
+          if (!canSellToShop(line.itemType, target.id)) {
+            return `shop: "${line.itemType}" не принимают в этой лавке`;
           }
         }
       }
@@ -693,6 +764,9 @@ export function validateAgentAction(
       if (plot.stage !== 'empty') {
         return 'plot is not free';
       }
+      if ((perception.self.inventory.wheat_seeds ?? 0) < 1) {
+        return 'plant_seed: нет семян пшеницы в инвентаре';
+      }
       return undefined;
     }
 
@@ -703,6 +777,9 @@ export function validateAgentAction(
       }
       if (plot.stage !== 'planted') {
         return 'plot is not planted';
+      }
+      if ((perception.self.inventory.water ?? 0) < 1) {
+        return 'water_plot: нет воды в инвентаре — сначала collect_water у берега';
       }
       return undefined;
     }
@@ -725,6 +802,10 @@ export function validateAgentAction(
       }
       if (!node.ready) {
         return 'node is depleted';
+      }
+      const hand = perception.self.equipment.find((e) => e.slot === 'rightHand')?.itemType;
+      if (!canGather(node.kind as any, hand)) {
+        return 'gather_node: нужен инструмент в руке — палка или молоток для камня';
       }
       return undefined;
     }

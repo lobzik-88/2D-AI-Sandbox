@@ -1,0 +1,100 @@
+// Pure helpers for auto-approach: walk to the target before executing a plan action.
+import { SHOP_DEFS, shopByZone, canSellToShop, type ShopDef } from './shop';
+import { nodeApproach } from './forage';
+import { FISHING_APPROACH } from '../../data/zones';
+import { distance } from '../util/geometry';
+import type { Player } from './player';
+import type { AgentAction } from './agentActions';
+
+export function chooseTargetShop(
+  lines: { itemType: string; qty: number }[],
+  opts?: { currentZoneId?: string; stocks?: Record<string, Record<string, number>> },
+): ShopDef | undefined {
+  const serves = (def: ShopDef): boolean => {
+    for (const line of lines) {
+      if (line.qty > 0) {
+        const sells = def.sells.some((l) => l.itemType === line.itemType);
+        if (!sells) return false;
+        const st = opts?.stocks?.[def.id];
+        if (st !== undefined) {
+          if ((st[line.itemType] ?? 0) < line.qty) return false;
+        }
+      } else if (line.qty < 0) {
+        if (!canSellToShop(line.itemType, def.id)) return false;
+      }
+    }
+    return lines.length > 0;
+  };
+  if (opts?.currentZoneId) {
+    const cur = shopByZone(opts.currentZoneId);
+    if (cur && serves(cur)) return cur;
+  }
+  return SHOP_DEFS.find(serves);
+}
+
+function gameStocks(game: any): Record<string, Record<string, number>> | undefined {
+  const shops = game?.world?.shops;
+  if (!Array.isArray(shops) || shops.length === 0) return undefined;
+  const out: Record<string, Record<string, number>> = {};
+  for (const sh of shops) {
+    const m: Record<string, number> = {};
+    for (const st of sh.stock ?? []) m[st.itemType] = st.count;
+    out[sh.id] = m;
+  }
+  return out;
+}
+
+export function approachForAction(
+  game: any,
+  player: Player,
+  action: AgentAction,
+): { x: number; y: number } | undefined {
+  const zone = game?.worldMap?.getZoneAt?.(player.position.x, player.position.y);
+  switch (action.type) {
+    case 'shop': {
+      const target = chooseTargetShop(action.lines, {
+        currentZoneId: zone?.id,
+        stocks: gameStocks(game),
+      });
+      if (!target) return undefined;
+      if (zone?.id === target.zoneId) return undefined;
+      return target.approach;
+    }
+    case 'plant_seed':
+    case 'water_plot':
+    case 'harvest_plot': {
+      const plot = (game?.world?.plots ?? []).find((p: any) => p.id === action.plotId);
+      if (!plot) return undefined;
+      const d = distance(player.position, { x: plot.x + 0.5, y: plot.y + 0.5 });
+      if (d <= 1.4) return undefined;
+      return { x: plot.x, y: plot.y };
+    }
+    case 'gather_node': {
+      const node = (game?.world?.nodes ?? []).find((n: any) => n.id === action.nodeId);
+      if (!node) return undefined;
+      const d = distance(player.position, { x: node.x + 0.5, y: node.y + 0.5 });
+      if (d <= 1.4) return undefined;
+      return nodeApproach(node.x, node.y);
+    }
+    case 'fish': {
+      const near =
+        zone?.kind === 'fishing' ||
+        (game?.worldMap?.isNearZoneKind
+          ? game.worldMap.isNearZoneKind('fishing', player.position.x, player.position.y, 2)
+          : false);
+      if (near) return undefined;
+      let best: { x: number; y: number } | undefined;
+      let bestD = Infinity;
+      for (const ap of Object.values(FISHING_APPROACH)) {
+        const d = distance(player.position, { x: ap.x + 0.5, y: ap.y + 0.5 });
+        if (d < bestD) {
+          bestD = d;
+          best = ap;
+        }
+      }
+      return best;
+    }
+    default:
+      return undefined;
+  }
+}

@@ -30,6 +30,10 @@ const KNOWN_TYPES = new Set<string>([
   'collect_water',
   'experiment',
   'talk',
+  'talk_accept',
+  'talk_decline',
+  'post_note',
+  'remove_note',
 ]);
 
 // ---------------------------------------------------------------------------

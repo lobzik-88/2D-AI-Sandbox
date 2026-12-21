@@ -157,6 +157,19 @@ export const agentDoSomething = internalAction({
     ),
     plots: v.optional(v.array(v.object(serializedPlot))),
     nodes: v.optional(v.array(v.object(serializedNode))),
+    conversationInvite: v.optional(v.object({ playerId: v.string(), name: v.optional(v.string()) })),
+    notes: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          authorId: v.string(),
+          authorName: v.string(),
+          text: v.string(),
+          createdAt: v.number(),
+        }),
+      ),
+    ),
+    lastBoardReadAt: v.optional(v.number()),
     notice: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -197,6 +210,15 @@ export const agentDoSomething = internalAction({
       } else {
         // LLM-based decision
         const players = args.players.map((p: any) => new Player(p));
+        let approach;
+        try {
+          if (agent.approach) {
+            const ap = JSON.parse(agent.approach);
+            if (ap && typeof ap.label === 'string' && typeof ap.action === 'string') {
+              approach = { label: ap.label, action: ap.action, x: Number(ap.x), y: Number(ap.y) };
+            }
+          }
+        } catch { /* ignore malformed */ }
         const perception = buildPerception({
           map,
           players,
@@ -207,6 +229,11 @@ export const agentDoSomething = internalAction({
           shops: args.shops ?? [],
           plots: args.plots ?? [],
           nodes: args.nodes ?? [],
+          lastActionError: agent.lastActionError,
+          conversationInvite: args.conversationInvite,
+          notes: args.notes ?? [],
+          lastBoardReadAt: args.lastBoardReadAt ?? 0,
+          approach,
           now,
         });
 
@@ -243,6 +270,27 @@ export const agentDoSomething = internalAction({
         }
         const nextSeen = JSON.stringify([...seen, ...freshItems.map((it) => it.id)].slice(-50));
 
+        // Failure outcome (low weight, deduped); never store record_thought as memory.
+        if (agent.lastActionError) {
+          try {
+            const parsed = JSON.parse(agent.lastActionError);
+            if (parsed && typeof parsed.message === 'string' && parsed.message.trim()) {
+              const act = parsed.action ?? 'action';
+              const base = parsed.message.startsWith(`${act}:`) ? parsed.message : `${act}: ${parsed.message}`;
+              const desc = `🎯 ${base}`.slice(0, 240);
+              if (!existingDescriptions.includes(desc) && !deduped.has(desc)) {
+                deduped.add(desc);
+                await rememberObservation(ctx, {
+                  agentId: agent.id as GameId<'agents'>,
+                  playerId: player.id as GameId<'players'>,
+                  description: desc,
+                  kind: 'outcome',
+                });
+              }
+            }
+          } catch { /* malformed error state */ }
+        }
+
         // Recent observations + conversations -> pickPromptMemories -> prompt
         let recentObs: string[] = [];
         try {
@@ -252,11 +300,12 @@ export const agentDoSomething = internalAction({
           });
           const promptMemories = rawMemories.map((m: any) => ({
             description: m.description,
-            kind: m.data?.kind === 'sighting' || m.data?.kind === 'thought'
+            kind: m.data?.kind === 'sighting' || m.data?.kind === 'thought' || m.data?.kind === 'outcome'
               ? m.data.kind
               : m.data?.type === 'conversation'
                 ? 'conversation'
                 : undefined,
+            importance: m.importance,
             _creationTime: m._creationTime,
           }));
           recentObs = pickPromptMemories(promptMemories, 5, Date.now());
@@ -295,16 +344,6 @@ export const agentDoSomething = internalAction({
             }),
           });
         } catch { /* logging must not break the decision */ }
-        for (const action of valid) {
-          if (action.type === 'record_thought') {
-            await rememberObservation(ctx, {
-              agentId: agent.id as GameId<'agents'>,
-              playerId: player.id as GameId<'players'>,
-              description: action.text,
-              kind: 'thought',
-            });
-          }
-        }
         if (valid.length > 0 || args.notice) {
           await ctx.runMutation(api.aiTown.main.sendInput, {
             worldId: args.worldId,

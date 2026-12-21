@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PixiGame from './PixiGame.tsx';
 
 import { useElementSize } from 'usehooks-ts';
@@ -19,6 +19,8 @@ import TradeWindow from './TradeWindow.tsx';
 import { getPlayerToken } from '../playerToken.ts';
 import { toastOnError } from '../toasts.ts';
 import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
+import { ZONES, findZoneAt } from '../../data/zones.ts';
+import { shopByZone } from '../../convex/aiTown/shop.ts';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -32,6 +34,7 @@ export default function Game() {
   }>();
   const [selectedGroundItem, setSelectedGroundItem] = useState<GroundItem | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
+  const [pendingShopId, setPendingShopId] = useState<string | null>(null);
   const shopOpen = shopId !== null;
   const [boardId, setBoardId] = useState<string | null>(null);
   const boardOpen = boardId !== null;
@@ -59,6 +62,21 @@ export default function Game() {
   const { historicalTime, timeManager } = useHistoricalTime(worldState?.engine);
 
   const scrollViewRef = useRef<HTMLDivElement>(null);
+
+  // Reopen the shop popup when the human arrives at the shop they queued a trade walk to.
+  useEffect(() => {
+    if (!pendingShopId || !game) return;
+    const h = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
+    if (!h) {
+      setPendingShopId(null);
+      return;
+    }
+    const zone = findZoneAt(ZONES, Math.floor(h.position.x), Math.floor(h.position.y));
+    if (zone?.kind === 'shop' && shopByZone(zone.id)?.id === pendingShopId) {
+      setShopId(pendingShopId);
+      setPendingShopId(null);
+    }
+  }, [pendingShopId, game, humanToken]);
 
   const handleShopClick = (id: string) => {
     setShopId(id);
@@ -178,6 +196,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             open={shopOpen}
             shopId={shopId ?? 'shop:0'}
             onClose={() => setShopId(null)}
+            onWalkingToShop={setPendingShopId}
           />
         )}
         {/* Board panel overlay (DOM — must live outside <Stage>, like ShopPopup) */}
