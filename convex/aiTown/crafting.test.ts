@@ -17,6 +17,8 @@ import {
   findRecipeByInputs,
   findRecipesByInputs,
   planExperiment,
+  handToolOk,
+  craftDurationMs,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
@@ -77,6 +79,13 @@ describe('RECIPES', () => {
       if (r.id !== 'fishing_rod_2' && r.id !== 'hoe_2' && r.id !== 'hammer_2' && r.id !== 'stone_knife_2' && r.id !== 'sharpened_stick:full') {
         expect(r.needsHammer).toBe(false);
       }
+    }
+  });
+
+  it('G2 recipes (needsHammer: true) have station=undefined — craft anywhere', () => {
+    const g2Recipes = RECIPES.filter((r) => r.needsHammer === true);
+    for (const r of g2Recipes) {
+      expect(r.station).toBeUndefined();
     }
   });
 });
@@ -191,6 +200,68 @@ describe('craftDuration', () => {
     const r = getRecipe('fishing_rod_1');
     expect(r).toBeDefined();
     if (r) expect(craftDuration(r)).toBe(10);
+  });
+});
+
+describe('handToolOk', () => {
+  const withTool = () => ({ ...getRecipe('hammer_1')!, needsHandTool: ['stone_knife_1', 'stone_knife_2'] });
+
+  it('returns true when recipe has no needsHandTool', () => {
+    const r = getRecipe('hammer_1');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'stone' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_1 in right hand', () => {
+    const r = withTool();
+    expect(handToolOk(r, { rightHand: 'stone_knife_1' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_1 in left hand', () => {
+    const r = withTool();
+    expect(handToolOk(r, { leftHand: 'stone_knife_1' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_2 in right hand', () => {
+    const r = withTool();
+    expect(handToolOk(r, { rightHand: 'stone_knife_2' })).toBe(true);
+  });
+
+  it('returns false when no matching hand tool', () => {
+    const r = withTool();
+    expect(handToolOk(r, { rightHand: 'hammer_1' })).toBe(false);
+  });
+
+  it('returns false for empty equipment', () => {
+    const r = withTool();
+    expect(handToolOk(r, {})).toBe(false);
+  });
+});
+
+describe('craftDurationMs', () => {
+  const hammerNoTime = () => getRecipe('hammer_1')!;
+  const hammerWithTime = (sec: number) => ({ ...getRecipe('hammer_1')!, timeSec: sec });
+
+  it('base time = 10000 for hammer_1 (no timeSec)', () => {
+    expect(craftDurationMs(hammerNoTime(), {})).toBe(10000);
+  });
+
+  it('base time = timeSec * 1000 when set (hammer_1 + timeSec:12 = 12000)', () => {
+    expect(craftDurationMs(hammerWithTime(12), {})).toBe(12000);
+  });
+
+  it('upgrade recipe ×0.75 (upgrade_stone_knife = 10000×0.75 = 7500)', () => {
+    const r = getRecipe('upgrade_stone_knife');
+    if (r) expect(craftDurationMs(r, {})).toBe(7500);
+  });
+
+  it('upgrade + hammer_2 = 7500×0.9 = 6750', () => {
+    const r = getRecipe('upgrade_stone_knife');
+    if (r) expect(craftDurationMs(r, { rightHand: 'hammer_2' })).toBe(6750);
+  });
+
+  it('needsHammer=false ignores hammer in hand (10000)', () => {
+    expect(craftDurationMs(hammerNoTime(), { rightHand: 'hammer_2' })).toBe(10000);
   });
 });
 

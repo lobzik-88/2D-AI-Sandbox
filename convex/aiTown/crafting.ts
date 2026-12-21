@@ -8,6 +8,7 @@ export interface CraftInput { itemType: string; count: number }
 export interface CraftRecipe {
   id: string; output: string; method: 'full' | 'upgrade';
   inputs: CraftInput[]; baseItem?: string; needsHammer: boolean; needsKnife?: boolean;
+  station?: 'workshop' | 'campfire'; needsHandTool?: string[]; timeSec?: number;
 }
 
 export interface PendingCraft { recipeId: string; cellIndex: number; startedAt: number }
@@ -110,7 +111,7 @@ export const RECIPES: CraftRecipe[] = [
   { id: 'stone_knife_1', output: 'stone_knife_1', method: 'full', inputs: [
     { itemType: 'stone', count: 2 },
   ], needsHammer: false },
-  // Full crafts with hammer
+  // Full crafts with hammer (g2 — craft anywhere)
   { id: 'fishing_rod_2', output: 'fishing_rod_2', method: 'full', inputs: [
     { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
   ], needsHammer: true },
@@ -214,6 +215,31 @@ export function craftDuration(recipe: CraftRecipe, hammerGrade?: number): number
     ? 1 - 0.10 * (hammerGrade - 1)
     : 1;
   return BASE_TIME_SEC * upgradeFactor * hammerFactor;
+}
+
+// --- helpers for itemInputs ---
+
+/** True if recipe needs no hand tool, or the player has one in either hand. */
+export function handToolOk(recipe: CraftRecipe, equipment: Equipment): boolean {
+  const tools = recipe.needsHandTool;
+  if (!tools || tools.length === 0) return true;
+  return tools.includes(equipment.leftHand ?? '') || tools.includes(equipment.rightHand ?? '');
+}
+
+/** Duration in ms for a craft, with upgrade and hammer modifiers. */
+export function craftDurationMs(recipe: CraftRecipe, equipment: Equipment): number {
+  const base = (recipe.timeSec ?? BASE_TIME_SEC) * 1000;
+  let duration = base;
+  if (recipe.method === 'upgrade') {
+    duration *= 0.75;
+  }
+  if (recipe.needsHammer) {
+    const grade = hammerGradeInHand(equipment);
+    if (grade != null) {
+      duration *= 1 - 0.10 * (grade - 1);
+    }
+  }
+  return duration;
 }
 
 export function newCapsule(recipe: CraftRecipe, durationSec: number): CapsuleData {
