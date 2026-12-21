@@ -27,7 +27,7 @@ import { activityAvailable } from './agentActions';
 import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
 import { eventJson } from './events';
 import { serializePlan } from './agentPlan';
-import { chatCompletion } from '../util/llm';
+import { chatCompletion, getLLMConfig } from '../util/llm';
 import { pickPromptMemories } from '../agent/memory';
 
 export const agentRememberConversation = internalAction({
@@ -331,7 +331,7 @@ export const agentDoSomething = internalAction({
             kind: 'decision',
             payload: eventJson({
               agentId: agent.id,
-              model: process.env.LLM_MODEL ?? 'unknown',
+              model: getLLMConfig().chat.model,
               promptChars: JSON.stringify(messagesForLlm).length,
               latencyMs,
               rawReply: String(content ?? '').slice(0, 2000),
