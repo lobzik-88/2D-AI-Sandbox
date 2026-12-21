@@ -31,6 +31,7 @@ const ENV_KEYS = [
   'LLM_EMBEDDING_MODEL',
   'LLM_EMBEDDING_API_KEY',
   'LLM_DISABLE_THINKING',
+  'LLM_CHAT_REASONING_EFFORT',
   'LLM_TIMEOUT_MS',
   'DEEPSEEK_API_KEY',
   'OPENAI_API_KEY',
@@ -261,6 +262,7 @@ describe('LLM provider split (chat / embeddings)', () => {
     const chatBody = JSON.parse(chatInit.body);
     expect(chatBody.model).toBe('deepseek-flash');
     expect(chatBody.chat_template_kwargs).toBeUndefined();
+    expect(chatBody.reasoning_effort).toBe('none');
 
     const emb = await fetchEmbeddingBatch(['hello']);
     expect(emb.embeddings).toEqual([[0.1, 0.2]]);

@@ -361,6 +361,12 @@ export async function chatCompletion(
   const config = getLLMConfig();
   const chat = config.chat;
   body.model = body.model ?? chat.model;
+  // DeepSeek V4 по умолчанию тратит max_tokens на reasoning_content и возвращает пустой
+  // content; для коротких NPC-ответов просим reasoning_effort=none (можно переопределить
+  // через LLM_CHAT_REASONING_EFFORT).
+  const reasoningEffort =
+    envValue('LLM_CHAT_REASONING_EFFORT') ??
+    (chat.provider === 'deepseek' ? 'none' : undefined);
   const stopWords = body.stop ? (typeof body.stop === 'string' ? [body.stop] : body.stop) : [];
   if (chat.stopWords) stopWords.push(...chat.stopWords);
   console.log(body);
@@ -382,6 +388,7 @@ export async function chatCompletion(
         ...(chat.provider === 'convex' && body.model === 'openai/gpt-6-luna'
           ? { ...body, reasoning: { effort: 'none' } }
           : body),
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
         // Gemma 4 26B A4B "thinks" by default; for NPC turns we want the answer only.
         // Только локальный/custom-провайдер: облачные API (DeepSeek/OpenAI) не знают
         // chat_template_kwargs и могут отвергнуть неизвестное поле.

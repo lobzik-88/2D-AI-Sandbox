@@ -30,6 +30,7 @@ OpenAI-совместимый endpoint) или наоборот. Старые п
 | `LLM_CHAT_URL` | chat | база без `/v1`; для `deepseek` по умолчанию `https://api.deepseek.com`; если не задан — legacy `LLM_API_URL` (или дефолт провайдера) |
 | `LLM_CHAT_MODEL` | chat | обязательна для override (если не совпадает с legacy-провайдером/URL) |
 | `LLM_CHAT_API_KEY` | chat | иначе `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` / `TOGETHER_API_KEY` / legacy `LLM_API_KEY` при том же URL |
+| `LLM_CHAT_REASONING_EFFORT` | chat | опционально; для `deepseek` по умолчанию `none` (иначе V4 тратит `max_tokens` на `reasoning_content` и `content` пустой) |
 | `LLM_EMBEDDING_PROVIDER` | embeddings | аналогично chat |
 | `LLM_EMBEDDING_URL` | embeddings | база без `/v1`; например `http://127.0.0.1:8083` |
 | `LLM_EMBEDDING_MODEL` | embeddings | например `bge-m3` (dim 1024) |
@@ -38,8 +39,9 @@ OpenAI-совместимый endpoint) или наоборот. Старые п
 Старые `LLM_API_URL`, `LLM_MODEL`, `LLM_EMBEDDING_MODEL`, `LLM_API_KEY` остаются
 legacy-fallbackом. `LLM_DISABLE_THINKING=1` (Gemma и другие локальные reasoning-модели)
 превращается в `chat_template_kwargs.enable_thinking=false` **только** для провайдеров
-`custom`/`local`/`ollama`. Облачным API (`deepseek`, `openai`, `openai-compatible`) это поле
-не отправляется.
+`custom`/`local`/`ollama`. Облачным API (`deepseek`, `openai`, `openai-compatible`) это поле не отправляется. Для `deepseek` по умолчанию отправляется
+`reasoning_effort: "none"` (NPC отвечают коротко; иначе `max_tokens=400` может уйти в
+`reasoning_content` и вернуть пустой `content`); переопределяется `LLM_CHAT_REASONING_EFFORT`.
 
 ## Примеры
 
