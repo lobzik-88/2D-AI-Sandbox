@@ -67,7 +67,26 @@ export function approachForAction(
       if (!plot) return undefined;
       const d = distance(player.position, { x: plot.x + 0.5, y: plot.y + 0.5 });
       if (d <= 1.4) return undefined;
-      return { x: plot.x, y: plot.y };
+      const occupied = (x: number, y: number): boolean => {
+        for (const p of game?.world?.players?.values?.() ?? []) {
+          if (p.id === player.id) continue;
+          if (Math.floor(p.position.x) === x && Math.floor(p.position.y) === y) return true;
+        }
+        return false;
+      };
+      const candidates = [
+        { x: plot.x, y: plot.y },
+        { x: plot.x + 1, y: plot.y },
+        { x: plot.x, y: plot.y + 1 },
+        { x: plot.x + 1, y: plot.y + 1 },
+      ].filter((c) => !occupied(c.x, c.y));
+      if (candidates.length === 0) return { x: plot.x, y: plot.y };
+      candidates.sort(
+        (a, b) =>
+          distance(player.position, { x: a.x + 0.5, y: a.y + 0.5 }) -
+          distance(player.position, { x: b.x + 0.5, y: b.y + 0.5 }),
+      );
+      return candidates[0];
     }
     case 'gather_node': {
       const node = (game?.world?.nodes ?? []).find((n: any) => n.id === action.nodeId);
