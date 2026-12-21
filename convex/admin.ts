@@ -120,6 +120,34 @@ export const grantItems = mutation({
   },
 });
 
+// Local sandbox helper: give gold straight into pockets of the current world.
+// `convex run admin:grantGold '{"target":"npcs","amount":132}'`.
+export const grantGold = mutation({
+  args: {
+    target: v.union(v.literal('npcs'), v.literal('humans')),
+    amount: v.number(),
+    playerId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) {
+      throw new Error('No world');
+    }
+    const world = (await ctx.db.get(ws.worldId)) as any;
+    const players: any[] = world?.players ?? [];
+    const targets = args.playerId
+      ? players.filter((p) => p.id === args.playerId)
+      : players.filter((p) => (args.target === 'humans' ? !!p.human : !p.human));
+    for (const p of targets) {
+      await insertInput(ctx, ws.worldId, 'grantGold', {
+        playerId: p.id,
+        amount: args.amount,
+      });
+    }
+    return `scheduled grantGold(${args.amount}) for ${targets.length} ${args.target}`;
+  },
+});
+
 // Local sandbox helper: refresh the default world's map document from data/gentle.js
 // (bgTiles/objectTiles/animatedSprites/zones) WITHOUT wiping the world. Run `convex dev --once`
 // after editing data/gentle.js, then `convex run admin:refreshMap`; clients pick it up on reload.

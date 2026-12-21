@@ -446,6 +446,26 @@ export const itemInputs = {
     },
   },
 
+  // Admin/test helper: add gold straight into a player's purse (used by admin:grantGold).
+  grantGold: {
+    args: {
+      playerId,
+      amount: v.number(),
+    },
+    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; amount: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      if (!Number.isInteger(args.amount) || args.amount <= 0) {
+        throw new Error('Неверное количество');
+      }
+      player.gold = (player.gold ?? 0) + args.amount;
+      return null;
+    },
+  },
+
   spawnItem: {
     args: {
       itemType: v.string(),
