@@ -1,6 +1,8 @@
 import { objmap } from '../../data/gentle.js';
 import {
+  BOARD_POSITIONS,
   BOARD_POS,
+  nearBoard,
   BOARD_MAX_NOTES,
   NOTE_MAX_WORDS,
   NOTE_TTL_MS,
@@ -22,16 +24,34 @@ function isBlocked(x: number, y: number): boolean {
   return objmap.some((layer) => layer[x][y] !== -1);
 }
 
-describe('BOARD_POS vs map tiles', () => {
-  test('BOARD_POS is within map bounds', () => {
-    expect(BOARD_POS.x).toBeGreaterThanOrEqual(0);
-    expect(BOARD_POS.x).toBeLessThan(mapWidth);
-    expect(BOARD_POS.y).toBeGreaterThanOrEqual(0);
-    expect(BOARD_POS.y).toBeLessThan(mapHeight);
+describe('BOARD_POSITIONS vs map tiles', () => {
+  test('boards are at (8,12) and (43,13); BOARD_POS is the first board', () => {
+    expect(BOARD_POSITIONS.map((b) => [b.x, b.y])).toEqual([[8, 12], [43, 13]]);
+    expect(BOARD_POS).toEqual({ x: 8, y: 12 });
   });
 
-  test('BOARD_POS tile is not blocked (walkable)', () => {
-    expect(isBlocked(BOARD_POS.x, BOARD_POS.y)).toBe(false);
+  test('every board is within map bounds', () => {
+    for (const b of BOARD_POSITIONS) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x).toBeLessThan(mapWidth);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeLessThan(mapHeight);
+    }
+  });
+
+  test('every board has a walkable adjacent approach tile within reach of the board', () => {
+    for (const b of BOARD_POSITIONS) {
+      expect(isBlocked(b.approach.x, b.approach.y)).toBe(false);
+      expect(Math.abs(b.approach.x - b.x) + Math.abs(b.approach.y - b.y)).toBe(1);
+      const approach = { x: b.approach.x + 0.5, y: b.approach.y + 0.5 };
+      expect(nearBoard(approach)).toBe(true);
+    }
+  });
+
+  test('nearBoard: at board centre true, at random far tile false', () => {
+    expect(nearBoard({ x: 8.5, y: 12.5 })).toBe(true);
+    expect(nearBoard({ x: 43.5, y: 13.5 })).toBe(true);
+    expect(nearBoard({ x: 0.5, y: 0.5 })).toBe(false);
   });
 });
 

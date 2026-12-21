@@ -21,11 +21,13 @@ const BTN_CLASS =
 // ------------------------------------------------------------------
 export default function BoardPanel({
   worldId,
+  boardId,
   notes,
   open,
   onClose,
 }: {
   worldId: Id<'worlds'>;
+  boardId: string;
   notes: BoardNote[];
   open: boolean;
   onClose: () => void;
@@ -56,14 +58,14 @@ export default function BoardPanel({
   const handlePost = async () => {
     setError(null);
     await toastOnError(
-      postNote({ worldId, text, token: getPlayerToken() }),
+      postNote({ worldId, text, boardId, token: getPlayerToken() }),
     );
     setText('');
   };
 
   const handleRemove = async (noteId: string) => {
     setError(null);
-    await toastOnError(removeNote({ worldId, noteId, token: getPlayerToken() }));
+    await toastOnError(removeNote({ worldId, noteId, boardId, token: getPlayerToken() }));
   };
 
   const formatTimeAgo = (createdAt: number): string => {
@@ -85,7 +87,7 @@ export default function BoardPanel({
           <div className={PANEL_CLASS}>
             {/* Header */}
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-2xl tracking-wider">📌 Доска объявлений</h2>
+              <h2 className="font-display text-2xl tracking-wider">📌 Объявления</h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
                 onClick={onClose}

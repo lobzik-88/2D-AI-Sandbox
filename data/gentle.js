@@ -317,7 +317,7 @@ export const animatedsprites = [
 { x: 768, y: 320, w: 32, h: 96, layer: 1, sheet: "gentlewaterfall.json", animation: "pixels_large" },
 { x: 800, y: 320, w: 32, h: 96, layer: 1, sheet: "gentlewaterfall.json", animation: "pixels_large" },
 { x: 832, y: 320, w: 32, h: 96, layer: 1, sheet: "gentlewaterfall.json", animation: "pixels_large" },
-{ x: 64, y: 880, w: 208, h: 208, layer: 3, sheet: "windmill.json", animation: "pixels_large" },
+{ x: 64, y: 880, w: 208, h: 208, layer: 3, sheet: "windmill.json", animation: "static" }, // заброшена: анимация остановлена 21.12.2026
 { x: 736, y: 384, w: 32, h: 64, layer: 2, sheet: "gentlesplash.json", animation: "pixels_large" },
 { x: 768, y: 384, w: 32, h: 64, layer: 2, sheet: "gentlesplash.json", animation: "pixels_large" },
 { x: 800, y: 384, w: 32, h: 64, layer: 2, sheet: "gentlesplash.json", animation: "pixels_large" },
@@ -326,18 +326,19 @@ export const animatedsprites = [
 { x: 272, y: 144, w: 128, h: 176, layer: 3, sheet: "weapon_shop.json", animation: "static" },
 
 { x: 1372, y: 168, w: 168, h: 152, layer: 3, sheet: "tavern.json", animation: "static" },
-{ x: 1274, y: 1400, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
-{ x: 1530, y: 1384, w: 140, h: 152, layer: 3, sheet: "cottage_2.json", animation: "static" },
-{ x: 1796, y: 1264, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
-{ x: 890, y: -8, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
-{ x: 506, y: 120, w: 140, h: 136, layer: 3, sheet: "cottage_1.json", animation: "static" },
-{ x: 900, y: 624, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
-{ x: 132, y: 368, w: 120, h: 144, layer: 3, sheet: "cottage.json", animation: "static" },
 { x: 704, y: 192, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
 { x: 896, y: 576, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
 { x: 896, y: 992, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
 { x: 1024, y: 1120, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
 { x: 1152, y: 1120, w: 32, h: 32, layer: 2, sheet: "fish_ripple.json", animation: "ripple" },
+// Plot signposts (top-left tile of each 4x4 land plot): passable sprites, no blockers.
+{ x: 1288, y: 1408, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p1 [40,44]
+{ x: 1544, y: 1408, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p2 [48,44]
+{ x: 1800, y: 1280, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p3 [56,40]
+{ x: 904, y: 0, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p4 [28,0]
+{ x: 520, y: 128, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p5 [16,4]
+{ x: 904, y: 640, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p6 [28,20]
+{ x: 136, y: 384, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p7 [4,12]
 ];
 
 export const mapwidth = bgtiles[0].length;

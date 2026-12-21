@@ -10,7 +10,7 @@ import {
   IDLE_WORLD_TIMEOUT,
   WORLD_HEARTBEAT_INTERVAL,
 } from './constants';
-import { BOARD_POS } from './aiTown/board';
+import { boardDef } from './aiTown/board';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
@@ -317,7 +317,7 @@ export const humanCollectWater = mutation({
 });
 
 export const humanPostNote = mutation({
-  args: { worldId: v.id('worlds'), text: v.string(), token: v.optional(v.string()) },
+  args: { worldId: v.id('worlds'), text: v.string(), boardId: v.optional(v.string()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
@@ -325,10 +325,11 @@ export const humanPostNote = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
+    const board = boardDef(args.boardId);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
-        { kind: 'walk_to', x: BOARD_POS.x, y: BOARD_POS.y },
+        { kind: 'walk_to', x: board.approach.x, y: board.approach.y },
         { kind: 'post_note', text: args.text },
       ],
     });
@@ -336,7 +337,7 @@ export const humanPostNote = mutation({
 });
 
 export const humanRemoveNote = mutation({
-  args: { worldId: v.id('worlds'), noteId: v.string(), token: v.optional(v.string()) },
+  args: { worldId: v.id('worlds'), noteId: v.string(), boardId: v.optional(v.string()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
@@ -344,10 +345,11 @@ export const humanRemoveNote = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
+    const board = boardDef(args.boardId);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
-        { kind: 'walk_to', x: BOARD_POS.x, y: BOARD_POS.y },
+        { kind: 'walk_to', x: board.approach.x, y: board.approach.y },
         { kind: 'remove_note', noteId: args.noteId },
       ],
     });

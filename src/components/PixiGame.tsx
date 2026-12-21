@@ -24,7 +24,8 @@ import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import BoardPanel from './BoardPanel.tsx';
-import { BOARD_POS, NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
+import { BOARD_POSITIONS, NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
+import { PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 
 export const PixiGame = (props: {
   worldId: Id<'worlds'>;
@@ -58,6 +59,8 @@ export const PixiGame = (props: {
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
+  // Set when a click landed on a board: the map must not treat that click as a walk command.
+  const skipMapClickRef = useRef(false);
   const onMapPointerDown = (e: any) => {
     // https://pixijs.download/dev/docs/PIXI.FederatedPointerEvent.html
     dragStart.current = { screenX: e.screenX, screenY: e.screenY };
@@ -93,25 +96,29 @@ export const PixiGame = (props: {
 
   // Board panel state.
   const [boardOpen, setBoardOpen] = useState(false);
+  const [boardId, setBoardId] = useState('board:0');
+  // Hovered plot signpost (world px of the sprite's top-left) — shows a tooltip for the human player.
+  const [signHover, setSignHover] = useState<{ x: number; y: number } | null>(null);
   const activeNotes: BoardNote[] = (
     props.game.world.notes ?? []
   ).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS);
 
-  const handleBoardClick = () => {
+  const handleBoardClick = (id: string) => {
+    setBoardId(id);
     setBoardOpen(true);
   };
 
   const handleBoardPost = async (text: string) => {
     if (!humanPlayerId) return;
     await toastOnError(
-      mPostNote({ worldId: props.worldId, text, token: getPlayerToken() }),
+      mPostNote({ worldId: props.worldId, text, boardId, token: getPlayerToken() }),
     );
   };
 
   const handleBoardRemove = async (noteId: string) => {
     if (!humanPlayerId) return;
     await toastOnError(
-      mRemoveNote({ worldId: props.worldId, noteId, token: getPlayerToken() }),
+      mRemoveNote({ worldId: props.worldId, noteId, boardId, token: getPlayerToken() }),
     );
   };
 
@@ -135,6 +142,11 @@ export const PixiGame = (props: {
   };
   const onMapPointerUp = async (e: any) => {
     closeMenus();
+    if (skipMapClickRef.current) {
+      // Click was consumed by a board (see native canvas listener below).
+      skipMapClickRef.current = false;
+      return;
+    }
     if (dragStart.current) {
       const { screenX, screenY } = dragStart.current;
       dragStart.current = null;
@@ -180,36 +192,65 @@ export const PixiGame = (props: {
     });
   }, [humanPlayerId]);
 
-  // Shop buildings click: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
-  // Each shop def carries a world-px hitRect of its building (weapon_shop / tavern).
+  // Shop & board clicks: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
+  // Shops use SHOP_DEFS[].hitRect; boards are the baked map sprites at BOARD_POSITIONS (one tile each).
   useEffect(() => {
     const view: HTMLCanvasElement | undefined = (pixiApp as any)?.view ?? (pixiApp as any)?.canvas;
     if (!view) return;
-    const handler = (e: PointerEvent) => {
+    const toWorld = (clientX: number, clientY: number): { x: number; y: number } | null => {
       const viewport = viewportRef.current;
-      if (!viewport) return;
+      if (!viewport) return null;
       const rect = view.getBoundingClientRect();
-      const wp = viewport.toWorld(e.clientX - rect.left, e.clientY - rect.top) as { x: number; y: number };
-      for (const d of SHOP_DEFS) {
-        const r = d.hitRect;
-        if (wp.x >= r.x1 && wp.x <= r.x2 && wp.y >= r.y1 && wp.y <= r.y2) {
-          props.onShopClick?.(d.id);
-          return;
-        }
+      return viewport.toWorld(clientX - rect.left, clientY - rect.top) as { x: number; y: number };
+    };
+    const hitShop = (wp: { x: number; y: number }) =>
+      SHOP_DEFS.find(
+        (d) => wp.x >= d.hitRect.x1 && wp.x <= d.hitRect.x2 && wp.y >= d.hitRect.y1 && wp.y <= d.hitRect.y2,
+      );
+    const hitBoard = (wp: { x: number; y: number }) => {
+      const t = props.game.worldMap.tileDim;
+      return BOARD_POSITIONS.find(
+        (b) => wp.x >= b.x * t && wp.x <= (b.x + 1) * t && wp.y >= b.y * t && wp.y <= (b.y + 1) * t,
+      );
+    };
+    // Signpost sprites: 16×32 in the top-left tile of every plot; hover area is a bit wider than the sprite.
+    const hitSign = (wp: { x: number; y: number }) =>
+      props.game.worldMap.animatedSprites.find(
+        (sp) =>
+          sp.sheet === 'signpost.json' &&
+          wp.x >= sp.x - 8 &&
+          wp.x <= sp.x + sp.w + 8 &&
+          wp.y >= sp.y &&
+          wp.y <= sp.y + sp.h + 4,
+      );
+    const handler = (e: PointerEvent) => {
+      skipMapClickRef.current = false;
+      const wp = toWorld(e.clientX, e.clientY);
+      if (!wp) return;
+      const shop = hitShop(wp);
+      if (shop) {
+        props.onShopClick?.(shop.id);
+        return;
+      }
+      const board = hitBoard(wp);
+      if (board) {
+        skipMapClickRef.current = true;
+        handleBoardClick(board.id);
       }
     };
-    // Hover: show the pointer (hand) cursor over shop buildings, like the old PIXI layer did.
-    const hitShop = (e: PointerEvent): boolean => {
-      const viewport = viewportRef.current;
-      if (!viewport) return false;
-      const rect = view.getBoundingClientRect();
-      const wp = viewport.toWorld(e.clientX - rect.left, e.clientY - rect.top) as { x: number; y: number };
-      return SHOP_DEFS.some((d) => wp.x >= d.hitRect.x1 && wp.x <= d.hitRect.x2 && wp.y >= d.hitRect.y1 && wp.y <= d.hitRect.y2);
-    };
     const moveHandler = (e: PointerEvent) => {
-      view.style.cursor = hitShop(e) ? 'pointer' : '';
+      const wp = toWorld(e.clientX, e.clientY);
+      const sign = wp ? hitSign(wp) : undefined;
+      if (sign) {
+        setSignHover((prev) => (prev && prev.x === sign.x && prev.y === sign.y ? prev : { x: sign.x, y: sign.y }));
+        view.style.cursor = 'pointer';
+        return;
+      }
+      setSignHover((prev) => (prev === null ? prev : null));
+      view.style.cursor = wp && (hitShop(wp) || hitBoard(wp)) ? 'pointer' : '';
     };
     const leaveHandler = () => {
+      setSignHover((prev) => (prev === null ? prev : null));
       view.style.cursor = '';
     };
     view.addEventListener('pointerdown', handler);
@@ -221,7 +262,7 @@ export const PixiGame = (props: {
       view.removeEventListener('pointerleave', leaveHandler);
       view.style.cursor = '';
     };
-  }, [pixiApp, props.game.world.objects, props.onShopClick, tileDim]);
+  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim]);
 
   return (
     <>
@@ -262,36 +303,35 @@ export const PixiGame = (props: {
           historicalTime={props.historicalTime}
         />
       ))}
-      {/* Board on the map */}
-      <Container
-        x={BOARD_POS.x * tileDim + tileDim / 2}
-        y={BOARD_POS.y * tileDim + tileDim / 2}
-        interactive={true}
-        cursor="pointer"
-        onpointerdown={(e: any) => {
-          e.stopPropagation();
-          handleBoardClick();
-        }}
-      >
+      {/* Plot signpost tooltip: shown only while the human hovers a signpost sprite (AI players get the hint via landmarks). */}
+      {signHover && (
         <Text
-          text="📌"
-          style={new TextStyle({ fontSize: 24 })}
-          anchor={0.5}
+          text={PLOT_SIGN_TEXT}
+          x={signHover.x + 8}
+          y={signHover.y - 4}
+          anchor={[0.5, 1]}
+          eventMode="none"
+          style={
+            new TextStyle({
+              fontSize: 10,
+              fill: 0xffffff,
+              stroke: 0x1a1205,
+              strokeThickness: 4,
+              align: 'center',
+              fontFamily: 'sans-serif',
+              wordWrap: true,
+              wordWrapWidth: 110,
+            })
+          }
         />
-        <Text
-          text="Доска"
-          style={new TextStyle({ fontSize: 12, fill: 0xffffff, fontFamily: 'sans-serif' })}
-          anchor={0.5}
-          x={0}
-          y={18}
-        />
-      </Container>
+      )}
       {/* Big buildings (map sprites with layer >= 3) — above characters, so walking behind a house is occluded. */}
       <PixiOverheadSprites map={props.game.worldMap} />
     </PixiViewport>
       {/* Board panel overlay */}
       <BoardPanel
         worldId={props.worldId}
+        boardId={boardId}
         notes={activeNotes}
         open={boardOpen}
         onClose={() => setBoardOpen(false)}

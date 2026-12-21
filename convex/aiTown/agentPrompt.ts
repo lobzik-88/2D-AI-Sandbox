@@ -1,4 +1,5 @@
 import type { LLMMessage } from '../util/llm';
+import { PLOT_SIGN_TEXT } from '../../data/plotSigns';
 import type { AgentPerception } from './perception';
 import type { AgentAction } from './agentActions';
 import { parseAgentActions, validateAgentActions } from './agentActions';
@@ -21,6 +22,7 @@ export function buildSystemPrompt(perception: AgentPerception): string {
 
   return `You are a character in a small 2D world. You act only by returning JSON — no prose, no explanations.
 ${recipeHint}
+На участках под дома стоят указатели (landmarks kind plot_sign): «${PLOT_SIGN_TEXT}» — можешь упомянуть это в разговоре.
 
 Shape: {\"actions\": [ ... ]}. At most 4 actions. Only these action types:
 - {\"type\":\"wait\",\"seconds\":1..60}

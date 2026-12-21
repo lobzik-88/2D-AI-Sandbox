@@ -1,4 +1,5 @@
 import { distance } from '../util/geometry';
+import { PLOT_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns';
 import type { WorldMap } from './worldMap';
 import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
@@ -203,14 +204,24 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
-  // Landmarks: all zones are public knowledge
-  const landmarks: AgentPerception['landmarks'] = map.zones.map((z) => ({
-    id: z.id,
-    name: z.name,
-    kind: z.kind,
-    description: z.description,
-    bounds: z.bounds,
+  // Landmarks: all zones are public knowledge + plot signposts (указатели «участок скоро можно будет купить»).
+  const plotSignLandmarks: AgentPerception['landmarks'] = PLOT_SIGNS.map((s) => ({
+    id: `plot_sign_${s.id}`,
+    name: 'Указатель участка под дом',
+    kind: 'plot_sign',
+    description: `Табличка: ${PLOT_SIGN_TEXT}`,
+    bounds: { x: s.x, y: s.y, width: 1, height: 1 },
   }));
+  const landmarks: AgentPerception['landmarks'] = [
+    ...map.zones.map((z) => ({
+      id: z.id,
+      name: z.name,
+      kind: z.kind,
+      description: z.description,
+      bounds: z.bounds,
+    })),
+    ...plotSignLandmarks,
+  ];
 
   // Visible items: within radius, sorted by distance asc
   const visibleItems: PerceptionItem[] = [];

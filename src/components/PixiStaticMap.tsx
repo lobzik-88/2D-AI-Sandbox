@@ -12,6 +12,7 @@ import * as fishRipple from '../../data/animations/fish_ripple.json';
 import * as cottage from '../../data/animations/cottage.json';
 import * as cottage1 from '../../data/animations/cottage_1.json';
 import * as cottage2 from '../../data/animations/cottage_2.json';
+import * as signpost from '../../data/animations/signpost.json';
 
 const animations = {
   'campfire.json': { spritesheet: campfire, url: '/ai-town/assets/spritesheets/campfire.png' },
@@ -32,6 +33,7 @@ const animations = {
   'cottage.json': { spritesheet: cottage, url: '/ai-town/assets/spritesheets/cottage.png' },
   'cottage_1.json': { spritesheet: cottage1, url: '/ai-town/assets/spritesheets/cottage_1.png' },
   'cottage_2.json': { spritesheet: cottage2, url: '/ai-town/assets/spritesheets/cottage_2.png' },
+  'signpost.json': { spritesheet: signpost, url: '/ai-town/assets/spritesheets/signpost.png' },
 };
 
 // Sprites with layer >= OVERHEAD_LAYER (big buildings) are rendered in a separate layer above the

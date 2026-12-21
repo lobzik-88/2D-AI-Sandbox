@@ -1,6 +1,26 @@
 import { objmap, bgtiles } from '../../data/gentle.js';
 
-export const BOARD_POS = { x: 12, y: 10 }; // рядом с лавкой SHOP_STALL (10, 8)
+// Две доски объявлений — это уже нарисованные на карте спрайты (тайлы 844 в bg-слое, objmap-коллайдер 367):
+// (8,12) южнее лавки и (43,13) южнее таверны. Тайл доски непроходим, подходить надо на соседний approach-тайл.
+export interface BoardDef {
+  id: string;
+  x: number;
+  y: number;
+  approach: { x: number; y: number };
+}
+export const BOARD_POSITIONS: BoardDef[] = [
+  { id: 'board:0', x: 8, y: 12, approach: { x: 8, y: 13 } },
+  { id: 'board:1', x: 43, y: 13, approach: { x: 43, y: 14 } },
+];
+// Радиус, в котором игрок может повесить/убрать объявление (от центра тайла доски).
+export const BOARD_REACH = 1.5;
+export function nearBoard(pos: { x: number; y: number }): boolean {
+  return BOARD_POSITIONS.some((b) => Math.hypot(pos.x - (b.x + 0.5), pos.y - (b.y + 0.5)) <= BOARD_REACH);
+}
+export function boardDef(boardId: string | undefined): BoardDef {
+  return BOARD_POSITIONS.find((b) => b.id === boardId) ?? BOARD_POSITIONS[0];
+}
+export const BOARD_POS = { x: BOARD_POSITIONS[0].x, y: BOARD_POSITIONS[0].y }; // legacy alias: первая доска (8,12)
 export const BOARD_MAX_NOTES = 12;
 export const NOTE_MAX_WORDS = 50;
 export const NOTE_TTL_MS = 24 * 60 * 60 * 1000;

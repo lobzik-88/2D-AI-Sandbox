@@ -1340,8 +1340,8 @@ function makeBoardGame(playerPos: { x: number; y: number } = { x: 2, y: 2 }): Mi
 }
 
 describe('postNote', () => {
-  it('adds a note when player is at the board (12.5, 10.5)', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+  it('adds a note when player is at the board (8.5, 12.5)', () => {
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     const player = game.world.players.get('p:1')!;
     const now = 1000000;
     postNote.handler(game, now, { playerId: 'p:1', text: 'Hello board' });
@@ -1358,7 +1358,7 @@ describe('postNote', () => {
   });
 
   it('trims leading/trailing whitespace from text', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     const now = 1000000;
     postNote.handler(game, now, { playerId: 'p:1', text: '  trimmed  ' });
     expect(game.world.notes![0].text).toBe('trimmed');
@@ -1372,26 +1372,26 @@ describe('postNote', () => {
   });
 
   it('throws "Пустая записка" for empty text', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     expect(() => postNote.handler(game, 0, { playerId: 'p:1', text: '' }))
       .toThrow('Пустая записка');
   });
 
   it('throws "Пустая записка" for whitespace-only text', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     expect(() => postNote.handler(game, 0, { playerId: 'p:1', text: '   ' }))
       .toThrow('Пустая записка');
   });
 
   it('throws error for >50 words (51)', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     const text = Array(51).fill('word').join(' ');
     expect(() => postNote.handler(game, 0, { playerId: 'p:1', text }))
       .toThrow();
   });
 
   it('throws "Доска заполнена — негде повесить" when 12 active notes', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     const now = 1000000;
     // Fill with 12 active notes
     for (let i = 0; i < 12; i++) {
@@ -1409,7 +1409,7 @@ describe('postNote', () => {
   });
 
   it('expired notes (createdAt = now - TTL - 1) drop out, allowing a new post', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     const TTL = 86400000;
     const now = 1000000;
     // Add 12 notes, all expired (createdAt = now - TTL - 1)
@@ -1430,7 +1430,7 @@ describe('postNote', () => {
   });
 
   it('logs note_posted event when game.logEvent exists', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 }) as any;
+    const game = makeBoardGame({ x: 8.5, y: 12.5 }) as any;
     const logEvents: Array<{ type: string; data: any }> = [];
     game.logEvent = (type: string, data: any) => logEvents.push({ type, data });
     const now = 1000000;
@@ -1443,7 +1443,7 @@ describe('postNote', () => {
 
 describe('removeNote', () => {
   it('removes a note when player is at the board', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     game.world.notes!.push({
       id: 'note:100:abc',
       authorId: 'p:1',
@@ -1457,7 +1457,7 @@ describe('removeNote', () => {
   });
 
   it('does not throw when removing a non-existent note', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:999:xyz' });
     expect(game.world.notes).toHaveLength(0);
   });
@@ -1469,7 +1469,7 @@ describe('removeNote', () => {
   });
 
   it('removes only the specified note when multiple exist', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const game = makeBoardGame({ x: 8.5, y: 12.5 });
     game.world.notes!.push(
       { id: 'note:100:abc', authorId: 'p:1', authorName: 'TestPlayer', text: 'keep', createdAt: 100 },
       { id: 'note:200:def', authorId: 'p:1', authorName: 'TestPlayer', text: 'remove', createdAt: 200 },
@@ -1482,7 +1482,7 @@ describe('removeNote', () => {
   });
 
   it('logs note_removed event when game.logEvent exists', () => {
-    const game = makeBoardGame({ x: 12.5, y: 10.5 }) as any;
+    const game = makeBoardGame({ x: 8.5, y: 12.5 }) as any;
     const logEvents: Array<{ type: string; data: any }> = [];
     game.logEvent = (type: string, data: any) => logEvents.push({ type, data });
     game.world.notes!.push({

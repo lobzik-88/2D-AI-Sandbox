@@ -11,7 +11,7 @@ import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
 import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
-import { BOARD_POS, BOARD_MAX_NOTES, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
+import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -1195,8 +1195,7 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      const boardDist = distance(player.position, { x: BOARD_POS.x + 0.5, y: BOARD_POS.y + 0.5 });
-      if (boardDist > 1.5) {
+      if (!nearBoard(player.position)) {
         throw new Error('Слишком далеко — доска не здесь');
       }
       const vRes = validateNoteText(args.text);
@@ -1239,8 +1238,7 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      const boardDist = distance(player.position, { x: BOARD_POS.x + 0.5, y: BOARD_POS.y + 0.5 });
-      if (boardDist > 1.5) {
+      if (!nearBoard(player.position)) {
         throw new Error('Слишком далеко — доска не здесь');
       }
       game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);

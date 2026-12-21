@@ -58,6 +58,9 @@
     }
   },
   "animations": {
+    "static": [
+      "pixels_large1.png"
+    ],
     "pixels_large": [
       "pixels_large1.png",
       "pixels_large2.png",
