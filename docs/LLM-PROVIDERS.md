@@ -1,0 +1,99 @@
+# LLM-провайдеры: chat и embeddings раздельно
+
+С 21.12.2026 (план `notes/plans/2d-sandbox-llm-providers-20261221.md`, реализация в
+`convex/util/llm.ts`) чат NPC и эмбеддинги памяти настраиваются **независимо**. Можно оставить
+локальный chat и локальные эмбеддинги, увести только chat в облако (DeepSeek / любой
+OpenAI-совместимый endpoint) или наоборот. Старые переменные и локальный nginx-прокси `:8099`
+продолжают работать без изменений.
+
+## Как выбирается конфигурация
+
+1. **Legacy-база** — прежние переменные: `LLM_API_URL`, `LLM_MODEL`,
+   `LLM_EMBEDDING_MODEL`, `LLM_API_KEY`, `LLM_PROVIDER`, `OPENAI_API_KEY`,
+   `TOGETHER_API_KEY`, `OLLAMA_HOST`/`OLLAMA_MODEL`/`OLLAMA_EMBEDDING_MODEL`.
+   Если ни одна новая переменная не задана, `getLLMConfig()` возвращает ровно ту же
+   конфигурацию, что и раньше (плюс поля `chat` и `embeddings`).
+2. **Chat-override** — любая из `LLM_CHAT_PROVIDER`, `LLM_CHAT_URL`, `LLM_CHAT_MODEL`,
+   `LLM_CHAT_API_KEY` включает отдельный chat-конфиг. Если override нет — chat берётся из legacy-базы.
+3. **Embedding-override** — любая из `LLM_EMBEDDING_PROVIDER`, `LLM_EMBEDDING_URL`,
+   `LLM_EMBEDDING_MODEL`, `LLM_EMBEDDING_API_KEY` включает отдельный embedding-конфиг.
+   Если override нет — embeddings берутся из legacy-базы.
+
+Базовые URL нормализуются: убираются хвостовые `/` и `/v1`, чтобы не получилось
+`/v1/v1/chat/completions`. Код сам добавляет `/v1/chat/completions` и `/v1/embeddings`.
+
+## Переменные
+
+| Переменная | Роль | Примечание |
+|---|---|---|
+| `LLM_CHAT_PROVIDER` | chat | `custom` / `local` (локальный OpenAI-совместимый сервер), `deepseek`, `openai`, `together`, `ollama`, `openai-compatible`; если не задан и задан URL — провайдер угадывается по хосту (`api.deepseek.com` → `deepseek`) |
+| `LLM_CHAT_URL` | chat | база без `/v1`; для `deepseek` по умолчанию `https://api.deepseek.com`; если не задан — legacy `LLM_API_URL` (или дефолт провайдера) |
+| `LLM_CHAT_MODEL` | chat | обязательна для override (если не совпадает с legacy-провайдером/URL) |
+| `LLM_CHAT_API_KEY` | chat | иначе `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` / `TOGETHER_API_KEY` / legacy `LLM_API_KEY` при том же URL |
+| `LLM_EMBEDDING_PROVIDER` | embeddings | аналогично chat |
+| `LLM_EMBEDDING_URL` | embeddings | база без `/v1`; например `http://127.0.0.1:8083` |
+| `LLM_EMBEDDING_MODEL` | embeddings | например `bge-m3` (dim 1024) |
+| `LLM_EMBEDDING_API_KEY` | embeddings | иначе ключ провайдера/legacy при том же URL |
+
+Старые `LLM_API_URL`, `LLM_MODEL`, `LLM_EMBEDDING_MODEL`, `LLM_API_KEY` остаются
+legacy-fallbackом. `LLM_DISABLE_THINKING=1` (Gemma и другие локальные reasoning-модели)
+превращается в `chat_template_kwargs.enable_thinking=false` **только** для провайдеров
+`custom`/`local`/`ollama`. Облачным API (`deepseek`, `openai`, `openai-compatible`) это поле
+не отправляется.
+
+## Примеры
+
+**Текущий локальный режим (ничего не менять):**
+```
+LLM_API_URL=http://host.docker.internal:8099
+LLM_MODEL=gemma-4-26b-a4b
+LLM_EMBEDDING_MODEL=bge-m3
+LLM_DISABLE_THINKING=1
+```
+
+**Chat → DeepSeek, embeddings → локальный bge-m3 через nginx `:8099`:**
+```
+LLM_API_URL=http://host.docker.internal:8099
+LLM_EMBEDDING_MODEL=bge-m3
+LLM_CHAT_PROVIDER=deepseek
+LLM_CHAT_MODEL=deepseek-flash
+LLM_CHAT_API_KEY=<ключ DeepSeek>   # или DEEPSEEK_API_KEY в Convex env
+# LLM_DISABLE_THINKING можно оставить 1 — к deepseek не уйдёт
+```
+В этом примере `embeddings` остаются на `LLM_API_URL` (`:8099` → `:8083`), а chat идёт в
+`https://api.deepseek.com/v1/chat/completions`.
+
+**Оба контура заданы явно (без локального nginx):**
+```
+LLM_CHAT_PROVIDER=deepseek
+LLM_CHAT_URL=https://api.deepseek.com
+LLM_CHAT_MODEL=deepseek-flash
+LLM_CHAT_API_KEY=<ключ>
+LLM_EMBEDDING_PROVIDER=openai-compatible
+LLM_EMBEDDING_URL=http://127.0.0.1:8083
+LLM_EMBEDDING_MODEL=bge-m3
+```
+
+Ключи хранить только в Convex env (`convex env set ...`), не в nginx-конфиге и не в git.
+`llm-proxy.conf` остаётся транспортом локального режима; для облачного chat он не нужен.
+
+## Совместимость и откат
+
+- Дефолт без новых переменных не меняется: существующий мир, nginx `:8099`, bge-m3 и
+  Gemma 4 26B работают как раньше.
+- Старые провайдеры (`LLM_PROVIDER=convex|openai|together|ollama`, legacy custom)
+  сохранены; ошибки `LLM_MODEL is required` / `LLM_EMBEDDING_MODEL is required` сохранены.
+- Откат облачного chat — удалить `LLM_CHAT_*` переменные (и вернуть `LLM_MODEL`, если
+  менялся); embeddings при этом не трогаются.
+- Проверка: `convex/util/llmProviders.test.ts` (11 тестов: legacy-fallback, split, DeepSeek,
+  нормализация URL, ключи, thinking-флаг, реальные URL/тела запросов через mock fetch).
+
+## Ограничения
+
+- Выбор модели на конкретного NPC/мир пока не реализован: один chat-контур на мир;
+  `chatCompletion` уже принимает `model` override — это точка для следующего этапа.
+- `deepseek-flash`/`deepseek-v4-pro` — reasoning-модели: на короткий запрос уходит заметный
+  `reasoning_content`; следите за `max_tokens` решений (сейчас 400) и ценой. `deepseek-chat`
+  отвечает без reasoning.
+- Облачные эмбеддинги возможны только если провайдер даёт вектор dim 1024 (сейчас
+  `EMBEDDING_DIMENSION=1024`); по умолчанию память остаётся на локальном `bge-m3`.

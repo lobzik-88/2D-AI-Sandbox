@@ -34,16 +34,133 @@ export function detectMismatchedLLMProvider() {
   }
 }
 
+export type LLMProvider =
+  | 'convex'
+  | 'openai'
+  | 'together'
+  | 'ollama'
+  | 'custom'
+  | 'deepseek'
+  | 'openai-compatible';
+
+export interface LLMRoleConfig {
+  provider: LLMProvider;
+  url: string; // Normalized base URL without trailing slash or /v1
+  model: string;
+  stopWords: string[];
+  apiKey?: string;
+}
+
 export interface LLMConfig {
-  provider: 'convex' | 'openai' | 'together' | 'ollama' | 'custom';
+  // Legacy flat view (resolved chat role + embedding model); kept for callers/tests.
+  provider: LLMProvider;
   url: string; // Should not have a trailing slash
   chatModel: string;
   embeddingModel: string;
   stopWords: string[];
-  apiKey: string | undefined;
+  apiKey?: string;
+  /** Chat and embeddings are resolved independently: cloud chat + local bge-m3 is valid. */
+  chat: LLMRoleConfig;
+  embeddings: LLMRoleConfig;
 }
 
-export function getLLMConfig(): LLMConfig {
+interface LegacyBaseConfig {
+  provider: LLMProvider;
+  url: string;
+  chatModel?: string;
+  embeddingModel?: string;
+  stopWords: string[];
+  apiKey?: string;
+}
+
+function envValue(name: string): string | undefined {
+  const raw = process.env[name];
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** Убирает хвостовые слэши и /v1, чтобы не получить /v1/v1/chat/completions. */
+export function normalizeBaseUrl(raw: string): string {
+  let url = raw.trim();
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  if (url.endsWith('/v1')) url = url.slice(0, -3);
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  return url;
+}
+
+function parseProvider(raw: string | undefined, envName: string): LLMProvider | undefined {
+  if (!raw) return undefined;
+  switch (raw.trim().toLowerCase()) {
+    case 'local':
+    case 'custom':
+      return 'custom';
+    case 'ollama':
+      return 'ollama';
+    case 'convex':
+      return 'convex';
+    case 'openai':
+      return 'openai';
+    case 'together':
+      return 'together';
+    case 'deepseek':
+      return 'deepseek';
+    case 'openai-compatible':
+    case 'openai_compatible':
+      return 'openai-compatible';
+    default:
+      throw new Error(`Unknown ${envName}: ${raw}`);
+  }
+}
+
+function inferProviderFromUrl(rawUrl: string): LLMProvider {
+  try {
+    const host = new URL(normalizeBaseUrl(rawUrl)).hostname.toLowerCase();
+    if (host === 'api.deepseek.com' || host.endsWith('.deepseek.com')) return 'deepseek';
+    if (host === 'api.openai.com' || host.endsWith('.openai.com')) return 'openai';
+    if (host === 'api.together.xyz' || host.endsWith('.together.xyz')) return 'together';
+  } catch {
+    // URL может быть невалидным/пустым — провайдер всё равно не угадать.
+  }
+  return 'openai-compatible';
+}
+
+function defaultUrlForProvider(provider: LLMProvider): string | undefined {
+  switch (provider) {
+    case 'convex':
+      return 'https://ai-gateway.convex.dev';
+    case 'openai':
+      return 'https://api.openai.com';
+    case 'together':
+      return 'https://api.together.xyz';
+    case 'deepseek':
+      return 'https://api.deepseek.com';
+    case 'ollama':
+      return envValue('OLLAMA_HOST') ?? 'http://127.0.0.1:11434';
+    default:
+      return undefined;
+  }
+}
+
+function providerApiKey(provider: LLMProvider): string | undefined {
+  switch (provider) {
+    case 'deepseek':
+      return envValue('DEEPSEEK_API_KEY');
+    case 'openai':
+      return envValue('OPENAI_API_KEY');
+    case 'together':
+      return envValue('TOGETHER_API_KEY');
+    default:
+      return undefined;
+  }
+}
+
+/** chat_template_kwargs понимает локальный llama-server (Gemma), но не облачные API. */
+export function shouldDisableThinking(provider: LLMProvider): boolean {
+  return provider === 'custom' || provider === 'ollama';
+}
+
+function getLegacyBaseConfig(): LegacyBaseConfig {
   const provider = process.env.LLM_PROVIDER;
   if (provider === 'convex') {
     if (EMBEDDING_DIMENSION !== OPENAI_EMBEDDING_DIMENSION) {
@@ -55,7 +172,6 @@ export function getLLMConfig(): LLMConfig {
       chatModel: process.env.GATEWAY_CHAT_MODEL ?? 'openai/gpt-6-luna',
       embeddingModel: 'openai/text-embedding-ada-002',
       stopWords: [],
-      apiKey: undefined,
     };
   }
   if (provider ? provider === 'openai' : process.env.OPENAI_API_KEY) {
@@ -86,19 +202,13 @@ export function getLLMConfig(): LLMConfig {
     };
   }
   if (process.env.LLM_API_URL) {
-    const apiKey = process.env.LLM_API_KEY;
-    const url = process.env.LLM_API_URL;
-    const chatModel = process.env.LLM_MODEL;
-    if (!chatModel) throw new Error('LLM_MODEL is required');
-    const embeddingModel = process.env.LLM_EMBEDDING_MODEL;
-    if (!embeddingModel) throw new Error('LLM_EMBEDDING_MODEL is required');
     return {
       provider: 'custom',
-      url,
-      chatModel,
-      embeddingModel,
+      url: process.env.LLM_API_URL,
+      chatModel: process.env.LLM_MODEL,
+      embeddingModel: process.env.LLM_EMBEDDING_MODEL,
       stopWords: [],
-      apiKey,
+      apiKey: process.env.LLM_API_KEY,
     };
   }
   // Assume Ollama
@@ -118,11 +228,111 @@ export function getLLMConfig(): LLMConfig {
     chatModel: process.env.OLLAMA_MODEL ?? 'llama3',
     embeddingModel: process.env.OLLAMA_EMBEDDING_MODEL ?? 'mxbai-embed-large',
     stopWords: ['<|eot_id|>'],
-    apiKey: undefined,
   };
 }
 
-async function authHeaders(config: LLMConfig): Promise<Record<string, string>> {
+function resolveChatRole(legacy: LegacyBaseConfig): LLMRoleConfig {
+  const oProvider = envValue('LLM_CHAT_PROVIDER');
+  const oUrl = envValue('LLM_CHAT_URL');
+  const oModel = envValue('LLM_CHAT_MODEL');
+  const oKey = envValue('LLM_CHAT_API_KEY');
+  const hasOverride = Boolean(oProvider || oUrl || oModel || oKey);
+
+  if (!hasOverride) {
+    if (!legacy.chatModel) throw new Error('LLM_MODEL is required');
+    return {
+      provider: legacy.provider,
+      url: normalizeBaseUrl(legacy.url),
+      model: legacy.chatModel,
+      stopWords: legacy.stopWords,
+      apiKey: legacy.apiKey,
+    };
+  }
+
+  const provider =
+    parseProvider(oProvider, 'LLM_CHAT_PROVIDER') ??
+    (oUrl ? inferProviderFromUrl(oUrl) : legacy.provider);
+  const rawUrl = oUrl ?? defaultUrlForProvider(provider) ?? legacy.url;
+  if (!rawUrl) throw new Error('LLM_CHAT_URL is required');
+  const url = normalizeBaseUrl(rawUrl);
+  const sameLegacyUrl = url === normalizeBaseUrl(legacy.url);
+  const model =
+    oModel ??
+    (provider === legacy.provider || sameLegacyUrl ? legacy.chatModel : undefined);
+  if (!model) throw new Error('LLM_CHAT_MODEL is required');
+  const apiKey =
+    oKey ??
+    providerApiKey(provider) ??
+    (provider === legacy.provider || sameLegacyUrl ? legacy.apiKey : undefined);
+  return {
+    provider,
+    url,
+    model,
+    stopWords: provider === legacy.provider ? legacy.stopWords : [],
+    apiKey,
+  };
+}
+
+function resolveEmbeddingRole(legacy: LegacyBaseConfig): LLMRoleConfig {
+  const oProvider = envValue('LLM_EMBEDDING_PROVIDER');
+  const oUrl = envValue('LLM_EMBEDDING_URL');
+  const oModel = envValue('LLM_EMBEDDING_MODEL');
+  const oKey = envValue('LLM_EMBEDDING_API_KEY');
+  const hasOverride = Boolean(oProvider || oUrl || oModel || oKey);
+
+  if (!hasOverride) {
+    if (!legacy.embeddingModel) throw new Error('LLM_EMBEDDING_MODEL is required');
+    return {
+      provider: legacy.provider,
+      url: normalizeBaseUrl(legacy.url),
+      model: legacy.embeddingModel,
+      stopWords: legacy.stopWords,
+      apiKey: legacy.apiKey,
+    };
+  }
+
+  const provider =
+    parseProvider(oProvider, 'LLM_EMBEDDING_PROVIDER') ??
+    (oUrl ? inferProviderFromUrl(oUrl) : legacy.provider);
+  const rawUrl = oUrl ?? defaultUrlForProvider(provider) ?? legacy.url;
+  if (!rawUrl) throw new Error('LLM_EMBEDDING_URL is required');
+  const url = normalizeBaseUrl(rawUrl);
+  const sameLegacyUrl = url === normalizeBaseUrl(legacy.url);
+  const model =
+    oModel ??
+    (provider === legacy.provider || sameLegacyUrl ? legacy.embeddingModel : undefined);
+  if (!model) throw new Error('LLM_EMBEDDING_MODEL is required');
+  const apiKey =
+    oKey ??
+    providerApiKey(provider) ??
+    (provider === legacy.provider || sameLegacyUrl ? legacy.apiKey : undefined);
+  return {
+    provider,
+    url,
+    model,
+    stopWords: provider === legacy.provider ? legacy.stopWords : [],
+    apiKey,
+  };
+}
+
+export function getLLMConfig(): LLMConfig {
+  const legacy = getLegacyBaseConfig();
+  const chat = resolveChatRole(legacy);
+  const embeddings = resolveEmbeddingRole(legacy);
+  return {
+    // Legacy flat fields: chat connection + embedding model name.
+    provider: chat.provider,
+    url: chat.url,
+    chatModel: chat.model,
+    embeddingModel: embeddings.model,
+    stopWords: chat.stopWords,
+    apiKey: chat.apiKey,
+    chat,
+    embeddings,
+  };
+}
+
+async function authHeaders(config: LLMRoleConfig): Promise<Record<string, string>> {
   const key = config.provider === 'convex' ? await getServiceToken('ai-gateway') : config.apiKey;
   return key ? { Authorization: 'Bearer ' + key } : {};
 }
@@ -149,30 +359,33 @@ export async function chatCompletion(
   },
 ) {
   const config = getLLMConfig();
-  body.model = body.model ?? config.chatModel;
+  const chat = config.chat;
+  body.model = body.model ?? chat.model;
   const stopWords = body.stop ? (typeof body.stop === 'string' ? [body.stop] : body.stop) : [];
-  if (config.stopWords) stopWords.push(...config.stopWords);
+  if (chat.stopWords) stopWords.push(...chat.stopWords);
   console.log(body);
   const {
     result: content,
     retries,
     ms,
   } = await retryWithBackoff(async () => {
-    const result = await fetch(config.url + '/v1/chat/completions', {
+    const result = await fetch(chat.url + '/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(await authHeaders(config)),
+        ...(await authHeaders(chat)),
       },
       // A single stuck generation must not freeze the whole town: abort and let the agent fall back.
       signal: AbortSignal.timeout(Number(process.env.LLM_TIMEOUT_MS ?? 45_000)),
 
       body: JSON.stringify({
-        ...(config.provider === 'convex' && body.model === 'openai/gpt-6-luna'
+        ...(chat.provider === 'convex' && body.model === 'openai/gpt-6-luna'
           ? { ...body, reasoning: { effort: 'none' } }
           : body),
         // Gemma 4 26B A4B "thinks" by default; for NPC turns we want the answer only.
-        ...(process.env.LLM_DISABLE_THINKING === '1'
+        // Только локальный/custom-провайдер: облачные API (DeepSeek/OpenAI) не знают
+        // chat_template_kwargs и могут отвергнуть неизвестное поле.
+        ...(process.env.LLM_DISABLE_THINKING === '1' && shouldDisableThinking(chat.provider)
           ? { chat_template_kwargs: { enable_thinking: false } }
           : {}),
       }),
@@ -180,7 +393,7 @@ export async function chatCompletion(
     if (!result.ok) {
       const error = await result.text();
       console.error({ error });
-      if (result.status === 404 && config.provider === 'ollama') {
+      if (result.status === 404 && chat.provider === 'ollama') {
         await tryPullOllama(body.model!, error);
       }
       throw {
@@ -211,7 +424,8 @@ export async function chatCompletion(
 export async function tryPullOllama(model: string, error: string) {
   if (error.includes('try pulling')) {
     console.error('Embedding model not found, pulling from Ollama');
-    const pullResp = await fetch(getLLMConfig().url + '/api/pull', {
+    const embedding = getLLMConfig().embeddings;
+    const pullResp = await fetch(embedding.url + '/api/pull', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -225,7 +439,8 @@ export async function tryPullOllama(model: string, error: string) {
 
 export async function fetchEmbeddingBatch(texts: string[]) {
   const config = getLLMConfig();
-  if (config.provider === 'ollama') {
+  const embeddingsRole = config.embeddings;
+  if (embeddingsRole.provider === 'ollama') {
     return {
       ollama: true as const,
       embeddings: await Promise.all(
@@ -238,15 +453,15 @@ export async function fetchEmbeddingBatch(texts: string[]) {
     retries,
     ms,
   } = await retryWithBackoff(async () => {
-    const result = await fetch(config.url + '/v1/embeddings', {
+    const result = await fetch(embeddingsRole.url + '/v1/embeddings', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(await authHeaders(config)),
+        ...(await authHeaders(embeddingsRole)),
       },
 
       body: JSON.stringify({
-        model: config.embeddingModel,
+        model: embeddingsRole.model,
         input: texts.map((text) => text.replace(/\n/g, ' ')),
       }),
     });
@@ -282,14 +497,14 @@ export async function fetchModeration(content: string) {
   const config = getLLMConfig();
   // The gateway does not expose the OpenAI moderations endpoint.
   const moderationConfig =
-    config.provider === 'convex'
+    config.chat.provider === 'convex'
       ? {
-          ...config,
+          ...config.chat,
           provider: 'openai' as const,
           url: 'https://api.openai.com',
           apiKey: process.env.OPENAI_API_KEY,
         }
-      : config;
+      : config.chat;
   const { result: flagged } = await retryWithBackoff(async () => {
     const result = await fetch(moderationConfig.url + '/v1/moderations', {
       method: 'POST',
@@ -720,18 +935,18 @@ export class ChatCompletionContent {
 }
 
 export async function ollamaFetchEmbedding(text: string) {
-  const config = getLLMConfig();
+  const embeddingsRole = getLLMConfig().embeddings;
   const { result } = await retryWithBackoff(async () => {
-    const resp = await fetch(config.url + '/api/embeddings', {
+    const resp = await fetch(embeddingsRole.url + '/api/embeddings', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ model: config.embeddingModel, prompt: text }),
+      body: JSON.stringify({ model: embeddingsRole.model, prompt: text }),
     });
     if (resp.status === 404) {
       const error = await resp.text();
-      await tryPullOllama(config.embeddingModel, error);
+      await tryPullOllama(embeddingsRole.model, error);
       throw new Error(`Failed to fetch embeddings: ${resp.status}`);
     }
     return (await resp.json()).embedding as number[];

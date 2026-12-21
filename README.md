@@ -51,6 +51,9 @@
    npx convex env set LLM_EMBEDDING_MODEL <модель эмбеддингов>
    npx convex env set LLM_DISABLE_THINKING 1   # для reasoning-моделей (Gemma 4 и т.п.)
    ```
+   Chat и embeddings можно развести по разным провайдерам (например, DeepSeek для чата и
+   локальный bge-m3 для памяти) — см. [docs/LLM-PROVIDERS.md](docs/LLM-PROVIDERS.md);
+   без новых переменных старое поведение сохраняется.
 6. Фронт: `npm run dev:frontend` → http://localhost:5173/ai-town/.
 
 `gpu-window.sh` — обвязка конкретного сервера (llama.cpp в окне GPU-очереди), для локального запуска не нужна.
@@ -64,6 +67,7 @@
 - `docs/WORLD.md` — справочник по миру: карта и координаты, 12 зон, вода и рыбалка, магазины и ассортименты, каменоломня, анимации, правка карты без вайпа.
 - `docs/AI-PLAYABILITY.md` — правило AI-играбельности (правило двух входов).
 - `docs/RESEARCH-LOGGING.md` — журнал событий и выгрузка для разбора симуляций.
+- `docs/LLM-PROVIDERS.md` — настройка chat/embeddings провайдеров (локальные и облачные).
 - `ARCHITECTURE.md` — описание архитектуры AI Town (upstream); полный upstream-README — `docs/UPSTREAM-README.md`.
 
 ## Лицензия
