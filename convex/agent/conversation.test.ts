@@ -33,7 +33,7 @@ describe('talk prompt: one-sentence persona + grounded context', () => {
     gold: 25,
     hunger: 6,
     inventory: [
-      { itemType: 'pie', count: 1 },
+      { itemType: 'apple_pie', count: 1 },
       { itemType: 'stone', count: 5 },
     ],
     activity: { description: 'мечтает', until: NOW + 1000 },
@@ -48,7 +48,7 @@ describe('talk prompt: one-sentence persona + grounded context', () => {
     const ctx = buildConversationContext(player, notes, NOW);
     expect(ctx).toContain('голод 6/9');
     expect(ctx).toContain('золото 25');
-    expect(ctx).toContain('Пирог×1');
+    expect(ctx).toContain('Пирог яблочный×1');
     expect(ctx).toContain('Камень×5');
     expect(ctx).toContain('Занятие: мечтает');
     expect(ctx).toContain('Голоден, хочу есть.');
