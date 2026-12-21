@@ -10,20 +10,26 @@ import type { AgentPerception } from './perception';
 // Helper: build a minimal perception snapshot
 // ---------------------------------------------------------------------------
 
-function makePerception(overrides: Partial<AgentPerception> = {}): AgentPerception {
+function makePerception(
+  overrides: Partial<AgentPerception> & { self?: Partial<AgentPerception['self']> } = {} as any,
+): AgentPerception {
+  const self: AgentPerception['self'] = {
+    id: 'p:1',
+    position: { x: 15, y: 30 },
+    zoneId: 'home',
+    inventory: { bread: 2, apple: 1 },
+    inventoryInfo: [],
+    capsules: [],
+    equipment: [],
+    gold: 10,
+    knownRecipes: [],
+  };
+  if (overrides.self) {
+    Object.assign(self, overrides.self);
+  }
+
   return {
-    self: {
-      id: 'p:1',
-      position: { x: 15, y: 30 },
-      zoneId: 'home',
-      inventory: { bread: 2, apple: 1 },
-      inventoryInfo: [],
-      capsules: [],
-      equipment: [],
-      gold: 10,
-      knownRecipes: [],
-      ...overrides.self,
-    },
+    self,
     map: { width: 60, height: 40, ...overrides.map },
     landmarks: [],
     visionRadius: 12,
