@@ -226,3 +226,22 @@ describe('describeAction', () => {
     }
   });
 });
+
+
+describe('parseStoredPlan — foraging actions survive serialization', () => {
+  it('keeps plant_seed / water_plot / harvest_plot / gather_node (max 4 per plan)', () => {
+    const plan = [
+      { type: 'plant_seed', plotId: 'plot:0' },
+      { type: 'water_plot', plotId: 'plot:1' },
+      { type: 'harvest_plot', plotId: 'plot:2' },
+      { type: 'gather_node', nodeId: 'node:0' },
+    ] as any;
+    const out = parseStoredPlan(JSON.stringify(plan));
+    expect(out.map((a: any) => a.type)).toEqual(['plant_seed', 'water_plot', 'harvest_plot', 'gather_node']);
+  });
+
+  it('keeps fish and collect_water', () => {
+    const out = parseStoredPlan(JSON.stringify([{ type: 'fish' }, { type: 'collect_water' }]));
+    expect(out.map((a: any) => a.type)).toEqual(['fish', 'collect_water']);
+  });
+});

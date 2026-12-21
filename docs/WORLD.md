@@ -300,6 +300,13 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   bounds, ближайший к геометрическому центру зоны (для `water`/`fishing` и указателей отсутствует). В промпте:
   «Land zones in landmarks have an integer center tile: … move exactly to that landmark's center». Живая проверка:
   Боб p:18 дошёл до (14,32) и посадил семена на `plot:0` («Посадил семена пшеницы на грядку plot:0»).
+- **Третий баг «Боб не может посадить»:** `convex/aiTown/agentPlan.ts` → `KNOWN_TYPES` не содержал `plant_seed`,
+  `water_plot`, `harvest_plot` (были только gather_node/fish/collect_water) → `parseStoredPlan` молча выбрасывал эти
+  действия из плана NPC: мысль «Посадил семена…» писалась, `plantSeed` input не вызывался, грядка оставалась пустой,
+  NPC «думал» заново. Добавлены в KNOWN_TYPES, тест `agentPlan.test.ts` (4 действия + fish/collect_water).
+  Живая проверка: `plot:0` получил `plantedAt`, семена у Боба списаны, активность «Готово за 25.01 с — как обычно»;
+  Пит в это же время ломает ветки на (46,36). Наблюдение 08:39/08:42: gemma-4-26b с `-np 2` дважды зависал, watchdog
+  перезапускал (restarts 1086/1087), после 08:43:06 стабильно, ошибок 0.
 - **LLM: 2 слота (`-np 2`).** Профиль `memory_gemma4_26b` в `~/.config/gpu-orchestrator/models.json`:
   `-np 2 -c 32768` → **2 слота по 16384** контекста (`/props` total_slots=2, `/slots` [(0,16384),(1,16384)]); бэкап
   `models.json.bak-20261221-pre-np2`. Контейнер пересоздан через оркестратор: `docker rm -f llama-memory-gemma4-26b` →
