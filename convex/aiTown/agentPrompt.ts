@@ -37,8 +37,8 @@ Actions:
 {"type":"trade_accept","inviteId":"<id from tradeInvites>"} / {"type":"trade_decline","inviteId":"<id from tradeInvites>"}
 {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — qty>0 buy, qty<0 sell (prices and stock in shops)
 {"type":"craft","recipeId":"<id from self.capsules>"} — finish a capsule; hammer in hand if the recipe needs it
-{"type":"plant_seed","plotId":"<id from visible.plots>"} — empty plot, in reach
-{"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot, in reach
+{"type":"plant_seed","plotId":"<id from visible.plots>"} — empty plot, in reach; follow with water_plot
+{"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot, in reach; required for growth
 {"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot, in reach
 {"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node, in reach
 {"type":"fish"} — from a bank ≤2 tiles from a landmark kind fishing
@@ -49,6 +49,7 @@ Actions:
 Rules:
 - Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter); branch trees are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
+- Growing: plant_seed (empty plot) → 25 s work → water_plot on the same plot (WITHOUT watering growth never starts!) → harvest_plot when ripe (~5 min). Put water_plot right after plant_seed in the same plan, or if a visible plot is in stage planted — water_plot it now.
 - myTrades: kind trade = exchange — offer your side with trade_offer, wait for the partner's offer, confirm true only when both sides have something; kind gift — receiver's empty side is fine and confirms itself, giver sets items/gold with trade_offer and confirms true. Copy tradeId/inviteId exactly from the snapshot; if myTrades or tradeInvites is empty, do not use those actions. secondsLeft is the deal time left; at ≤30 agree or cancel. During a trade you are busy and take no other actions.
 - memories — recent observations and talks to consider. notice — an item spotted on the way: pick it up (move there, then pick_up), ignore it, or change course.
 - landmarks kind plot_sign are signposts: plot for sale and the abandoned mill text may be mentioned in conversation.

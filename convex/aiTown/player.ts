@@ -202,7 +202,7 @@ export class Player {
         if (plot && !plot.plantedAt && !plot.readyAt) {
           plot.plantedAt = now;
         }
-        this.activity = { description: durationFeedback(now - w.startedAt, PLANT_MS), emoji: '✅', until: now + 4000 };
+        this.activity = { description: `${durationFeedback(now - w.startedAt, PLANT_MS)} — семена посажены; полей грядку (water_plot), иначе рост не начнётся`, emoji: '✅', until: now + 4000 };
         break;
       }
       case 'water': {
@@ -210,7 +210,7 @@ export class Player {
         if (plot && plot.plantedAt && !plot.readyAt) {
           plot.readyAt = now + GROW_MS;
         }
-        this.activity = { description: durationFeedback(now - w.startedAt, WATER_PLOT_MS), emoji: '✅', until: now + 4000 };
+        this.activity = { description: `${durationFeedback(now - w.startedAt, WATER_PLOT_MS)} — грядка полита; урожай через ~5 мин (harvest_plot)`, emoji: '✅', until: now + 4000 };
         break;
       }
       case 'harvest': {

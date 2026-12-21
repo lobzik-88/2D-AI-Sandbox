@@ -241,6 +241,7 @@ describe('Player completeWork — plant', () => {
     p.tick(game, now);
     expect(p.pendingWork).toBeUndefined();
     expect(plot.plantedAt).toBe(now);
+    expect(p.activity?.description).toContain('water_plot');
   });
 
   it('ignores already-planted plot', () => {
@@ -269,6 +270,7 @@ describe('Player completeWork — water', () => {
     p.tick(game, now);
     expect(p.pendingWork).toBeUndefined();
     expect(plot.readyAt).toBe(now + GROW_MS);
+    expect(p.activity?.description).toContain('harvest_plot');
   });
 
   it('ignores already-ready plot', () => {
