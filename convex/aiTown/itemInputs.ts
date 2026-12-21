@@ -1200,6 +1200,41 @@ export const itemInputs = {
     },
   },
 
+  readNote: {
+    args: {
+      playerId,
+      noteId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; noteId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player: any = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      if (!nearBoard(player.position)) {
+        throw new Error('Слишком далеко от доски объявлений');
+      }
+      const notes: BoardNote[] = activeNotes((game.world as any).notes ?? [], now);
+      const note = notes.find((n) => n.id === args.noteId);
+      if (!note) {
+        throw new Error('Записка не найдена или уже истекла');
+      }
+      const excerpt = note.text.length > 80 ? note.text.slice(0, 80) + '…' : note.text;
+      player.activity = {
+        description: `читает записку (${note.authorName}): ${excerpt}`,
+        emoji: '📖',
+        until: now + 4000,
+      };
+      if ((game as any).logEvent) {
+        (game as any).logEvent(now, player.id, 'note_read', {
+          noteId: note.id,
+          authorId: note.authorId,
+        });
+      }
+      return null;
+    },
+  },
+
   eat: {
     args: {
       playerId,

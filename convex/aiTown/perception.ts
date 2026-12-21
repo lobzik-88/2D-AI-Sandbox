@@ -126,11 +126,12 @@ export interface AgentPerception {
     approach: { x: number; y: number };
     distance: number;
     inReach: boolean;
+    newCount: number;
     notes: {
       id: string;
       authorId: string;
       authorName: string;
-      text: string;
+      text?: string;
       createdAt: number;
       isNew: boolean;
     }[];
@@ -493,21 +494,25 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const active = activeNotes(params.notes ?? [], tNow);
   const boards: NonNullable<AgentPerception['boards']> = BOARD_POSITIONS.map((b) => {
     const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
+    const inReach = d <= BOARD_REACH;
+    const mapped = active.map((n) => ({
+      id: n.id,
+      authorId: n.authorId,
+      authorName: n.authorName,
+      // Полный текст виден только у доски — подход к доске настоящий (read_note).
+      ...(inReach ? { text: n.text } : {}),
+      createdAt: n.createdAt,
+      isNew: n.createdAt > lastRead,
+    }));
     return {
       id: b.id,
       x: b.x,
       y: b.y,
       approach: b.approach,
       distance: Math.round(d * 100) / 100,
-      inReach: d <= BOARD_REACH,
-      notes: active.map((n) => ({
-        id: n.id,
-        authorId: n.authorId,
-        authorName: n.authorName,
-        text: n.text,
-        createdAt: n.createdAt,
-        isNew: n.createdAt > lastRead,
-      })),
+      inReach,
+      newCount: mapped.filter((n) => n.isNew).length,
+      notes: mapped,
     };
   });
 

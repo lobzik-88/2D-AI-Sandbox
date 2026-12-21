@@ -98,6 +98,7 @@ export type AgentAction =
   | { type: 'talk_decline' }
   | { type: 'post_note'; text: string }
   | { type: 'remove_note'; noteId: string }
+  | { type: 'read_note'; noteId: string }
   | { type: 'eat'; itemType: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
@@ -129,6 +130,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'talk_decline',
   'post_note',
   'remove_note',
+  'read_note',
   'eat',
 ]);
 
@@ -407,6 +409,14 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'remove_note', noteId } };
     }
 
+    case 'read_note': {
+      const noteId = obj.noteId;
+      if (typeof noteId !== 'string' || noteId.length === 0) {
+        return { ok: false, error: 'read_note.noteId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'read_note', noteId } };
+    }
+
     case 'eat': {
       const itemType = obj.itemType;
       if (typeof itemType !== 'string' || itemType.length === 0) {
@@ -668,6 +678,14 @@ export function validateAgentAction(
       const note = notes.find((n) => n.id === action.noteId);
       if (!note) return 'remove_note: unknown noteId';
       if (note.authorId !== perception.self.id) return 'remove_note: можно убирать только свои записки';
+      return undefined;
+    }
+
+    case 'read_note': {
+      const notes = (perception.boards ?? []).flatMap((b) => b.notes);
+      if (!notes.some((n) => n.id === action.noteId)) {
+        return 'read_note: unknown noteId';
+      }
       return undefined;
     }
 

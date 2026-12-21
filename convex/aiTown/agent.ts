@@ -89,7 +89,8 @@ function approachLabelFor(action: AgentAction): string {
     case 'gather_node': return 'узел';
     case 'fish': return 'рыбное место';
     case 'post_note':
-    case 'remove_note': return 'доска объявлений';
+    case 'remove_note':
+    case 'read_note': return 'доска объявлений';
     default: return action.type;
   }
 }
@@ -314,7 +315,6 @@ export class Agent {
           this.lastAlertedItemId = it.id;
           this.approach = undefined;
           this.startOperation(game, now, 'agentDoSomething', { ...decisionArgs(), notice });
-          if (nearBoard(player.position)) this.lastBoardReadAt = now;
           return;
         }
       }
@@ -401,8 +401,11 @@ export class Agent {
           if (!this.plan) this.planUrgent = false;
           return;
         }
-        // Board actions: walk to the nearest board approach first.
-        if ((action.type === 'post_note' || action.type === 'remove_note') && !nearBoard(player.position)) {
+        // Board actions: walk to the nearest board approach first (writing, removing, reading).
+        if (
+          (action.type === 'post_note' || action.type === 'remove_note' || action.type === 'read_note') &&
+          !nearBoard(player.position)
+        ) {
           const b = nearestBoard(player.position);
           try { movePlayer(game, now, player, { x: b.approach.x, y: b.approach.y }); } catch { /* ignore */ }
           if (player.pathfinding) {
@@ -560,11 +563,18 @@ export class Agent {
           case 'remove_note':
             try { game.handleInput(now, 'removeNote', { playerId: player.id, noteId: action.noteId }); } catch { /* ignore */ }
             break;
+          case 'read_note':
+            try { game.handleInput(now, 'readNote', { playerId: player.id, noteId: action.noteId }); } catch { /* ignore */ }
+            break;
           case 'eat':
             try { game.handleInput(now, 'eat', { playerId: player.id, itemType: action.itemType }); } catch { /* нет еды/занят */ }
             break;
         } } finally {
           (game as any).handleInput = origHandleInput;
+        }
+        // Прочитанной считается только записка, реально прочитанная у доски (read_note выполнен).
+        if (action.type === 'read_note' && lastInputOk) {
+          this.lastBoardReadAt = now;
         }
         if (lastInputError) {
           const msg = lastInputError.startsWith(`${action.type}:`)
@@ -613,9 +623,6 @@ export class Agent {
     );
     if ((!conversation || invitedNow) && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
       this.startOperation(game, now, 'agentDoSomething', decisionArgs());
-      if (nearBoard(player.position)) {
-        this.lastBoardReadAt = now;
-      }
       return;
     }
     // Conversation invites are answered by the agent itself (talk_accept / talk_decline in its plan);

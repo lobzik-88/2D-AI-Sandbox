@@ -245,5 +245,25 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
     expect(r.boards![0].notes.find((n) => n.id === 'n:new')!.authorId).toBe('p:3');
     expect(r.conversationInvite).toEqual({ playerId: 'p:2', name: 'Боб' });
     expect(r.self.approach).toEqual({ label: 'грядка', action: 'water_plot', x: 14, y: 32 });
+
+    // Вдали текст записки скрыт, но метаданные и newCount видны — подход к доске настоящий.
+    const far = makePlayer('p:9', 2, 2);
+    const rf = buildPerception({
+      map,
+      players: [far],
+      items: [],
+      selfId: 'p:9',
+      now: 100_000,
+      lastBoardReadAt: 50_000,
+      notes: [
+        { id: 'n:old', authorId: 'p:2', authorName: 'Боб', text: 'Old', createdAt: 10_000 },
+        { id: 'n:new', authorId: 'p:3', authorName: 'Стелла', text: 'New', createdAt: 70_000 },
+      ],
+    });
+    expect(rf.boards![0].inReach).toBe(false);
+    expect(rf.boards![0].newCount).toBe(1);
+    expect(rf.boards![0].notes.find((n) => n.id === 'n:new')!.text).toBeUndefined();
+    expect(r.boards![0].notes.find((n) => n.id === 'n:new')!.text).toBe('New');
+    expect(r.boards![0].newCount).toBe(1);
   });
 });

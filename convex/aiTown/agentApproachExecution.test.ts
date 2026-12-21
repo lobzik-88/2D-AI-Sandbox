@@ -120,7 +120,7 @@ describe('Agent auto-approach execution (R2D-17c)', () => {
 });
 
 describe('Board actions execution (R2D-22c)', () => {
-  it('decision near board updates lastBoardReadAt after capturing snapshot args', () => {
+  it('decision near board does NOT mark notes read — only real read_note does', () => {
     const game = new FakeGame();
     const player = addPlayer(game, 8, 13);
     game.world.notes = [{ id: 'n:1', authorId: 'p:2', authorName: 'Боб', text: 'Совет', createdAt: 500 }];
@@ -130,8 +130,31 @@ describe('Board actions execution (R2D-22c)', () => {
     expect(game.ops[0].name).toBe('agentDoSomething');
     expect(game.ops[0].args.notes).toHaveLength(1);
     expect(game.ops[0].args.lastBoardReadAt).toBe(0);
-    expect(agent.lastBoardReadAt).toBe(1000);
+    expect(agent.lastBoardReadAt).toBeUndefined();
     expect(player).toBeDefined();
+  });
+
+  it('read_note: walks to nearest board, then executes readNote on arrival and marks lastBoardReadAt', () => {
+    const game = new FakeGame();
+    const player = addPlayer(game);
+    game.world.notes = [{ id: 'n:1', authorId: 'p:2', authorName: 'Боб', text: 'Совет', createdAt: 500 }];
+    const agent = new Agent({
+      id: 'a:7' as any,
+      playerId: 'p:1',
+      plan: JSON.stringify([{ type: 'read_note', noteId: 'n:1' }]),
+    } as any);
+    agent.tick(game as any, 1000);
+    expect(player.pathfinding?.destination).toEqual({ x: 8, y: 13 });
+    expect(game.inputs).toHaveLength(0);
+    expect(agent.lastBoardReadAt).toBeUndefined();
+    expect(JSON.parse(agent.approach!).label).toBe('доска объявлений');
+    expect(JSON.parse(agent.approach!).action).toBe('read_note');
+
+    arrive(player, 8, 13);
+    agent.tick(game as any, 2000);
+    expect(game.inputs).toEqual([{ name: 'readNote', args: { playerId: 'p:1', noteId: 'n:1' } }]);
+    expect(agent.lastBoardReadAt).toBe(2000);
+    expect(agent.approach).toBeUndefined();
   });
 
   it('walks to nearest board approach, then posts note on arrival', () => {
