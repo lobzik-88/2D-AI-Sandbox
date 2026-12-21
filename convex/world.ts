@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
-import { getRecipe, planExperiment } from './aiTown/crafting';
+import { getRecipe, planExperiment, canStartCraft } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
 import {
   DEFAULT_NAME,
@@ -605,6 +605,12 @@ export const humanExperiment = mutation({
     const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any);
     if (!plan.ok) {
       throw new ConvexError(plan.message);
+    }
+    // Re-check requirements (tool grade, base item, inventory space) so the UI shows the
+    // message instead of a silent engine-side no-op.
+    const r = canStartCraft(((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, plan.recipe);
+    if (!r.ok) {
+      throw new ConvexError(r.error);
     }
 
     return await insertInput(ctx, args.worldId, 'experiment', {

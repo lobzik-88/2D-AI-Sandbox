@@ -896,31 +896,44 @@ export const itemInputs = {
       // Deterministic (21.12.2026, владелец): a correct recipe with satisfied requirements ALWAYS
       // succeeds — no random chance. "Wrong" attempts are rejected earlier with a hint/error and
       // never consume materials.
-      let inv = player.inventory;
-      for (const input of recipe.inputs) {
-        inv = removeItemsFromInventory(inv, input.itemType, input.count).inventory;
-      }
-      if (recipe.method === 'upgrade' && recipe.baseItem) {
-        inv = removeItemsFromInventory(inv, recipe.baseItem, 1).inventory;
+      // Start the same timed-craft-capsule flow as the normal `craft` handler so the item is not
+      // produced instantly and is subject to the same cooldown / movement lock.
+      const r = canStartCraft(player.inventory, player.equipment, recipe);
+      if (!r.ok) {
+        // Absolute blocker (no room) — throw so the caller sees the error;
+        // recoverable issues (tool grade too low) show as a hint.
+        if (r.error.includes('Нет места')) {
+          throw new Error(r.error);
+        }
+        player.activity = {
+          description: r.error,
+          emoji: '💡',
+          until: now + 6000,
+        };
+        (game as any).logEvent?.(now, player.id, 'experiment_hint', {
+          items: args.items,
+          hint: r.error,
+        });
+        return null;
       }
 
-      // Give output
-      const addResult = addItemsToInventory(inv, recipe.output, 1);
-      if (addResult.added < 1) {
+      const placed = placeCapsule(consumeCraftInputs(player.inventory, recipe), newCapsule(recipe, r.durationSec));
+      if (placed.cellIndex < 0) {
         throw new Error('Нет места в инвентаре');
       }
-
-      player.inventory = addResult.inventory;
+      player.inventory = placed.inventory;
+      player.pendingCraft = { recipeId: recipe.id, cellIndex: placed.cellIndex, startedAt: now };
       player.knownRecipes = Array.from(new Set([...(player.knownRecipes ?? []), recipe.id]));
       player.activity = {
-        description: `Получилось! ${(getItemType(recipe.output)?.name ?? recipe.output)} — рецепт открыт`,
-        emoji: '✨',
-        until: now + 5000,
+        description: `Крафтит: ${(getItemType(recipe.output)?.name ?? recipe.output)}`,
+        emoji: '🛠️',
+        until: now + Math.round(r.durationSec * 1000),
       };
 
       (game as any).logEvent?.(now, player.id, 'experiment_success', {
         recipeId: recipe.id,
         items: args.items,
+        durationMs: Math.round(r.durationSec * 1000),
       });
 
       return null;
