@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation } from 'convex/react';
+import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { GameId } from '../../convex/aiTown/ids';
@@ -597,6 +598,9 @@ export default function InventoryPanel({
           <div className="flex items-center gap-2 mb-2">
             <span className="font-display text-base">Эксперимент</span>
           </div>
+          <p className="text-[11px] text-brown-300 mb-2">
+            Материалы берутся из инвентаря. Инструмент (нож, молоток) должен быть в руке — экипируйте его перед попыткой.
+          </p>
 
           {experimentItems.length === 0 && (
             <p className="text-xs text-brown-300 mb-2">Нет предметов для экспериментов.</p>
@@ -678,7 +682,13 @@ export default function InventoryPanel({
                 setExperimentQty({});
                 setExperimentError(null);
               } catch (err) {
-                setExperimentError(err instanceof Error ? err.message : 'Не удалось');
+                const msg =
+                  err instanceof ConvexError
+                    ? String(err.data)
+                    : err instanceof Error
+                      ? err.message
+                      : 'Не удалось';
+                setExperimentError(msg);
               }
             }}
           >

@@ -5,7 +5,7 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, EXPERIMENT_CHANCE } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, EXPERIMENT_CHANCE } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -871,25 +871,38 @@ export const itemInputs = {
         }
       }
 
-      const recipe = findRecipeByInputs(args.items);
-      if (!recipe) {
-        throw new Error('Из этого ничего не выходит');
-      }
-
-      // Check inventory has required materials
-      for (const input of recipe.inputs) {
-        if (totalItemCount(player.inventory, input.itemType) < input.count) {
-          throw new Error('Не хватает материалов');
+      // Match inputs to a recipe and check its requirements (hand tool / upgrade base item / materials).
+      // If the recipe is right but e.g. the knife is not in hand, don't roll or consume anything —
+      // leave a hint in the character's activity so both the human UI (via humanExperiment precheck) and
+      // AI agents (next perception self.activity) see what to do.
+      const plan = planExperiment(args.items, player.inventory, player.equipment);
+      if (!plan.ok) {
+        if (plan.kind === 'hint') {
+          player.activity = {
+            description: plan.message,
+            emoji: '💡',
+            until: now + 6000,
+          };
+          (game as any).logEvent?.(now, player.id, 'experiment_hint', {
+            items: args.items,
+            hint: plan.message,
+          });
+          return null;
         }
+        throw new Error(plan.message);
       }
+      const recipe = plan.recipe;
 
       const ok = Math.random() < (EXPERIMENT_CHANCE[recipe.method] ?? 0.5);
 
       if (ok) {
-        // Consume materials
+        // Consume materials (and the base item when experimenting an upgrade recipe)
         let inv = player.inventory;
         for (const input of recipe.inputs) {
           inv = removeItemsFromInventory(inv, input.itemType, input.count).inventory;
+        }
+        if (recipe.method === 'upgrade' && recipe.baseItem) {
+          inv = removeItemsFromInventory(inv, recipe.baseItem, 1).inventory;
         }
 
         // Give output

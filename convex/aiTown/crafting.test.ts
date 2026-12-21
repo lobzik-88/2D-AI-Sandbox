@@ -15,6 +15,8 @@ import {
   preferUpgradeRecipe,
   findCapsuleCellByOutput,
   findRecipeByInputs,
+  findRecipesByInputs,
+  planExperiment,
   EXPERIMENT_CHANCE,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
@@ -685,5 +687,77 @@ describe('EXPERIMENT_CHANCE', () => {
   it('upgrade is a number between 0 and 1', () => {
     expect(EXPERIMENT_CHANCE.upgrade).toBeGreaterThanOrEqual(0);
     expect(EXPERIMENT_CHANCE.upgrade).toBeLessThanOrEqual(1);
+  });
+});
+
+
+describe('planExperiment — requirements & hints', () => {
+  const fill = (cells: any[]): Inventory => [...cells, ...Array(INVENTORY_SIZE - cells.length).fill(null)];
+
+  it('1 stick without a knife in hand -> hint about the knife, no recipe', () => {
+    const res = planExperiment([{ itemType: 'stick', count: 1 }], fill([{ itemType: 'stick', count: 1 }]), {});
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('hint');
+      expect(res.message).toContain('нож');
+      expect(res.message).toContain('руку');
+    }
+  });
+
+  it('1 stick with stone_knife_1 in hand -> sharpened_stick:full is executable', () => {
+    const res = planExperiment(
+      [{ itemType: 'stick', count: 1 }],
+      fill([{ itemType: 'stick', count: 1 }]),
+      { leftHand: 'stone_knife_1' },
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.recipe.id).toBe('sharpened_stick:full');
+  });
+
+  it('1 stone without hammer -> hint about the hammer (upgrade_fishing_rod matched by inputs)', () => {
+    const res = planExperiment([{ itemType: 'stone', count: 1 }], fill([{ itemType: 'stone', count: 1 }]), {});
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('hint');
+      expect(res.message).toContain('молоток');
+    }
+  });
+
+  it('1 stone with hammer but no fishing_rod_1 -> hint about the base item in inventory', () => {
+    const res = planExperiment(
+      [{ itemType: 'stone', count: 1 }],
+      fill([{ itemType: 'stone', count: 1 }]),
+      { rightHand: 'hammer_1' },
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('hint');
+      expect(res.message).toContain('инвентар');
+    }
+  });
+
+  it('1 stone with hammer and fishing_rod_1 -> upgrade_fishing_rod executable', () => {
+    const res = planExperiment(
+      [{ itemType: 'stone', count: 1 }],
+      fill([{ itemType: 'stone', count: 1 }, { itemType: 'fishing_rod_1', count: 1 }]),
+      { rightHand: 'hammer_1' },
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.recipe.id).toBe('upgrade_fishing_rod');
+  });
+
+  it('unknown combination -> no_recipe «Из этого ничего не выходит»', () => {
+    const res = planExperiment([{ itemType: 'gem', count: 1 }], fill([{ itemType: 'gem', count: 1 }]), {});
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('no_recipe');
+      expect(res.message).toBe('Из этого ничего не выходит');
+    }
+  });
+
+  it('findRecipesByInputs returns all matches; {stone:1} matches upgrade_fishing_rod and upgrade_hoe', () => {
+    expect(findRecipesByInputs([{ itemType: 'stone', count: 1 }]).map((r) => r.id)).toEqual(['upgrade_fishing_rod', 'upgrade_hoe']);
+    expect(findRecipesByInputs([{ itemType: 'stick', count: 1 }]).map((r) => r.id)).toEqual(['sharpened_stick:full']);
+    expect(findRecipesByInputs([{ itemType: 'gem', count: 1 }])).toEqual([]);
   });
 });

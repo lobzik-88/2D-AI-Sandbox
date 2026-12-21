@@ -29,16 +29,73 @@ function normalizeItems(raw: { itemType: string; count: number }[]): Array<{ ite
     .map(([itemType, count]) => ({ itemType, count }));
 }
 
-/** Match *items* against RECIPES as multisets; return first match or undefined. */
-export function findRecipeByInputs(items: { itemType: string; count: number }[]): CraftRecipe | undefined {
+/** Match *items* against RECIPES as multisets; return ALL matching recipes in RECIPES order. */
+export function findRecipesByInputs(items: { itemType: string; count: number }[]): CraftRecipe[] {
   const norm = normalizeItems(items);
   const key = norm.map(i => `${i.itemType}:${i.count}`).join(',');
-  for (const recipe of RECIPES) {
-    if (normalizeItems(recipe.inputs).map(i => `${i.itemType}:${i.count}`).join(',') === key) {
-      return recipe;
-    }
+  return RECIPES.filter(
+    (recipe) => normalizeItems(recipe.inputs).map(i => `${i.itemType}:${i.count}`).join(',') === key,
+  );
+}
+
+/** Match *items* against RECIPES as multisets; return first match or undefined. */
+export function findRecipeByInputs(items: { itemType: string; count: number }[]): CraftRecipe | undefined {
+  return findRecipesByInputs(items)[0];
+}
+
+/**
+ * Hint for an experiment whose input set matched a recipe but whose requirements are not met:
+ * the tool must be in the character's hand (equipped), the upgrade base item must be in the inventory.
+ * Returns null when the recipe is executable. Materials are NOT consumed for a blocked attempt.
+ */
+export function experimentBlockingHint(
+  recipe: CraftRecipe, inv: Inventory, equipment: Equipment,
+): string | null {
+  if (recipe.needsKnife && !knifeInHand(equipment)) {
+    return 'Возьмите в руку нож и попробуйте снова';
   }
-  return undefined;
+  if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
+    return 'Возьмите в руку молоток и попробуйте снова';
+  }
+  if (recipe.method === 'upgrade' && recipe.baseItem != null && totalItemCount(inv, recipe.baseItem) < 1) {
+    const nm = getItemType(recipe.baseItem)?.name ?? recipe.baseItem;
+    return `Нужно для улучшения: ${nm} (в инвентаре)`;
+  }
+  return null;
+}
+
+export type ExperimentPlan =
+  | { ok: true; recipe: CraftRecipe }
+  | { ok: false; kind: 'no_recipe' | 'hint' | 'materials'; message: string };
+
+/**
+ * Resolve what an experiment attempt means for this player:
+ *  - pick a matching recipe whose requirements (hand tool / base item) are satisfied;
+ *  - if every matching recipe is blocked by a requirement, return a hint (materials untouched);
+ *  - "no_recipe" only when the input multiset matches nothing in RECIPES.
+ */
+export function planExperiment(
+  items: { itemType: string; count: number }[], inv: Inventory, equipment: Equipment,
+): ExperimentPlan {
+  const matches = findRecipesByInputs(items);
+  if (matches.length === 0) {
+    return { ok: false, kind: 'no_recipe', message: 'Из этого ничего не выходит' };
+  }
+  let firstHint: string | null = null;
+  for (const recipe of matches) {
+    const hint = experimentBlockingHint(recipe, inv, equipment);
+    if (hint != null) {
+      if (firstHint == null) firstHint = hint;
+      continue;
+    }
+    for (const input of recipe.inputs) {
+      if (totalItemCount(inv, input.itemType) < input.count) {
+        return { ok: false, kind: 'materials', message: 'Не хватает материалов' };
+      }
+    }
+    return { ok: true, recipe };
+  }
+  return { ok: false, kind: 'hint', message: firstHint ?? 'Возьмите в руку нож или молоток и попробуйте снова' };
 }
 
 export const RECIPES: CraftRecipe[] = [

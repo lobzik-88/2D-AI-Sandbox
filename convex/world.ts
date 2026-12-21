@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
-import { getRecipe } from './aiTown/crafting';
+import { getRecipe, planExperiment } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
 import {
   DEFAULT_NAME,
@@ -596,6 +596,16 @@ export const humanExperiment = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
+
+    // Synchronous precheck so the panel can show the exact hint/error message immediately
+    // (engine-side handler errors never reach the UI). The engine handler repeats the same check.
+    if (!args.items || args.items.length === 0 || args.items.some((it) => !Number.isInteger(it.count) || it.count <= 0)) {
+      throw new ConvexError('Некорректные материалы');
+    }
+    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any);
+    if (!plan.ok) {
+      throw new ConvexError(plan.message);
+    }
 
     return await insertInput(ctx, args.worldId, 'experiment', {
       playerId: human.id,
