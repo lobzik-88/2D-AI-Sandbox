@@ -5,6 +5,7 @@ import { Player } from './player';
 import { inputHandler } from './inputHandler';
 
 import { TYPING_TIMEOUT, CONVERSATION_DISTANCE, PLAYER_CONVERSATION_COOLDOWN } from '../constants';
+import { conversationCooldownMsForName } from '../../data/characters';
 import { distance, normalize, vector } from '../util/geometry';
 import { Point } from '../util/types';
 import { Game } from './game';
@@ -144,6 +145,18 @@ export class Conversation {
       const reason = `Вы недавно разговаривали — подождите пару минут`;
       console.log(reason);
       return { error: reason };
+    }
+    // Personal cooldown: each NPC has their own cooldown (R2D-11).
+    for (const participant of [player, invitee]) {
+      const agent = [...game.world.agents.values()].find((a) => a.playerId === participant.id);
+      if (!agent) continue; // no agent → human, no personal cooldown
+      const name = game.playerDescriptions.get(participant.id)?.name;
+      const cooldown = conversationCooldownMsForName(name);
+      if (agent.lastConversation !== undefined && now < agent.lastConversation + cooldown) {
+        const reason = `${name ?? participant.id} не расположен(а) к разговору — попробуйте позже`;
+        console.log(reason);
+        return { error: reason };
+      }
     }
     const conversationId = game.allocId('conversations');
     console.log(`Creating conversation ${conversationId}`);
