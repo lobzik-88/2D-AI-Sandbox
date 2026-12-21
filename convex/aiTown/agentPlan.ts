@@ -22,6 +22,11 @@ const KNOWN_TYPES = new Set<string>([
   'trade_decline',
   'shop',
   'craft',
+  'gather_node',
+  'fish',
+  'collect_water',
+  'experiment',
+  'talk',
 ]);
 
 // ---------------------------------------------------------------------------

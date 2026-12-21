@@ -979,4 +979,80 @@ describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_
   it('validate: collect_water → always ok (no perception check)', () => {
     expect(validateAgentAction({ type: 'collect_water' }, makePerception())).toBeUndefined();
   });
+
+  // ---- talk action tests --------------------------------------------------
+
+  it('parse: talk with playerId ok', () => {
+    const raw = JSON.stringify([{ type: 'talk', playerId: 'p:3' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'talk', playerId: 'p:3' }]);
+  });
+
+  it('parse: talk with empty playerId → error', () => {
+    const raw = JSON.stringify([{ type: 'talk', playerId: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('parse: talk without playerId → error', () => {
+    const raw = JSON.stringify([{ type: 'talk' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('validate: talk to self → rejected', () => {
+    const p = makePerception({
+      self: {
+        id: 'p:1', position: { x: 15, y: 30 }, inventory: {}, gold: 0, knownRecipes: [],
+        inventoryInfo: [], capsules: [], equipment: [],
+      },
+    });
+    const reason = validateAgentAction({ type: 'talk', playerId: 'p:1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain("can't invite yourself");
+  });
+
+  it('validate: talk to invisible target → rejected', () => {
+    const p = makePerception({
+      visible: { items: [], agents: [], plots: [], nodes: [] },
+    });
+    const reason = validateAgentAction({ type: 'talk', playerId: 'p:99' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('not visible');
+  });
+
+  it('validate: talk while in a trade → rejected', () => {
+    const p = makePerception({
+      self: { id: 'p:1', position: { x: 15, y: 30 }, inventory: {}, gold: 0, knownRecipes: [], inventoryInfo: [], capsules: [], equipment: [] },
+      visible: {
+        items: [],
+        agents: [{ id: 'p:3', name: 'Bob', position: { x: 16, y: 30 }, distance: 1 }],
+        plots: [],
+        nodes: [],
+      },
+      myTrades: [{ id: 't:1' } as any],
+    });
+    const reason = validateAgentAction({ type: 'talk', playerId: 'p:3' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('in a deal');
+  });
+
+  it('validate: talk to visible agent → ok', () => {
+    const p = makePerception({
+      self: {
+        id: 'p:1', position: { x: 15, y: 30 }, inventory: {}, gold: 0, knownRecipes: [],
+        inventoryInfo: [], capsules: [], equipment: [],
+      },
+      visible: {
+        items: [],
+        agents: [{ id: 'p:3', name: 'Bob', position: { x: 16, y: 30 }, distance: 1 }],
+        plots: [],
+        nodes: [],
+      },
+    });
+    expect(validateAgentAction({ type: 'talk', playerId: 'p:3' }, p)).toBeUndefined();
+  });
 });
