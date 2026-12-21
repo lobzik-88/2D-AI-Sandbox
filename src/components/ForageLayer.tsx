@@ -208,11 +208,15 @@ export function ForageLayer({
                   const bw = 20;
                   const bx = d.spriteX - bw / 2;
                   const by = d.spriteY - 22;
+                  // PIXI 7.2 API (beginFill/drawRect/endFill/lineStyle); .rect().fill() is Pixi v8 and throws here.
                   g.clear();
-                  g.rect(bx, by, bw, BAR_HEIGHT).fill(0x333333);
-                  const fill = pbarFill(d.action);
-                  g.rect(bx, by, bw * d.progress!.ratio, BAR_HEIGHT).fill(fill);
-                  g.rect(bx, by, bw, BAR_HEIGHT).stroke({ color: 0xffffff, width: 1 });
+                  g.lineStyle(1, 0xffffff, 1);
+                  g.beginFill(0x333333, 1);
+                  g.drawRect(bx, by, bw, BAR_HEIGHT);
+                  g.endFill();
+                  g.beginFill(pbarFill(d.action), 1);
+                  g.drawRect(bx, by, bw * d.progress!.ratio, BAR_HEIGHT);
+                  g.endFill();
                 }}
               />
               <Text
