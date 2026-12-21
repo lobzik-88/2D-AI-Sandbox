@@ -60,7 +60,6 @@ function shopLot(itemType: string): ShopLot {
 function tavernSells(): ShopLot[] {
   const lots: ShopLot[] = [];
   if (hasItem('apple_pie')) lots.push(shopLot('apple_pie'));
-  else if (hasItem('pie')) lots.push(shopLot('pie'));
   if (hasItem('fish_pie')) lots.push(shopLot('fish_pie'));
   if (hasItem('flour')) lots.push(shopLot('flour'));
   lots.push(shopLot('apple'), shopLot('fish'), shopLot('bread'));
@@ -70,7 +69,6 @@ function tavernSells(): ShopLot[] {
 function tavernStock(): Record<string, number> {
   const s: Record<string, number> = {};
   if (hasItem('apple_pie')) s.apple_pie = 10;
-  else if (hasItem('pie')) s.pie = 10;
   if (hasItem('fish_pie')) s.fish_pie = 10;
   if (hasItem('flour')) s.flour = 10;
   s.apple = 10;
@@ -79,7 +77,7 @@ function tavernStock(): Record<string, number> {
   return s;
 }
 
-const TAVERN_FOODS = ['apple_pie', 'fish_pie', 'flour', 'apple', 'fish', 'bread', 'pie'].filter(hasItem);
+const TAVERN_FOODS = ['apple_pie', 'fish_pie', 'flour', 'apple', 'fish', 'bread'].filter(hasItem);
 
 // Owner spec 20.12.2026 (prices updated evening: ×10 scale, shop sells at +10% of item price):
 //  - Лавка (weapon_shop): sells sticks/rope/stone/wheat_seeds; buys those + tools + capsules + clothes + gems.

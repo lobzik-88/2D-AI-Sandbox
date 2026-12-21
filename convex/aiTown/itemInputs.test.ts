@@ -708,14 +708,14 @@ describe('dropItem — capsule', () => {
     const game = makeGame();
     const player = game.world.players.get('p:1')!;
     player.inventory[0] = makeCapsuleCell('bread');
-    player.inventory[1] = makeCapsuleCell('pie');
+    player.inventory[1] = makeCapsuleCell('apple_pie');
     dropItem.handler(game, 0, { playerId: 'p:1', itemType: CAPSULE_ITEM_TYPE });
     dropItem.handler(game, 0, { playerId: 'p:1', itemType: CAPSULE_ITEM_TYPE });
     expect(player.inventory[0]).toBeNull();
     expect(player.inventory[1]).toBeNull();
     expect(game.world.items).toHaveLength(2);
     const recipes = game.world.items.map((i) => (i as any).capsule?.recipeId).sort();
-    expect(recipes).toEqual(['bread', 'pie']);
+    expect(recipes).toEqual(['apple_pie', 'bread']);
   });
 
   it('throws "Нет места, чтобы выбросить предмет" when all tiles full', () => {
@@ -768,7 +768,7 @@ describe('pickUpItem — capsule', () => {
     for (let i = 0; i < INVENTORY_SIZE; i++) {
       fillCell(player, i, 'bread', 10);
     }
-    game.world.items.push(makeCapsuleItem('pie'));
+    game.world.items.push(makeCapsuleItem('apple_pie'));
     expect(() => pickUpItem.handler(game, 0, { playerId: 'p:1', itemId: 'i:1' }))
       .toThrow('Инвентарь полон');
     // Inventory unchanged

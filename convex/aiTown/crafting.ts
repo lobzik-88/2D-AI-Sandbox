@@ -131,6 +131,13 @@ export const RECIPES: CraftRecipe[] = [
   { id: 'flour', output: 'flour', method: 'full', inputs: [
     { itemType: 'wheat_seeds', count: 3 },
   ], needsHammer: false, needsHandTool: ['stone', 'hammer_1', 'hammer_2'], timeSec: 10 },
+  // Full crafts — campfire pies
+  { id: 'apple_pie', output: 'apple_pie', method: 'full', inputs: [
+    { itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'apple', count: 1 },
+  ], needsHammer: false, station: 'campfire', timeSec: 45 },
+  { id: 'fish_pie', output: 'fish_pie', method: 'full', inputs: [
+    { itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'fish', count: 1 },
+  ], needsHammer: false, station: 'campfire', timeSec: 45 },
   // Upgrades
   { id: 'upgrade_fishing_rod', output: 'fishing_rod_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },

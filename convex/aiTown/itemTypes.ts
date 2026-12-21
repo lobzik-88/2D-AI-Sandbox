@@ -41,7 +41,8 @@ export function stackLimitFor(itemType: ItemType | undefined): number {
 export const ITEM_TYPES: ItemType[] = [
   { id: 'bread', name: 'Хлеб', kind: 'food', emoji: '🍞', description: 'Свежий ломоть хлеба', value: 30, hungerRestore: 3 },
   { id: 'apple', name: 'Яблоко', kind: 'food', emoji: '🍎', description: 'Красное наливное яблоко', value: 20, hungerRestore: 2 },
-  { id: 'pie', name: 'Пирог', kind: 'food', emoji: '🥧', description: 'Тёплый домашний пирог', value: 60, hungerRestore: 4 },
+  { id: 'apple_pie', name: 'Пирог яблочный', kind: 'food', emoji: '🥧', description: 'Тёплый яблочный пирог', value: 60, hungerRestore: 4 },
+  { id: 'fish_pie', name: 'Пирог рыбный', kind: 'food', emoji: '🥧', description: 'Сытный рыбный пирог', value: 60, hungerRestore: 4 },
   { id: 'fish', name: 'Рыба', kind: 'food', emoji: '🐟', description: 'Свежепойманная рыба', value: 40, hungerRestore: 1 },
   { id: 'wheat_seeds', name: 'Семена пшеницы', kind: 'material', emoji: '🌾', description: 'Мешочек семян пшеницы', value: 20, hungerRestore: 0 },
   { id: 'flour', name: 'Мука', kind: 'food', emoji: '🥣', description: 'Молотая мука из семян пшеницы', value: 70, hungerRestore: 1 },
