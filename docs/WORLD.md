@@ -197,8 +197,14 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - Подход: соседние проходимые тайлы `approach` — (8,13) и (43,14); `humanPostNote`/`humanRemoveNote`
   (convex/world.ts) принимают `boardId` и ставят `walk_to` на approach выбранной доски.
 - Взаимодействие: `nearBoard(pos)` — расстояние ≤ `BOARD_REACH = 1.5` от центра тайла доски; проверяется
-  в `postNote`/`removeNote` (convex/aiTown/itemInputs.ts) и на клиенте перед открытием панели (иначе тост
-  «Слишком далеко — подойди к доске»). Доска общая: `world.notes`, ≤12 записок, ≤50 слов, TTL 24 ч.
+  в `postNote`/`removeNote`/`readNote` (convex/aiTown/itemInputs.ts) и на клиенте перед открытием панели
+  (иначе тост «Слишком далеко — подойди к доске»). Доска общая: `world.notes`, ≤12 записок, ≤50 слов, TTL 24 ч.
+- **AI-чтение (das-119, 21.12.2026):** в снимке `boards[].notes` метаданные (`id/authorName/createdAt/
+  isNew`) видны всегда, а **текст записки (`text`) только при `inReach=true`**; `newCount` — число
+  непрочитанных. Словарь агента: `read_note {noteId}` (идёт к ближайшей доске, `nearBoard`, activity
+  «читает записку…», событие `note_read`, сбрасывает `isNew` через `lastBoardReadAt`), `post_note` и
+  `remove_note` (только свои). `lastBoardReadAt` обновляется только успешным `read_note`, не решением
+  рядом с доской. Промпт запрещает выдумывать другие действия для доски.
 - События: `logEvent(now, player.id, 'note_posted'|'note_removed', {noteId})` — сигнатура `(t, actor, kind, payload)`;
   если передать меньше аргументов, `saveWorld` падает на валидации события и движок встаёт (было 21.12, исправлено).
 - Закрытие панели: Esc; клик по фону закрывает по `click` с защитой от первого клика 250 мс и не проваливается в карту.
