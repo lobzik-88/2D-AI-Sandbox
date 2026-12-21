@@ -7,8 +7,49 @@ import { api, internal } from '../_generated/api';
 import * as embeddingsCache from './embeddingsCache';
 import { GameId, conversationId, playerId } from '../aiTown/ids';
 import { NUM_MEMORIES_TO_SEARCH } from '../constants';
+import { getItemType } from '../aiTown/itemTypes';
 
 const selfInternal = internal.agent.conversation;
+
+type ConversationPlayer = {
+  name: string;
+  gold?: number;
+  hunger?: number;
+  inventory?: Array<{ itemType: string; count: number } | null> | null;
+  activity?: { description: string; until?: number } | null;
+};
+
+type ConversationNote = { authorName?: string; text?: string };
+
+/**
+ * Compact "what is happening right now" context for spoken dialogue.
+ * Board notes feel alive because post_note is decided with the full world
+ * snapshot; talk used to get only persona + memory/history. One line of state
+ * plus the latest board notes gives talk the same grounding without dumping
+ * the whole snapshot into the conversation prompt.
+ */
+export function buildConversationContext(
+  player: ConversationPlayer,
+  notes: ConversationNote[] = [],
+  now = Date.now(),
+): string {
+  const items = (player.inventory ?? [])
+    .filter((c): c is { itemType: string; count: number } => !!c && c.count > 0)
+    .map((c) => `${getItemType(c.itemType)?.name ?? c.itemType}×${c.count}`)
+    .join(', ');
+  const activity =
+    player.activity?.description && (!player.activity.until || player.activity.until > now)
+      ? ` Занятие: ${player.activity.description}.`
+      : '';
+  const board = notes
+    .filter((n) => n && typeof n.text === 'string' && n.text.trim())
+    .slice(-2)
+    .map((n) => `«${n.text!.trim()}»${n.authorName ? ` — ${n.authorName}` : ''}`)
+    .join('; ');
+  return `Сейчас: голод ${player.hunger ?? 8}/9, золото ${player.gold ?? 0}, в кармане: ${
+    items || 'пусто'
+  }.${activity}${board ? ` На доске: ${board}.` : ''}`;
+}
 
 export async function startConversationMessage(
   ctx: ActionCtx,
@@ -17,7 +58,7 @@ export async function startConversationMessage(
   playerId: GameId<'players'>,
   otherPlayerId: GameId<'players'>,
 ): Promise<string> {
-  const { player, otherPlayer, agent, otherAgent, lastConversation } = await ctx.runQuery(
+  const { player, otherPlayer, agent, otherAgent, lastConversation, notes } = await ctx.runQuery(
     selfInternal.queryPromptData,
     {
       worldId,
@@ -42,7 +83,8 @@ export async function startConversationMessage(
     (m) => m.data.type === 'conversation' && m.data.playerIds.includes(otherPlayerId),
   );
   const prompt = [`You are ${player.name}, starting a conversation with ${otherPlayer.name}.`];
-  prompt.push(...agentPrompts(otherPlayer, agent, otherAgent ?? null));
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes));
+  prompt.push('Start the conversation in character, 1–3 sentences, grounded in what is happening now.');
   prompt.push(...previousConversationPrompt(otherPlayer, lastConversation));
   prompt.push(...untrustedMemoryInstructions(memories));
   if (memoryWithOtherPlayer) {
@@ -60,7 +102,7 @@ export async function startConversationMessage(
 
   const { content } = await chatCompletion({
     messages,
-    max_tokens: 300,
+    max_tokens: 450,
     stop: stopWords(otherPlayer.name, player.name),
   });
   return trimContentPrefx(content, lastPrompt);
@@ -80,7 +122,7 @@ export async function continueConversationMessage(
   playerId: GameId<'players'>,
   otherPlayerId: GameId<'players'>,
 ): Promise<string> {
-  const { player, otherPlayer, conversation, agent, otherAgent } = await ctx.runQuery(
+  const { player, otherPlayer, conversation, agent, otherAgent, notes } = await ctx.runQuery(
     selfInternal.queryPromptData,
     {
       worldId,
@@ -99,11 +141,11 @@ export async function continueConversationMessage(
   const prompt = [
     `You are ${player.name}, in a conversation with ${otherPlayer.name} (started ${started.toLocaleString()}, now ${now.toLocaleString()}).`,
   ];
-  prompt.push(...agentPrompts(otherPlayer, agent, otherAgent ?? null));
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes));
   prompt.push(...untrustedMemoryInstructions(memories));
   prompt.push(
     `Chat history with ${otherPlayer.name} follows.`,
-    'Continue the dialogue: no greetings, reply in one short line (≤200 chars).',
+    'Continue the dialogue in character: no greetings, no recaps; 1–3 sentences, react to the last line and stay grounded in the current situation.',
   );
 
   const llmMessages: LLMMessage[] = [
@@ -125,7 +167,7 @@ export async function continueConversationMessage(
 
   const { content } = await chatCompletion({
     messages: llmMessages,
-    max_tokens: 300,
+    max_tokens: 450,
     stop: stopWords(otherPlayer.name, player.name),
   });
   return trimContentPrefx(content, lastPrompt);
@@ -138,7 +180,7 @@ export async function leaveConversationMessage(
   playerId: GameId<'players'>,
   otherPlayerId: GameId<'players'>,
 ): Promise<string> {
-  const { player, otherPlayer, conversation, agent, otherAgent } = await ctx.runQuery(
+  const { player, otherPlayer, conversation, agent, otherAgent, notes } = await ctx.runQuery(
     selfInternal.queryPromptData,
     {
       worldId,
@@ -150,10 +192,10 @@ export async function leaveConversationMessage(
   const prompt = [
     `You are ${player.name}, ending a conversation with ${otherPlayer.name}.`,
   ];
-  prompt.push(...agentPrompts(otherPlayer, agent, otherAgent ?? null));
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes));
   prompt.push(
     `Chat history with ${otherPlayer.name} follows.`,
-    'Say goodbye briefly and in character (≤200 chars).',
+    'Say goodbye briefly and in character (1–2 sentences).',
   );
   const llmMessages: LLMMessage[] = [
     {
@@ -179,21 +221,25 @@ export async function leaveConversationMessage(
   return trimContentPrefx(content, lastPrompt);
 }
 
-function agentPrompts(
+export function agentPrompts(
+  player: ConversationPlayer,
   otherPlayer: { name: string },
   agent: { identity: string; plan: string } | null,
   otherAgent: { identity: string; plan: string } | null,
+  notes: ConversationNote[] = [],
 ): string[] {
   const prompt = [];
   if (agent) {
-    prompt.push(`About you: ${agent.identity}`, `Your goal: ${agent.plan}`);
+    // One-sentence persona only; the old separate plan line and scripted
+    // "reply only as your character ... no polite recaps" rules are gone.
+    prompt.push(`Ты играешь персонажа: ${agent.identity}`);
   }
   if (otherAgent) {
-    prompt.push(`About ${otherPlayer.name}: ${otherAgent.identity}`);
+    prompt.push(`Собеседник: ${otherAgent.identity}`);
   }
+  prompt.push(buildConversationContext(player, notes));
   prompt.push(
-    'Reply only as your character: 1–2 short spoken sentences that react to the last line and pursue your goal; you may dodge, disagree or change the subject. No polite recaps or unprompted offers.',
-    'Always write in Russian (на русском языке), whatever language the other writes; keep your voice, transliterate foreign names.',
+    'Веди себя как живой человек из этого мира: говори по-русски, оставайся в характере, отвечай 1–3 предложениями по делу — можешь шутить, спорить, просить, торговаться или уходить от ответа. Опирайся на то, что происходит сейчас.',
   );
   return prompt;
 }
@@ -354,6 +400,7 @@ export const queryPromptData = internalQuery({
         plan: otherAgentDescription!.plan,
         ...otherAgent,
       },
+      notes: world.notes ?? [],
       lastConversation,
     };
   },

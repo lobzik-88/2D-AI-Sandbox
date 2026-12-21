@@ -1,4 +1,4 @@
-import { relatedMemoriesMessages } from './conversation';
+import { relatedMemoriesMessages, buildConversationContext, agentPrompts } from './conversation';
 
 describe('relatedMemoriesMessages', () => {
   test('keeps recalled memory out of the privileged system role', () => {
@@ -23,5 +23,55 @@ describe('relatedMemoriesMessages', () => {
 
   test('omits the data message when no memories were recalled', () => {
     expect(relatedMemoriesMessages([])).toEqual([]);
+  });
+});
+
+describe('talk prompt: one-sentence persona + grounded context', () => {
+  const NOW = 1_000_000;
+  const player = {
+    name: 'Пит',
+    gold: 25,
+    hunger: 6,
+    inventory: [
+      { itemType: 'pie', count: 1 },
+      { itemType: 'stone', count: 5 },
+    ],
+    activity: { description: 'мечтает', until: NOW + 1000 },
+  };
+  const notes = [
+    { authorName: 'Гриша', text: 'Кто знает, как делать молоток?' },
+    { authorName: 'Стелла', text: 'Голоден, хочу есть.' },
+    { authorName: 'Пит', text: 'У меня есть пирог и яблоки.' },
+  ];
+
+  test('context includes needs, gold, inventory, activity and the latest two notes', () => {
+    const ctx = buildConversationContext(player, notes, NOW);
+    expect(ctx).toContain('голод 6/9');
+    expect(ctx).toContain('золото 25');
+    expect(ctx).toContain('Пирог×1');
+    expect(ctx).toContain('Камень×5');
+    expect(ctx).toContain('Занятие: мечтает');
+    expect(ctx).toContain('Голоден, хочу есть.');
+    expect(ctx).toContain('У меня есть пирог и яблоки.');
+    expect(ctx).not.toContain('Кто знает, как делать молоток?');
+    const expired = buildConversationContext(player, [], NOW + 5000);
+    expect(expired).not.toContain('Занятие');
+  });
+
+  test('persona is one sentence and the old goal/one-line script are gone', () => {
+    const prompt = agentPrompts(
+      player,
+      { name: 'Стелла' },
+      { identity: 'Пит — глубоко верующий, во всём видит волю Бога и хочет обратить всех в свою веру.', plan: 'СТАРАЯ ЦЕЛЬ' },
+      { identity: 'Стелла — обаятельная и лживая, ищет выгоду.', plan: 'ЕЩЁ ЦЕЛЬ' },
+      notes,
+    ).join('\n');
+    expect(prompt).toContain('Пит — глубоко верующий');
+    expect(prompt).toContain('Стелла — обаятельная и лживая');
+    expect(prompt).not.toContain('СТАРАЯ ЦЕЛЬ');
+    expect(prompt).not.toContain('ЕЩЁ ЦЕЛЬ');
+    expect(prompt).not.toContain('Your goal');
+    expect(prompt).not.toContain('one short line');
+    expect(prompt).toContain('1–3 предложениями');
   });
 });
