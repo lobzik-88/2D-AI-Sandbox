@@ -31,7 +31,8 @@ export type AgentAction =
   | { type: 'gather_node'; nodeId: string }
   | { type: 'fish' }
   | { type: 'collect_water' }
-  | { type: 'experiment'; items: { itemType: string; count: number }[] };
+  | { type: 'experiment'; items: { itemType: string; count: number }[] }
+  | { type: 'talk'; playerId: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -57,6 +58,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'fish',
   'collect_water',
   'experiment',
+  'talk',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -341,6 +343,14 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         ok: true,
         action: { type: 'experiment', items: items as { itemType: string; count: number }[] },
       };
+    }
+
+    case 'talk': {
+      const pid = obj.playerId;
+      if (typeof pid !== 'string' || pid.length === 0) {
+        return { ok: false, error: 'talk.playerId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'talk', playerId: pid } };
     }
 
     case 'trade_confirm': {
@@ -670,6 +680,20 @@ export function validateAgentAction(
         if (have < it.count) {
           return 'not enough materials';
         }
+      }
+      return undefined;
+    }
+
+    case 'talk': {
+      if (action.playerId === perception.self.id) {
+        return "can't invite yourself";
+      }
+      const visibleIds = new Set(perception.visible.agents.map((a) => a.id));
+      if (!visibleIds.has(action.playerId)) {
+        return `talk: player "${action.playerId}" is not visible`;
+      }
+      if (perception.myTrades.length > 0) {
+        return 'talk: you are in a deal — finish trading first';
       }
       return undefined;
     }
