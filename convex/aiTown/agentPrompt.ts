@@ -5,6 +5,22 @@ import type { AgentAction } from './agentActions';
 import { parseAgentActions, validateAgentActions } from './agentActions';
 import { ACTIVITIES } from '../constants';
 import { activityAvailable } from './agentActions';
+import { HUNGER_START } from '../constants';
+
+/** Подсказки по голоду для промпта: напоминание на 6/5, штраф ниже 5, обморок на 0. */
+export function needsHints(needs?: { hunger?: { value: number } }): string[] {
+  const h = Math.max(0, Math.min(9, needs?.hunger?.value ?? HUNGER_START));
+  if (h === 6) return ['Ты начинаешь чувствовать голод (6/9).'];
+  if (h === 5) return ['Голод подбирается (5/9) — пора подумать о еде: ниже 5 начнёшь терять скорость.'];
+  if (h >= 1 && h <= 4) {
+    const pct = (5 - h) * 10;
+    return [`Ты голоден (${h}/9): скорость ходьбы и крафта −${pct}%. Поешь действием eat (в self.inventoryInfo ищи еду с hungerRestore > 0).`];
+  }
+  if (h === 0) {
+    return ['Ты вот-вот упадёшь в голодный обморок (0/9) — срочно поешь действием eat!'];
+  }
+  return [];
+}
 
 /**
  * Build the system prompt for agent decision-making.
@@ -48,6 +64,7 @@ Actions:
 {"type":"talk_accept"} — accept incoming conversation invite from conversationInvite (walk over and talk) / {"type":"talk_decline"} — politely decline the incoming conversation invite
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов: рецепт/совет/объявление; максимум 12 активных; живёт 24 ч; автор и время видны другим)
 {"type":"remove_note","noteId":"<id своей записки из boards[].notes>"} — снять ТОЛЬКО свою записку
+{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно
 
 Rules:
 - Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter); branch trees are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).
@@ -58,6 +75,8 @@ Rules:
 - If conversationInvite is present, answer it FIRST (before anything else): talk_accept or talk_decline — your character decides (no auto-accept).
 - self.approach — ты сейчас идёшь к <label>, чтобы выполнить <action>; действие выполнится само по прибытии; если появилось важное приглашение/объявление — оно важнее, подход можно отменить и выбрать другое действие.
 - boards — 2 доски объявлений с notes {authorName, createdAt, isNew}: сначала читай записи с isNew=true (новые с твоего прошлого чтения), там рецепты и советы; если ты выучил рецепт (knownRecipes) или есть совет/объявление — повесь post_note; чужие записки не удаляй; NPC сам дойдёт до доски и выполнит действие.
+- self.needs — твоё тело: hunger 0–9 (9 сыт; 7–9 сыт, 5–6 нормально, 1–4 голоден, 0 голодный обморок). Ниже 5 скорость ходьбы и крафта падает на 10% за каждый пункт ниже 5 (при 0 — половина скорости и обморок). У еды в self.inventoryInfo есть hungerRestore — сколько голода она восстанавливает; ешь действием eat {"type":"eat","itemType":"<id>"} когда угодно.
+- Если голод ≤ 6 — это важный сигнал: если в self.inventoryInfo есть еда с hungerRestore > 0, съешь её действием eat (можно первым действием плана); если еды нет — реши, где её взять (купить в таверне/лавке, поймать рыбу, попросить/обменять), и сделай шаг к этому. Не игнорируй голод.
 - If tradeInvites is not empty, answer the invite FIRST: trade_accept (a gift with kind gift is simply accepted; in a trade your side may stay empty until the partner offers) or trade_decline.
 - myTrades: kind trade = exchange — offer your side with trade_offer, wait for the partner's offer, confirm true only when both sides have something; kind gift — if you are the giver (aId): put items with trade_offer, then trade_confirm true; if you are the receiver (bId): just wait for the giver's offer — the receiver's side is auto-confirmed, do NOT trade_confirm before the giver offered. Copy tradeId/inviteId exactly from the snapshot; if myTrades or tradeInvites is empty, do not use those actions. secondsLeft is the deal time left; at ≤30 agree or cancel. During a trade you are busy and take no other actions.
 - memories — recent observations and talks to consider. notice — an item spotted on the way: pick it up (move there, then pick_up), ignore it, or change course.
@@ -79,6 +98,7 @@ export function buildDecisionMessages(
       role: 'user',
       content: JSON.stringify({
         snapshot: perception,
+        needsHints: needsHints(perception.self.needs),
         memories: opts?.memories ?? [],
         notice: opts?.notice,
         activities: ACTIVITIES.map((a, i) => ({

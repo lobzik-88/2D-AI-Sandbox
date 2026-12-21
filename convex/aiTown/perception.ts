@@ -9,8 +9,16 @@ import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
 import { BOARD_POSITIONS, BOARD_REACH, activeNotes, type BoardNote } from './board';
+import { HUNGER_MAX, HUNGER_START } from '../constants';
 
 export const AGENT_VISION_RADIUS = 12;
+
+export function hungerLabel(value: number): string {
+  if (value >= 7) return 'сыт';
+  if (value >= 5) return 'нормально';
+  if (value >= 1) return 'голоден';
+  return 'голодный обморок';
+}
 
 export interface PerceptionItem {
   id: string;
@@ -74,7 +82,7 @@ export interface AgentPerception {
     activity?: string;
     inventory: Record<string, number>;
     // Same pockets, but with human-readable names & descriptions (the LLM never sees raw ids alone).
-    inventoryInfo: { itemType: string; name: string; description: string }[];
+    inventoryInfo: { itemType: string; name: string; description: string; hungerRestore?: number }[];
     // Unfinished crafting capsules in the pockets: recipe, readable name and progress.
     capsules: { recipeId: string; name: string; progressPct: number }[];
     gold: number;
@@ -85,6 +93,8 @@ export interface AgentPerception {
     lastError?: string;
     // Current auto-walk intent: "иду к X, чтобы выполнить action".
     approach?: { label: string; action: string; x: number; y: number };
+    // Голод (0–9): число, максимум и словесная метка («сыт»/«голоден»/…).
+    needs?: { hunger: { value: number; max: number; label: string } };
   };
   map: { width: number; height: number };
   landmarks: {
@@ -220,7 +230,12 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
     const info = getItemType(itemType);
     if (info) {
-      inventoryInfo.push({ itemType, name: info.name, description: info.description });
+      inventoryInfo.push({
+        itemType,
+        name: info.name,
+        description: info.description,
+        ...(info.hungerRestore && info.hungerRestore > 0 ? { hungerRestore: info.hungerRestore } : {}),
+      });
     }
   }
 
@@ -508,6 +523,10 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       gold: self.gold,
       equipment: selfEquipment,
       knownRecipes: self.knownRecipes ?? [],
+      needs: (() => {
+        const h = Math.max(0, Math.min(HUNGER_MAX, (self as any).hunger ?? HUNGER_START));
+        return { hunger: { value: h, max: HUNGER_MAX, label: hungerLabel(h) } };
+      })(),
       ...(lastError !== undefined ? { lastError } : {}),
       ...(params.approach ? { approach: params.approach } : {}),
     },

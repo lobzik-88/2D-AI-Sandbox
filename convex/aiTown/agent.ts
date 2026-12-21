@@ -560,6 +560,9 @@ export class Agent {
           case 'remove_note':
             try { game.handleInput(now, 'removeNote', { playerId: player.id, noteId: action.noteId }); } catch { /* ignore */ }
             break;
+          case 'eat':
+            try { game.handleInput(now, 'eat', { playerId: player.id, itemType: action.itemType }); } catch { /* нет еды/занят */ }
+            break;
         } } finally {
           (game as any).handleInput = origHandleInput;
         }

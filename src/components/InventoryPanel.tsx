@@ -70,6 +70,7 @@ export default function InventoryPanel({
   const dropGold = useMutation(api.world.humanDropGold);
   const craft = useMutation(api.world.humanCraft);
   const experiment = useMutation(api.world.humanExperiment);
+  const eatItem = useMutation(api.world.humanEat);
 
   const [selected, setSelected] = useState<Selection>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -226,6 +227,7 @@ export default function InventoryPanel({
     if (!cell) return null;
     const itemType = getItemType(cell.itemType);
     const canEquip = itemType?.equipSlot != null;
+    const canEat = (itemType?.hungerRestore ?? 0) > 0;
 
     return (
       <div className="mt-3 grid grid-cols-2 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
@@ -243,8 +245,13 @@ export default function InventoryPanel({
         >
           Надеть
         </button>
-        <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title="Скоро">
-          Использовать
+        <button
+          className={`${BTN_CLASS} ${canEat ? '' : `${BTN_DISABLED}`}`}
+          onClick={canEat ? action(() => eatItem({ worldId, itemType: cell.itemType, token: getPlayerToken() })) : undefined}
+          disabled={!canEat}
+          title={!canEat ? 'Это нельзя съесть' : 'Съесть 1 шт.'}
+        >
+          Съесть
         </button>
         <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title="Скоро">
           Передать
@@ -434,6 +441,23 @@ export default function InventoryPanel({
           {goldDropError && <p className="text-amber-400 text-xs">{goldDropError}</p>}
         </div>
       )}
+
+      {/* Hunger bar */}
+      <div className="mb-3" title="Голод: ниже 5 — скорость ходьбы и крафта падает">
+        <div className="flex justify-between text-xs mb-1">
+          <span>Голод</span>
+          <span>{player.hunger ?? 8}/9</span>
+        </div>
+        <div className="h-2 rounded bg-brown-900 overflow-hidden">
+          <div
+            className="h-2 rounded"
+            style={{
+              width: `${Math.max(0, Math.min(9, player.hunger ?? 8)) / 9 * 100}%`,
+              backgroundColor: (player.hunger ?? 8) <= 4 ? '#dc2626' : '#d97706',
+            }}
+          />
+        </div>
+      </div>
 
       {/* Diablo-2-style equipment grid: 3×3 */}
       <div className="grid grid-cols-3 gap-1 justify-items-center items-center mb-3">

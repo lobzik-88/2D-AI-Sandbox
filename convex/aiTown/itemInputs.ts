@@ -12,6 +12,7 @@ import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
 import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
 import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
+import { HUNGER_MAX, HUNGER_START } from '../constants';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -1195,6 +1196,52 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = { description: 'Рыбачит' + ' 🎣', emoji: '🎣', until: now + dur };
+      return null;
+    },
+  },
+
+  eat: {
+    args: {
+      playerId,
+      itemType: v.optional(v.string()),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; itemType?: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player: any = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const inv: any[] = player.inventory ?? [];
+      const edible = (t: string | undefined): boolean => {
+        if (!t) return false;
+        return (getItemType(t)?.hungerRestore ?? 0) > 0;
+      };
+      let cellIndex = -1;
+      if (args.itemType) {
+        cellIndex = inv.findIndex((c) => c && c.itemType === args.itemType && edible(c.itemType));
+        if (cellIndex < 0) {
+          throw new Error(`Нечего есть: «${args.itemType}» нет в карманах или это несъедобно`);
+        }
+      } else {
+        cellIndex = inv.findIndex((c) => c && edible(c.itemType));
+        if (cellIndex < 0) {
+          throw new Error('Нечего есть: в карманах нет еды');
+        }
+      }
+      const cell = inv[cellIndex];
+      const itemType = cell.itemType as string;
+      const restore = getItemType(itemType)?.hungerRestore ?? 0;
+      const hungerBefore = Math.max(0, Math.min(HUNGER_MAX, typeof player.hunger === 'number' ? player.hunger : HUNGER_START));
+      const nextInv = [...inv];
+      if (cell.count <= 1) nextInv[cellIndex] = null;
+      else nextInv[cellIndex] = { ...cell, count: cell.count - 1 };
+      player.inventory = nextInv;
+      const hungerAfter = Math.min(HUNGER_MAX, hungerBefore + restore);
+      player.hunger = hungerAfter;
+      if ((game as any).logEvent) {
+        (game as any).logEvent(now, player.id, 'ate', { itemType, hungerBefore, hungerAfter });
+      }
       return null;
     },
   },

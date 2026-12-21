@@ -8,6 +8,12 @@ import {
   HUMAN_IDLE_TOO_LONG,
   MAX_HUMAN_PLAYERS,
   MAX_PATHFINDS_PER_STEP,
+  HUNGER_MAX,
+  HUNGER_START,
+  HUNGER_STEP_MS,
+  HUNGER_LOW,
+  HUNGER_SPEED_STEP,
+  HUNGER_SPEED_FLOOR,
 } from '../constants';
 import { distance, pointsEqual, pathPosition } from '../util/geometry';
 import { Game } from './game';
@@ -108,6 +114,9 @@ export const serializedPlayer = {
   fishByHands: v.optional(v.number()),
   knownRecipes: v.optional(v.array(v.string())),
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
+  hunger: v.optional(v.number()),
+  hungerAcc: v.optional(v.number()),
+  lastNeedsAt: v.optional(v.number()),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
 
@@ -131,9 +140,12 @@ export class Player {
   pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number };
   fishByHands: number;
   knownRecipes: string[];
+  hunger: number;
+  hungerAcc: number;
+  lastNeedsAt?: number;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -161,11 +173,27 @@ export class Player {
     this.pendingWork = pendingWork;
     this.fishByHands = fishByHands ?? 0;
     this.knownRecipes = knownRecipes ?? [];
+    this.hunger = Math.max(0, Math.min(HUNGER_MAX, hunger ?? HUNGER_START));
+    this.hungerAcc = Math.max(0, hungerAcc ?? 0);
+    this.lastNeedsAt = lastNeedsAt;
   }
 
   tick(game: Game, now: number) {
     if (this.human && this.lastInput < now - HUMAN_IDLE_TOO_LONG) {
       this.leave(game, now);
+    }
+    // Голод: −1 каждые 4 минуты (накопление мс для точности тика).
+    const prevNeedsAt = this.lastNeedsAt ?? now;
+    const needsDt = Math.max(0, now - prevNeedsAt);
+    this.lastNeedsAt = now;
+    if (needsDt > 0 && this.hunger > 0) {
+      this.hungerAcc += needsDt;
+      while (this.hungerAcc >= HUNGER_STEP_MS && this.hunger > 0) {
+        this.hunger = Math.max(0, this.hunger - 1);
+        this.hungerAcc -= HUNGER_STEP_MS;
+      }
+    } else if (this.hunger <= 0) {
+      this.hungerAcc = 0;
     }
     if (this.pendingCraft) {
       try {
@@ -173,15 +201,16 @@ export class Player {
         const recipe = getRecipe(recipeId);
         const cell = this.inventory[cellIndex];
         const cap = cell?.capsule;
+        const craftMult = this.hungerSpeedMult();
         if (!recipe || !cell || cell.itemType !== CAPSULE_ITEM_TYPE || !cap || cap.recipeId !== recipeId) {
           this.pendingCraft = undefined;
-        } else if (cap.progressMs + (now - startedAt) >= cap.durationMs &&
+        } else if (cap.progressMs + (now - startedAt) * craftMult >= cap.durationMs &&
                    !(recipe.needsHammer && hammerGradeInHand(this.equipment) === undefined)) {
           const inv = [...this.inventory];
           inv[cellIndex] = { itemType: recipe.output, count: 1 };
           this.inventory = inv;
           this.pendingCraft = undefined;
-          const actualMs = cap.progressMs + (now - startedAt);
+          const actualMs = cap.progressMs + (now - startedAt) * craftMult;
           this.activity = { description: durationFeedback(actualMs, BASE_TIME_SEC * 1000) + ' — ' + (getItemType(recipe.output)?.name ?? recipe.output), emoji: '✅', until: now + 5000 };
         }
       } catch { /* тик не бросает */ }
@@ -556,8 +585,14 @@ export class Player {
     }, 0);
   }
 
+  /** Множитель скорости ходьбы и крафта от голода: ниже 5 — −10% за пункт, пол 0.5. */
+  hungerSpeedMult(): number {
+    if (this.hunger >= HUNGER_LOW) return 1;
+    return Math.max(HUNGER_SPEED_FLOOR, 1 - HUNGER_SPEED_STEP * (HUNGER_LOW - this.hunger));
+  }
+
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt } = this;
     return {
       id,
       human,
@@ -575,6 +610,9 @@ export class Player {
       pendingWork,
       fishByHands,
       knownRecipes,
+      hunger,
+      hungerAcc,
+      lastNeedsAt,
     };
   }
 }

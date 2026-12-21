@@ -177,6 +177,22 @@ export default function PlayerDetails({
           </h2>
         </a>
       </div>
+      {/* Hunger bar (NPC / other players) */}
+      <div className="mt-3" title="Голод: ниже 5 — скорость ходьбы и крафта падает">
+        <div className="flex justify-between text-xs mb-1">
+          <span>Голод</span>
+          <span>{player.hunger ?? 8}/9</span>
+        </div>
+        <div className="h-2 rounded bg-brown-900 overflow-hidden">
+          <div
+            className="h-2 rounded"
+            style={{
+              width: `${Math.max(0, Math.min(9, player.hunger ?? 8)) / 9 * 100}%`,
+              backgroundColor: (player.hunger ?? 8) <= 4 ? '#dc2626' : '#d97706',
+            }}
+          />
+        </div>
+      </div>
       {canInvite && (
         <a
           className={

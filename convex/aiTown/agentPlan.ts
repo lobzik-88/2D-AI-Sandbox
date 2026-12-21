@@ -34,6 +34,7 @@ const KNOWN_TYPES = new Set<string>([
   'talk_decline',
   'post_note',
   'remove_note',
+  'eat',
 ]);
 
 // ---------------------------------------------------------------------------

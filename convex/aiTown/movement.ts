@@ -94,7 +94,7 @@ export function findRoute(game: Game, now: number, player: Player, destination: 
         continue;
       }
       const remaining = manhattanDistance(position, destination);
-      const speed = movementSpeed + player.statModifier('speed');
+      const speed = Math.max(0, (movementSpeed + player.statModifier('speed')) * player.hungerSpeedMult());
       const path = {
         position,
         facing,

@@ -97,7 +97,8 @@ export type AgentAction =
   | { type: 'talk_accept' }
   | { type: 'talk_decline' }
   | { type: 'post_note'; text: string }
-  | { type: 'remove_note'; noteId: string };
+  | { type: 'remove_note'; noteId: string }
+  | { type: 'eat'; itemType: string };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -128,6 +129,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'talk_decline',
   'post_note',
   'remove_note',
+  'eat',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -405,6 +407,14 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'remove_note', noteId } };
     }
 
+    case 'eat': {
+      const itemType = obj.itemType;
+      if (typeof itemType !== 'string' || itemType.length === 0) {
+        return { ok: false, error: 'eat.itemType must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'eat', itemType } };
+    }
+
     case 'experiment': {
       const items = obj.items;
       if (!Array.isArray(items)) {
@@ -658,6 +668,14 @@ export function validateAgentAction(
       const note = notes.find((n) => n.id === action.noteId);
       if (!note) return 'remove_note: unknown noteId';
       if (note.authorId !== perception.self.id) return 'remove_note: можно убирать только свои записки';
+      return undefined;
+    }
+
+    case 'eat': {
+      const it = (perception.self.inventoryInfo ?? []).find((i) => i.itemType === action.itemType);
+      if (!it || (it.hungerRestore ?? 0) <= 0) {
+        return `eat: в карманах нет «${action.itemType}» (или это несъедобно)`;
+      }
       return undefined;
     }
 

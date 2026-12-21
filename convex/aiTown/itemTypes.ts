@@ -17,6 +17,8 @@ export interface ItemType {
   statModifiers?: Partial<Record<StatName, number>>;
   stackLimit?: number;
   effects?: string[];
+  // Сколько голода (0–9) восстанавливает 1 единица съедобного предмета.
+  hungerRestore?: number;
 }
 
 export const EQUIPMENT_SLOTS: { slot: EquipmentSlot; name: string; emoji: string }[] = [
@@ -37,11 +39,11 @@ export function stackLimitFor(itemType: ItemType | undefined): number {
 }
 
 export const ITEM_TYPES: ItemType[] = [
-  { id: 'bread', name: 'Хлеб', kind: 'food', emoji: '🍞', description: 'Свежий ломоть хлеба', value: 30 },
-  { id: 'apple', name: 'Яблоко', kind: 'food', emoji: '🍎', description: 'Красное наливное яблоко', value: 20 },
-  { id: 'pie', name: 'Пирог', kind: 'food', emoji: '🥧', description: 'Тёплый домашний пирог', value: 60 },
-  { id: 'fish', name: 'Рыба', kind: 'food', emoji: '🐟', description: 'Свежепойманная рыба', value: 40 },
-  { id: 'wheat_seeds', name: 'Семена пшеницы', kind: 'material', emoji: '🌾', description: 'Мешочек семян пшеницы', value: 20 },
+  { id: 'bread', name: 'Хлеб', kind: 'food', emoji: '🍞', description: 'Свежий ломоть хлеба', value: 30, hungerRestore: 3 },
+  { id: 'apple', name: 'Яблоко', kind: 'food', emoji: '🍎', description: 'Красное наливное яблоко', value: 20, hungerRestore: 2 },
+  { id: 'pie', name: 'Пирог', kind: 'food', emoji: '🥧', description: 'Тёплый домашний пирог', value: 60, hungerRestore: 4 },
+  { id: 'fish', name: 'Рыба', kind: 'food', emoji: '🐟', description: 'Свежепойманная рыба', value: 40, hungerRestore: 1 },
+  { id: 'wheat_seeds', name: 'Семена пшеницы', kind: 'material', emoji: '🌾', description: 'Мешочек семян пшеницы', value: 20, hungerRestore: 1 },
   { id: 'water', name: 'Вода', kind: 'material', emoji: '💧', description: 'Свежая вода', value: 0, stackLimit: 10 },
   { id: 'sharpened_stick', name: 'Заострённая палка', kind: 'tool', emoji: '🗡️', description: 'Палка с заострённым концом — сойдёт вместо копья', value: 30, equipSlot: 'rightHand', stackLimit: 1 },
   { id: 'flower', name: 'Цветок', kind: 'material', emoji: '🌸', description: 'Полевой цветок', value: 10 },

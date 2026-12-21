@@ -112,3 +112,13 @@ export const ENGINE_ACTION_DURATION = 30000;
 export const MAX_PATHFINDS_PER_STEP = 16;
 
 export const DEFAULT_NAME = 'Гриша';
+
+// ── Голод (этап 8, Needs v1: драйвер проактивности NPC) ─────────────────────
+// Голод 0–9, старт 8; −1 каждые 4 минуты. Ниже 5 — «голоден» и −10% к скорости
+// ходьбы и крафта за каждый пункт ниже 5 (пол 0.5 при 0). Есть можно когда угодно.
+export const HUNGER_MAX = 9;
+export const HUNGER_START = 8;
+export const HUNGER_STEP_MS = 240_000;
+export const HUNGER_LOW = 5;
+export const HUNGER_SPEED_STEP = 0.1;
+export const HUNGER_SPEED_FLOOR = 0.5;
