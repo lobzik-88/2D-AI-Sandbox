@@ -28,6 +28,7 @@ import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
 import { eventJson } from './events';
 import { serializePlan } from './agentPlan';
 import { chatCompletion } from '../util/llm';
+import { pickPromptMemories } from '../agent/memory';
 
 export const agentRememberConversation = internalAction({
   args: {
@@ -201,28 +202,55 @@ export const agentDoSomething = internalAction({
         });
 
         // Auto-observation: remember newly seen items (das-22)
+        // Deduplicate fresh items by description, and skip if description
+        // already exists among the player's last 20 observations.
         let seen: string[] = [];
         try {
           const a = JSON.parse(agent.seenItems ?? '[]');
           if (Array.isArray(a)) seen = a.filter((x: unknown) => typeof x === 'string') as string[];
         } catch {}
-        const fresh = perception.visible.items.filter((it) => !seen.includes(it.id)).slice(0, 2);
-        for (const it of fresh) {
+        const freshItems = perception.visible.items.filter((it) => !seen.includes(it.id)).slice(0, 2);
+        let existingDescriptions: string[] = [];
+        try {
+          const recentObs = await ctx.runQuery(internal.agent.memory.recentObservations, {
+            playerId: player.id as GameId<'players'>,
+            limit: 20,
+          });
+          existingDescriptions = recentObs.map((m: any) => m.description);
+        } catch {
+          existingDescriptions = [];
+        }
+        const deduped = new Set<string>();
+        for (const it of freshItems) {
+          const desc = `Вижу рядом ${it.name} (${it.type})`;
+          if (deduped.has(desc) || existingDescriptions.includes(desc)) continue;
+          deduped.add(desc);
           await rememberObservation(ctx, {
             agentId: agent.id as GameId<'agents'>,
             playerId: player.id as GameId<'players'>,
-            description: `Вижу рядом ${it.name} (${it.type})`,
+            description: desc,
+            kind: 'sighting',
           });
         }
-        const nextSeen = JSON.stringify([...seen, ...fresh.map((it) => it.id)].slice(-50));
+        const nextSeen = JSON.stringify([...seen, ...freshItems.map((it) => it.id)].slice(-50));
 
-        // Recent observations -> prompt (owner 20.12: "Вы заметили X" must actually reach the model).
+        // Recent observations + conversations -> pickPromptMemories -> prompt
         let recentObs: string[] = [];
         try {
-          recentObs = await ctx.runQuery(internal.agent.memory.recentObservations, {
+          const rawMemories = await ctx.runQuery(internal.agent.memory.recentObservations, {
             playerId: player.id as GameId<'players'>,
-            limit: 5,
+            limit: 20,
           });
+          const promptMemories = rawMemories.map((m: any) => ({
+            description: m.description,
+            kind: m.data?.kind === 'sighting' || m.data?.kind === 'thought'
+              ? m.data.kind
+              : m.data?.type === 'conversation'
+                ? 'conversation'
+                : undefined,
+            _creationTime: m._creationTime,
+          }));
+          recentObs = pickPromptMemories(promptMemories, 5, Date.now());
         } catch {
           recentObs = [];
         }
@@ -264,6 +292,7 @@ export const agentDoSomething = internalAction({
               agentId: agent.id as GameId<'agents'>,
               playerId: player.id as GameId<'players'>,
               description: action.text,
+              kind: 'thought',
             });
           }
         }
