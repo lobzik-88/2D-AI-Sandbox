@@ -11,6 +11,7 @@ import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
 import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
+import { BOARD_POS, BOARD_MAX_NOTES, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -49,6 +50,7 @@ interface ItemInputsGame {
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+    notes?: BoardNote[];
   };
   worldMap: {
     getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined;
@@ -68,6 +70,8 @@ const playerTask = v.union(
   v.object({ kind: v.literal('gather_node'), nodeId: v.string() }),
   v.object({ kind: v.literal('fish') }),
   v.object({ kind: v.literal('collect_water') }),
+  v.object({ kind: v.literal('post_note'), text: v.string() }),
+  v.object({ kind: v.literal('remove_note'), noteId: v.string() }),
 );
 
 export const itemInputs = {
@@ -1174,6 +1178,74 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = { description: 'Рыбачит' + ' 🎣', emoji: '🎣', until: now + dur };
+      return null;
+    },
+  },
+
+  postNote: {
+    args: {
+      playerId,
+      text: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; text: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const boardDist = distance(player.position, { x: BOARD_POS.x + 0.5, y: BOARD_POS.y + 0.5 });
+      if (boardDist > 1.5) {
+        throw new Error('Слишком далеко — доска не здесь');
+      }
+      const vRes = validateNoteText(args.text);
+      if (!vRes.ok) {
+        throw new Error(vRes.error);
+      }
+      const notes = game.world.notes ?? [];
+      const active = activeNotes(notes, now);
+      if (active.length >= BOARD_MAX_NOTES) {
+        throw new Error('Доска заполнена — негде повесить');
+      }
+      const note: BoardNote = {
+        id: 'note:' + now + ':' + Math.random().toString(36).slice(2, 8),
+        authorId: player.id,
+        authorName: player.name,
+        text: args.text.trim(),
+        createdAt: now,
+      };
+      const r = addNote(notes, note, now);
+      if (!r.ok) {
+        throw new Error(r.error);
+      }
+      game.world.notes = r.notes;
+      if ((game as any).logEvent) {
+        (game as any).logEvent('note_posted', { noteId: note.id });
+      }
+      return null;
+    },
+  },
+
+  removeNote: {
+    args: {
+      playerId,
+      noteId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; noteId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const boardDist = distance(player.position, { x: BOARD_POS.x + 0.5, y: BOARD_POS.y + 0.5 });
+      if (boardDist > 1.5) {
+        throw new Error('Слишком далеко — доска не здесь');
+      }
+      game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);
+      if ((game as any).logEvent) {
+        (game as any).logEvent('note_removed', { noteId: args.noteId });
+      }
       return null;
     },
   },

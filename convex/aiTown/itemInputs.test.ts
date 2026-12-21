@@ -6,7 +6,7 @@ import { getRecipe, findRecipeByInputs, EXPERIMENT_CHANCE } from './crafting';
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
   openTrade, setTradeOffer, confirmTrade, cancelTrade,
-  plantSeed, waterPlot, harvestPlot, collectWater, gatherNode, fish,
+  plantSeed, waterPlot, harvestPlot, collectWater, gatherNode, fish, postNote, removeNote,
 } = itemInputs;
 
 interface MiniGame {
@@ -18,6 +18,7 @@ interface MiniGame {
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+    notes?: Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>;
   };
   worldMap: {
     getZoneAt(x: number, y: number): { kind: string } | undefined;
@@ -29,11 +30,12 @@ interface MiniGame {
 
 function makeGame(
   zoneKind: 'shop' | 'garden' | null = 'shop',
+  playerPos: { x: number; y: number } = { x: 2, y: 2 },
 ): MiniGame {
   const player = new Player({
     id: 'p:1',
     lastInput: 0,
-    position: { x: 2, y: 2 },
+    position: playerPos,
     facing: { dx: 1, dy: 0 },
     speed: 0,
     gold: 0,
@@ -62,6 +64,7 @@ function makeGame(
       trades: [],
       plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
       nodes: [],
+      notes: [] as Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>,
     },
     worldMap: { getZoneAt: () => (zoneKind === null ? undefined : { kind: zoneKind, id: zoneKind === 'shop' ? 'shop' : zoneKind }) },
     allocId: () => 'i:99',
@@ -795,6 +798,7 @@ function makeGardenGame(playerPos: { x: number; y: number } = { x: 14, y: 32 }):
       trades: [],
       plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
       nodes: [],
+      notes: [] as Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>,
     },
     worldMap: { getZoneAt: () => ({ kind: 'garden' }) },
     allocId: () => 'i:99',
@@ -1051,6 +1055,7 @@ describe('craft — knownRecipe check', () => {
         trades: [],
         plots: [{ id: 'plot:0', x: 14, y: 32 }],
         nodes: [],
+        notes: [],
       },
       worldMap: { getZoneAt: () => ({ kind: 'shop' }) },
       allocId: () => 'i:99',
@@ -1117,6 +1122,7 @@ describe('experiment', () => {
         trades: [],
         plots: [{ id: 'plot:0', x: 14, y: 32 }],
         nodes: [],
+        notes: [],
       },
       worldMap: { getZoneAt: () => ({ kind: 'shop' }) },
       allocId: () => 'i:99',
@@ -1299,5 +1305,195 @@ describe('craft — upgrade has priority over full craft', () => {
     expect((player as any).pendingCraft?.recipeId).toBe('upgrade_stone_knife');
     expect(hasItemInGrid(player, 'stone', 5)).toBe(true);
     expect(player.inventory.filter((c) => c?.itemType === 'under_crafting').length).toBe(1);
+  });
+});
+
+// ── Note board inputs ────────────────────────────────────────────────────────────
+
+function makeBoardGame(playerPos: { x: number; y: number } = { x: 2, y: 2 }): MiniGame {
+  const player = new Player({
+    id: 'p:1',
+    lastInput: 0,
+    position: playerPos,
+    facing: { dx: 1, dy: 0 },
+    speed: 0,
+    gold: 0,
+  });
+  (player as any).name = 'TestPlayer';
+  const players = new Map();
+  players.set(player.id, player);
+  return {
+    world: {
+      players,
+      items: [] as Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>,
+      objects: [],
+      shops: [{ id: 'shop:0', stock: [] }],
+      trades: [],
+      plots: [],
+      nodes: [],
+      notes: [] as Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>,
+    },
+    worldMap: { getZoneAt: () => undefined },
+    allocId: () => 'i:99',
+  };
+}
+
+describe('postNote', () => {
+  it('adds a note when player is at the board (12.5, 10.5)', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const player = game.world.players.get('p:1')!;
+    const now = 1000000;
+    postNote.handler(game, now, { playerId: 'p:1', text: 'Hello board' });
+    expect(game.world.notes).toHaveLength(1);
+    const note = game.world.notes![0];
+    expect(note.authorId).toBe('p:1');
+    expect(note.authorName).toBe('TestPlayer');
+    expect(note.text).toBe('Hello board');
+    expect(note.createdAt).toBe(now);
+    expect(note.id).toMatch(/^note:/);
+    // activity not touched
+    expect(player.activity).toBeUndefined();
+    expect(player.pendingWork).toBeUndefined();
+  });
+
+  it('trims leading/trailing whitespace from text', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const now = 1000000;
+    postNote.handler(game, now, { playerId: 'p:1', text: '  trimmed  ' });
+    expect(game.world.notes![0].text).toBe('trimmed');
+  });
+
+  it('throws when player is too far from board', () => {
+    const game = makeBoardGame({ x: 0, y: 0 });
+    expect(() => postNote.handler(game, 0, { playerId: 'p:1', text: 'far' }))
+      .toThrow('Слишком далеко — доска не здесь');
+    expect(game.world.notes).toHaveLength(0);
+  });
+
+  it('throws "Пустая записка" for empty text', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    expect(() => postNote.handler(game, 0, { playerId: 'p:1', text: '' }))
+      .toThrow('Пустая записка');
+  });
+
+  it('throws "Пустая записка" for whitespace-only text', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    expect(() => postNote.handler(game, 0, { playerId: 'p:1', text: '   ' }))
+      .toThrow('Пустая записка');
+  });
+
+  it('throws error for >50 words (51)', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const text = Array(51).fill('word').join(' ');
+    expect(() => postNote.handler(game, 0, { playerId: 'p:1', text }))
+      .toThrow();
+  });
+
+  it('throws "Доска заполнена — негде повесить" when 12 active notes', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const now = 1000000;
+    // Fill with 12 active notes
+    for (let i = 0; i < 12; i++) {
+      game.world.notes!.push({
+        id: `note:${now + i}:abc`,
+        authorId: 'p:1',
+        authorName: 'TestPlayer',
+        text: `note ${i}`,
+        createdAt: now,
+      });
+    }
+    expect(() => postNote.handler(game, now + 1, { playerId: 'p:1', text: 'overflow' }))
+      .toThrow('Доска заполнена — негде повесить');
+    expect(game.world.notes).toHaveLength(12);
+  });
+
+  it('expired notes (createdAt = now - TTL - 1) drop out, allowing a new post', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    const TTL = 86400000;
+    const now = 1000000;
+    // Add 12 notes, all expired (createdAt = now - TTL - 1)
+    for (let i = 0; i < 12; i++) {
+      game.world.notes!.push({
+        id: `note:${now - TTL - 1 + i}:abc`,
+        authorId: 'p:1',
+        authorName: 'TestPlayer',
+        text: `expired ${i}`,
+        createdAt: now - TTL - 1,
+      });
+    }
+    // New post at `now + 1` — all old notes are expired, so new note succeeds
+    postNote.handler(game, now + 1, { playerId: 'p:1', text: 'fresh' });
+    expect(game.world.notes).toHaveLength(1);
+    expect(game.world.notes![0].text).toBe('fresh');
+    expect(game.world.notes![0].createdAt).toBe(now + 1);
+  });
+
+  it('logs note_posted event when game.logEvent exists', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 }) as any;
+    const logEvents: Array<{ type: string; data: any }> = [];
+    game.logEvent = (type: string, data: any) => logEvents.push({ type, data });
+    const now = 1000000;
+    postNote.handler(game, now, { playerId: 'p:1', text: 'log test' });
+    expect(logEvents).toHaveLength(1);
+    expect(logEvents[0].type).toBe('note_posted');
+    expect(logEvents[0].data.noteId).toMatch(/^note:/);
+  });
+});
+
+describe('removeNote', () => {
+  it('removes a note when player is at the board', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    game.world.notes!.push({
+      id: 'note:100:abc',
+      authorId: 'p:1',
+      authorName: 'TestPlayer',
+      text: 'to remove',
+      createdAt: 100,
+    });
+    const now = 1000000;
+    removeNote.handler(game, now, { playerId: 'p:1', noteId: 'note:100:abc' });
+    expect(game.world.notes).toHaveLength(0);
+  });
+
+  it('does not throw when removing a non-existent note', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:999:xyz' });
+    expect(game.world.notes).toHaveLength(0);
+  });
+
+  it('throws when player is too far from board', () => {
+    const game = makeBoardGame({ x: 0, y: 0 });
+    expect(() => removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:100:abc' }))
+      .toThrow('Слишком далеко — доска не здесь');
+  });
+
+  it('removes only the specified note when multiple exist', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 });
+    game.world.notes!.push(
+      { id: 'note:100:abc', authorId: 'p:1', authorName: 'TestPlayer', text: 'keep', createdAt: 100 },
+      { id: 'note:200:def', authorId: 'p:1', authorName: 'TestPlayer', text: 'remove', createdAt: 200 },
+      { id: 'note:300:ghi', authorId: 'p:1', authorName: 'TestPlayer', text: 'keep2', createdAt: 300 },
+    );
+    removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:200:def' });
+    expect(game.world.notes).toHaveLength(2);
+    expect(game.world.notes![0].text).toBe('keep');
+    expect(game.world.notes![1].text).toBe('keep2');
+  });
+
+  it('logs note_removed event when game.logEvent exists', () => {
+    const game = makeBoardGame({ x: 12.5, y: 10.5 }) as any;
+    const logEvents: Array<{ type: string; data: any }> = [];
+    game.logEvent = (type: string, data: any) => logEvents.push({ type, data });
+    game.world.notes!.push({
+      id: 'note:100:abc',
+      authorId: 'p:1',
+      authorName: 'TestPlayer',
+      text: 'log remove',
+      createdAt: 100,
+    });
+    removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:100:abc' });
+    expect(logEvents).toHaveLength(1);
+    expect(logEvents[0].type).toBe('note_removed');
+    expect(logEvents[0].data.noteId).toBe('note:100:abc');
   });
 });

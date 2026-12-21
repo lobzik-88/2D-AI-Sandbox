@@ -82,6 +82,7 @@ export const serializedPlayer = {
 
   // The last time they did something.
   lastInput: v.number(),
+  name: v.string(),
 
   position: point,
   facing: vector,
@@ -118,6 +119,7 @@ export class Player {
   activity?: Activity;
 
   lastInput: number;
+  name: string;
 
   position: Point;
   facing: Vector;
@@ -133,12 +135,13 @@ export class Player {
   knownRecipes: string[];
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = serialized;
+    const { id, human, pathfinding, activity, lastInput, name, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
     this.activity = activity;
     this.lastInput = lastInput;
+    this.name = name ?? 'Unknown';
     this.position = position;
     this.facing = facing;
     this.speed = speed;
@@ -439,6 +442,14 @@ export class Player {
         try { game.handleInput(now, 'collectWater', { playerId: this.id }); } catch { /* ignore */ }
         break;
       }
+      case 'post_note': {
+        try { game.handleInput(now, 'postNote', { playerId: this.id, text: task.text }); } catch { /* ignore */ }
+        break;
+      }
+      case 'remove_note': {
+        try { game.handleInput(now, 'removeNote', { playerId: this.id, noteId: task.noteId }); } catch { /* ignore */ }
+        break;
+      }
     }
   }
 
@@ -507,6 +518,7 @@ export class Player {
         id: playerId,
         human: tokenIdentifier,
         lastInput: now,
+        name,
         position,
         facing,
         speed: 0,
@@ -549,13 +561,14 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = this;
+    const { id, human, pathfinding, activity, lastInput, name, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes } = this;
     return {
       id,
       human,
       pathfinding,
       activity,
       lastInput,
+      name,
       position,
       facing,
       speed,
