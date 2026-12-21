@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactModal from 'react-modal';
 import { useConvex, useMutation, useQuery } from 'convex/react';
 import { toast } from 'react-toastify';
@@ -147,7 +147,7 @@ function formatUpdatedAt(ms: number): string {
 
 const PALETTE_COLS = 8;
 const PALETTE_SWATCH = 36;
-const PALETTE_ROWS = Math.ceil(TILE_COUNT / PALETTE_COLS);
+const ALL_TILE_IDS = Array.from({ length: TILE_COUNT }, (_, i) => i);
 
 export default function MapEditorModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const convex = useConvex();
@@ -181,6 +181,8 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
   const [loadingCopy, setLoadingCopy] = useState(false);
   const [status, setStatus] = useState('');
   const [canvasTick, setCanvasTick] = useState(0);
+  const [visibleTiles, setVisibleTiles] = useState<number[] | null>(null);
+  const [includeEmptyTiles, setIncludeEmptyTiles] = useState(false);
 
   const tilesetImgRef = useRef<HTMLImageElement | null>(null);
   const [tilesetVersion, setTilesetVersion] = useState(0);
@@ -225,11 +227,57 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     setCanvasTick((v) => v + 1);
   }, []);
 
+  // Scan the tileset once after it loads and keep only tiles that actually have pixels.
+  // The PNG has 404 fully transparent cells (e.g. #1372) which look like empty swatches.
+  useEffect(() => {
+    const img = tilesetImgRef.current;
+    if (!img || img.naturalWidth === 0) return;
+    try {
+      const off = document.createElement('canvas');
+      off.width = img.naturalWidth;
+      off.height = img.naturalHeight;
+      const octx = off.getContext('2d', { willReadFrequently: true });
+      if (!octx) return;
+      octx.drawImage(img, 0, 0);
+      const data = octx.getImageData(0, 0, off.width, off.height).data;
+      const cols = Math.floor(off.width / TILE_DIM);
+      const rows = Math.floor(off.height / TILE_DIM);
+      const visible: number[] = [];
+      for (let id = 0; id < cols * rows; id++) {
+        const sx = (id % cols) * TILE_DIM;
+        const sy = Math.floor(id / cols) * TILE_DIM;
+        let hasPixel = false;
+        for (let y = 0; y < TILE_DIM && !hasPixel; y++) {
+          for (let x = 0; x < TILE_DIM; x++) {
+            const alpha = data[((sy + y) * off.width + (sx + x)) * 4 + 3];
+            if (alpha !== 0) {
+              hasPixel = true;
+              break;
+            }
+          }
+        }
+        if (hasPixel) visible.push(id);
+      }
+      setVisibleTiles(visible);
+    } catch {
+      // If pixel inspection is blocked, fall back to showing every tile.
+      setVisibleTiles(ALL_TILE_IDS);
+    }
+  }, [tilesetVersion]);
+
+  const paletteTiles = useMemo(() => {
+    if (includeEmptyTiles) return ALL_TILE_IDS;
+    return visibleTiles ?? ALL_TILE_IDS;
+  }, [includeEmptyTiles, visibleTiles]);
+
+  const paletteRows = Math.max(1, Math.ceil(paletteTiles.length / PALETTE_COLS));
+
   // Every opening starts with a fresh 10×10 blank map; saved drafts are available in «Черновики…».
   useEffect(() => {
     if (open) {
       resetToBlank();
       setSelectedTile(DEFAULT_GROUND_TILE);
+      setIncludeEmptyTiles(false);
     }
   }, [open, resetToBlank]);
 
@@ -337,35 +385,37 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     canvas.width = PALETTE_COLS * PALETTE_SWATCH;
-    canvas.height = PALETTE_ROWS * PALETTE_SWATCH;
+    canvas.height = paletteRows * PALETTE_SWATCH;
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#181425';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const tileset = tilesetImgRef.current;
     if (tileset) {
-      for (let i = 0; i < TILE_COUNT; i++) {
-        const sx = (i % TILESET_COLS) * TILE_DIM;
-        const sy = Math.floor(i / TILESET_COLS) * TILE_DIM;
+      for (let i = 0; i < paletteTiles.length; i++) {
+        const id = paletteTiles[i];
+        const sx = (id % TILESET_COLS) * TILE_DIM;
+        const sy = Math.floor(id / TILESET_COLS) * TILE_DIM;
         const dx = (i % PALETTE_COLS) * PALETTE_SWATCH;
         const dy = Math.floor(i / PALETTE_COLS) * PALETTE_SWATCH;
         ctx.drawImage(tileset, sx, sy, TILE_DIM, TILE_DIM, dx, dy, PALETTE_SWATCH, PALETTE_SWATCH);
       }
       ctx.strokeStyle = 'rgba(255,255,255,0.07)';
       ctx.lineWidth = 1;
-      for (let i = 0; i < TILE_COUNT; i++) {
+      for (let i = 0; i < paletteTiles.length; i++) {
         const dx = (i % PALETTE_COLS) * PALETTE_SWATCH;
         const dy = Math.floor(i / PALETTE_COLS) * PALETTE_SWATCH;
         ctx.strokeRect(dx + 0.5, dy + 0.5, PALETTE_SWATCH - 1, PALETTE_SWATCH - 1);
       }
     }
-    if (selectedTile >= 0 && selectedTile < TILE_COUNT) {
-      const dx = (selectedTile % PALETTE_COLS) * PALETTE_SWATCH;
-      const dy = Math.floor(selectedTile / PALETTE_COLS) * PALETTE_SWATCH;
+    const selectedIndex = paletteTiles.indexOf(selectedTile);
+    if (selectedIndex >= 0) {
+      const dx = (selectedIndex % PALETTE_COLS) * PALETTE_SWATCH;
+      const dy = Math.floor(selectedIndex / PALETTE_COLS) * PALETTE_SWATCH;
       ctx.strokeStyle = '#ffd54a';
       ctx.lineWidth = 3;
       ctx.strokeRect(dx + 1.5, dy + 1.5, PALETTE_SWATCH - 3, PALETTE_SWATCH - 3);
     }
-  }, [open, selectedTile, tilesetVersion, canvasTick]);
+  }, [open, selectedTile, tilesetVersion, canvasTick, paletteTiles, paletteRows]);
 
   useEffect(() => {
     if (!open) return;
@@ -451,6 +501,9 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
         setActiveLayer(picked.layerIndex);
         setSelectedTile(picked.tile);
         setTool('brush');
+        if (visibleTiles && !visibleTiles.includes(picked.tile)) {
+          setIncludeEmptyTiles(true);
+        }
         setStatus(`Пипетка: слой «${LAYER_META[picked.layerIndex]?.label}», тайл #${picked.tile}`);
       }
       return;
@@ -493,9 +546,9 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const col = Math.floor(((e.clientX - rect.left) / rect.width) * PALETTE_COLS);
-    const row = Math.floor(((e.clientY - rect.top) / rect.height) * PALETTE_ROWS);
-    const id = row * PALETTE_COLS + col;
-    if (id >= 0 && id < TILE_COUNT) {
+    const row = Math.floor(((e.clientY - rect.top) / rect.height) * paletteRows);
+    const id = paletteTiles[row * PALETTE_COLS + col];
+    if (id !== undefined) {
       setSelectedTile(id);
       if (tool === 'eraser') setTool('brush');
       setStatus(`Выбран тайл #${id}`);
@@ -865,7 +918,18 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                   />
                   <div>
                     <div className="text-lg font-display text-brown-200">Палитра</div>
-                    <div className="text-xs text-brown-300">Выбран тайл #{selectedTile}</div>
+                    <div className="text-xs text-brown-300">
+                      Выбран тайл #{selectedTile}
+                      {visibleTiles ? ` · видимых ${visibleTiles.length} из ${TILE_COUNT}` : ''}
+                    </div>
+                    <label className="flex items-center gap-1.5 text-[11px] text-brown-300 cursor-pointer mt-1">
+                      <input
+                        type="checkbox"
+                        checked={includeEmptyTiles}
+                        onChange={(e) => setIncludeEmptyTiles(e.target.checked)}
+                      />
+                      Пустые (невидимые) тайлы
+                    </label>
                   </div>
                 </div>
                 <div className="flex-1 overflow-auto p-2">
