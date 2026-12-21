@@ -169,7 +169,12 @@ export const agentDoSomething = internalAction({
     // Don't try again if we recently tried to find someone to invite.
     const recentlyAttemptedInvite =
       agent.lastInviteAttempt && now < agent.lastInviteAttempt + CONVERSATION_COOLDOWN;
-    const recentActivity = player.activity && now < player.activity.until + ACTIVITY_COOLDOWN;
+    // A short thought (💭) or an explicit wait (⏳) is not a real activity: after it expires the NPC
+    // must make a fresh LLM decision, not get a random wanderDestination (that bug carried Bob away
+    // from the garden right after his "Иду к огороду" thought).
+    const transientActivity = player.activity?.emoji === '💭' || player.activity?.emoji === '⏳';
+    const recentActivity =
+      player.activity && !transientActivity && now < player.activity.until + ACTIVITY_COOLDOWN;
     // Inside an active trade the NPC must still think (trade_confirm / trade_offer / trade_cancel),
     // even though the 'Торгуется' status keeps recentActivity true.
     const inTradeNow = (args.trades ?? []).some(

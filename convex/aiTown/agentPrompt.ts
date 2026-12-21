@@ -47,7 +47,7 @@ Actions:
 {"type":"talk","playerId":"<id from visible.agents>"}
 
 Rules:
-- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. landmarks give zones and signs with bounds: if a needed spot is not in visible, move to its landmark bounds first — garden (plots), x45 y36-40 (branch trees), mine x1-2 y39 (rocks), water and fishing spots.
+- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter); branch trees are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - myTrades: kind trade = exchange — offer your side with trade_offer, wait for the partner's offer, confirm true only when both sides have something; kind gift — receiver's empty side is fine and confirms itself, giver sets items/gold with trade_offer and confirms true. Copy tradeId/inviteId exactly from the snapshot; if myTrades or tradeInvites is empty, do not use those actions. secondsLeft is the deal time left; at ≤30 agree or cancel. During a trade you are busy and take no other actions.
 - memories — recent observations and talks to consider. notice — an item spotted on the way: pick it up (move there, then pick_up), ignore it, or change course.

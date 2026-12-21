@@ -83,6 +83,9 @@ export interface AgentPerception {
     kind: string;
     description: string;
     bounds: { x: number; y: number; width: number; height: number };
+    // Walkable integer tile inside the zone nearest its geometric center (land zones only;
+    // absent for water/fishing zones and signposts). Give it to the LLM so it doesn't do bounds arithmetic.
+    center?: { x: number; y: number };
   }[];
   visionRadius: number;
   visible: {
@@ -212,6 +215,28 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     description: `Табличка: ${s.text}`,
     bounds: { x: s.x, y: s.y, width: 1, height: 1 },
   }));
+  const walkableTile = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
+    if (map.isWaterAt(x, y)) return false;
+    for (const layer of map.objectTiles) {
+      const col = layer[x];
+      if (!col || col[y] !== -1) return false;
+    }
+    return true;
+  };
+  const zoneCenter = (b: { x: number; y: number; width: number; height: number }): { x: number; y: number } | undefined => {
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    let best: { x: number; y: number; d: number } | undefined;
+    for (let y = b.y; y < b.y + b.height; y++) {
+      for (let x = b.x; x < b.x + b.width; x++) {
+        if (!walkableTile(x, y)) continue;
+        const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        if (!best || d < best.d) best = { x, y, d };
+      }
+    }
+    return best ? { x: best.x, y: best.y } : undefined;
+  };
   const landmarks: AgentPerception['landmarks'] = [
     ...map.zones.map((z) => ({
       id: z.id,
@@ -219,6 +244,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       kind: z.kind,
       description: z.description,
       bounds: z.bounds,
+      // Water/fishing zones: center would be water (fish from the bank instead) — omit it.
+      ...(z.kind === 'water' || z.kind === 'fishing' ? {} : { center: zoneCenter(z.bounds) }),
     })),
     ...plotSignLandmarks,
   ];

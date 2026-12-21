@@ -83,6 +83,25 @@ describe('perception', () => {
     expect(result.self.equipment).toEqual([]);
   });
 
+  it('land zones expose a walkable integer center (garden/ mine), water and fishing do not', () => {
+    const result = buildPerception({ map, players, items, selfId: 'p:1', names });
+    const garden = result.landmarks.find((l) => l.id === 'garden');
+    expect(garden?.center).toEqual({ x: 16, y: 31 });
+    const mine = result.landmarks.find((l) => l.id === 'mine');
+    expect(mine?.center).toBeDefined();
+    expect(Number.isInteger(mine!.center!.x)).toBe(true);
+    expect(Number.isInteger(mine!.center!.y)).toBe(true);
+    expect(mine!.center!.x).toBeGreaterThanOrEqual(mine!.bounds.x);
+    expect(mine!.center!.x).toBeLessThan(mine!.bounds.x + mine!.bounds.width);
+    expect(mine!.center!.y).toBeGreaterThanOrEqual(mine!.bounds.y);
+    expect(mine!.center!.y).toBeLessThan(mine!.bounds.y + mine!.bounds.height);
+    for (const id of ['pond', 'river', 'fishing_1']) {
+      const l = result.landmarks.find((x) => x.id === id);
+      expect(l).toBeDefined();
+      expect(l!.center).toBeUndefined();
+    }
+  });
+
   it('includes landmarks from all zones + 7 plot signposts + the mill signpost', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.landmarks).toHaveLength(20);

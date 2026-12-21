@@ -291,6 +291,15 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   - `data/characters.ts`: 5 identities сжаты до 1–2 коротких предложений (87–151 симв. вместо длинных абзацев);
     живые `agentDescriptions` обновлены через `admin:updateProfiles`.
   Средний размер запроса решения: было ~13–14.4k символов, стало ~10.5k (−25%); системная часть −52%.
+- **Навигация NPC к зонам (баг «Боб думает, но не находит огород», 21.12.2026):** две причины. (1) `recentActivity` в
+  `agentOperations.ts` считал активностью даже короткую мысль `record_thought` (💭, 5 с) и `wait` (⏳) → после
+  прибытия и мысли следующий вызов `agentDoSomething` вместо LLM-решения уходил в ветку случайного
+  `wanderDestination` и уводил NPC прочь (Боб ушёл от огорода на (41,20) с подписью «Иду к огороду»). Теперь
+  `transientActivity` (💭/⏳) исключены из `recentActivity` — после мысли NPC думает на месте. (2) LLM плохо
+  переводил `bounds` зоны в тайл; в `perception.landmarks` добавлен `center: {x,y}` — целый проходимый тайл внутри
+  bounds, ближайший к геометрическому центру зоны (для `water`/`fishing` и указателей отсутствует). В промпте:
+  «Land zones in landmarks have an integer center tile: … move exactly to that landmark's center». Живая проверка:
+  Боб p:18 дошёл до (14,32) и посадил семена на `plot:0` («Посадил семена пшеницы на грядку plot:0»).
 - **LLM: 2 слота (`-np 2`).** Профиль `memory_gemma4_26b` в `~/.config/gpu-orchestrator/models.json`:
   `-np 2 -c 32768` → **2 слота по 16384** контекста (`/props` total_slots=2, `/slots` [(0,16384),(1,16384)]); бэкап
   `models.json.bak-20261221-pre-np2`. Контейнер пересоздан через оркестратор: `docker rm -f llama-memory-gemma4-26b` →
