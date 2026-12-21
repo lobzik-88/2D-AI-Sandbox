@@ -902,7 +902,7 @@ export const itemInputs = {
       if (!r.ok) {
         // Absolute blocker (no room) — throw so the caller sees the error;
         // recoverable issues (tool grade too low) show as a hint.
-        if (r.error.includes('место')) {
+        if (r.error.includes('Нет места')) {
           throw new Error(r.error);
         }
         player.activity = {
