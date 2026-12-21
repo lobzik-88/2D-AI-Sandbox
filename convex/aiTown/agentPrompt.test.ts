@@ -15,7 +15,11 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
     self: {
       id: 'p:1',
       position: { x: 15, y: 30 },
+      zoneId: 'home',
       inventory: { bread: 2, apple: 1 },
+      inventoryInfo: [],
+      capsules: [],
+      equipment: [],
       gold: 10,
       knownRecipes: [],
       ...overrides.self,
@@ -25,14 +29,18 @@ function makePerception(overrides: Partial<AgentPerception> = {}): AgentPercepti
     visionRadius: 12,
     visible: {
       items: [
-        { id: 'item-1', type: 'bread', name: 'Bread', emoji: '🍞', distance: 0 },
-        { id: 'item-2', type: 'apple', name: 'Apple', emoji: '🍎', distance: 2.5 },
+        { id: 'item-1', type: 'bread', name: 'Bread', emoji: '🍞', count: 1, distance: 0 },
+        { id: 'item-2', type: 'apple', name: 'Apple', emoji: '🍎', count: 1, distance: 2.5 },
       ],
       agents: [],
+      plots: [],
+      nodes: [],
       ...overrides.visible,
     },
     ...overrides,
     myTrades: overrides.myTrades ?? [],
+    tradeInvites: overrides.tradeInvites ?? [],
+    shops: overrides.shops ?? [],
   } as AgentPerception;
 }
 
@@ -215,18 +223,22 @@ describe('buildDecisionMessages', () => {
     expect(parsed.memories).toEqual([]);
   });
 
-  it('activities are included (17 active, no inactive)', () => {
+  it('activities are included (zone/item filtered)', () => {
+    // Default perception has zoneId 'home' (from self spread override) and no special items.
+    // Only activities without zone/item requirements (or with home/flour) are available.
     const perception = makePerception();
     const messages = buildDecisionMessages(perception);
     const parsed = JSON.parse(messages[1].content!);
     expect(parsed.activities).toBeDefined();
     expect(Array.isArray(parsed.activities)).toBe(true);
-    expect(parsed.activities).toHaveLength(17);
+    // At zoneId 'home' with no special items:
+    // available:  мечтает(1), готовит(5), сидит в тишине(6), рассказывает истории(14) = 4
+    // not available: требует библиотеку(0,7,8), огород(2,12), shop(15,16),
+    //                campfire(10), craft(4), diary(3), wheat_seeds(11), flour(9), tool(13)
+    expect(parsed.activities).toHaveLength(4);
     // No inactive entries: check that "пишет картину" (index 17, inactive) is absent
     const descs = parsed.activities.map((a: any) => a.description);
     expect(descs).not.toContain('пишет картину');
-    // First active entry should be index 0
-    expect(parsed.activities[0].index).toBe(0);
     // Each entry has required fields
     for (const a of parsed.activities) {
       expect(a).toHaveProperty('index');
@@ -236,12 +248,30 @@ describe('buildDecisionMessages', () => {
     }
   });
 
-  it('activities count matches active entries in ACTIVITIES', () => {
-    const perception = makePerception();
+  it('activities in library → includes reading ones', () => {
+    const perception = makePerception({ self: { zoneId: 'library' } });
     const messages = buildDecisionMessages(perception);
     const parsed = JSON.parse(messages[1].content!);
-    const activeCount = 22 - 5; // 17 active
-    expect(parsed.activities).toHaveLength(activeCount);
+    const descs = parsed.activities.map((a: any) => a.description);
+    // Library activities become available
+    expect(descs).toContain('читает книгу');
+    expect(descs).toContain('перебирает книги');
+    expect(descs).toContain('читает древние тексты');
+    // Home activities still available
+    expect(descs).toContain('готовит');
+    expect(descs).toContain('мечтает');
+  });
+
+  it('activities in garden with seeds → includes gardening ones', () => {
+    const perception = makePerception({
+      self: { zoneId: 'garden', inventory: { wheat_seeds: 1 } },
+    });
+    const messages = buildDecisionMessages(perception);
+    const parsed = JSON.parse(messages[1].content!);
+    const descs = parsed.activities.map((a: any) => a.description);
+    expect(descs).toContain('возится в огороде');
+    expect(descs).toContain('поливает грядки');
+    expect(descs).toContain('возится с рассадой');
   });
 });
 

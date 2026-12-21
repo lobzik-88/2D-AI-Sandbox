@@ -3,6 +3,7 @@ import type { AgentPerception } from './perception';
 import type { AgentAction } from './agentActions';
 import { parseAgentActions, validateAgentActions } from './agentActions';
 import { ACTIVITIES } from '../constants';
+import { activityAvailable } from './agentActions';
 
 /**
  * Build the system prompt for agent decision-making.
@@ -110,7 +111,14 @@ export function buildDecisionMessages(
           description: a.description,
           emoji: a.emoji,
           seconds: Math.round(a.duration / 1000),
-        })).filter((_, i) => ACTIVITIES[i].active !== false),
+        })).filter((_, i) => {
+          if (ACTIVITIES[i].active === false) return false;
+          return activityAvailable(i, {
+            zoneId: perception.self.zoneId,
+            inventory: perception.self.inventory,
+            equipment: perception.self.equipment.map((e) => ({ itemType: e.itemType })),
+          }) === undefined;
+        }),
       }),
     },
     {
