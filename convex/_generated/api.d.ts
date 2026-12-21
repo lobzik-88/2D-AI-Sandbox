@@ -52,6 +52,7 @@ import type * as engine_historicalObject from "../engine/historicalObject.js";
 import type * as engine_queries from "../engine/queries.js";
 import type * as http from "../http.js";
 import type * as init from "../init.js";
+import type * as mapDrafts from "../mapDrafts.js";
 import type * as messages from "../messages.js";
 import type * as music from "../music.js";
 import type * as testing from "../testing.js";
@@ -120,6 +121,7 @@ declare const fullApi: ApiFromModules<{
   "engine/queries": typeof engine_queries;
   http: typeof http;
   init: typeof init;
+  mapDrafts: typeof mapDrafts;
   messages: typeof messages;
   music: typeof music;
   testing: typeof testing;

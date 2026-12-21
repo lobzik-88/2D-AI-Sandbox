@@ -3,6 +3,8 @@ import Game from './components/Game.tsx';
 import { ToastContainer } from 'react-toastify';
 import starImg from '../assets/star.svg';
 import helpImg from '../assets/help.svg';
+import mapImg from '../assets/map.svg';
+import MapEditorModal from './components/MapEditorModal.tsx';
 // import { UserButton } from '@clerk/clerk-react';
 // import { Authenticated, Unauthenticated } from 'convex/react';
 // import LoginButton from './components/buttons/LoginButton.tsx';
@@ -15,6 +17,7 @@ import FreezeButton from './components/FreezeButton.tsx';
 import { MAX_HUMAN_PLAYERS } from '../convex/constants.ts';
 export default function Home() {
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [mapEditorOpen, setMapEditorOpen] = useState(false);
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-between font-body game-background">
       <ReactModal
@@ -84,8 +87,12 @@ export default function Home() {
             <Button imgUrl={helpImg} onClick={() => setHelpModalOpen(true)}>
               Справка
             </Button>
+            <Button imgUrl={mapImg} onClick={() => setMapEditorOpen(true)} title="Рисовать карту">
+              Карта
+            </Button>
           </div>
         </footer>
+        <MapEditorModal open={mapEditorOpen} onClose={() => setMapEditorOpen(false)} />
         <ToastContainer position="bottom-right" autoClose={2000} closeOnClick theme="dark" />
       </div>
     </main>
