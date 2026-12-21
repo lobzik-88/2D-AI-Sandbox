@@ -3,6 +3,7 @@ import { WorldMap } from './worldMap';
 import { Player } from './player';
 import { ZONES } from '../../data/zones';
 import { emptyInventory } from './inventory';
+import { sellPrice } from './shop';
 
 function makeSerializedWorldMap(): import('./worldMap').SerializedWorldMap {
   return {
@@ -102,16 +103,20 @@ describe('perception', () => {
     }
   });
 
-  it('includes landmarks from all zones + 7 plot signposts + the mill signpost', () => {
+  it('includes landmarks from all zones + 7 plot signposts + the mill signpost; far sign text is hidden', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.landmarks).toHaveLength(20);
     const signs = result.landmarks.filter((l) => l.kind === 'plot_sign');
     expect(signs).toHaveLength(8);
     expect(signs[0].id).toBe('plot_sign_p1');
-    expect(signs[0].description).toContain('Участок скоро можно будет купить');
-    const mill = signs.find((l) => l.id === 'plot_sign_mill');
-    expect(mill).toBeDefined();
-    expect(mill!.description).toContain('Заброшенная мельница, скоро в продаже');
+    // self at (15,30): plot signs are >12 tiles away (hidden text), mill is ~11.2 tiles away (readable)
+    for (const sign of signs.filter((s) => s.id !== 'plot_sign_mill')) {
+      expect(sign.description).toBeUndefined();
+      expect(sign.bounds.width).toBe(1);
+    }
+    expect(signs.find((s) => s.id === 'plot_sign_mill')?.description).toContain(
+      'Заброшенная мельница, скоро в продаже',
+    );
     const zoneIds = result.landmarks.map((l) => l.id);
     expect(zoneIds).toContain('garden');
     expect(zoneIds).toContain('pond');
@@ -121,6 +126,65 @@ describe('perception', () => {
     expect(zoneIds).toContain('river');
     expect(zoneIds).toContain('river_lower');
     expect(zoneIds).toContain('mine');
+  });
+
+  it('exposes signpost text within vision radius (plot sign and mill)', () => {
+    const nearPlot = makePlayer('p:9', 40, 43);
+    const resPlot = buildPerception({ map, players: [nearPlot], items: [], selfId: 'p:9' });
+    const p1 = resPlot.landmarks.find((l) => l.id === 'plot_sign_p1');
+    expect(p1?.description).toContain('Участок скоро можно будет купить');
+    // a far signpost is still present as metadata only
+    expect(resPlot.landmarks.find((l) => l.id === 'plot_sign_mill')?.description).toBeUndefined();
+
+    const nearMill = makePlayer('p:10', 5, 34);
+    const resMill = buildPerception({ map, players: [nearMill], items: [], selfId: 'p:10' });
+    const mill = resMill.landmarks.find((l) => l.id === 'plot_sign_mill');
+    expect(mill?.description).toContain('Заброшенная мельница, скоро в продаже');
+  });
+
+  it('inventoryInfo exposes equipSlot only for equippable items', () => {
+    const p = makePlayer('p:11', 15, 30);
+    p.inventory[0] = { itemType: 'hammer_1', count: 1 };
+    p.inventory[1] = { itemType: 'stick', count: 2 };
+    p.inventory[2] = { itemType: 'stone', count: 1 };
+    const res = buildPerception({ map, players: [p], items: [], selfId: 'p:11' });
+    const byType = Object.fromEntries(res.self.inventoryInfo.map((i) => [i.itemType, i]));
+    expect(byType.hammer_1.equipSlot).toBe('rightHand');
+    expect(byType.stick.equipSlot).toBe('rightHand');
+    expect(byType.stone.equipSlot).toBeUndefined();
+  });
+
+  it('shops expose buys only for what the agent owns and the shop accepts', () => {
+    const shops = [
+      {
+        id: 'shop:0', name: 'Лавка', zoneId: 'shop', position: { x: 10, y: 8 },
+        stock: [
+          { itemType: 'stick', count: 50 }, { itemType: 'stone', count: 50 },
+          { itemType: 'rope', count: 50 }, { itemType: 'wheat_seeds', count: 50 },
+        ],
+      },
+      {
+        id: 'shop:1', name: 'Таверна', zoneId: 'tavern', position: { x: 45, y: 10 },
+        stock: [{ itemType: 'bread', count: 10 }, { itemType: 'apple', count: 10 }],
+      },
+    ];
+    const p = makePlayer('p:12', 15, 30);
+    p.inventory[0] = { itemType: 'stick', count: 3 };
+    p.inventory[1] = { itemType: 'stone', count: 1 };
+    p.inventory[2] = { itemType: 'bread', count: 2 };
+    const res = buildPerception({ map, players: [p], items: [], selfId: 'p:12', shops: shops as any });
+    const shop0 = res.shops.find((s) => s.id === 'shop:0')!;
+    expect(shop0.buys).toEqual([
+      { itemType: 'stick', name: 'Ветка', emoji: '🌿', sellPrice: sellPrice('stick', 'shop:0'), youHave: 3, canSell: true },
+      { itemType: 'stone', name: 'Камень', emoji: '🪨', sellPrice: sellPrice('stone', 'shop:0'), youHave: 1, canSell: true },
+    ]);
+    const tavern = res.shops.find((s) => s.id === 'shop:1')!;
+    expect(tavern.buys?.map((b) => b.itemType)).toEqual(['bread']);
+    expect(tavern.buys?.[0].sellPrice).toBe(sellPrice('bread', 'shop:1'));
+
+    const empty = makePlayer('p:13', 15, 30);
+    const resEmpty = buildPerception({ map, players: [empty], items: [], selfId: 'p:13', shops: shops as any });
+    expect(resEmpty.shops.every((s) => s.buys?.length === 0)).toBe(true);
   });
 
   it('includes count on visible items (default 1 when absent)', () => {

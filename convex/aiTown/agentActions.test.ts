@@ -242,8 +242,17 @@ describe('validateAgentAction', () => {
   });
 
   it('equip item in inventory → ok', () => {
-    const p = makePerception({ self: { ...makePerception().self, inventory: { hammer: 1 } } });
-    expect(validateAgentAction({ type: 'equip', itemType: 'hammer' }, p)).toBeUndefined();
+    const p = makePerception({ self: { ...makePerception().self, inventory: { hammer_1: 1 } } });
+    expect(validateAgentAction({ type: 'equip', itemType: 'hammer_1' }, p)).toBeUndefined();
+  });
+
+  it('equip non-equippable item → rejected; stick is equippable', () => {
+    const p = makePerception({
+      self: { ...makePerception().self, inventory: { stone: 1, bread: 1, stick: 1 } },
+    });
+    expect(validateAgentAction({ type: 'equip', itemType: 'stone' }, p)).toBe('item is not equippable');
+    expect(validateAgentAction({ type: 'equip', itemType: 'bread' }, p)).toBe('item is not equippable');
+    expect(validateAgentAction({ type: 'equip', itemType: 'stick' }, p)).toBeUndefined();
   });
 
   it('equip item not in inventory → rejected', () => {
@@ -931,6 +940,23 @@ describe('parseAgentActions — experiment', () => {
     );
     expect(reason).toBeDefined();
     expect(reason).toContain('not enough materials');
+  });
+
+  it('validate: duplicate item lines are aggregated before inventory comparison', () => {
+    const one = makePerception({ self: { ...makePerception().self, inventory: { stone: 1 } } });
+    expect(
+      validateAgentAction(
+        { type: 'experiment', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stone', count: 1 }] },
+        one,
+      ),
+    ).toBe('not enough materials');
+    const two = makePerception({ self: { ...makePerception().self, inventory: { stone: 2 } } });
+    expect(
+      validateAgentAction(
+        { type: 'experiment', items: [{ itemType: 'stone', count: 1 }, { itemType: 'stone', count: 1 }] },
+        two,
+      ),
+    ).toBeUndefined();
   });
 
   it('validate: enough materials → ok', () => {

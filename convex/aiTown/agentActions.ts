@@ -1,6 +1,6 @@
 import { ACTIVITIES, type ActivityRequirement } from '../constants';
 import type { AgentPerception } from './perception';
-import { EQUIPMENT_SLOTS } from './itemTypes';
+import { EQUIPMENT_SLOTS, getItemType } from './itemTypes';
 import { canGather } from './forage';
 import { validateNoteText, BOARD_MAX_NOTES } from './board';
 import { shopByZone, canSellToShop, shopDef, buyPrice } from './shop';
@@ -613,6 +613,9 @@ export function validateAgentAction(
       if (!inv[action.itemType] || inv[action.itemType] <= 0) {
         return 'item not in inventory';
       }
+      if (!getItemType(action.itemType)?.equipSlot) {
+        return 'item is not equippable';
+      }
       return undefined;
     }
 
@@ -853,9 +856,13 @@ export function validateAgentAction(
 
     case 'experiment': {
       const inv = perception.self.inventory;
+      const need = new Map<string, number>();
       for (const it of action.items) {
-        const have = inv[it.itemType] ?? 0;
-        if (have < it.count) {
+        need.set(it.itemType, (need.get(it.itemType) ?? 0) + it.count);
+      }
+      for (const [itemType, count] of need) {
+        const have = inv[itemType] ?? 0;
+        if (have < count) {
           return 'not enough materials';
         }
       }

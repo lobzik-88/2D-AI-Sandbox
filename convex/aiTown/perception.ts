@@ -4,7 +4,7 @@ import type { WorldMap } from './worldMap';
 import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
 import type { Zone } from '../../data/zones';
-import { buyPrice } from './shop';
+import { buyPrice, canSellToShop, sellPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
@@ -82,7 +82,7 @@ export interface AgentPerception {
     activity?: string;
     inventory: Record<string, number>;
     // Same pockets, but with human-readable names & descriptions (the LLM never sees raw ids alone).
-    inventoryInfo: { itemType: string; name: string; description: string; hungerRestore?: number }[];
+    inventoryInfo: { itemType: string; name: string; description: string; hungerRestore?: number; equipSlot?: string }[];
     // Unfinished crafting capsules in the pockets: recipe, readable name and progress.
     capsules: { recipeId: string; name: string; progressPct: number }[];
     gold: number;
@@ -101,7 +101,7 @@ export interface AgentPerception {
     id: string;
     name: string;
     kind: string;
-    description: string;
+    description?: string;
     bounds: { x: number; y: number; width: number; height: number };
     // Walkable integer tile inside the zone nearest its geometric center (land zones only;
     // absent for water/fishing zones and signposts). Give it to the LLM so it doesn't do bounds arithmetic.
@@ -144,6 +144,15 @@ export interface AgentPerception {
     position: { x: number; y: number };
     inZone?: boolean;
     items: { itemType: string; name: string; emoji: string; buyPrice: number; stock: number; canAfford?: boolean }[];
+    // What this shop buys FROM the agent, only for item types the agent actually owns.
+    buys?: {
+      itemType: string;
+      name: string;
+      emoji: string;
+      sellPrice: number;
+      youHave: number;
+      canSell: boolean;
+    }[];
   }[];
 }
 
@@ -236,6 +245,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         name: info.name,
         description: info.description,
         ...(info.hungerRestore && info.hungerRestore > 0 ? { hungerRestore: info.hungerRestore } : {}),
+        ...(info.equipSlot ? { equipSlot: info.equipSlot } : {}),
       });
     }
   }
@@ -259,13 +269,18 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   }
 
   // Landmarks: all zones are public knowledge + plot signposts (указатели «участок скоро можно будет купить»).
-  const plotSignLandmarks: AgentPerception['landmarks'] = ALL_SIGNS.map((s) => ({
-    id: `plot_sign_${s.id}`,
-    name: s.id === 'mill' ? 'Указатель у мельницы' : 'Указатель участка под дом',
-    kind: 'plot_sign',
-    description: `Табличка: ${s.text}`,
-    bounds: { x: s.x, y: s.y, width: 1, height: 1 },
-  }));
+  const selfPosition = self.position;
+  const plotSignLandmarks: AgentPerception['landmarks'] = ALL_SIGNS.map((s) => {
+    const dist = distance(selfPosition, { x: s.x + 0.5, y: s.y + 0.5 });
+    return {
+      id: `plot_sign_${s.id}`,
+      name: s.id === 'mill' ? 'Указатель у мельницы' : 'Указатель участка под дом',
+      kind: 'plot_sign',
+      // Метаданные указателя — публичное знание карты; текст таблички — только в радиусе видимости.
+      ...(dist <= radius ? { description: `Табличка: ${s.text}` } : {}),
+      bounds: { x: s.x, y: s.y, width: 1, height: 1 },
+    };
+  });
   const walkableTile = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     if (map.isWaterAt(x, y)) return false;
@@ -392,7 +407,24 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const shops: AgentPerception['shops'] = [];
   for (const sh of params.shops ?? []) {
     const items: AgentPerception['shops'][number]['items'] = [];
+    const buys: NonNullable<AgentPerception['shops'][number]['buys']> = [];
     const shopZoneId = sh.zoneId ?? (sh.id === 'shop:0' ? 'shop' : undefined);
+    for (const itemType of Object.keys(inventory).sort()) {
+      const count = inventory[itemType] ?? 0;
+      if (count <= 0 || itemType === 'under_crafting') continue;
+      if (!canSellToShop(itemType, sh.id)) continue;
+      const price = sellPrice(itemType, sh.id);
+      if (price === undefined) continue;
+      const info = getItemType(itemType);
+      buys.push({
+        itemType,
+        name: info?.name ?? itemType,
+        emoji: info?.emoji ?? '?',
+        sellPrice: price,
+        youHave: count,
+        canSell: true,
+      });
+    }
     for (const st of sh.stock) {
       const price = buyPrice(st.itemType, sh.id);
       if (price === undefined) {
@@ -415,6 +447,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       position: sh.position,
       inZone: !!shopZoneId && shopZoneId === zoneId,
       items,
+      buys,
     });
   }
 

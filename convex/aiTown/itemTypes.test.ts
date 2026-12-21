@@ -1,4 +1,5 @@
 import { ITEM_TYPES, getItemType, stackLimitFor, DEFAULT_STACK_LIMIT } from './itemTypes';
+import { equipFromCell, emptyInventory } from './inventory';
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
@@ -35,11 +36,15 @@ describe('ITEM_TYPES catalog', () => {
     }
   });
 
-  it('non-gear, non-tool items have no equipSlot', () => {
-    const nonGearNonTool = ITEM_TYPES.filter((i) => i.kind !== 'gear' && i.kind !== 'tool');
+  it('non-gear, non-tool items have no equipSlot except equipable stick', () => {
+    const nonGearNonTool = ITEM_TYPES.filter(
+      (i) => i.kind !== 'gear' && i.kind !== 'tool' && i.id !== 'stick',
+    );
     for (const item of nonGearNonTool) {
       expect(item.equipSlot).toBeUndefined();
     }
+    expect(getItemType('stick')!.equipSlot).toBe('rightHand');
+    expect(getItemType('stone')!.equipSlot).toBeUndefined();
   });
 
   it('under_crafting capsule item is defined', () => {
@@ -86,6 +91,17 @@ describe('ITEM_TYPES catalog', () => {
     expect(stick!.value).toBe(30);
     expect(stick!.equipSlot).toBe('rightHand');
     expect(stick!.stackLimit).toBe(1);
+  });
+  it('stick is a material but equips into rightHand (hand tool coefficients unlock)', () => {
+    const equipment: Record<string, any> = {};
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'stick', count: 3 };
+    const result = equipFromCell(equipment as any, inv, 0);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.equipment.rightHand).toBe('stick');
+      expect(result.inventory[0]).toEqual({ itemType: 'stick', count: 2 });
+    }
   });
 });
 

@@ -61,6 +61,18 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('record_thought');
   });
 
+  it('explains shop selling via shops[].buys with sellPrice/canSell', () => {
+    expect(prompt).toContain('shops[].buys');
+    expect(prompt).toContain('sellPrice');
+    expect(prompt).toContain('canSell');
+  });
+
+  it('does not leak signpost text from afar and makes it conditional on description', () => {
+    expect(prompt).toContain('if the landmark entry has a description');
+    expect(prompt).toContain('do not invent or quote its text');
+    expect(prompt).not.toContain('the abandoned mill text may be mentioned in conversation');
+  });
+
   it('mentions activity', () => {
     expect(prompt).toContain('activity');
     expect(prompt).toContain('"type":"activity"');
