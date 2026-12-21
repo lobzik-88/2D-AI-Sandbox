@@ -24,7 +24,7 @@ describe('hunger model (das-118)', () => {
     expect(getItemType('bread')?.hungerRestore).toBe(3);
     expect(getItemType('apple')?.hungerRestore).toBe(2);
     expect(getItemType('fish')?.hungerRestore).toBe(1);
-    expect(getItemType('wheat_seeds')?.hungerRestore).toBe(1);
+    expect(getItemType('wheat_seeds')?.hungerRestore).toBe(0);
     expect(getItemType('pie')?.hungerRestore).toBe(4);
     expect(getItemType('stone')?.hungerRestore).toBeUndefined();
     expect(getItemType('water')?.hungerRestore).toBeUndefined();
@@ -86,7 +86,7 @@ describe('hunger model (das-118)', () => {
     expect(b.p.hunger).toBe(9);
     expect((b.p.inventory[0] as any).count).toBe(1);
 
-    const c = mk([{ itemType: 'wheat_seeds', count: 1 }, { itemType: 'stone', count: 1 }], 3);
+    const c = mk([{ itemType: 'flour', count: 1 }, { itemType: 'stone', count: 1 }], 3);
     itemInputs.eat.handler(c.game, 1000, { playerId: 'p:1' });
     expect(c.p.hunger).toBe(4);
     expect(c.p.inventory[0]).toBeNull();

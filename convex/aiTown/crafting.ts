@@ -127,6 +127,10 @@ export const RECIPES: CraftRecipe[] = [
   { id: 'sharpened_stick:full', output: 'sharpened_stick', method: 'full', inputs: [
     { itemType: 'stick', count: 1 },
   ], needsHammer: false, needsKnife: true },
+  // Full crafts — hand tool (no station: anywhere, any hand tool: stone/hammer)
+  { id: 'flour', output: 'flour', method: 'full', inputs: [
+    { itemType: 'wheat_seeds', count: 3 },
+  ], needsHammer: false, needsHandTool: ['stone', 'hammer_1', 'hammer_2'], timeSec: 10 },
   // Upgrades
   { id: 'upgrade_fishing_rod', output: 'fishing_rod_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },
@@ -278,6 +282,9 @@ export function canStartCraft(
   }
   if (recipe.needsKnife && !knifeInHand(equipment)) {
     return { ok: false, error: 'Нужен нож в руке' };
+  }
+  if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
+    return { ok: false, error: 'Нужен инструмент в руке (камень/молоток)' };
   }
   if (recipe.method === 'upgrade' && recipe.baseItem != null) {
     const baseGrade = gradeOf(recipe.baseItem);
