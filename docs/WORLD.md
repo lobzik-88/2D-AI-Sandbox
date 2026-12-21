@@ -313,6 +313,14 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   `completeWork` (`player.ts`) активность после посадки теперь содержит напоминание «полей грядку (water_plot)…»,
   после полива — «урожай через ~5 мин (harvest_plot)» (видно в `self.activity` следующего решения). Тесты player.test
   проверяют напоминания; деплой 08:49 UTC на ходу.
+- **Входящие приглашения сделки/подарка (21.12.2026):** при сжатии промпта было потеряно правило про `tradeInvites` —
+  Алиса видела приглашение в snapshot (`tinv:…`), но продолжала добывать камни и не отвечала, человек ждал «Ждём
+  ответа…». Возвращено: в списке действий `trade_accept`/`trade_decline` объяснены (accept — собеседник подойдёт;
+  gift просто принимается с пустой стороной), в правилах первая строка: «если tradeInvites не пуст — ответь на
+  приглашение ПЕРВЫМ действием: trade_accept или trade_decline». В `agent.ts` при `incomingInvite` агент сбрасывает
+  неторговый план (если в плане ещё нет trade_accept/trade_decline) и активность, чтобы LLM-решение с ответом
+  запускалось сразу; план с готовым ответом не сбрасывается. Деплой 09:01:07 UTC, тест `agentPrompt.test` на
+  `tradeInvites is not empty`.
 - **LLM: 2 слота (`-np 2`).** Профиль `memory_gemma4_26b` в `~/.config/gpu-orchestrator/models.json`:
   `-np 2 -c 32768` → **2 слота по 16384** контекста (`/props` total_slots=2, `/slots` [(0,16384),(1,16384)]); бэкап
   `models.json.bak-20261221-pre-np2`. Контейнер пересоздан через оркестратор: `docker rm -f llama-memory-gemma4-26b` →

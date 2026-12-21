@@ -81,6 +81,12 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('"type":"trade_confirm"');
   });
 
+  it('mentions trade_accept/decline and the tradeInvites answer rule', () => {
+    expect(prompt).toContain('"type":"trade_accept"');
+    expect(prompt).toContain('"type":"trade_decline"');
+    expect(prompt).toContain('tradeInvites is not empty');
+  });
+
   it('mentions trade_cancel', () => {
     expect(prompt).toContain('trade_cancel');
     expect(prompt).toContain('"type":"trade_cancel"');

@@ -105,8 +105,18 @@ export class Agent {
     const incomingInvite = (game.world.tradeInvites ?? []).some(
       (i: any) => i.toId === player.id && i.acceptedAt == null,
     );
-    if (incomingInvite && player.activity && player.activity.until > now) {
-      player.activity = undefined;
+    if (incomingInvite) {
+      if (player.activity && player.activity.until > now) {
+        player.activity = undefined;
+      }
+      // Drop a non-trade plan (e.g. mining) so the next tick goes straight to the LLM
+      // decision that can emit trade_accept / trade_decline; never drop a plan that already
+      // contains the answer, otherwise the answer would be lost before execution.
+      const queued = parseStoredPlan(this.plan);
+      if (queued.length > 0 && !queued.some((a) => a.type === 'trade_accept' || a.type === 'trade_decline')) {
+        this.plan = undefined;
+        this.planUrgent = false;
+      }
     }
 
     const decisionArgs = () => ({
