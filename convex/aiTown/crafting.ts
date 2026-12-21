@@ -101,49 +101,45 @@ export const RECIPES: CraftRecipe[] = [
   // Full crafts (g1 — no tool needed)
   { id: 'fishing_rod_1', output: 'fishing_rod_1', method: 'full', inputs: [
     { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: false, timeSec: 8 },
+  ], needsHammer: false },
   { id: 'hoe_1', output: 'hoe_1', method: 'full', inputs: [
     { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: false, timeSec: 8 },
+  ], needsHammer: false },
   { id: 'hammer_1', output: 'hammer_1', method: 'full', inputs: [
     { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 },
-  ], needsHammer: false, timeSec: 8 },
+  ], needsHammer: false },
   { id: 'stone_knife_1', output: 'stone_knife_1', method: 'full', inputs: [
     { itemType: 'stone', count: 2 },
-  ], needsHammer: false, timeSec: 8 },
+  ], needsHammer: false },
   // Full crafts with hammer (g2 — craft anywhere)
   { id: 'fishing_rod_2', output: 'fishing_rod_2', method: 'full', inputs: [
     { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
-  ], needsHammer: true, station: undefined, timeSec: 10 },
+  ], needsHammer: true },
   { id: 'hoe_2', output: 'hoe_2', method: 'full', inputs: [
     { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
-  ], needsHammer: true, station: undefined, timeSec: 10 },
+  ], needsHammer: true },
   { id: 'hammer_2', output: 'hammer_2', method: 'full', inputs: [
     { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: true, station: undefined, timeSec: 10 },
+  ], needsHammer: true },
   { id: 'stone_knife_2', output: 'stone_knife_2', method: 'full', inputs: [
     { itemType: 'stone', count: 2 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: true, station: undefined, timeSec: 10 },
+  ], needsHammer: true },
   { id: 'sharpened_stick:full', output: 'sharpened_stick', method: 'full', inputs: [
     { itemType: 'stick', count: 1 },
-  ], needsHammer: false, needsKnife: true, timeSec: 5 },
-  // Campfire cooking (das-113: pies; placeholder for das-111 testing)
-  { id: 'cook_pie', output: 'pie', method: 'full', inputs: [
-    { itemType: 'dough', count: 1 }, { itemType: 'apple', count: 1 },
-  ], station: 'campfire', needsHammer: false, needsHandTool: ['stone_knife_1', 'stone_knife_2'], timeSec: 10 },
+  ], needsHammer: false, needsKnife: true },
   // Upgrades
   { id: 'upgrade_fishing_rod', output: 'fishing_rod_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },
-  ], baseItem: 'fishing_rod_1', needsHammer: true, station: undefined, timeSec: 10 },
+  ], baseItem: 'fishing_rod_1', needsHammer: true },
   { id: 'upgrade_hoe', output: 'hoe_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },
-  ], baseItem: 'hoe_1', needsHammer: true, station: undefined, timeSec: 10 },
+  ], baseItem: 'hoe_1', needsHammer: true },
   { id: 'upgrade_hammer', output: 'hammer_2', method: 'upgrade', inputs: [
     { itemType: 'rope', count: 1 },
-  ], baseItem: 'hammer_1', needsHammer: true, station: undefined, timeSec: 10 },
+  ], baseItem: 'hammer_1', needsHammer: true },
   { id: 'upgrade_stone_knife', output: 'stone_knife_2', method: 'upgrade', inputs: [
     { itemType: 'rope', count: 1 },
-  ], baseItem: 'stone_knife_1', needsHammer: true, station: undefined, timeSec: 10 },
+  ], baseItem: 'stone_knife_1', needsHammer: true },
 ];
 
 export const capsuleDataValidator = v.object({

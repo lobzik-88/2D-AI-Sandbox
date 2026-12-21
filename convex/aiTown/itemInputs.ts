@@ -830,7 +830,7 @@ export const itemInputs = {
         }
         // Hand tool check.
         if (!handToolOk(recipe, player.equipment)) {
-          throw new Error('Нужен инструмент в руке');
+          throw new Error('Нужен инструмент в руке (камень или молоток)');
         }
         const r = canContinueCraft(player.equipment, recipe);
         if (!r.ok) {
@@ -855,7 +855,7 @@ export const itemInputs = {
           }
           // Hand tool check.
           if (!handToolOk(recipe, player.equipment)) {
-            throw new Error('Нужен инструмент в руке');
+            throw new Error('Нужен инструмент в руке (камень или молоток)');
           }
           const r = canContinueCraft(player.equipment, recipe);
           if (!r.ok) {
@@ -875,7 +875,7 @@ export const itemInputs = {
           }
           // Hand tool check.
           if (!handToolOk(recipe, player.equipment)) {
-            throw new Error('Нужен инструмент в руке');
+            throw new Error('Нужен инструмент в руке (камень или молоток)');
           }
           const r = canStartCraft(player.inventory, player.equipment, recipe);
           if (!r.ok) {
