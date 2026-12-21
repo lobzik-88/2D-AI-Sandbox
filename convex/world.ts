@@ -18,6 +18,7 @@ import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
 import { kickEngine, startEngine, stopEngine } from './aiTown/main';
 import { engineInsertInput } from './engine/abstractGame';
+import { extractRecentPlayerLog } from './aiTown/playerRecent';
 
 export const defaultWorldStatus = query({
   handler: async (ctx) => {
@@ -750,6 +751,26 @@ export const gameDescriptions = query({
       throw new Error(`No map for world: ${args.worldId}`);
     }
     return { worldMap, playerDescriptions, agentDescriptions };
+  },
+});
+
+// Last 5 thoughts/actions for the character panel. Reads the recent decision
+// events (the only place where record_thought text is persisted) and projects
+// the valid actions of each plan into a compact feed.
+export const playerRecent = query({
+  args: {
+    worldId: v.id('worlds'),
+    playerId,
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const events = await ctx.db
+      .query('events')
+      .withIndex('by_world_time', (q) => q.eq('worldId', args.worldId))
+      .order('desc')
+      .take(1200);
+    const limit = Math.min(Math.max(Math.floor(args.limit ?? 5), 1), 10);
+    return extractRecentPlayerLog(events, args.playerId, limit);
   },
 });
 

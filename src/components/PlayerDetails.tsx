@@ -13,6 +13,11 @@ import { ITEM_TYPES } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 import { useState } from 'react';
 
+function recentTime(at: number): string {
+  const d = new Date(at);
+  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
 export default function PlayerDetails({
   worldId,
   engineId,
@@ -50,6 +55,10 @@ export default function PlayerDetails({
   const previousConversation = useQuery(
     api.world.previousConversation,
     playerId ? { worldId, playerId } : 'skip',
+  );
+  const recentLog = useQuery(
+    api.world.playerRecent,
+    playerId ? { worldId, playerId, limit: 5 } : 'skip',
   );
 
   const playerDescription = playerId && game.playerDescriptions.get(playerId);
@@ -299,6 +308,23 @@ export default function PlayerDetails({
           )}
         </p>
       </div>
+      {recentLog && recentLog.length > 0 && (
+        <details className="desc my-4">
+          <summary className="leading-tight -m-4 bg-brown-700 p-4 text-base sm:text-sm cursor-pointer select-none">
+            💭 Последние мысли и действия <span className="opacity-60">({recentLog.length})</span>
+          </summary>
+          <ul className="leading-tight -m-4 bg-brown-700 px-4 pb-4 text-base sm:text-sm space-y-1">
+            {recentLog.map((entry, idx) => (
+              <li key={`${entry.at}-${idx}`} className="flex gap-2">
+                <span className="opacity-60 shrink-0">{recentTime(entry.at)}</span>
+                <span>
+                  {entry.emoji} {entry.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {player.gold > 0 && (
         <div className="desc my-2">
           <p>Золото: {player.gold}</p>

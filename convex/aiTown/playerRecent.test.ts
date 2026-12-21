@@ -1,0 +1,65 @@
+import { describe, expect, it } from '@jest/globals';
+import { extractRecentPlayerLog, type RecentPlayerEvent } from './playerRecent';
+
+function decision(t: number, rawReply: string, valid: string[], rejected: { type: string; reason: string }[] = []): RecentPlayerEvent {
+  return {
+    t,
+    actor: 'p:8',
+    kind: 'decision',
+    payload: JSON.stringify({ rawReply, valid, rejected }),
+  };
+}
+
+describe('extractRecentPlayerLog', () => {
+  it('returns latest five valid thoughts/actions newest first, ignoring other players and invalid actions', () => {
+    const events: RecentPlayerEvent[] = [
+      decision(1, 'prose before {"actions":[{"type":"record_thought","text":"старая мысль"}]}', ['record_thought']),
+      {
+        t: 2,
+        actor: 'p:0',
+        kind: 'decision',
+        payload: JSON.stringify({ rawReply: '{"actions":[{"type":"record_thought","text":"чужое"}]}', valid: ['record_thought'] }),
+      },
+      decision(
+        3,
+        `{
+          "actions": [
+            {"type":"move","x":10,"y":12},
+            {"type":"record_thought","text":"пора в лавку"},
+            {"type":"eat","itemType":"bread"}
+          ]
+        }`,
+        ['move', 'record_thought'],
+        [{ type: 'eat', reason: 'в карманах нет «bread»' }],
+      ),
+      decision(4, '{"actions":[{"type":"shop","lines":[{"itemType":"apple","qty":2},{"itemType":"stick","qty":-1}]},{"type":"read_note","noteId":"note:1"}]}', ['shop', 'read_note']),
+    ];
+    const log = extractRecentPlayerLog(events, 'p:8', 5);
+    expect(log.map((e) => e.text)).toEqual([
+      'читает записку',
+      'в лавке: покупает Яблоко×2, продаёт Ветка×1',
+      'пора в лавку',
+      'идёт к (10, 12)',
+      'старая мысль',
+    ]);
+    expect(log.map((e) => e.kind)).toEqual(['action', 'action', 'thought', 'action', 'thought']);
+    expect(log[0].at).toBeGreaterThan(log[1].at);
+    expect(log.some((e) => e.text.includes('bread'))).toBe(false);
+  });
+
+  it('does not show a rejected action of a type that also has a valid action', () => {
+    const events = [
+      decision(
+        5,
+        '{"actions":[{"type":"record_thought","text":"раз"},{"type":"record_thought","text":"два"}]}',
+        ['record_thought'],
+      ),
+    ];
+    expect(extractRecentPlayerLog(events, 'p:8', 5).map((e) => e.text)).toEqual(['раз']);
+  });
+
+  it('returns an empty list for empty/malformed replies', () => {
+    expect(extractRecentPlayerLog([decision(6, '', [])], 'p:8')).toEqual([]);
+    expect(extractRecentPlayerLog([decision(6, 'not json at all', [])], 'p:8')).toEqual([]);
+  });
+});
