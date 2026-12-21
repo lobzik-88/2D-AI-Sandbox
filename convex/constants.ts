@@ -124,3 +124,6 @@ export const HUNGER_STEP_MS = 480_000;
 export const HUNGER_LOW = 5;
 export const HUNGER_SPEED_STEP = 0.1;
 export const HUNGER_SPEED_FLOOR = 0.5;
+
+// Костёр — тайл (45,11) в data/gentle.js. Готовка на костре (das-113).
+export const CAMPFIRE = { x: 45, y: 11, cookRadius: 2, warmRadius: 3, warmMult: 0.8 };

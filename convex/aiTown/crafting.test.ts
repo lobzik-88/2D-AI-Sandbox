@@ -17,6 +17,8 @@ import {
   findRecipeByInputs,
   findRecipesByInputs,
   planExperiment,
+  handToolOk,
+  craftDurationMs,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
@@ -30,8 +32,8 @@ const fullRecipes = RECIPES.filter((r) => r.method === 'full');
 const upgradeRecipes = RECIPES.filter((r) => r.method === 'upgrade');
 
 describe('RECIPES', () => {
-  it('has 13 recipes', () => {
-    expect(RECIPES).toHaveLength(13);
+  it('has 14 recipes', () => {
+    expect(RECIPES).toHaveLength(14);
   });
 
   it('all recipe IDs are unique', () => {
@@ -43,7 +45,7 @@ describe('RECIPES', () => {
     for (const output of allOutputs) {
       // Some outputs (like sharpened_stick) are not recipe IDs themselves —
       // the recipe ID is sharpened_stick:full, which is already in RECIPES.
-      if (output === 'sharpened_stick') continue;
+      if (output === 'sharpened_stick' || output === 'pie') continue;
       expect(getRecipe(output)).toBeDefined();
       // Verify it's a tool/gear with grade
       const itemType = getRecipe(output) as any;
@@ -60,8 +62,8 @@ describe('RECIPES', () => {
     }
   });
 
-  it('9 full + 4 upgrades', () => {
-    expect(fullRecipes).toHaveLength(9);
+  it('10 full + 4 upgrades', () => {
+    expect(fullRecipes).toHaveLength(10);
     expect(upgradeRecipes).toHaveLength(4);
   });
 
@@ -74,9 +76,16 @@ describe('RECIPES', () => {
 
   it('full recipes without hammer requirement have needsHammer=false', () => {
     for (const r of fullRecipes) {
-      if (r.id !== 'fishing_rod_2' && r.id !== 'hoe_2' && r.id !== 'hammer_2' && r.id !== 'stone_knife_2' && r.id !== 'sharpened_stick:full') {
+      if (r.id !== 'fishing_rod_2' && r.id !== 'hoe_2' && r.id !== 'hammer_2' && r.id !== 'stone_knife_2' && r.id !== 'sharpened_stick:full' && r.id !== 'cook_pie') {
         expect(r.needsHammer).toBe(false);
       }
+    }
+  });
+
+  it('G2 recipes (needsHammer: true) have station=undefined — craft anywhere', () => {
+    const g2Recipes = RECIPES.filter((r) => r.needsHammer === true);
+    for (const r of g2Recipes) {
+      expect(r.station).toBeUndefined();
     }
   });
 });
@@ -191,6 +200,70 @@ describe('craftDuration', () => {
     const r = getRecipe('fishing_rod_1');
     expect(r).toBeDefined();
     if (r) expect(craftDuration(r)).toBe(10);
+  });
+});
+
+describe('handToolOk', () => {
+  it('returns true when recipe has no needsHandTool', () => {
+    const r = getRecipe('hammer_1');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'stone' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_1 in right hand', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'stone_knife_1' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_1 in left hand', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { leftHand: 'stone_knife_1' })).toBe(true);
+  });
+
+  it('returns true for stone_knife_2 in right hand', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'stone_knife_2' })).toBe(true);
+  });
+
+  it('returns false when no matching hand tool', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'hammer_1' })).toBe(false);
+  });
+
+  it('returns false for empty equipment', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, {})).toBe(false);
+  });
+});
+
+describe('craftDurationMs', () => {
+  it('base time = recipe.timeSec * 1000 (cook_pie = 10000)', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(craftDurationMs(r, {})).toBe(10000);
+  });
+
+  it('upgrade recipe ×0.75 (upgrade_stone_knife = 10000×0.75 = 7500)', () => {
+    const r = getRecipe('upgrade_stone_knife');
+    expect(r).toBeDefined();
+    if (r) expect(craftDurationMs(r, {})).toBe(7500);
+  });
+
+  it('upgrade + hammer_2 = 7500×0.9 = 6750', () => {
+    const r = getRecipe('upgrade_stone_knife');
+    expect(r).toBeDefined();
+    if (r) expect(craftDurationMs(r, { rightHand: 'hammer_2' })).toBe(6750);
+  });
+
+  it('needsHammer=false ignores hammer in hand (cook_pie = 10000)', () => {
+    const r = getRecipe('cook_pie');
+    expect(r).toBeDefined();
+    if (r) expect(craftDurationMs(r, { rightHand: 'hammer_2' })).toBe(10000);
   });
 });
 

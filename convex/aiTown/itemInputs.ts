@@ -5,14 +5,14 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, handToolOk, craftDurationMs } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
 import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
 import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
-import { HUNGER_MAX, HUNGER_START } from '../constants';
+import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -821,6 +821,17 @@ export const itemInputs = {
         idx = args.cellIndex;
         cap = cell.capsule;
         recipe = cellRecipe;
+        // Station check: campfire recipes require proximity to the fire.
+        if (recipe.station === 'campfire') {
+          const d = distance(player.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
+          if (d > CAMPFIRE.cookRadius) {
+            throw new Error('Нужно стоять у костра');
+          }
+        }
+        // Hand tool check.
+        if (!handToolOk(recipe, player.equipment)) {
+          throw new Error('Нужен инструмент в руке');
+        }
         const r = canContinueCraft(player.equipment, recipe);
         if (!r.ok) {
           throw new Error(r.error);
@@ -835,6 +846,17 @@ export const itemInputs = {
           }
           cap = foundCap;
           recipe = getRecipe(foundCap.recipeId) ?? recipe;
+          // Station check: campfire recipes require proximity to the fire.
+          if (recipe.station === 'campfire') {
+            const d = distance(player.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
+            if (d > CAMPFIRE.cookRadius) {
+              throw new Error('Нужно стоять у костра');
+            }
+          }
+          // Hand tool check.
+          if (!handToolOk(recipe, player.equipment)) {
+            throw new Error('Нужен инструмент в руке');
+          }
           const r = canContinueCraft(player.equipment, recipe);
           if (!r.ok) {
             throw new Error(r.error);
@@ -844,12 +866,23 @@ export const itemInputs = {
           if (!(player.knownRecipes ?? []).includes(recipe.id)) {
             throw new Error('Рецепт неизвестен — попробуй поэкспериментировать');
           }
+          // Station check: campfire recipes require proximity to the fire.
+          if (recipe.station === 'campfire') {
+            const d = distance(player.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
+            if (d > CAMPFIRE.cookRadius) {
+              throw new Error('Нужно стоять у костра');
+            }
+          }
+          // Hand tool check.
+          if (!handToolOk(recipe, player.equipment)) {
+            throw new Error('Нужен инструмент в руке');
+          }
           const r = canStartCraft(player.inventory, player.equipment, recipe);
           if (!r.ok) {
             throw new Error(r.error);
           }
           const inv = consumeCraftInputs(player.inventory, recipe);
-          cap = newCapsule(recipe, r.durationSec);
+          cap = newCapsule(recipe, craftDurationMs(recipe, player.equipment) / 1000);
           const placed = placeCapsule(inv, cap);
           if (placed.cellIndex < 0) {
             throw new Error('Нет места в инвентаре');
@@ -940,7 +973,8 @@ export const itemInputs = {
         return null;
       }
 
-      const placed = placeCapsule(consumeCraftInputs(player.inventory, recipe), newCapsule(recipe, r.durationSec));
+      const dur = craftDurationMs(recipe, player.equipment);
+      const placed = placeCapsule(consumeCraftInputs(player.inventory, recipe), newCapsule(recipe, dur / 1000));
       if (placed.cellIndex < 0) {
         throw new Error('Нет места в инвентаре');
       }
@@ -950,13 +984,13 @@ export const itemInputs = {
       player.activity = {
         description: `Крафтит: ${(getItemType(recipe.output)?.name ?? recipe.output)}`,
         emoji: '🛠️',
-        until: now + Math.round(r.durationSec * 1000),
+        until: now + dur,
       };
 
       (game as any).logEvent?.(now, player.id, 'experiment_success', {
         recipeId: recipe.id,
         items: args.items,
-        durationMs: Math.round(r.durationSec * 1000),
+        durationMs: dur,
       });
 
       return null;

@@ -8,6 +8,7 @@ export interface CraftInput { itemType: string; count: number }
 export interface CraftRecipe {
   id: string; output: string; method: 'full' | 'upgrade';
   inputs: CraftInput[]; baseItem?: string; needsHammer: boolean; needsKnife?: boolean;
+  station?: 'workshop' | 'campfire'; needsHandTool?: string[]; timeSec?: number;
 }
 
 export interface PendingCraft { recipeId: string; cellIndex: number; startedAt: number }
@@ -100,45 +101,49 @@ export const RECIPES: CraftRecipe[] = [
   // Full crafts (g1 — no tool needed)
   { id: 'fishing_rod_1', output: 'fishing_rod_1', method: 'full', inputs: [
     { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: false },
+  ], needsHammer: false, timeSec: 8 },
   { id: 'hoe_1', output: 'hoe_1', method: 'full', inputs: [
     { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: false },
+  ], needsHammer: false, timeSec: 8 },
   { id: 'hammer_1', output: 'hammer_1', method: 'full', inputs: [
     { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 },
-  ], needsHammer: false },
+  ], needsHammer: false, timeSec: 8 },
   { id: 'stone_knife_1', output: 'stone_knife_1', method: 'full', inputs: [
     { itemType: 'stone', count: 2 },
-  ], needsHammer: false },
-  // Full crafts with hammer
+  ], needsHammer: false, timeSec: 8 },
+  // Full crafts with hammer (g2 — craft anywhere)
   { id: 'fishing_rod_2', output: 'fishing_rod_2', method: 'full', inputs: [
     { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
-  ], needsHammer: true },
+  ], needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'hoe_2', output: 'hoe_2', method: 'full', inputs: [
     { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
-  ], needsHammer: true },
+  ], needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'hammer_2', output: 'hammer_2', method: 'full', inputs: [
     { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: true },
+  ], needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'stone_knife_2', output: 'stone_knife_2', method: 'full', inputs: [
     { itemType: 'stone', count: 2 }, { itemType: 'rope', count: 1 },
-  ], needsHammer: true },
+  ], needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'sharpened_stick:full', output: 'sharpened_stick', method: 'full', inputs: [
     { itemType: 'stick', count: 1 },
-  ], needsHammer: false, needsKnife: true },
+  ], needsHammer: false, needsKnife: true, timeSec: 5 },
+  // Campfire cooking (das-113: pies; placeholder for das-111 testing)
+  { id: 'cook_pie', output: 'pie', method: 'full', inputs: [
+    { itemType: 'dough', count: 1 }, { itemType: 'apple', count: 1 },
+  ], station: 'campfire', needsHammer: false, needsHandTool: ['stone_knife_1', 'stone_knife_2'], timeSec: 10 },
   // Upgrades
   { id: 'upgrade_fishing_rod', output: 'fishing_rod_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },
-  ], baseItem: 'fishing_rod_1', needsHammer: true },
+  ], baseItem: 'fishing_rod_1', needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'upgrade_hoe', output: 'hoe_2', method: 'upgrade', inputs: [
     { itemType: 'stone', count: 1 },
-  ], baseItem: 'hoe_1', needsHammer: true },
+  ], baseItem: 'hoe_1', needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'upgrade_hammer', output: 'hammer_2', method: 'upgrade', inputs: [
     { itemType: 'rope', count: 1 },
-  ], baseItem: 'hammer_1', needsHammer: true },
+  ], baseItem: 'hammer_1', needsHammer: true, station: undefined, timeSec: 10 },
   { id: 'upgrade_stone_knife', output: 'stone_knife_2', method: 'upgrade', inputs: [
     { itemType: 'rope', count: 1 },
-  ], baseItem: 'stone_knife_1', needsHammer: true },
+  ], baseItem: 'stone_knife_1', needsHammer: true, station: undefined, timeSec: 10 },
 ];
 
 export const capsuleDataValidator = v.object({
@@ -214,6 +219,31 @@ export function craftDuration(recipe: CraftRecipe, hammerGrade?: number): number
     ? 1 - 0.10 * (hammerGrade - 1)
     : 1;
   return BASE_TIME_SEC * upgradeFactor * hammerFactor;
+}
+
+// --- helpers for itemInputs ---
+
+/** True if recipe needs no hand tool, or the player has one in either hand. */
+export function handToolOk(recipe: CraftRecipe, equipment: Equipment): boolean {
+  const tools = recipe.needsHandTool;
+  if (!tools || tools.length === 0) return true;
+  return tools.includes(equipment.leftHand ?? '') || tools.includes(equipment.rightHand ?? '');
+}
+
+/** Duration in ms for a craft, with upgrade and hammer modifiers. */
+export function craftDurationMs(recipe: CraftRecipe, equipment: Equipment): number {
+  const base = (recipe.timeSec ?? BASE_TIME_SEC) * 1000;
+  let duration = base;
+  if (recipe.method === 'upgrade') {
+    duration *= 0.75;
+  }
+  if (recipe.needsHammer) {
+    const grade = hammerGradeInHand(equipment);
+    if (grade != null) {
+      duration *= 1 - 0.10 * (grade - 1);
+    }
+  }
+  return duration;
 }
 
 export function newCapsule(recipe: CraftRecipe, durationSec: number): CapsuleData {
