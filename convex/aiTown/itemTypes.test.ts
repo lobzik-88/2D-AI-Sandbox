@@ -3,14 +3,14 @@ import { equipFromCell, emptyInventory } from './inventory';
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 28 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(28);
+  it('has exactly 29 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(29);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(28);
+    expect(unique.size).toBe(29);
   });
 
   it('every item has non-empty name, emoji, description', () => {
@@ -36,15 +36,15 @@ describe('ITEM_TYPES catalog', () => {
     }
   });
 
-  it('non-gear, non-tool items have no equipSlot except equipable stick', () => {
+  it('non-gear, non-tool items have no equipSlot except equipable stick and stone', () => {
     const nonGearNonTool = ITEM_TYPES.filter(
-      (i) => i.kind !== 'gear' && i.kind !== 'tool' && i.id !== 'stick',
+      (i) => i.kind !== 'gear' && i.kind !== 'tool' && !['stick', 'stone'].includes(i.id),
     );
     for (const item of nonGearNonTool) {
       expect(item.equipSlot).toBeUndefined();
     }
     expect(getItemType('stick')!.equipSlot).toBe('rightHand');
-    expect(getItemType('stone')!.equipSlot).toBeUndefined();
+    expect(getItemType('stone')!.equipSlot).toBe('rightHand');
   });
 
   it('under_crafting capsule item is defined', () => {
@@ -58,7 +58,7 @@ describe('ITEM_TYPES catalog', () => {
     expect(capsule!.stackLimit).toBe(1);
     expect(capsule!.equipSlot).toBeUndefined();
   });
-  it('wheat_seeds is defined as material', () => {
+  it('wheat_seeds is defined as material with hungerRestore 0', () => {
     const wheat = getItemType('wheat_seeds');
     expect(wheat).toBeDefined();
     expect(wheat!.id).toBe('wheat_seeds');
@@ -66,7 +66,19 @@ describe('ITEM_TYPES catalog', () => {
     expect(wheat!.kind).toBe('material');
     expect(wheat!.emoji).toBe('🌾');
     expect(wheat!.value).toBe(20);
+    expect(wheat!.hungerRestore).toBe(0);
     expect(wheat!.equipSlot).toBeUndefined();
+  });
+  it('flour is defined as food, hungerRestore 1, value 70', () => {
+    const flour = getItemType('flour');
+    expect(flour).toBeDefined();
+    expect(flour!.id).toBe('flour');
+    expect(flour!.name).toBe('Мука');
+    expect(flour!.kind).toBe('food');
+    expect(flour!.emoji).toBe('🥣');
+    expect(flour!.value).toBe(70);
+    expect(flour!.hungerRestore).toBe(1);
+    expect(flour!.equipSlot).toBeUndefined();
   });
 
   it('water is defined as material with stackLimit 10', () => {

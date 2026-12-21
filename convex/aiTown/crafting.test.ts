@@ -32,8 +32,8 @@ const fullRecipes = RECIPES.filter((r) => r.method === 'full');
 const upgradeRecipes = RECIPES.filter((r) => r.method === 'upgrade');
 
 describe('RECIPES', () => {
-  it('has 13 recipes', () => {
-    expect(RECIPES).toHaveLength(13);
+  it('has 14 recipes', () => {
+    expect(RECIPES).toHaveLength(14);
   });
 
   it('all recipe IDs are unique', () => {
@@ -62,8 +62,8 @@ describe('RECIPES', () => {
     }
   });
 
-  it('9 full + 4 upgrades', () => {
-    expect(fullRecipes).toHaveLength(9);
+  it('10 full + 4 upgrades', () => {
+    expect(fullRecipes).toHaveLength(10);
     expect(upgradeRecipes).toHaveLength(4);
   });
 
@@ -235,6 +235,93 @@ describe('handToolOk', () => {
   it('returns false for empty equipment', () => {
     const r = withTool();
     expect(handToolOk(r, {})).toBe(false);
+  });
+});
+
+describe('flour recipe', () => {
+  it('flour recipe exists with 3 wheat_seeds, needsHandTool, timeSec 10, no station', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    expect(r?.id).toBe('flour');
+    expect(r?.output).toBe('flour');
+    expect(r?.method).toBe('full');
+    expect(r?.inputs).toEqual([{ itemType: 'wheat_seeds', count: 3 }]);
+    expect(r?.needsHammer).toBe(false);
+    expect(r?.needsHandTool).toEqual(['stone', 'hammer_1', 'hammer_2']);
+    expect(r?.timeSec).toBe(10);
+    expect(r?.station).toBeUndefined();
+  });
+
+  it('handToolOk: flour ok with stone in right hand', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'stone' })).toBe(true);
+  });
+
+  it('handToolOk: flour ok with hammer_1 in left hand', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { leftHand: 'hammer_1' })).toBe(true);
+  });
+
+  it('handToolOk: flour fails without matching hand tool', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, { rightHand: 'stick' })).toBe(false);
+  });
+
+  it('handToolOk: flour fails with empty equipment', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (r) expect(handToolOk(r, {})).toBe(false);
+  });
+
+  it('canStartCraft: flour ok with 3 wheat_seeds + stone in right hand', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (!r) return;
+    const inv: Inventory = [
+      { itemType: 'wheat_seeds', count: 3 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, { rightHand: 'stone' }, r);
+    expect(result).toEqual({ ok: true, durationSec: 10 });
+  });
+
+  it('canStartCraft: flour fails without hand tool', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (!r) return;
+    const inv: Inventory = [
+      { itemType: 'wheat_seeds', count: 3 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, {}, r);
+    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (камень/молоток)' });
+  });
+
+  it('canStartCraft: flour fails with wrong tool in hand', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (!r) return;
+    const inv: Inventory = [
+      { itemType: 'wheat_seeds', count: 3 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, { rightHand: 'stick' }, r);
+    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (камень/молоток)' });
+  });
+
+  it('canStartCraft: flour ok with hammer_1 in left hand', () => {
+    const r = getRecipe('flour');
+    expect(r).toBeDefined();
+    if (!r) return;
+    const inv: Inventory = [
+      { itemType: 'wheat_seeds', count: 3 },
+      ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
+    ];
+    const result = canStartCraft(inv, { leftHand: 'hammer_1' }, r);
+    expect(result).toEqual({ ok: true, durationSec: 10 });
   });
 });
 
@@ -567,6 +654,9 @@ describe('no duplication across ALL recipes (start → capsule → finish simula
       const equip: any = recipe.needsHammer ? { rightHand: 'hammer_2' } : {};
       if (recipe.needsKnife) {
         equip.leftHand = 'stone_knife_1';
+      }
+      if (recipe.needsHandTool && recipe.needsHandTool.length > 0 && !equip.rightHand && !equip.leftHand) {
+        equip.rightHand = recipe.needsHandTool[0];
       }
       const start = canStartCraft(inv0, equip, recipe);
       expect(start.ok).toBe(true);
