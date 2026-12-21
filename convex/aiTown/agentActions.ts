@@ -1,8 +1,65 @@
-import { ACTIVITIES } from '../constants';
+import { ACTIVITIES, type ActivityRequirement } from '../constants';
 import type { AgentPerception } from './perception';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
+
+// ---------------------------------------------------------------------------
+// Activity availability
+// ---------------------------------------------------------------------------
+
+/** Minimal self-shape needed to check activity requirements. */
+export type ActivitySelf = {
+  zoneId?: string;
+  inventory: Record<string, number>;
+  equipment: { itemType: string }[];
+};
+
+/**
+ * Check whether an activity is available for this agent's current state.
+ * Returns `undefined` if available, otherwise a rejection reason string.
+ *
+ * Rules:
+ *  - `zones` set → `self.zoneId` must be in the list.
+ *  - `items` set → at least one must be in inventory OR equipment.
+ *  - Both empty/absent → available everywhere.
+ */
+export function activityAvailable(
+  activityIndex: number,
+  self: ActivitySelf,
+): string | undefined {
+  const act = ACTIVITIES[activityIndex];
+  if (!act || act.active === false) {
+    return 'activity is inactive';
+  }
+  const req = act.requires;
+  if (!req) return undefined;
+
+  // Zone check
+  if (req.zones && req.zones.length > 0) {
+    if (!self.zoneId || !req.zones.includes(self.zoneId)) {
+      return `requires zone: ${req.zones.join(', ')}`;
+    }
+  }
+
+  // Item check
+  if (req.items && req.items.length > 0) {
+    // Collect all item types the agent has (inventory + equipped)
+    const owned = new Set<string>();
+    for (const [itemType, count] of Object.entries(self.inventory)) {
+      if (count > 0) owned.add(itemType);
+    }
+    for (const eq of self.equipment) {
+      owned.add(eq.itemType);
+    }
+    const hasAny = req.items.some((id) => owned.has(id));
+    if (!hasAny) {
+      return `requires item: ${req.items.join(', ')}`;
+    }
+  }
+
+  return undefined;
+}
 
 // ---------------------------------------------------------------------------
 // Action types
@@ -528,9 +585,13 @@ export function validateAgentAction(
     }
 
     case 'activity': {
-      const a = ACTIVITIES[action.index];
-      if (!a || a.active === false) {
-        return `activity.index ${action.index} is not an active activity`;
+      const err = activityAvailable(action.index, {
+        zoneId: perception.self.zoneId,
+        inventory: perception.self.inventory,
+        equipment: perception.self.equipment.map((e) => ({ itemType: e.itemType })),
+      });
+      if (err) {
+        return `activity.index ${action.index}: ${err}`;
       }
       return undefined;
     }

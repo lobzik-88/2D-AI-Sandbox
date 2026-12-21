@@ -4,6 +4,8 @@ import {
   validateAgentActions,
   MAX_ACTIONS_PER_PLAN,
   type AgentAction,
+  activityAvailable,
+  type ActivitySelf,
 } from './agentActions';
 import type { AgentPerception } from './perception';
 import { ACTIVITIES } from '../constants';
@@ -12,31 +14,39 @@ import { ACTIVITIES } from '../constants';
 // Helper: build a minimal perception snapshot
 // ---------------------------------------------------------------------------
 
-function makePerception(overrides: Partial<AgentPerception> = {}): AgentPerception {
+function makePerception(
+  overrides: { self?: Partial<AgentPerception['self']>; visible?: Partial<AgentPerception['visible']>; map?: Partial<AgentPerception['map']>; myTrades?: AgentPerception['myTrades']; tradeInvites?: AgentPerception['tradeInvites']; shops?: AgentPerception['shops'] } = {},
+): AgentPerception {
+  const baseSelf: AgentPerception['self'] = {
+    id: 'p:1',
+    position: { x: 15, y: 30 },
+    zoneId: undefined,
+    activity: undefined,
+    inventory: { bread: 2, apple: 1 },
+    inventoryInfo: [],
+    capsules: [],
+    equipment: [],
+    gold: 10,
+    knownRecipes: [],
+  };
   return {
-    self: {
-      id: 'p:1',
-      position: { x: 15, y: 30 },
-      inventory: { bread: 2, apple: 1 },
-      gold: 10,
-      knownRecipes: [],
-      ...overrides.self,
-    },
+    self: { ...baseSelf, ...overrides.self },
     map: { width: 60, height: 40, ...overrides.map },
     landmarks: [],
     visionRadius: 12,
     visible: {
       items: [
-        { id: 'item-1', type: 'bread', name: 'Bread', emoji: '🍞', distance: 0 },
-        { id: 'item-2', type: 'apple', name: 'Apple', emoji: '🍎', distance: 2.5 },
+        { id: 'item-1', type: 'bread', name: 'Bread', emoji: '🍞', count: 1, distance: 0 },
+        { id: 'item-2', type: 'apple', name: 'Apple', emoji: '🍎', count: 1, distance: 2.5 },
       ],
       agents: [],
       plots: [],
       nodes: [],
       ...overrides.visible,
     },
-    ...overrides,
     myTrades: overrides.myTrades ?? [],
+    tradeInvites: overrides.tradeInvites ?? [],
+    shops: overrides.shops ?? [],
   } as AgentPerception;
 }
 
@@ -355,6 +365,202 @@ describe('parseAgentActions — activity', () => {
     const result = parseAgentActions(raw);
     expect(result.errors.length).toBeGreaterThanOrEqual(1);
     expect(result.actions).toEqual([]);
+  });
+});
+
+// ===========================================================================
+// activityAvailable — unit tests
+// ===========================================================================
+
+function makeSelf(overrides: Partial<ActivitySelf> = {}): ActivitySelf {
+  return {
+    zoneId: 'home',
+    inventory: {},
+    equipment: [],
+    ...overrides,
+  };
+}
+
+describe('activityAvailable', () => {
+  it('no requires → available everywhere', () => {
+    // index 1 "мечтает" has no requires → available everywhere
+    expect(activityAvailable(1, makeSelf())).toBeUndefined();
+  });
+
+  it('inactive activity → rejected', () => {
+    const inactiveIdx = ACTIVITIES.findIndex((a) => a.active === false);
+    expect(inactiveIdx).toBeGreaterThanOrEqual(0);
+    expect(activityAvailable(inactiveIdx, makeSelf())).toBeDefined();
+    expect(activityAvailable(inactiveIdx, makeSelf())).toContain('inactive');
+  });
+
+  // Zone-based activities
+  it('zone-only: "читает книгу" (0) requires library → rejected at home', () => {
+    expect(activityAvailable(0, makeSelf({ zoneId: 'home' }))).toBeDefined();
+    expect(activityAvailable(0, makeSelf({ zoneId: 'home' }))).toContain('requires zone');
+  });
+
+  it('zone-only: "читает книгу" (0) ok in library', () => {
+    expect(activityAvailable(0, makeSelf({ zoneId: 'library' }))).toBeUndefined();
+  });
+
+  it('zone-only: "возится в огороде" (2) rejected outside garden', () => {
+    expect(activityAvailable(2, makeSelf({ zoneId: 'home' }))).toBeDefined();
+    expect(activityAvailable(2, makeSelf({ zoneId: 'home' }))).toContain('requires zone');
+  });
+
+  it('zone-only: "возится в огороде" (2) ok in garden', () => {
+    expect(activityAvailable(2, makeSelf({ zoneId: 'garden' }))).toBeUndefined();
+  });
+
+  it('zone-only: "поливает грядки" (12) ok in garden', () => {
+    expect(activityAvailable(12, makeSelf({ zoneId: 'garden' }))).toBeUndefined();
+    expect(activityAvailable(12, makeSelf({ zoneId: 'home' }))).toBeDefined();
+  });
+
+  it('zone-only: "оценивает товар" (15) rejected outside shop', () => {
+    expect(activityAvailable(15, makeSelf({ zoneId: 'home' }))).toBeDefined();
+    expect(activityAvailable(15, makeSelf({ zoneId: 'shop' }))).toBeUndefined();
+  });
+
+  it('zone-only: "торгуется" (16) rejected outside shop', () => {
+    expect(activityAvailable(16, makeSelf({ zoneId: 'home' }))).toBeDefined();
+    expect(activityAvailable(16, makeSelf({ zoneId: 'shop' }))).toBeUndefined();
+  });
+
+  it('zone-only: "хлопочет у костра" (10) requires campfire', () => {
+    expect(activityAvailable(10, makeSelf({ zoneId: 'campfire' }))).toBeUndefined();
+    expect(activityAvailable(10, makeSelf({ zoneId: 'home' }))).toBeDefined();
+  });
+
+  it('zone-only: "мастерит" (4) ok in craft', () => {
+    expect(activityAvailable(4, makeSelf({ zoneId: 'craft' }))).toBeUndefined();
+    expect(activityAvailable(4, makeSelf({ zoneId: 'home' }))).toBeDefined();
+  });
+
+  // Item-based activities
+  it('item-only: "точит инструмент" (13) rejected without tool', () => {
+    expect(activityAvailable(13, makeSelf({ inventory: {}, equipment: [] }))).toBeDefined();
+    expect(activityAvailable(13, makeSelf({ inventory: {}, equipment: [] }))).toContain('requires item');
+  });
+
+  it('item-only: "точит инструмент" (13) ok with hammer_1 in inventory', () => {
+    expect(
+      activityAvailable(13, makeSelf({ inventory: { hammer_1: 1 } })),
+    ).toBeUndefined();
+  });
+
+  it('item-only: "точит инструмент" (13) ok with stone_knife_1 in equipment', () => {
+    expect(
+      activityAvailable(13, makeSelf({ equipment: [{ itemType: 'stone_knife_1' }] })),
+    ).toBeUndefined();
+  });
+
+  it('item-only: "пишет в дневник" (3) requires diary', () => {
+    expect(activityAvailable(3, makeSelf({ inventory: {} }))).toBeDefined();
+    expect(activityAvailable(3, makeSelf({ inventory: { diary: 1 } }))).toBeUndefined();
+  });
+
+  // Zone + item activities
+  it('zone+item: "возится с рассадой" (11) rejected outside garden', () => {
+    expect(activityAvailable(11, makeSelf({ zoneId: 'home', inventory: { wheat_seeds: 1 } }))).toBeDefined();
+  });
+
+  it('zone+item: "возится с рассадой" (11) rejected in garden without seeds', () => {
+    expect(activityAvailable(11, makeSelf({ zoneId: 'garden', inventory: {} }))).toBeDefined();
+  });
+
+  it('zone+item: "возится с рассадой" (11) ok in garden with wheat_seeds', () => {
+    expect(
+      activityAvailable(11, makeSelf({ zoneId: 'garden', inventory: { wheat_seeds: 1 } })),
+    ).toBeUndefined();
+  });
+
+  it('zone+item: "месит тесто" (9) rejected in home without flour', () => {
+    expect(activityAvailable(9, makeSelf({ zoneId: 'home', inventory: {} }))).toBeDefined();
+  });
+
+  it('zone+item: "месит тесто" (9) ok in home with flour', () => {
+    expect(
+      activityAvailable(9, makeSelf({ zoneId: 'home', inventory: { flour: 1 } })),
+    ).toBeUndefined();
+  });
+
+  // No-zone-id should reject zone-required activities
+  it('zone-required: undefined zoneId → rejected', () => {
+    expect(activityAvailable(2, makeSelf({ zoneId: undefined }))).toBeDefined();
+  });
+});
+
+// ===========================================================================
+// validateAgentAction — activity with zones/items
+// ===========================================================================
+
+describe('validateAgentAction — activity requirements', () => {
+  it('activity "читает книгу" (0) in library → ok', () => {
+    const p = makePerception({ self: { zoneId: 'library' } });
+    expect(validateAgentAction({ type: 'activity', index: 0 }, p)).toBeUndefined();
+  });
+
+  it('activity "читает книгу" (0) in home → rejected', () => {
+    const p = makePerception({ self: { zoneId: 'home' } });
+    const reason = validateAgentAction({ type: 'activity', index: 0 }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('requires zone');
+  });
+
+  it('activity "возится с рассадой" (11) outside garden → rejected', () => {
+    const p = makePerception({ self: { zoneId: 'home' } });
+    const reason = validateAgentAction({ type: 'activity', index: 11 }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('requires zone');
+  });
+
+  it('activity "возится с рассадой" (11) in garden without seeds → rejected', () => {
+    const p = makePerception({ self: { zoneId: 'garden' } });
+    const reason = validateAgentAction({ type: 'activity', index: 11 }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('requires item');
+  });
+
+  it('activity "возится с рассадой" (11) in garden with wheat_seeds → ok', () => {
+    const p = makePerception({ self: { zoneId: 'garden', inventory: { wheat_seeds: 1 } } });
+    expect(validateAgentAction({ type: 'activity', index: 11 }, p)).toBeUndefined();
+  });
+
+  it('activity "оценивает товар" (15) outside shop → rejected', () => {
+    const p = makePerception({ self: { zoneId: 'home' } });
+    const reason = validateAgentAction({ type: 'activity', index: 15 }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('requires zone');
+  });
+
+  it('activity "оценивает товар" (15) in shop → ok', () => {
+    const p = makePerception({ self: { zoneId: 'shop' } });
+    expect(validateAgentAction({ type: 'activity', index: 15 }, p)).toBeUndefined();
+  });
+
+  it('activity "точит инструмент" (13) without tool → rejected', () => {
+    const p = makePerception({ self: { inventory: {} } });
+    const reason = validateAgentAction({ type: 'activity', index: 13 }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('requires item');
+  });
+
+  it('activity "точит инструмент" (13) with hammer_1 in inventory → ok', () => {
+    const p = makePerception({ self: { inventory: { hammer_1: 1 } } });
+    expect(validateAgentAction({ type: 'activity', index: 13 }, p)).toBeUndefined();
+  });
+
+  it('activity "точит инструмент" (13) with hammer_1 in equipment → ok', () => {
+    const p = makePerception({ self: { equipment: [{ slot: 'rightHand', itemType: 'hammer_1', name: 'hammer', emoji: '🔨', description: '' }] } });
+    expect(validateAgentAction({ type: 'activity', index: 13 }, p)).toBeUndefined();
+  });
+
+  it('free activity "мечтает" (1) → available everywhere', () => {
+    expect(validateAgentAction({ type: 'activity', index: 1 }, makePerception())).toBeUndefined();
+    expect(validateAgentAction({ type: 'activity', index: 1 }, makePerception({ self: { zoneId: 'home' } }))).toBeUndefined();
+    expect(validateAgentAction({ type: 'activity', index: 1 }, makePerception({ self: { zoneId: 'garden' } }))).toBeUndefined();
   });
 });
 

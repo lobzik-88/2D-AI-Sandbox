@@ -23,6 +23,7 @@ import { sleep } from '../util/sleep';
 import { serializedPlayer, Player } from './player';
 import { serializedWorldItem } from './world';
 import { buildPerception } from './perception';
+import { activityAvailable } from './agentActions';
 import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
 import { eventJson } from './events';
 import { serializePlan } from './agentPlan';
@@ -280,9 +281,11 @@ export const agentDoSomething = internalAction({
           });
           return;
         }
-        // Fallback: random activity when LLM returns nothing valid
-        const active = ACTIVITIES.filter((a) => a.active !== false);
-        const activity = active[Math.floor(Math.random() * active.length)];
+        // Fallback: random available activity when LLM returns nothing valid
+        const available = ACTIVITIES.filter((a, idx) =>
+          a.active !== false && activityAvailable(idx, perception.self) === undefined,
+        );
+        const activity = available[Math.floor(Math.random() * available.length)] ?? ACTIVITIES[1];
         try {
           await ctx.runMutation(internal.aiTown.events.append, {
             worldId: args.worldId,

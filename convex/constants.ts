@@ -64,26 +64,41 @@ export const DELETE_BATCH_SIZE = 64;
 
 export const HUMAN_IDLE_TOO_LONG = 15 * 60 * 1000;
 
+// Требования для активностей: локация (zoneId) или предмет в инвентаре/экипировке.
+// Оба поля опциональны. Если оба пусты/отсутствуют — активность доступна везде.
+export type ActivityRequirement = {
+  zones?: string[];
+  items?: string[];
+};
+
+export type ActivityEntry = {
+  description: string;
+  emoji: string;
+  duration: number;
+  active?: boolean;
+  requires?: ActivityRequirement;
+};
+
 // Фоллбэк-статусы NPC; записи с active: false — задел под будущие механики
 // (художник, отношения, политика, доска объявлений, кузница), в случайный выбор не попадают.
-export const ACTIVITIES = [
-  { description: 'читает книгу', emoji: '📖', duration: 60_000 },
+export const ACTIVITIES: ActivityEntry[] = [
+  { description: 'читает книгу', emoji: '📖', duration: 60_000, requires: { zones: ['library'] } },
   { description: 'мечтает', emoji: '🤔', duration: 60_000 },
-  { description: 'возится в огороде', emoji: '🥕', duration: 60_000 },
-  { description: 'пишет в дневник', emoji: '📝', duration: 45_000 },
-  { description: 'мастерит', emoji: '🔨', duration: 90_000 },
-  { description: 'готовит', emoji: '🍳', duration: 60_000 },
+  { description: 'возится в огороде', emoji: '🥕', duration: 60_000, requires: { zones: ['garden'] } },
+  { description: 'пишет в дневник', emoji: '📝', duration: 45_000, requires: { items: ['diary'] } },
+  { description: 'мастерит', emoji: '🔨', duration: 90_000, requires: { zones: ['craft'] } },
+  { description: 'готовит', emoji: '🍳', duration: 60_000, requires: { zones: ['home'] } },
   { description: 'сидит в тишине', emoji: '🧘', duration: 30_000 },
-  { description: 'перебирает книги', emoji: '📚', duration: 60_000 },
-  { description: 'читает древние тексты', emoji: '📜', duration: 75_000 },
-  { description: 'месит тесто', emoji: '🍞', duration: 60_000 },
-  { description: 'хлопочет у костра', emoji: '🔥', duration: 30_000 },
-  { description: 'возится с рассадой', emoji: '🌱', duration: 60_000 },
-  { description: 'поливает грядки', emoji: '💧', duration: 45_000 },
-  { description: 'точит инструмент', emoji: '🔧', duration: 45_000 },
+  { description: 'перебирает книги', emoji: '📚', duration: 60_000, requires: { zones: ['library'] } },
+  { description: 'читает древние тексты', emoji: '📜', duration: 75_000, requires: { zones: ['library'] } },
+  { description: 'месит тесто', emoji: '🍞', duration: 60_000, requires: { zones: ['home'], items: ['flour'] } },
+  { description: 'хлопочет у костра', emoji: '🔥', duration: 30_000, requires: { zones: ['campfire'] } },
+  { description: 'возится с рассадой', emoji: '🌱', duration: 60_000, requires: { zones: ['garden'], items: ['wheat_seeds'] } },
+  { description: 'поливает грядки', emoji: '💧', duration: 45_000, requires: { zones: ['garden'] } },
+  { description: 'точит инструмент', emoji: '🔧', duration: 45_000, requires: { items: ['stone_knife_1', 'stone_knife_2', 'hoe_1', 'hoe_2', 'hammer_1', 'hammer_2'] } },
   { description: 'рассказывает истории', emoji: '📖', duration: 60_000 },
-  { description: 'оценивает товар', emoji: '🔍', duration: 45_000 },
-  { description: 'торгуется', emoji: '🤝', duration: 60_000 },
+  { description: 'оценивает товар', emoji: '🔍', duration: 45_000, requires: { zones: ['shop'] } },
+  { description: 'торгуется', emoji: '🤝', duration: 60_000, requires: { zones: ['shop'] } },
   { description: 'пишет картину', emoji: '🖼️', duration: 90_000, active: false },
   { description: 'рисует соседей', emoji: '✏️', duration: 60_000, active: false },
   { description: 'разбирает предложения', emoji: '📋', duration: 60_000, active: false },
