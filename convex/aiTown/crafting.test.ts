@@ -32,8 +32,8 @@ const fullRecipes = RECIPES.filter((r) => r.method === 'full');
 const upgradeRecipes = RECIPES.filter((r) => r.method === 'upgrade');
 
 describe('RECIPES', () => {
-  it('has 14 recipes', () => {
-    expect(RECIPES).toHaveLength(14);
+  it('has 16 recipes', () => {
+    expect(RECIPES).toHaveLength(16);
   });
 
   it('all recipe IDs are unique', () => {
@@ -62,8 +62,8 @@ describe('RECIPES', () => {
     }
   });
 
-  it('10 full + 4 upgrades', () => {
-    expect(fullRecipes).toHaveLength(10);
+  it('12 full + 4 upgrades', () => {
+    expect(fullRecipes).toHaveLength(12);
     expect(upgradeRecipes).toHaveLength(4);
   });
 

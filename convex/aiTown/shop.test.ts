@@ -61,7 +61,7 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
   });
 
   test('does NOT sell food, clothes, tools or gems', () => {
-    for (const t of ['bread', 'apple', 'pie', 'fish', 'hat', 'outfit', 'sandals', 'mittens', 'hammer_1', 'gem', 'coin', 'nope']) {
+    for (const t of ['bread', 'apple', 'apple_pie', 'fish_pie', 'fish', 'hat', 'outfit', 'sandals', 'mittens', 'hammer_1', 'gem', 'coin', 'nope']) {
       expect(buyPrice(t)).toBeUndefined();
     }
   });
@@ -88,7 +88,7 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
   test('does NOT buy food', () => {
     expect(sellPrice('bread')).toBeUndefined();
     expect(sellPrice('apple')).toBeUndefined();
-    expect(sellPrice('pie')).toBeUndefined();
+    expect(sellPrice('apple_pie')).toBeUndefined();
     expect(sellPrice('fish')).toBeUndefined();
     expect(sellPrice('coin')).toBeUndefined();
     expect(sellPrice('nope')).toBeUndefined();
@@ -185,11 +185,12 @@ describe('Таверна (shop:1): sells food; buys food + gems + tools + capsul
   const STOCK = initialShopStock('shop:1');
   const T = 'shop:1';
 
-  test('sells apple/fish/bread (and pie while it is the only pie id)', () => {
+  test('sells apple/fish/bread/apple_pie/fish_pie', () => {
     expect(buyPrice('apple', T)).toBe(22);
     expect(buyPrice('fish', T)).toBe(44);
     expect(buyPrice('bread', T)).toBe(33);
-    expect(buyPrice('pie', T) ?? buyPrice('apple_pie', T)).toBe(66);
+    expect(buyPrice('apple_pie', T)).toBe(66);
+    expect(buyPrice('fish_pie', T)).toBe(66);
     expect(initialShopStock(T).length).toBe(shopDef(T)!.sells.length);
     expect(stockOf(STOCK, 'apple')).toBe(10);
   });

@@ -3,14 +3,14 @@ import { equipFromCell, emptyInventory } from './inventory';
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 29 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(29);
+  it('has exactly 30 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(30);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(29);
+    expect(unique.size).toBe(30);
   });
 
   it('every item has non-empty name, emoji, description', () => {

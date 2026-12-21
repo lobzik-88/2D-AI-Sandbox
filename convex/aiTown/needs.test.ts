@@ -25,7 +25,7 @@ describe('hunger model (das-118)', () => {
     expect(getItemType('apple')?.hungerRestore).toBe(2);
     expect(getItemType('fish')?.hungerRestore).toBe(1);
     expect(getItemType('wheat_seeds')?.hungerRestore).toBe(0);
-    expect(getItemType('pie')?.hungerRestore).toBe(4);
+    expect(getItemType('apple_pie')?.hungerRestore).toBe(4);
     expect(getItemType('stone')?.hungerRestore).toBeUndefined();
     expect(getItemType('water')?.hungerRestore).toBeUndefined();
   });
