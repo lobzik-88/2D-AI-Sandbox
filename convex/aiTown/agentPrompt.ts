@@ -49,6 +49,7 @@ Shape: {\"actions\": [ ... ]}. At most 4 actions. Only these action types:
 - {\"type\":\"fish\"} — рыбачить (только рядом с рыбным местом: landmarks с kind fishing — водный тайл; встань на берегу не дальше 2 тайлов от него)
 - {\"type\":\"collect_water\"} — набрать воды (только у воды: зона kind water или fishing, стоя на берегу вплотную к воде)
 - {\"type\":\"experiment\",\"items\":[{\"itemType\":\"<type>\",\"count\":N}]} — попробовать сделать что-то из материалов вслепую (что выйдет — неизвестно); при провале материалы не тратятся
+- {\"type\":\"talk\",\"playerId\":\"<p:id>\"} — пригласить соседа поговорить (он подойдёт или вежливо откажется; беседа завяжется сама)
 
 record_thought: write as a short first-person thought **in Russian** (по-русски), ≤120 chars, natural phrasing.
 activity — choose yourself an activity from the provided list (by index): the character stays in place,

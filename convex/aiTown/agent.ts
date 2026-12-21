@@ -330,6 +330,9 @@ export class Agent {
             try { game.handleInput(now, 'experiment', { playerId: player.id, items: exp.items }); } catch { /* ignore */ }
             break;
           }
+          case 'talk':
+            try { game.handleInput(now, 'startConversation', { playerId: player.id, invitee: action.playerId }); } catch { /* ignored: busy / already in conversation / target unavailable */ }
+            break;
         }
         this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
         if (!this.plan) this.planUrgent = false;
