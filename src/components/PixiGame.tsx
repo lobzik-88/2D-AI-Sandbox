@@ -26,13 +26,7 @@ import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { BOARD_POSITIONS, BOARD_REACH } from '../../convex/aiTown/board';
 import { PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
-import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
-
 type HoverTip = { x: number; y: number; text: string };
-const NODE_TITLE: Record<string, string> = { bush: 'Куст', tree: 'Дерево', rock: 'Камень' };
-function fmtLeft(ms: number): string {
-  return `${Math.max(1, Math.ceil(ms / 1000))} с`;
-}
 
 export const PixiGame = (props: {
   worldId: Id<'worlds'>;
@@ -56,10 +50,6 @@ export const PixiGame = (props: {
   )?.id;
 
   const moveTo = useSendInput(props.engineId, 'moveTo');
-  const mPlantSeed = useMutation(api.world.humanPlantSeed);
-  const mWaterPlot = useMutation(api.world.humanWaterPlot);
-  const mHarvestPlot = useMutation(api.world.humanHarvestPlot);
-  const mGatherNode = useMutation(api.world.humanGatherNode);
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
@@ -76,57 +66,8 @@ export const PixiGame = (props: {
 
   // Hover tooltip (world px + text) for signposts, garden plots, nodes, fishing spots and water.
   const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
-  // Set when a click was consumed by a gathering target / board: the map must not treat it as a walk command.
-  const skipMapClickRef = useRef(false);
-
-  // Context-menu state for plots and nodes.
-  interface MenuPos { screenX: number; screenY: number }
-  const [plotMenu, setPlotMenu] = useState<{ id: string; pos: MenuPos } | null>(null);
-  const [nodeMenu, setNodeMenu] = useState<{ id: string; pos: MenuPos } | null>(null);
-
-  const closeMenus = () => { setPlotMenu(null); setNodeMenu(null); };
-
-  // Plot / node click handlers — position the context menu near the object.
-  const handlePlotClick = (plotId: string, worldX: number, worldY: number) => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const screen = vp.toScreen(worldX, worldY);
-    setPlotMenu({ id: plotId, pos: { screenX: screen.x, screenY: screen.y + 18 } });
-  };
-
-  const handleNodeClick = (nodeId: string, worldX: number, worldY: number) => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const screen = vp.toScreen(worldX, worldY);
-    setNodeMenu({ id: nodeId, pos: { screenX: screen.x, screenY: screen.y + 18 } });
-  };
-
-  // Plot action handler.
-  const handlePlotAction = async (plotId: string, action: 'plant' | 'water' | 'harvest') => {
-    if (!humanPlayerId) return;
-    closeMenus();
-    const fn = action === 'plant'
-      ? mPlantSeed
-      : action === 'water'
-        ? mWaterPlot
-        : mHarvestPlot;
-    await toastOnError(fn({ worldId: props.worldId, plotId }));
-  };
-
-  // Node action handler.
-  const handleNodeAction = async (nodeId: string) => {
-    if (!humanPlayerId) return;
-    closeMenus();
-    await toastOnError(mGatherNode({ worldId: props.worldId, nodeId }));
-  };
 
   const onMapPointerUp = async (e: any) => {
-    closeMenus();
-    if (skipMapClickRef.current) {
-      // Click was consumed by a shop-less target (gathering / board): do not walk there.
-      skipMapClickRef.current = false;
-      return;
-    }
     if (dragStart.current) {
       const { screenX, screenY } = dragStart.current;
       dragStart.current = null;
@@ -218,65 +159,21 @@ export const PixiGame = (props: {
           wp.y >= sp.y &&
           wp.y <= sp.y + sp.h + 4,
       );
-    const hitPlot = (wp: { x: number; y: number }) =>
-      (props.game.world.plots ?? []).find(
-        (pl) => Math.abs(wp.x - (pl.x + 0.5) * t) <= t * 0.55 && Math.abs(wp.y - (pl.y + 0.5) * t) <= t * 0.55,
-      );
-    const hitNode = (wp: { x: number; y: number }) =>
-      (props.game.world.nodes ?? []).find(
-        (n) => Math.abs(wp.x - (n.x + 0.5) * t) <= t * 0.55 && Math.abs(wp.y - (n.y + 0.5) * t) <= t * 0.55,
-      );
     const tipAt = (wp: { x: number; y: number }): { pointer: boolean; tip: HoverTip | null } => {
       const sp = hitSign(wp);
       if (sp) {
         return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text: PLOT_SIGN_TEXT } };
       }
       if (hitShop(wp) || hitBoard(wp)) return { pointer: true, tip: null };
-      const pl = hitPlot(wp);
-      if (pl) {
-        const now = Date.now();
-        const stage = plotStage(pl, now);
-        let text = 'Грядка (пусто): клик — посадить семена';
-        if (stage === 'planted') text = 'Грядка: клик — полить';
-        else if (stage === 'ripe') text = 'Грядка: клик — собрать урожай';
-        else if (stage === 'growing' && pl.readyAt) text = `Грядка: растёт, осталось ${fmtLeft(pl.readyAt - now)}`;
-        return { pointer: true, tip: { x: (pl.x + 0.5) * t, y: (pl.y + 0.5) * t - t * 0.6, text } };
-      }
-      const nd = hitNode(wp);
-      if (nd) {
-        const now = Date.now();
-        const title = NODE_TITLE[nd.kind] ?? 'Узел';
-        const text = nodeReady(nd, now)
-          ? `${title}: клик — собрать`
-          : `${title}: истощено, вернётся через ${fmtLeft((nd.depletedUntil ?? now) - now)}`;
-        return { pointer: true, tip: { x: (nd.x + 0.5) * t, y: (nd.y + 0.5) * t - t * 0.6, text } };
-      }
       return { pointer: false, tip: null };
     };
 
     const handler = (e: PointerEvent) => {
-      skipMapClickRef.current = false;
       const wp = toWorld(e.clientX, e.clientY);
       if (!wp) return;
       const shop = hitShop(wp);
       if (shop) {
         props.onShopClick?.(shop.id);
-        return;
-      }
-      const pl = hitPlot(wp);
-      if (pl) {
-        skipMapClickRef.current = true;
-        const stage = plotStage(pl, Date.now());
-        if (stage === 'empty') void handlePlotAction(pl.id, 'plant');
-        else if (stage === 'planted') void handlePlotAction(pl.id, 'water');
-        else if (stage === 'ripe') void handlePlotAction(pl.id, 'harvest');
-        else toast.info('Грядка растёт — подожди урожай');
-        return;
-      }
-      const nd = hitNode(wp);
-      if (nd) {
-        skipMapClickRef.current = true;
-        void handleNodeAction(nd.id);
         return;
       }
     };

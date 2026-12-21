@@ -187,7 +187,8 @@ export function ForageLayer({
           spriteX: px,
           spriteY: py,
           alpha: 1,
-          emoji: player.activity?.emoji ?? '',
+          // The activity emoji above the character is drawn by Character.tsx already; only the bar/timer here.
+          emoji: '',
           progress: pbar,
           action: paction,
           text: formatSec(pbar.remainingMs / 1000),
@@ -207,7 +208,9 @@ export function ForageLayer({
                 draw={(g: any) => {
                   const bw = 20;
                   const bx = d.spriteX - bw / 2;
-                  const by = d.spriteY - 22;
+                  // Player: activity emoji sits at y-24 (Character.tsx) → bar higher, at y-50.
+                  // Plots/nodes: their 24px emoji is anchored at y-12 → bar at y-40, timer text above it.
+                  const by = d.spriteY - (d.type === 'player' ? 50 : 40);
                   // PIXI 7.2 API (beginFill/drawRect/endFill/lineStyle); .rect().fill() is Pixi v8 and throws here.
                   g.clear();
                   g.lineStyle(1, 0xffffff, 1);
@@ -221,22 +224,24 @@ export function ForageLayer({
               />
               <Text
                 text={d.text}
-                style={new TextStyle({ fontSize: 11, fill: 0xffffff, fontFamily: 'sans-serif, monospace', align: 'center' })}
+                style={new TextStyle({ fontSize: 10, fill: 0xffffff, stroke: 0x1a1205, strokeThickness: 3, fontFamily: 'sans-serif, monospace', align: 'center' })}
                 x={d.spriteX}
-                y={d.spriteY - 22}
+                y={d.spriteY - (d.type === 'player' ? 60 : 50)}
                 anchor={0.5}
               />
             </>
           )}
-          {/* emoji */}
-          <Text
-            text={d.emoji}
-            style={new TextStyle({ fontSize: 24 })}
-            x={d.spriteX}
-            y={d.spriteY - 12}
-            anchor={0.5}
-            {...(d.onClick ? { pointerdown: (e: any) => { e.stopPropagation(); d.onClick?.(); } } : {})}
-          />
+          {/* emoji (markers for plots/nodes; the character's activity emoji is drawn by Character.tsx) */}
+          {d.emoji !== '' && (
+            <Text
+              text={d.emoji}
+              style={new TextStyle({ fontSize: 24 })}
+              x={d.spriteX}
+              y={d.spriteY - 12}
+              anchor={0.5}
+              {...(d.onClick ? { pointerdown: (e: any) => { e.stopPropagation(); d.onClick?.(); } } : {})}
+            />
+          )}
         </Container>
       ))}
     </Container>
