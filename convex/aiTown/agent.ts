@@ -41,9 +41,10 @@ export class Agent {
   lastSighting?: number;
   lastAlertedItemId?: string;
   planUrgent = false;
+  talkedWith: Record<string, number> = {};
 
   constructor(serialized: SerializedAgent) {
-    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId } = serialized;
+    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId, talkedWith: talkedWithStr } = serialized;
     const playerId = parseGameId('players', serialized.playerId);
     this.id = parseGameId('agents', id);
     this.playerId = playerId;
@@ -58,6 +59,14 @@ export class Agent {
     this.seenItems = seenItems;
     this.lastSighting = lastSighting;
     this.lastAlertedItemId = lastAlertedItemId;
+    try {
+      this.talkedWith = typeof talkedWithStr === 'string' ? JSON.parse(talkedWithStr) : {};
+      if (typeof this.talkedWith !== 'object' || this.talkedWith === null || Array.isArray(this.talkedWith)) {
+        this.talkedWith = {};
+      }
+    } catch {
+      this.talkedWith = {};
+    }
   }
 
   tick(game: Game, now: number) {
@@ -560,6 +569,7 @@ export class Agent {
       seenItems: this.seenItems,
       lastSighting: this.lastSighting,
       lastAlertedItemId: this.lastAlertedItemId,
+      talkedWith: Object.keys(this.talkedWith).length > 0 ? JSON.stringify(this.talkedWith) : undefined,
     };
   }
 }
@@ -581,6 +591,7 @@ export const serializedAgent = {
   seenItems: v.optional(v.string()),
   lastSighting: v.optional(v.number()),
   lastAlertedItemId: v.optional(v.string()),
+  talkedWith: v.optional(v.string()),
 };
 export type SerializedAgent = ObjectType<typeof serializedAgent>;
 
