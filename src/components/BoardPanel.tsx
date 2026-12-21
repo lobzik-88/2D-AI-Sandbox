@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
@@ -34,6 +34,12 @@ export default function BoardPanel({
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Backdrop closes on click, but ignore the click that immediately follows opening
+  // (the pointerup that opened the board must not close it).
+  const openedAtRef = useRef(0);
+  useEffect(() => {
+    if (open) openedAtRef.current = Date.now();
+  }, [open]);
   const postNote = useMutation(api.world.humanPostNote);
   const removeNote = useMutation(api.world.humanRemoveNote);
 
@@ -80,11 +86,11 @@ export default function BoardPanel({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+      onClick={(e) => {
+        if (e.target === e.currentTarget && Date.now() - openedAtRef.current > 250) onClose();
       }}
     >
-      <div onMouseDown={(e) => e.stopPropagation()}>
+      <div onClick={(e) => e.stopPropagation()}>
         <ExpandFromCenter open={open} className="w-[500px] max-w-[95vw]">
           <div className={PANEL_CLASS}>
             {/* Header */}

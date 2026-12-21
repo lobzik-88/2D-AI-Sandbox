@@ -1429,15 +1429,17 @@ describe('postNote', () => {
     expect(game.world.notes![0].createdAt).toBe(now + 1);
   });
 
-  it('logs note_posted event when game.logEvent exists', () => {
+  it('logs note_posted event when game.logEvent exists (t, actor, kind, payload)', () => {
     const game = makeBoardGame({ x: 8.5, y: 12.5 }) as any;
-    const logEvents: Array<{ type: string; data: any }> = [];
-    game.logEvent = (type: string, data: any) => logEvents.push({ type, data });
+    const logEvents: Array<{ t: number; actor: string; kind: string; payload: any }> = [];
+    game.logEvent = (t: number, actor: string, kind: string, payload: any) => logEvents.push({ t, actor, kind, payload });
     const now = 1000000;
     postNote.handler(game, now, { playerId: 'p:1', text: 'log test' });
     expect(logEvents).toHaveLength(1);
-    expect(logEvents[0].type).toBe('note_posted');
-    expect(logEvents[0].data.noteId).toMatch(/^note:/);
+    expect(logEvents[0].t).toBe(now);
+    expect(logEvents[0].actor).toBe('p:1');
+    expect(logEvents[0].kind).toBe('note_posted');
+    expect(logEvents[0].payload.noteId).toMatch(/^note:/);
   });
 });
 
@@ -1481,10 +1483,10 @@ describe('removeNote', () => {
     expect(game.world.notes![1].text).toBe('keep2');
   });
 
-  it('logs note_removed event when game.logEvent exists', () => {
+  it('logs note_removed event when game.logEvent exists (t, actor, kind, payload)', () => {
     const game = makeBoardGame({ x: 8.5, y: 12.5 }) as any;
-    const logEvents: Array<{ type: string; data: any }> = [];
-    game.logEvent = (type: string, data: any) => logEvents.push({ type, data });
+    const logEvents: Array<{ t: number; actor: string; kind: string; payload: any }> = [];
+    game.logEvent = (t: number, actor: string, kind: string, payload: any) => logEvents.push({ t, actor, kind, payload });
     game.world.notes!.push({
       id: 'note:100:abc',
       authorId: 'p:1',
@@ -1494,7 +1496,8 @@ describe('removeNote', () => {
     });
     removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:100:abc' });
     expect(logEvents).toHaveLength(1);
-    expect(logEvents[0].type).toBe('note_removed');
-    expect(logEvents[0].data.noteId).toBe('note:100:abc');
+    expect(logEvents[0].actor).toBe('p:1');
+    expect(logEvents[0].kind).toBe('note_removed');
+    expect(logEvents[0].payload.noteId).toBe('note:100:abc');
   });
 });

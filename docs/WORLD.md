@@ -171,8 +171,11 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - Подход: соседние проходимые тайлы `approach` — (8,13) и (43,14); `humanPostNote`/`humanRemoveNote`
   (convex/world.ts) принимают `boardId` и ставят `walk_to` на approach выбранной доски.
 - Взаимодействие: `nearBoard(pos)` — расстояние ≤ `BOARD_REACH = 1.5` от центра тайла доски; проверяется
-  в `postNote`/`removeNote` (convex/aiTown/itemInputs.ts). Доска общая: `world.notes`, ≤12 записок,
-  ≤50 слов, TTL 24 ч.
+  в `postNote`/`removeNote` (convex/aiTown/itemInputs.ts) и на клиенте перед открытием панели (иначе тост
+  «Слишком далеко — подойди к доске»). Доска общая: `world.notes`, ≤12 записок, ≤50 слов, TTL 24 ч.
+- События: `logEvent(now, player.id, 'note_posted'|'note_removed', {noteId})` — сигнатура `(t, actor, kind, payload)`;
+  если передать меньше аргументов, `saveWorld` падает на валидации события и движок встаёт (было 21.12, исправлено).
+- Закрытие панели: Esc; клик по фону закрывает по `click` с защитой от первого клика 250 мс и не проваливается в карту.
 - Клик: `onMapPointerUp` в `PixiGame.tsx` — если тайл клика совпал с `BOARD_POSITIONS`, вызывается `onBoardClick` (клик не уходит в карту, персонаж не идёт); курсор-рука — нативный `pointermove`. `BoardPanel` («📌 Объявления») рендерится в `Game.tsx` рядом с `ShopPopup` — **DOM-компонент нельзя рендерить внутри `<Stage>`** (@pixi/react: это PIXI-дерево; вложенный DOM-компонент ломает Stage → карта пропадает, камера «прыгает» на персонажа при входе).
 
 ## Участки под дома (план от 20.12.2026; на карте — указатели участков)

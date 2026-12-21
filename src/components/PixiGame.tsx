@@ -12,6 +12,7 @@ import { api } from '../../convex/_generated/api.js';
 import { SerializedWorldItem } from '../../convex/aiTown/world.ts';
 import { useSendInput } from '../hooks/sendInput.ts';
 import { toastOnError } from '../toasts.ts';
+import { toast } from 'react-toastify';
 import { DebugPath } from './DebugPath.tsx';
 import { PositionIndicator } from './PositionIndicator.tsx';
 import { SHOW_DEBUG_UI } from './Game.tsx';
@@ -23,7 +24,7 @@ import { getPlayerToken } from '../playerToken';
 import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
-import { BOARD_POSITIONS } from '../../convex/aiTown/board';
+import { BOARD_POSITIONS, BOARD_REACH } from '../../convex/aiTown/board';
 import { PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 
 export const PixiGame = (props: {
@@ -140,9 +141,16 @@ export const PixiGame = (props: {
       x: Math.floor(gameSpaceTiles.x),
       y: Math.floor(gameSpaceTiles.y),
     };
-    // Boards are baked map sprites: a click on the board tile opens the notice board instead of moving there.
+    // Boards are baked map sprites: a click on the board tile is not a walk command. The board opens
+    // only when the character stands next to it (same reach as the server-side postNote/removeNote check).
     const board = BOARD_POSITIONS.find((b) => b.x === roundedTiles.x && b.y === roundedTiles.y);
     if (board) {
+      const me = props.game.world.players.get(humanPlayerId);
+      const dist = me ? Math.hypot(me.position.x - (board.x + 0.5), me.position.y - (board.y + 0.5)) : Infinity;
+      if (dist > BOARD_REACH) {
+        toast.error('Слишком далеко — подойди к доске');
+        return;
+      }
       // BoardPanel lives in Game.tsx (DOM tree): a DOM component cannot be rendered inside <Stage>.
       props.onBoardClick?.(board.id);
       return;

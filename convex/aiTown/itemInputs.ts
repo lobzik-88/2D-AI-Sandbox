@@ -1220,7 +1220,7 @@ export const itemInputs = {
       }
       game.world.notes = r.notes;
       if ((game as any).logEvent) {
-        (game as any).logEvent('note_posted', { noteId: note.id });
+        (game as any).logEvent(now, player.id, 'note_posted', { noteId: note.id });
       }
       return null;
     },
@@ -1243,7 +1243,7 @@ export const itemInputs = {
       }
       game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);
       if ((game as any).logEvent) {
-        (game as any).logEvent('note_removed', { noteId: args.noteId });
+        (game as any).logEvent(now, player.id, 'note_removed', { noteId: args.noteId });
       }
       return null;
     },
