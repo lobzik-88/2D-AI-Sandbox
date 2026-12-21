@@ -52,6 +52,7 @@ interface ItemInputsGame {
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
     notes?: BoardNote[];
   };
+  playerDescriptions?: { get(id: any): { name?: string } | undefined };
   worldMap: {
     getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined;
     isWaterNear?(x: number, y: number): boolean;
@@ -1210,7 +1211,7 @@ export const itemInputs = {
       const note: BoardNote = {
         id: 'note:' + now + ':' + Math.random().toString(36).slice(2, 8),
         authorId: player.id,
-        authorName: player.name,
+        authorName: game.playerDescriptions?.get(pId)?.name ?? pId,
         text: args.text.trim(),
         createdAt: now,
       };

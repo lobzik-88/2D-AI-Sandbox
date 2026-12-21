@@ -26,6 +26,7 @@ interface MiniGame {
     isNearZoneKind?(kind: string, x: number, y: number, margin?: number): boolean;
   };
   allocId: (type: string) => string;
+  playerDescriptions?: Map<any, { name?: string }>;
 }
 
 function makeGame(
@@ -1319,7 +1320,6 @@ function makeBoardGame(playerPos: { x: number; y: number } = { x: 2, y: 2 }): Mi
     speed: 0,
     gold: 0,
   });
-  (player as any).name = 'TestPlayer';
   const players = new Map();
   players.set(player.id, player);
   return {
@@ -1335,6 +1335,7 @@ function makeBoardGame(playerPos: { x: number; y: number } = { x: 2, y: 2 }): Mi
     },
     worldMap: { getZoneAt: () => undefined },
     allocId: () => 'i:99',
+    playerDescriptions: new Map([['p:1', { name: 'TestPlayer' }]]),
   };
 }
 
