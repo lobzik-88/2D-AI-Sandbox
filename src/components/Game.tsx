@@ -3,7 +3,7 @@ import PixiGame from './PixiGame.tsx';
 
 import { useElementSize } from 'usehooks-ts';
 import { Stage } from '@pixi/react';
-import { ConvexProvider, useConvex, useQuery } from 'convex/react';
+import { ConvexProvider, useConvex, useQuery, useMutation } from 'convex/react';
 import PlayerDetails from './PlayerDetails.tsx';
 import InventoryPanel from './InventoryPanel.tsx';
 import { api } from '../../convex/_generated/api';
@@ -16,6 +16,9 @@ import ShopPopup from './ShopPopup.tsx';
 import BoardPanel from './BoardPanel.tsx';
 import { NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
 import TradeWindow from './TradeWindow.tsx';
+import { getPlayerToken } from '../playerToken.ts';
+import { toastOnError } from '../toasts.ts';
+import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -40,6 +43,15 @@ export default function Game() {
 
   const game = useServerGame(worldId);
 
+  // Context action for the human ("🤝 Взаимодействовать"): what can be done right where the character stands.
+  const humanToken = useQuery(api.world.userStatus, worldId ? { worldId, token: getPlayerToken() } : 'skip');
+  const mPlantSeed = useMutation(api.world.humanPlantSeed);
+  const mWaterPlot = useMutation(api.world.humanWaterPlot);
+  const mHarvestPlot = useMutation(api.world.humanHarvestPlot);
+  const mGatherNode = useMutation(api.world.humanGatherNode);
+  const mFish = useMutation(api.world.humanFish);
+  const mCollectWater = useMutation(api.world.humanCollectWater);
+
   // Send a periodic heartbeat to our world to keep it alive.
   useWorldHeartbeat();
 
@@ -58,6 +70,59 @@ export default function Game() {
 
   if (!worldId || !engineId || !game) {
     return null;
+  }
+
+  // What the character can interact with right now: fishing spot > plot/node in reach > water at the bank.
+  let interaction: { label: string; run: () => Promise<unknown> } | null = null;
+  const human = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
+  if (human) {
+    const px = human.position.x;
+    const py = human.position.y;
+    const now = Date.now();
+    const wm = game.worldMap;
+    // 1) Fishing spot in reach (same Chebyshev margin 2 as the server's fish input).
+    let fishSpot: { id: string; d: number } | undefined;
+    for (const z of wm.zones) {
+      if (z.kind !== 'fishing') continue;
+      const b = z.bounds;
+      if (px < b.x - 2 || px > b.x + b.width + 2 || py < b.y - 2 || py > b.y + b.height + 2) continue;
+      const d = Math.hypot(px - (b.x + b.width / 2), py - (b.y + b.height / 2));
+      if (!fishSpot || d < fishSpot.d) fishSpot = { id: z.id, d };
+    }
+    if (fishSpot) {
+      const spotId = fishSpot.id;
+      interaction = { label: '🤝 Взаимодействовать: рыбачить', run: () => mFish({ worldId, spotId }) };
+    }
+    // 2) Nearest plot / node within reach (server checks distToTile <= 1.5).
+    if (!interaction) {
+      let best: { d: number; label: string; run: () => Promise<unknown> } | null = null;
+      for (const pl of game.world.plots ?? []) {
+        const d = Math.hypot(px - (pl.x + 0.5), py - (pl.y + 0.5));
+        if (d > 1.5 || (best && d >= best.d)) continue;
+        const stage = plotStage(pl, now);
+        if (stage === 'empty') {
+          best = { d, label: '🤝 Взаимодействовать: посадить семена', run: () => mPlantSeed({ worldId, plotId: pl.id }) };
+        } else if (stage === 'planted') {
+          best = { d, label: '🤝 Взаимодействовать: полить', run: () => mWaterPlot({ worldId, plotId: pl.id }) };
+        } else if (stage === 'ripe') {
+          best = { d, label: '🤝 Взаимодействовать: собрать урожай', run: () => mHarvestPlot({ worldId, plotId: pl.id }) };
+        }
+      }
+      for (const nd of game.world.nodes ?? []) {
+        const d = Math.hypot(px - (nd.x + 0.5), py - (nd.y + 0.5));
+        if (d > 1.5 || (best && d >= best.d)) continue;
+        if (!nodeReady(nd, now)) continue;
+        best = { d, label: '🤝 Взаимодействовать: собрать', run: () => mGatherNode({ worldId, nodeId: nd.id }) };
+      }
+      if (best) interaction = { label: best.label, run: best.run };
+    }
+    // 3) Water at the bank: collect water.
+    if (!interaction) {
+      const zone = wm.getZoneAt(px, py);
+      if ((zone?.kind === 'water' || zone?.kind === 'fishing') && wm.isWaterNear(px, py)) {
+        interaction = { label: '🤝 Взаимодействовать: набрать воды', run: () => mCollectWater({ worldId }) };
+      }
+    }
   }
   return (
     <>
@@ -87,6 +152,17 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
               </Stage>
             </div>
           </div>
+          {/* Context action button: appears when the character stands next to something interactive (water, fishing spot, plot, node). */}
+          {interaction && (
+            <button
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded bg-brown-700 hover:bg-brown-600 text-white border border-brown-900 text-sm shadow-lg cursor-pointer whitespace-nowrap"
+              onClick={() => {
+                void toastOnError(interaction!.run());
+              }}
+            >
+              {interaction.label}
+            </button>
+          )}
           {/* Overlay for ground-item selection — rendered on top of the canvas */}
           {selectedGroundItem && (
             <button

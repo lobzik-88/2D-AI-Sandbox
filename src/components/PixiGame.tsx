@@ -26,6 +26,13 @@ import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { BOARD_POSITIONS, BOARD_REACH } from '../../convex/aiTown/board';
 import { PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
+import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
+
+type HoverTip = { x: number; y: number; text: string };
+const NODE_TITLE: Record<string, string> = { bush: 'Куст', tree: 'Дерево', rock: 'Камень' };
+function fmtLeft(ms: number): string {
+  return `${Math.max(1, Math.ceil(ms / 1000))} с`;
+}
 
 export const PixiGame = (props: {
   worldId: Id<'worlds'>;
@@ -53,8 +60,6 @@ export const PixiGame = (props: {
   const mWaterPlot = useMutation(api.world.humanWaterPlot);
   const mHarvestPlot = useMutation(api.world.humanHarvestPlot);
   const mGatherNode = useMutation(api.world.humanGatherNode);
-  const mFish = useMutation(api.world.humanFish);
-  const mCollectWater = useMutation(api.world.humanCollectWater);
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
@@ -69,8 +74,10 @@ export const PixiGame = (props: {
     t: number;
   } | null>(null);
 
-  // Hovered plot signpost (world px of the sprite's top-left) — shows a tooltip for the human player.
-  const [signHover, setSignHover] = useState<{ x: number; y: number } | null>(null);
+  // Hover tooltip (world px + text) for signposts, garden plots, nodes, fishing spots and water.
+  const [hoverTip, setHoverTip] = useState<HoverTip | null>(null);
+  // Set when a click was consumed by a gathering target / board: the map must not treat it as a walk command.
+  const skipMapClickRef = useRef(false);
 
   // Context-menu state for plots and nodes.
   interface MenuPos { screenX: number; screenY: number }
@@ -112,8 +119,14 @@ export const PixiGame = (props: {
     closeMenus();
     await toastOnError(mGatherNode({ worldId: props.worldId, nodeId }));
   };
+
   const onMapPointerUp = async (e: any) => {
     closeMenus();
+    if (skipMapClickRef.current) {
+      // Click was consumed by a shop-less target (gathering / board): do not walk there.
+      skipMapClickRef.current = false;
+      return;
+    }
     if (dragStart.current) {
       const { screenX, screenY } = dragStart.current;
       dragStart.current = null;
@@ -176,11 +189,12 @@ export const PixiGame = (props: {
     });
   }, [humanPlayerId]);
 
-  // Shop clicks: native canvas listener (PIXI hit-testing inside the viewport proved flaky).
-  // Shops use SHOP_DEFS[].hitRect; boards are handled in onMapPointerUp by tile (BOARD_POSITIONS), same path as map clicks.
+  // Native canvas listener: shops (hitRect), garden plots, forage nodes, fishing spots and water.
+  // PIXI hit-testing inside the viewport proved flaky, so everything clickable is resolved in world px here.
   useEffect(() => {
     const view: HTMLCanvasElement | undefined = (pixiApp as any)?.view ?? (pixiApp as any)?.canvas;
     if (!view) return;
+    const t = props.game.worldMap.tileDim;
     const toWorld = (clientX: number, clientY: number): { x: number; y: number } | null => {
       const viewport = viewportRef.current;
       if (!viewport) return null;
@@ -191,13 +205,10 @@ export const PixiGame = (props: {
       SHOP_DEFS.find(
         (d) => wp.x >= d.hitRect.x1 && wp.x <= d.hitRect.x2 && wp.y >= d.hitRect.y1 && wp.y <= d.hitRect.y2,
       );
-    const hitBoard = (wp: { x: number; y: number }) => {
-      const t = props.game.worldMap.tileDim;
-      return BOARD_POSITIONS.find(
+    const hitBoard = (wp: { x: number; y: number }) =>
+      BOARD_POSITIONS.find(
         (b) => wp.x >= b.x * t && wp.x <= (b.x + 1) * t && wp.y >= b.y * t && wp.y <= (b.y + 1) * t,
       );
-    };
-    // Signpost sprites: 16×32 in the top-left tile of every plot; hover area is a bit wider than the sprite.
     const hitSign = (wp: { x: number; y: number }) =>
       props.game.worldMap.animatedSprites.find(
         (sp) =>
@@ -207,27 +218,84 @@ export const PixiGame = (props: {
           wp.y >= sp.y &&
           wp.y <= sp.y + sp.h + 4,
       );
+    const hitPlot = (wp: { x: number; y: number }) =>
+      (props.game.world.plots ?? []).find(
+        (pl) => Math.abs(wp.x - (pl.x + 0.5) * t) <= t * 0.55 && Math.abs(wp.y - (pl.y + 0.5) * t) <= t * 0.55,
+      );
+    const hitNode = (wp: { x: number; y: number }) =>
+      (props.game.world.nodes ?? []).find(
+        (n) => Math.abs(wp.x - (n.x + 0.5) * t) <= t * 0.55 && Math.abs(wp.y - (n.y + 0.5) * t) <= t * 0.55,
+      );
+    const tipAt = (wp: { x: number; y: number }): { pointer: boolean; tip: HoverTip | null } => {
+      const sp = hitSign(wp);
+      if (sp) {
+        return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text: PLOT_SIGN_TEXT } };
+      }
+      if (hitShop(wp) || hitBoard(wp)) return { pointer: true, tip: null };
+      const pl = hitPlot(wp);
+      if (pl) {
+        const now = Date.now();
+        const stage = plotStage(pl, now);
+        let text = 'Грядка (пусто): клик — посадить семена';
+        if (stage === 'planted') text = 'Грядка: клик — полить';
+        else if (stage === 'ripe') text = 'Грядка: клик — собрать урожай';
+        else if (stage === 'growing' && pl.readyAt) text = `Грядка: растёт, осталось ${fmtLeft(pl.readyAt - now)}`;
+        return { pointer: true, tip: { x: (pl.x + 0.5) * t, y: (pl.y + 0.5) * t - t * 0.6, text } };
+      }
+      const nd = hitNode(wp);
+      if (nd) {
+        const now = Date.now();
+        const title = NODE_TITLE[nd.kind] ?? 'Узел';
+        const text = nodeReady(nd, now)
+          ? `${title}: клик — собрать`
+          : `${title}: истощено, вернётся через ${fmtLeft((nd.depletedUntil ?? now) - now)}`;
+        return { pointer: true, tip: { x: (nd.x + 0.5) * t, y: (nd.y + 0.5) * t - t * 0.6, text } };
+      }
+      return { pointer: false, tip: null };
+    };
+
     const handler = (e: PointerEvent) => {
+      skipMapClickRef.current = false;
       const wp = toWorld(e.clientX, e.clientY);
       if (!wp) return;
       const shop = hitShop(wp);
       if (shop) {
         props.onShopClick?.(shop.id);
+        return;
+      }
+      const pl = hitPlot(wp);
+      if (pl) {
+        skipMapClickRef.current = true;
+        const stage = plotStage(pl, Date.now());
+        if (stage === 'empty') void handlePlotAction(pl.id, 'plant');
+        else if (stage === 'planted') void handlePlotAction(pl.id, 'water');
+        else if (stage === 'ripe') void handlePlotAction(pl.id, 'harvest');
+        else toast.info('Грядка растёт — подожди урожай');
+        return;
+      }
+      const nd = hitNode(wp);
+      if (nd) {
+        skipMapClickRef.current = true;
+        void handleNodeAction(nd.id);
+        return;
       }
     };
     const moveHandler = (e: PointerEvent) => {
       const wp = toWorld(e.clientX, e.clientY);
-      const sign = wp ? hitSign(wp) : undefined;
-      if (sign) {
-        setSignHover((prev) => (prev && prev.x === sign.x && prev.y === sign.y ? prev : { x: sign.x, y: sign.y }));
-        view.style.cursor = 'pointer';
+      if (!wp) {
+        setHoverTip((prev) => (prev === null ? prev : null));
         return;
       }
-      setSignHover((prev) => (prev === null ? prev : null));
-      view.style.cursor = wp && (hitShop(wp) || hitBoard(wp)) ? 'pointer' : '';
+      const { pointer, tip } = tipAt(wp);
+      setHoverTip((prev) => {
+        if (tip === null) return prev === null ? prev : null;
+        if (prev && prev.x === tip.x && prev.y === tip.y && prev.text === tip.text) return prev;
+        return tip;
+      });
+      view.style.cursor = pointer ? 'pointer' : '';
     };
     const leaveHandler = () => {
-      setSignHover((prev) => (prev === null ? prev : null));
+      setHoverTip((prev) => (prev === null ? prev : null));
       view.style.cursor = '';
     };
     view.addEventListener('pointerdown', handler);
@@ -260,6 +328,26 @@ export const PixiGame = (props: {
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
         <WorldItem key={item.id} item={item} tileDim={tileDim} onClick={props.onGroundItemClick} />
       ))}
+      {/* Garden plots & forage nodes markers (emoji + progress bars); clicks are resolved natively in world px. */}
+      <ForageLayer
+        game={props.game}
+        tileDim={tileDim}
+        player={humanPlayerId ? props.game.world.players.get(humanPlayerId) : undefined}
+      />
+      {/* Fishing spots: a small fish marker over every 1-tile fishing zone (ripples animation stays on the water). */}
+      {props.game.worldMap.zones
+        .filter((z) => z.kind === 'fishing')
+        .map((z) => (
+          <Text
+            key={`fish-spot-${z.id}`}
+            text="🐟"
+            x={(z.bounds.x + z.bounds.width / 2) * tileDim}
+            y={(z.bounds.y + z.bounds.height / 2) * tileDim - 10}
+            anchor={0.5}
+            eventMode="none"
+            style={new TextStyle({ fontSize: 14 })}
+          />
+        ))}
       {/* Shop buildings (лавка/таверна) are handled by the native canvas listener below:
           SHOP_DEFS[].hitRect — no PIXI hit-area layer here. */}
       {players.map(
@@ -280,12 +368,12 @@ export const PixiGame = (props: {
           historicalTime={props.historicalTime}
         />
       ))}
-      {/* Plot signpost tooltip: shown only while the human hovers a signpost sprite (AI players get the hint via landmarks). */}
-      {signHover && (
+      {/* Hover tooltip for signposts / plots / nodes / fishing spots / water. */}
+      {hoverTip && (
         <Text
-          text={PLOT_SIGN_TEXT}
-          x={signHover.x + 8}
-          y={signHover.y - 4}
+          text={hoverTip.text}
+          x={hoverTip.x}
+          y={hoverTip.y}
           anchor={[0.5, 1]}
           eventMode="none"
           style={
@@ -297,7 +385,7 @@ export const PixiGame = (props: {
               align: 'center',
               fontFamily: 'sans-serif',
               wordWrap: true,
-              wordWrapWidth: 110,
+              wordWrapWidth: 140,
             })
           }
         />

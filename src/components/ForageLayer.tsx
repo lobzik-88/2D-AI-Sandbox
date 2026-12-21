@@ -43,21 +43,23 @@ export function ForageLayer({
 }: {
   game: ServerGame;
   tileDim: number;
-  viewport: { x: number; y: number; width: number; height: number };
+  viewport?: { x: number; y: number; width: number; height: number };
   player: Player | undefined;
-  onPlotClick: (plotId: string, screenX: number, screenY: number) => void;
-  onNodeClick: (nodeId: string, screenX: number, screenY: number) => void;
+  onPlotClick?: (plotId: string, screenX: number, screenY: number) => void;
+  onNodeClick?: (nodeId: string, screenX: number, screenY: number) => void;
 }): JSX.Element | null {
   const plots = game.world.plots ?? [];
   const nodes = game.world.nodes ?? [];
   const now = Date.now();
 
-  // Viewport center in world space
-  const cx = viewport.x + viewport.width / 2;
-  const cy = viewport.y + viewport.height / 2;
+  // Viewport center in world space (optional: without it all plots/nodes are rendered — there are few of them).
   const halfTiles = VIEWPORT_RADIUS;
-  const cxTile = cx / tileDim;
-  const cyTile = cy / tileDim;
+  const cxTile = viewport ? (viewport.x + viewport.width / 2) / tileDim : undefined;
+  const cyTile = viewport ? (viewport.y + viewport.height / 2) / tileDim : undefined;
+  const inView = (worldX: number, worldY: number) =>
+    cxTile === undefined ||
+    cyTile === undefined ||
+    (Math.abs(worldX / tileDim - cxTile) <= halfTiles && Math.abs(worldY / tileDim - cyTile) <= halfTiles);
 
   interface ChildData {
     type: 'plot' | 'node' | 'player';
@@ -82,7 +84,7 @@ export function ForageLayer({
   for (const plot of plots) {
     const worldX = plot.x * tileDim + tileDim / 2;
     const worldY = plot.y * tileDim + tileDim / 2;
-    if (Math.abs(worldX / tileDim - cxTile) > halfTiles || Math.abs(worldY / tileDim - cyTile) > halfTiles) continue;
+    if (!inView(worldX, worldY)) continue;
 
     const stage = plotStage(plot, now);
 
@@ -109,7 +111,7 @@ export function ForageLayer({
       progress,
       action: stage === 'planted' && !progress ? 'water' : undefined,
       text: stage === 'planted' && !progress ? '\u{1F4A7}' : progress ? formatSec(progress.remainingMs / 1000) : undefined,
-      onClick: () => onPlotClick(plot.id, worldX, worldY),
+      onClick: onPlotClick ? () => onPlotClick(plot.id, worldX, worldY) : undefined,
     });
   }
 
@@ -117,7 +119,7 @@ export function ForageLayer({
   for (const node of nodes) {
     const worldX = node.x * tileDim + tileDim / 2;
     const worldY = node.y * tileDim + tileDim / 2;
-    if (Math.abs(worldX / tileDim - cxTile) > halfTiles || Math.abs(worldY / tileDim - cyTile) > halfTiles) continue;
+    if (!inView(worldX, worldY)) continue;
 
     const ready = nodeReady(node, now);
     const alpha = ready ? 1 : 0.4;
@@ -142,7 +144,7 @@ export function ForageLayer({
       progress,
       action: ready ? 'gather' : undefined,
       text: progress ? formatSec(progress.remainingMs / 1000) : undefined,
-      onClick: () => onNodeClick(node.id, worldX, worldY),
+      onClick: onNodeClick ? () => onNodeClick(node.id, worldX, worldY) : undefined,
     });
   }
 
@@ -177,7 +179,7 @@ export function ForageLayer({
     if (pbar) {
       const px = player.position.x * tileDim + tileDim / 2;
       const py = player.position.y * tileDim + tileDim / 2;
-      if (Math.abs(px / tileDim - cxTile) <= halfTiles && Math.abs(py / tileDim - cyTile) <= halfTiles) {
+      if (inView(px, py)) {
         childData.push({
           type: 'player',
           x: Math.floor(player.position.x),
@@ -195,7 +197,7 @@ export function ForageLayer({
   }
 
   return (
-    <Container>
+    <Container eventMode="none" interactiveChildren={false}>
       {childData.map((d, i) => (
         <Container key={`${d.type}-${d.x}-${d.y}-${i}`} alpha={d.alpha}>
           {/* progress bar */}

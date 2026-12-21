@@ -42,6 +42,15 @@ export function findZoneAt(zones: Zone[], x: number, y: number): Zone | undefine
   return undefined;
 }
 
+// Проходимые тайлы-подходы к рыбным местам (клик по споту → walk_to approach → fish).
+export const FISHING_APPROACH: Record<string, { x: number; y: number }> = {
+  fishing_1: { x: 22, y: 4 },
+  fishing_2: { x: 28, y: 19 },
+  fishing_3: { x: 28, y: 29 },
+  fishing_4: { x: 32, y: 33 },
+  fishing_5: { x: 36, y: 33 },
+};
+
 export const ZONES: Zone[] = [
   // Fishing spots (kind 'fishing'): a single WATER tile nested inside a water zone (bounds w=h=0 = 1 tile).
   // Listed FIRST so findZoneAt() returns the spot before the surrounding water zone.

@@ -11,6 +11,7 @@ import {
   WORLD_HEARTBEAT_INTERVAL,
 } from './constants';
 import { boardDef } from './aiTown/board';
+import { FISHING_APPROACH } from '../data/zones';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
@@ -285,7 +286,7 @@ export const humanGatherNode = mutation({
 });
 
 export const humanFish = mutation({
-  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  args: { worldId: v.id('worlds'), spotId: v.optional(v.string()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
@@ -293,9 +294,14 @@ export const humanFish = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
+    // Клик по рыбному месту с карты: сначала дойти до проходимого берега, затем рыбачить.
+    const approach = args.spotId ? FISHING_APPROACH[args.spotId] : undefined;
+    const tasks: Array<{ kind: 'walk_to'; x: number; y: number } | { kind: 'fish' }> = approach
+      ? [{ kind: 'walk_to', x: approach.x, y: approach.y }, { kind: 'fish' }]
+      : [{ kind: 'fish' }];
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
-      tasks: [{ kind: 'fish' }],
+      tasks,
     });
   },
 });

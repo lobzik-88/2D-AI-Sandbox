@@ -45,10 +45,10 @@ Shape: {\"actions\": [ ... ]}. At most 4 actions. Only these action types:
 - {\"type\":\"trade_decline\",\"inviteId\":\"<id>\"}
 - {\"type\":\"shop\",\"lines\":[{\"itemType\":\"<type>\",\"qty\":N}]} — купить (qty ПОЛОЖИТЕЛЬНОЕ, напр. {\"itemType\":\"bread\",\"qty\":1}) или продать (qty ОТРИЦАТЕЛЬНОЕ, напр. {\"itemType\":\"gem\",\"qty\":-1}) в лавке или таверне; только когда ты в зоне kind shop (лавка — ветки/верёвки/камни/семена; таверна — пироги/яблоки/мука/рыба/хлеб; покупают инструменты, заготовки, гемы; лавка ещё одежду)
 - {\"type\":\"craft\",\"recipeId\":\"<id>\"} — доделать заготовку из своего инвентаря (self.capsules: recipeId, name, progressPct)
-- {\"type\":\"plant_seed\",\"plotId\":\"<id>\"} — посадить семечко на пустую грядку (только empty stage, plot id из visible.plots)
-- {\"type\":\"water_plot\",\"plotId\":\"<id>\"} — полить посаженную грядку (planted stage, plot id из visible.plots)
-- {\"type\":\"harvest_plot\",\"plotId\":\"<id>\"} — собрать урожай с созревшей грядки (ripe stage, plot id из visible.plots)
-- {\"type\":\"gather_node\",\"nodeId\":\"<id>\"} — собрать ресурс с узла (только ready===true, node id из visible.nodes); камень (rock) — только в каменоломне (landmarks, kind mining)
+- {\"type\":\"plant_seed\",\"plotId\":\"<id>\"} — посадить семечко на пустую грядку (только empty stage, plot id из visible.plots; сначала подойди к грядке вплотную — move к её x,y, действие работает с ≤1.5 тайла)
+- {\"type\":\"water_plot\",\"plotId\":\"<id>\"} — полить посаженную грядку (planted stage, plot id из visible.plots; подойди вплотную — ≤1.5 тайла)
+- {\"type\":\"harvest_plot\",\"plotId\":\"<id>\"} — собрать урожай с созревшей грядки (ripe stage, plot id из visible.plots; подойди вплотную — ≤1.5 тайла)
+- {\"type\":\"gather_node\",\"nodeId\":\"<id>\"} — собрать ресурс с узла (только ready===true, node id из visible.nodes; сначала подойди к узлу вплотную — move к его x,y, действие работает с ≤1.5 тайла); камень (rock) — только в каменоломне (landmarks, kind mining)
 - {\"type\":\"fish\"} — рыбачить (только рядом с рыбным местом: landmarks с kind fishing — водный тайл; встань на берегу не дальше 2 тайлов от него)
 - {\"type\":\"collect_water\"} — набрать воды (только у воды: зона kind water или fishing, стоя на берегу вплотную к воде)
 - {\"type\":\"experiment\",\"items\":[{\"itemType\":\"<type>\",\"count\":N}]} — попробовать сделать что-то из материалов вслепую (что выйдет — неизвестно); при провале материалы не тратятся
