@@ -224,12 +224,12 @@ export class Game extends AbstractGame {
       this.world.trades = keep;
     }
 
-    // Gift trades: an NPC receiver always consents (empty side is fine — deterministic accept).
-    // setTradeOffer resets confirmations, so re-assert it every tick.
+    // Gift trades: the receiver always consents (the invite was accepted; empty side is fine —
+    // deterministic accept). setTradeOffer resets confirmations, so re-assert it every tick.
     for (const tr of (this.world.trades ?? []) as any[]) {
       if ((tr.kind ?? 'trade') !== 'gift') continue;
       const receiver = this.world.players.get(tr.bId);
-      if (receiver && !receiver.human) {
+      if (receiver) {
         tr.bConfirmed = true;
       }
     }
@@ -255,9 +255,9 @@ export class Game extends AbstractGame {
               created: now,
               kind: (inv.kind ?? 'trade') as 'trade' | 'gift',
             };
-            // Gift: the receiver's side is accepted deterministically — for an NPC receiver
-            // that means auto-confirmed (a human presses "Принять" in the UI).
-            if ((inv.kind ?? 'trade') === 'gift' && !b.human) {
+            // Gift: the receiver's side is accepted deterministically (для человека тоже:
+            // подарок считается принятым после подтверждения приглашения; отменить можно до подтверждения дарителя).
+            if ((inv.kind ?? 'trade') === 'gift') {
               (trade as any).bConfirmed = true;
             }
             // Both have met: stop walking so nobody wanders off mid-trade.

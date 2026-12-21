@@ -46,18 +46,18 @@ describe('hunger model (das-118)', () => {
     expect(player({ hunger: -5 }).hunger).toBe(0);
   });
 
-  it('hunger decreases by 1 every 240000 ms and floors at 0', () => {
+  it('hunger decreases by 1 every 480000 ms and floors at 0', () => {
     const p = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0 });
-    p.tick({} as any, 239_999);
+    p.tick({} as any, 479_999);
     expect(p.hunger).toBe(8);
-    p.tick({} as any, 240_000);
+    p.tick({} as any, 480_000);
     expect(p.hunger).toBe(7);
-    p.tick({} as any, 960_000);
+    p.tick({} as any, 1_920_000);
     expect(p.hunger).toBe(4);
     p.tick({} as any, 10_000_000);
     expect(p.hunger).toBe(0);
     const p2 = player({ hunger: 8, hungerAcc: 5_000, lastNeedsAt: 0 });
-    p2.tick({} as any, 240_000);
+    p2.tick({} as any, 480_000);
     expect(p2.hunger).toBe(7);
     expect(p2.hungerAcc).toBe(5_000);
   });

@@ -709,25 +709,28 @@ export const itemInputs = {
       }
 
       const t = setTradeConfirmedFn(trade, side, true);
-      if (!isReadyToSettle(t)) {
+      // Подарок: получатель авто-подтверждён (приглашение уже принято). setTradeOffer
+      // сбрасывает bConfirmed, поэтому для kind='gift' выставляем его прямо перед проверкой.
+      const readyTrade = tradeKind === 'gift' ? setTradeConfirmedFn(t, 'b', true) : t;
+      if (!isReadyToSettle(readyTrade)) {
         const idx = trades.findIndex((tr) => tr.id === args.tradeId);
-        trades[idx] = t;
+        trades[idx] = readyTrade;
         return null;
       }
 
       const players = game.world.players;
-      const a = players.get(t.aId);
-      const b = players.get(t.bId);
+      const a = players.get(readyTrade.aId);
+      const b = players.get(readyTrade.bId);
       if (!a || !b) {
         const idx = trades.findIndex((tr) => tr.id === args.tradeId);
         trades.splice(idx, 1);
         throw new Error('Собеседник ушёл');
       }
 
-      const r = settleTrade(t, a.inventory, a.gold ?? 0, b.inventory, b.gold ?? 0);
+      const r = settleTrade(readyTrade, a.inventory, a.gold ?? 0, b.inventory, b.gold ?? 0);
       if (!r.ok) {
         const idx = trades.findIndex((tr) => tr.id === args.tradeId);
-        trades[idx] = { ...t, aConfirmed: false, bConfirmed: false };
+        trades[idx] = { ...readyTrade, aConfirmed: false, bConfirmed: false };
         throw new Error(r.error);
       }
       a.inventory = r.aInv;

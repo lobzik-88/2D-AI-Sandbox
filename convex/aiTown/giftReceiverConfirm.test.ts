@@ -29,7 +29,7 @@ describe('R2D-16a gift receiver confirm + explicit trade confirm lock', () => {
     expect(game.world.trades).toHaveLength(1);
   });
 
-  it('gift flow settles after giver offers and both confirm; receiver gets item', () => {
+  it('gift flow settles on giver confirm after offer; receiver gets item', () => {
     const { game, a, b } = makeGame();
     a.inventory[0] = { itemType: 'bread', count: 1 } as any;
     game.world.trades = [{
@@ -40,7 +40,24 @@ describe('R2D-16a gift receiver confirm + explicit trade confirm lock', () => {
     confirmTrade.handler(game, 1000, { playerId: 'p:2', tradeId: 't:1' });
     setTradeOffer.handler(game, 1100, { playerId: 'p:1', tradeId: 't:1', items: [{ itemType: 'bread', count: 1 }], gold: 0 });
     confirmTrade.handler(game, 1200, { playerId: 'p:1', tradeId: 't:1' });
-    confirmTrade.handler(game, 1300, { playerId: 'p:2', tradeId: 't:1' });
+    expect(game.world.trades).toHaveLength(0);
+    const total = b.inventory.reduce((n, c) => n + (c?.itemType === 'bread' ? c.count : 0), 0);
+    expect(total).toBe(1);
+  });
+
+  it('gift giver confirm alone settles after offer (receiver auto-confirmed, even human)', () => {
+    const { game, a, b } = makeGame();
+    (b as any).human = true;
+    a.inventory[0] = { itemType: 'bread', count: 1 } as any;
+    game.world.trades = [{
+      id: 't:3', aId: a.id, bId: b.id,
+      aOffer: { items: [], gold: 0 }, bOffer: { items: [], gold: 0 },
+      aConfirmed: false, bConfirmed: false, created: 0, kind: 'gift',
+    }];
+    setTradeOffer.handler(game, 1000, { playerId: 'p:1', tradeId: 't:3', items: [{ itemType: 'bread', count: 1 }], gold: 0 });
+    // setTradeOffer сбрасывает bConfirmed — confirmTrade дарителя обязан выставить его сам.
+    expect(game.world.trades[0].bConfirmed).toBe(false);
+    expect(() => confirmTrade.handler(game, 1100, { playerId: 'p:1', tradeId: 't:3' })).not.toThrow();
     expect(game.world.trades).toHaveLength(0);
     const total = b.inventory.reduce((n, c) => n + (c?.itemType === 'bread' ? c.count : 0), 0);
     expect(total).toBe(1);
