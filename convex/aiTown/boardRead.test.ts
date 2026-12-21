@@ -47,6 +47,8 @@ describe('read_note: настоящий подход к доске и слова
     expect(prompt).toContain('"type":"read_note"');
     expect(prompt).toContain('inReach=true');
     expect(prompt).toContain('Не выдумывай других действий для доски');
+    expect(prompt).toContain('доска объявлений для любых коротких сообщений');
+    expect(prompt).toContain('повод не обязан быть рецептом');
   });
 
   it('input readNote: требует близость к доске, пишет activity/event и не читает чужое имя', () => {
