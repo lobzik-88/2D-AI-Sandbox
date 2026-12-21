@@ -21,7 +21,7 @@ import { insertInput } from './insertInput';
 import { api, internal } from '../_generated/api';
 import { sleep } from '../util/sleep';
 import { serializedPlayer, Player } from './player';
-import { serializedWorldItem } from './world';
+import { serializedWorldItem, serializedPlot, serializedNode } from './world';
 import { buildPerception } from './perception';
 import { activityAvailable } from './agentActions';
 import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
@@ -155,6 +155,8 @@ export const agentDoSomething = internalAction({
         }),
       ),
     ),
+    plots: v.optional(v.array(v.object(serializedPlot))),
+    nodes: v.optional(v.array(v.object(serializedNode))),
     notice: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -198,6 +200,8 @@ export const agentDoSomething = internalAction({
           trades: args.trades ?? [],
           tradeInvites: args.tradeInvites ?? [],
           shops: args.shops ?? [],
+          plots: args.plots ?? [],
+          nodes: args.nodes ?? [],
           now,
         });
 

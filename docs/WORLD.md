@@ -270,6 +270,35 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - Тесты: `crafting.test.ts` — `planExperiment` (нож/молоток/baseItem/no_recipe, все совпадения
   `findRecipesByInputs`: `{stone:1}` → `upgrade_fishing_rod` + `upgrade_hoe`); всего 904 теста / 32 сьюта.
 
+## Промпты AI, зрение точек добычи и 2 слота LLM (21.12.2026)
+
+- **Баг «AI не видят грядки/узлы»:** `agentOperations.buildPerception` вызывался без `plots`/`nodes`, а `decisionArgs()` в
+  `agent.ts` и валидатор `agentDoSomething` их не передавали → `visible.plots` и `visible.nodes` у NPC ВСЕГДА были `[]`
+  (поэтому никто не сажал/не поливал/не собирал, хотя зоны в landmarks видел). Исправлено: `decisionArgs()` кладёт
+  `plots: game.world.plots`, `nodes: game.world.nodes`; `agentDoSomething` принимает `plots`/`nodes` (optional,
+  `serializedPlot`/`serializedNode`); `buildPerception` получает их. Проверено в логе: у NPC в радиусе 12 тайлов
+  `visible.plots` содержит plot:0..3 со stage (empty/planted). Зоны/указатели по-прежнему в `landmarks` с bounds;
+  в промпте правило: чего нет в visible — идти к bounds landmark (garden → грядки, x45 y36-40 → ветки, mine x1-2 y39 →
+  камни, water/fishing → вода/рыба).
+- **Промпты сжаты и очищены от фраз-примеров** (чтобы модель не цеплялась за образцы и не клишировала):
+  - `agentPrompt.ts` system prompt **7238 → 3468 символов (−52%)**: один компактный список действий с теми же
+    JSON-схемами (`"type":"..."`), убраны повторы, английские/русские дубли, примеры значений (конкретные слова/иды/
+    имена), негативные примеры-заглушки; правила сделок/достижимости/доверия к snapshot собраны в 5 строк;
+  - `convex/agent/conversation.ts`: старт/продолжение/уход — короткие инструкции, убрана фраза-пример про «Hey» и
+    длинные повторы, требование русского ответа оставлено; `agentPrompts` — 1–2 короткие фразы, без примеров;
+  - `convex/agent/memory.ts`: summary/importance/reflection — компактные формулировки, убраны примеры вида
+    «e.g. brushing teeth / e.g. "5" / Example: ...»; reflection просит чистый JSON-массив `{insight, statementIds}`;
+  - `data/characters.ts`: 5 identities сжаты до 1–2 коротких предложений (87–151 симв. вместо длинных абзацев);
+    живые `agentDescriptions` обновлены через `admin:updateProfiles`.
+  Средний размер запроса решения: было ~13–14.4k символов, стало ~10.5k (−25%); системная часть −52%.
+- **LLM: 2 слота (`-np 2`).** Профиль `memory_gemma4_26b` в `~/.config/gpu-orchestrator/models.json`:
+  `-np 2 -c 32768` → **2 слота по 16384** контекста (`/props` total_slots=2, `/slots` [(0,16384),(1,16384)]); бэкап
+  `models.json.bak-20261221-pre-np2`. Контейнер пересоздан через оркестратор: `docker rm -f llama-memory-gemma4-26b` →
+  `cli down --yes` (state.current врал «already running», тик был idle) → `cli up memory_gemma4_26b` (healthy, StartedAt
+  08:15:58Z). Замер на 2 слотах: 2 параллельных запроса по 24 токена — 0.64–0.66 с каждый (после прогрева), 4
+  параллельных — батчами 0.47/0.92 с; один холодный 1.70 с. Модель-резидент на gpu1/gpu2; капсулу `ai-town-game-capsule`
+  при игре/тесте поднимать заново (сейчас игра на паузе `stoppedByDeveloper`, капсула не поднята).
+
 ## Проверка
 
 - Тесты: `npm test` — 32 сьюта / 898 тестов (landmarks: 12 зон + 7 указателей участков = 19); `tsc --noEmit`; `zones.test.ts` — инварианты зон,

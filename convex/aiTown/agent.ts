@@ -125,6 +125,8 @@ export class Agent {
       trades: game.world.trades,
       tradeInvites: game.world.tradeInvites ?? [],
       shops: game.world.shops ?? [],
+      plots: game.world.plots ?? [],
+      nodes: game.world.nodes ?? [],
     });
 
     // --- En-route sighting (owner 20.12) ---
