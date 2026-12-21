@@ -27,6 +27,7 @@ class FakeGame extends AbstractGame {
     items: Array<{ id: string; type: string; position: { x: number; y: number } }>;
     playerConversation: (player: any) => any;
     nextId: number;
+    playerDescriptions: Map<string, { name: string }>;
   };
 
   constructor() {
@@ -43,6 +44,7 @@ class FakeGame extends AbstractGame {
       items: [],
       playerConversation: () => undefined,
       nextId: 0,
+      playerDescriptions: new Map(),
     };
   }
 
@@ -102,6 +104,8 @@ describe('Conversation pair cooldown (R2D-10)', () => {
     });
     game.world.players.set('p:1', pA);
     game.world.players.set('p:2', pB);
+    game.world.playerDescriptions.set('p:1', { name: 'p:1' });
+    game.world.playerDescriptions.set('p:2', { name: 'p:2' });
     makeAgent(game, 'p:1');
     makeAgent(game, 'p:2');
 
@@ -145,6 +149,8 @@ describe('Conversation pair cooldown (R2D-10)', () => {
     });
     game.world.players.set('p:1', pA);
     game.world.players.set('p:2', pB);
+    game.world.playerDescriptions.set('p:1', { name: 'p:1' });
+    game.world.playerDescriptions.set('p:2', { name: 'p:2' });
     makeAgent(game, 'p:1');
     makeAgent(game, 'p:2');
 
@@ -192,6 +198,9 @@ describe('Conversation pair cooldown (R2D-10)', () => {
     game.world.players.set('p:1', pA);
     game.world.players.set('p:2', pB);
     game.world.players.set('p:3', pC);
+    game.world.playerDescriptions.set('p:1', { name: 'p:1' });
+    game.world.playerDescriptions.set('p:2', { name: 'p:2' });
+    game.world.playerDescriptions.set('p:3', { name: 'p:3' });
     makeAgent(game, 'p:1');
     makeAgent(game, 'p:2');
     makeAgent(game, 'p:3');
@@ -209,6 +218,11 @@ describe('Conversation pair cooldown (R2D-10)', () => {
     });
     game.world.conversations.set(convAB.id, convAB);
     convAB.stop(game as any, 0);
+
+    // Isolate pair rule: clear A's personal cooldown so it doesn't
+    // block the A-C pair test.
+    const agentA = [...game.world.agents.values()].find((a) => a.playerId === pA.id);
+    if (agentA) agentA.lastConversation = undefined;
 
     // A-C at t=60_000 — should be allowed (different pair).
     const result = Conversation.start(game as any, 60_000, pA, pC);
@@ -234,6 +248,8 @@ describe('Conversation pair cooldown (R2D-10)', () => {
     });
     game.world.players.set('p:1', human);
     game.world.players.set('p:2', npc);
+    game.world.playerDescriptions.set('p:1', { name: 'p:1' });
+    game.world.playerDescriptions.set('p:2', { name: 'p:2' });
     // Only NPC has an agent.
     makeAgent(game, 'p:2');
 

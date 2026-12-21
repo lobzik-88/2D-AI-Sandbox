@@ -28,12 +28,14 @@ export const Descriptions = [
     character: 'f4',
     identity: `Боб — ворчливый садовник-одиночка, любит деревья и растения. В разговоре держится сухо и старается быстрее его закончить; жалеет, что не учился дальше.`,
     plan: 'Ты хочешь как можно меньше общаться с людьми.',
+    conversationCooldownMs: 300_000,
   },
   {
     name: 'Стелла',
     character: 'f6',
     identity: `Стелла обаятельна и лжива: ищет выгоду, умеет расположить к себе и скрывает холодность.`,
     plan: 'Ты хочешь извлечь максимум выгоды из других.',
+    conversationCooldownMs: 60_000,
   },
   // {
   //   name: 'Kurt',
@@ -119,3 +121,12 @@ export const characters = [
 
 // Characters move at 0.75 tiles per second.
 export const movementSpeed = 0.75;
+
+// Default per-NPC cooldown after any conversation (120 s).
+export const DEFAULT_CONVERSATION_COOLDOWN_MS = 120_000;
+
+/** Return the personal cooldown for an NPC by name, or the default. */
+export function conversationCooldownMsForName(name: string | undefined): number {
+  const entry = Descriptions.find((d) => d.name === name);
+  return entry?.conversationCooldownMs ?? DEFAULT_CONVERSATION_COOLDOWN_MS;
+}
