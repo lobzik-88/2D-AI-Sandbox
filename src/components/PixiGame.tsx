@@ -16,11 +16,15 @@ import { DebugPath } from './DebugPath.tsx';
 import { PositionIndicator } from './PositionIndicator.tsx';
 import { SHOW_DEBUG_UI } from './Game.tsx';
 import { Container } from '@pixi/react';
+import { Text } from '@pixi/react';
+import { TextStyle } from 'pixi.js';
 import { ServerGame } from '../hooks/serverGame.ts';
 import { getPlayerToken } from '../playerToken';
 import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
+import BoardPanel from './BoardPanel.tsx';
+import { BOARD_POS, NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
 
 export const PixiGame = (props: {
   worldId: Id<'worlds'>;
@@ -49,6 +53,8 @@ export const PixiGame = (props: {
   const mGatherNode = useMutation(api.world.humanGatherNode);
   const mFish = useMutation(api.world.humanFish);
   const mCollectWater = useMutation(api.world.humanCollectWater);
+  const mPostNote = useMutation(api.world.humanPostNote);
+  const mRemoveNote = useMutation(api.world.humanRemoveNote);
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
@@ -83,6 +89,30 @@ export const PixiGame = (props: {
     if (!vp) return;
     const screen = vp.toScreen(worldX, worldY);
     setNodeMenu({ id: nodeId, pos: { screenX: screen.x, screenY: screen.y + 18 } });
+  };
+
+  // Board panel state.
+  const [boardOpen, setBoardOpen] = useState(false);
+  const activeNotes: BoardNote[] = (
+    props.game.world.notes ?? []
+  ).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS);
+
+  const handleBoardClick = () => {
+    setBoardOpen(true);
+  };
+
+  const handleBoardPost = async (text: string) => {
+    if (!humanPlayerId) return;
+    await toastOnError(
+      mPostNote({ worldId: props.worldId, text, token: getPlayerToken() }),
+    );
+  };
+
+  const handleBoardRemove = async (noteId: string) => {
+    if (!humanPlayerId) return;
+    await toastOnError(
+      mRemoveNote({ worldId: props.worldId, noteId, token: getPlayerToken() }),
+    );
   };
 
   // Plot action handler.
@@ -194,14 +224,15 @@ export const PixiGame = (props: {
   }, [pixiApp, props.game.world.objects, props.onShopClick, tileDim]);
 
   return (
-    <PixiViewport
-      app={pixiApp}
-      screenWidth={props.width}
-      screenHeight={props.height}
-      worldWidth={width * tileDim}
-      worldHeight={height * tileDim}
-      viewportRef={viewportRef}
-    >
+    <>
+      <PixiViewport
+        app={pixiApp}
+        screenWidth={props.width}
+        screenHeight={props.height}
+        worldWidth={width * tileDim}
+        worldHeight={height * tileDim}
+        viewportRef={viewportRef}
+      >
       <PixiStaticMap
         map={props.game.worldMap}
         onpointerup={onMapPointerUp}
@@ -231,9 +262,41 @@ export const PixiGame = (props: {
           historicalTime={props.historicalTime}
         />
       ))}
+      {/* Board on the map */}
+      <Container
+        x={BOARD_POS.x * tileDim + tileDim / 2}
+        y={BOARD_POS.y * tileDim + tileDim / 2}
+        interactive={true}
+        cursor="pointer"
+        onpointerdown={(e: any) => {
+          e.stopPropagation();
+          handleBoardClick();
+        }}
+      >
+        <Text
+          text="📌"
+          style={new TextStyle({ fontSize: 24 })}
+          anchor={0.5}
+        />
+        <Text
+          text="Доска"
+          style={new TextStyle({ fontSize: 12, fill: 0xffffff, fontFamily: 'sans-serif' })}
+          anchor={0.5}
+          x={0}
+          y={18}
+        />
+      </Container>
       {/* Big buildings (map sprites with layer >= 3) — above characters, so walking behind a house is occluded. */}
       <PixiOverheadSprites map={props.game.worldMap} />
     </PixiViewport>
+      {/* Board panel overlay */}
+      <BoardPanel
+        worldId={props.worldId}
+        notes={activeNotes}
+        open={boardOpen}
+        onClose={() => setBoardOpen(false)}
+      />
+    </>
   );
 };
 export default PixiGame;
