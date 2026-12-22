@@ -480,4 +480,158 @@ describe('perception', () => {
       expect(result.visible.nodes).toEqual([]);
     });
   });
+
+  // ── perception: lands ────────────────────────────────────────────────────
+
+  describe('visible.lands', () => {
+    const self2 = makePlayer('p:1', 15, 30);
+    self2.gold = 500;
+
+    it('omits lands when params.lands is absent', () => {
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1' });
+      expect(result.lands).toBeUndefined();
+    });
+
+    it('omits lands when lands array is empty', () => {
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', lands: [] });
+      expect(result.lands).toBeUndefined();
+    });
+
+    it('unowned affordable land: isOwn false, canBuy true, no ownerId', () => {
+      const lands = [
+        { id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500 },
+      ];
+      const result = buildPerception({ map, players: [self2], items: [], selfId: 'p:1', lands });
+      expect(result.lands).toHaveLength(1);
+      const land = result.lands![0];
+      expect(land.id).toBe('p1');
+      expect(land.x).toBe(40);
+      expect(land.y).toBe(44);
+      expect(land.width).toBe(4);
+      expect(land.height).toBe(4);
+      expect(land.price).toBe(1500);
+      expect(land.ownerId).toBeUndefined();
+      expect(land.isOwn).toBe(false);
+      expect(land.canBuy).toBe(false); // price 1500 > gold 500
+    });
+
+    it('unowned affordable land with enough gold: canBuy true', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 2000;
+      const lands = [
+        { id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500 },
+      ];
+      const result = buildPerception({ map, players: [self3], items: [], selfId: 'p:1', lands });
+      expect(result.lands).toHaveLength(1);
+      expect(result.lands![0].canBuy).toBe(true);
+      expect(result.lands![0].isOwn).toBe(false);
+    });
+
+    it('owned by self: isOwn true, canBuy false, ownerId present', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 500;
+      const lands = [
+        { id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500, ownerId: 'p:1' },
+      ];
+      const result = buildPerception({ map, players: [self3], items: [], selfId: 'p:1', lands });
+      expect(result.lands).toHaveLength(1);
+      const land = result.lands![0];
+      expect(land.isOwn).toBe(true);
+      expect(land.canBuy).toBe(false);
+      expect(land.ownerId).toBe('p:1');
+    });
+
+    it('owned by other player: isOwn false, canBuy false, ownerId present', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 2000;
+      const p2 = makePlayer('p:2', 20, 20);
+      const lands = [
+        { id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500, ownerId: 'p:2' },
+      ];
+      const result = buildPerception({ map, players: [self3, p2], items: [], selfId: 'p:1', lands });
+      expect(result.lands).toHaveLength(1);
+      const land = result.lands![0];
+      expect(land.isOwn).toBe(false);
+      expect(land.canBuy).toBe(false);
+      expect(land.ownerId).toBe('p:2');
+    });
+
+    it('price > self.gold: canBuy false', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 100;
+      const lands = [
+        { id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500 },
+      ];
+      const result = buildPerception({ map, players: [self3], items: [], selfId: 'p:1', lands });
+      expect(result.lands![0].canBuy).toBe(false);
+    });
+
+    it('land.house with matching completed construction: house.status "completed"', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 2000;
+      const lands: Array<{ id: string; x: number; y: number; width: number; height: number; price: number; house?: { model: 'cottage' | 'cottage_1' | 'cottage_2'; price: number; siteId: string } }> = [
+        {
+          id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500,
+          house: { model: 'cottage', price: 2000, siteId: 'house:p1' },
+        },
+      ];
+      const constructions: Array<{ id: string; kind: string; name: string; ownerId?: string; x: number; y: number; width: number; height: number; status: 'building' | 'completed'; cost: number; durationMs: number; storage: { sticks: number; stones: number; gold: number }; contributions: { playerId: string; name: string; sticks: number; stones: number; gold: number }[]; progressMs: number; carryMs: number }> = [
+        {
+          id: 'house:p1', kind: 'house', name: 'Дом p1', ownerId: 'p:1',
+          x: 40, y: 44, width: 4, height: 4, status: 'completed',
+          cost: 2000, durationMs: 60000, storage: { sticks: 0, stones: 0, gold: 0 },
+          contributions: [], progressMs: 60000, carryMs: 0,
+        },
+      ];
+      const result = buildPerception({ map, players: [self3], items: [], selfId: 'p:1', lands, constructions });
+      expect(result.lands).toHaveLength(1);
+      expect(result.lands![0].house).toEqual({
+        model: 'cottage',
+        price: 2000,
+        siteId: 'house:p1',
+        status: 'completed',
+      });
+    });
+
+    it('land.house without matching construction: no status in house', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 2000;
+      const lands: Array<{ id: string; x: number; y: number; width: number; height: number; price: number; house?: { model: 'cottage' | 'cottage_1' | 'cottage_2'; price: number; siteId: string } }> = [
+        {
+          id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500,
+          house: { model: 'cottage', price: 2000, siteId: 'house:p1' },
+        },
+      ];
+      const result = buildPerception({ map, players: [self3], items: [], selfId: 'p:1', lands });
+      expect(result.lands).toHaveLength(1);
+      expect(result.lands![0].house).toEqual({
+        model: 'cottage',
+        price: 2000,
+        siteId: 'house:p1',
+      });
+      expect(result.lands![0].house!.status).toBeUndefined();
+    });
+
+    it('multiple lands with mixed states', () => {
+      const self3 = makePlayer('p:1', 15, 30);
+      self3.gold = 3000;
+      const lands = [
+        { id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 1500 },
+        { id: 'p2', x: 48, y: 44, width: 4, height: 4, price: 1500, ownerId: 'p:1' },
+        { id: 'p3', x: 56, y: 40, width: 4, height: 4, price: 5000 },
+      ];
+      const result = buildPerception({ map, players: [self3], items: [], selfId: 'p:1', lands });
+      expect(result.lands).toHaveLength(3);
+      expect(result.lands![0].id).toBe('p1');
+      expect(result.lands![0].canBuy).toBe(true);
+      expect(result.lands![0].isOwn).toBe(false);
+      expect(result.lands![1].id).toBe('p2');
+      expect(result.lands![1].isOwn).toBe(true);
+      expect(result.lands![1].canBuy).toBe(false);
+      expect(result.lands![1].ownerId).toBe('p:1');
+      expect(result.lands![2].id).toBe('p3');
+      expect(result.lands![2].canBuy).toBe(false); // 5000 > 3000
+      expect(result.lands![2].isOwn).toBe(false);
+    });
+  });
 });
