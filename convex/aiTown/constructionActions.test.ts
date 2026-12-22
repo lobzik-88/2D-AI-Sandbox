@@ -181,6 +181,7 @@ describe('perception + AI: construction site data and build_deposit', () => {
     const prompt = buildSystemPrompt(perception);
     expect(prompt).toContain('"type":"build_deposit"');
     expect(prompt).toContain('Стройка (constructions[])');
+    expect(prompt).toContain('сразу выбирай build_deposit');
   });
 
   it('approachForAction walks to a walkable ring tile, not to the board tile', () => {
