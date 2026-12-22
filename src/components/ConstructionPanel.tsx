@@ -55,7 +55,7 @@ export default function ConstructionPanel({
   const [approachBusy, setApproachBusy] = useState(false);
   const [showVoteForm, setShowVoteForm] = useState(false);
   const [voteQuestion, setVoteQuestion] = useState('');
-  const [voteOptionsText, setVoteOptionsText] = useState('');
+  const [voteOptions, setVoteOptions] = useState<string[]>(['', '']);
   const [voteHours, setVoteHours] = useState('24');
   const [startVoteError, setStartVoteError] = useState<string | null>(null);
   const [startVoteBusy, setStartVoteBusy] = useState(false);
@@ -253,10 +253,15 @@ export default function ConstructionPanel({
 
   const submitNewVote = async () => {
     setStartVoteError(null);
-    const options = voteOptionsText
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const options = voteOptions.map((s) => s.trim()).filter(Boolean);
+    if (options.length < 2) {
+      setStartVoteError('Нужно минимум 2 непустых варианта — каждый в своём поле');
+      return;
+    }
+    if (options.length > 8) {
+      setStartVoteError('Слишком много вариантов — не больше 8');
+      return;
+    }
     const hours = Number(voteHours);
     if (!Number.isFinite(hours) || hours < 0.02 || hours > 168) {
       setStartVoteError('Таймер — от 1 минуты до 168 часов');
@@ -273,7 +278,7 @@ export default function ConstructionPanel({
       });
       setShowVoteForm(false);
       setVoteQuestion('');
-      setVoteOptionsText('');
+      setVoteOptions(['', '']);
       setVoteHours('24');
     } catch (e: any) {
       setStartVoteError(e?.data ?? e?.message ?? 'Не удалось запустить голосование');
@@ -460,13 +465,62 @@ export default function ConstructionPanel({
                       value={voteQuestion}
                       onChange={(e) => setVoteQuestion(e.target.value)}
                     />
-                    <textarea
-                      rows={4}
-                      className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none resize-none"
-                      placeholder={'Варианты — по одному в строке, 2–8:\nСталелитейка\nПубличный дом\nБиблиотека\nЦерковь'}
-                      value={voteOptionsText}
-                      onChange={(e) => setVoteOptionsText(e.target.value)}
-                    />
+                    <div className="text-xs text-brown-300">
+                      Каждый вариант — отдельное поле. Пробелы внутри варианта допустимы:
+                      «Сталелитейный завод» — это один вариант, а не два.
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {voteOptions.map((val, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <span className="text-xs text-brown-300 w-20 shrink-0">Вариант {i + 1}</span>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            className="flex-1 min-w-0 bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none"
+                            placeholder={
+                              i === 0
+                                ? 'Например: Сталелитейный завод'
+                                : i === 1
+                                  ? 'Например: Библиотека'
+                                  : `Вариант ${i + 1}`
+                            }
+                            value={val}
+                            onChange={(e) =>
+                              setVoteOptions((prev) =>
+                                prev.map((v, idx) => (idx === i ? e.target.value : v)),
+                              )
+                            }
+                          />
+                          {voteOptions.length > 2 && (
+                            <button
+                              type="button"
+                              title="Убрать вариант"
+                              className="text-brown-300 hover:text-red-300 px-1 cursor-pointer"
+                              onClick={() =>
+                                setVoteOptions((prev) => prev.filter((_, idx) => idx !== i))
+                              }
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-brown-300">
+                        Заполнено вариантов: {voteOptions.filter((v) => v.trim()).length} (от 2 до 8)
+                      </span>
+                      <button
+                        type="button"
+                        className={`${BTN_CLASS} text-xs py-1 px-2 ${voteOptions.length >= 8 ? 'opacity-40 cursor-not-allowed' : ''}`}
+                        disabled={voteOptions.length >= 8}
+                        onClick={() =>
+                          setVoteOptions((prev) => (prev.length < 8 ? [...prev, ''] : prev))
+                        }
+                      >
+                        + Добавить вариант
+                      </button>
+                    </div>
                     <label className="text-xs text-brown-300 flex items-center gap-2">
                       Таймер, часов:
                       <input
