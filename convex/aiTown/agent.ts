@@ -272,6 +272,7 @@ export class Agent {
       nodes: game.world.nodes ?? [],
       notes: (game.world as any).notes ?? [],
       constructions: game.world.constructions ?? [],
+      lands: game.world.lands ?? [],
       voting: game.world.voting,
       news: game.world.news ?? [],
       lastBoardReadAt: this.lastBoardReadAt ?? 0,
