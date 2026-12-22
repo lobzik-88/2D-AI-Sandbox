@@ -216,6 +216,36 @@ export const refreshShops = mutation({
   },
 });
 
+// Local sandbox helper: refill the tavern's food lots (current SHOP_DEFS lots) to `amount` each.
+// Run with the engine stopped: testing:stop -> admin:restockTavern -> testing:resume.
+// Keeps non-food stock (gems/tools sold by players); drops the stale pre-das-113 `pie` entry.
+export const restockTavern = mutation({
+  args: { amount: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const amount = args.amount ?? 50;
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new Error('amount must be a positive integer');
+    }
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const shops = [...((world.shops ?? []) as any[])];
+    const shop = shops.find((s) => s.id === 'shop:1');
+    if (!shop) throw new Error('Tavern not found');
+    const food = initialShopStock('shop:1');
+    const stock = [...((shop.stock ?? []) as any[])].filter((e) => e.itemType !== 'pie');
+    for (const lot of food) {
+      const ex = stock.find((e) => e.itemType === lot.itemType);
+      if (ex) ex.count = amount;
+      else stock.push({ itemType: lot.itemType, count: amount });
+    }
+    shop.stock = stock;
+    await ctx.db.patch(world._id, { shops: shops as any });
+    return `tavern restocked: ${food.map((f) => `${f.itemType}=${amount}`).join(', ')}`;
+  },
+});
+
 // Local sandbox helper: rebuild the world's gather nodes from GATHER_NODES (positions/kinds/count).
 // Run with the engine stopped: testing:stop -> refreshNodes -> testing:resume.
 export const refreshNodes = mutation({
