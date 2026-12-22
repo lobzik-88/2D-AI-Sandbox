@@ -21,7 +21,7 @@ export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolea
     hints.push('Ты вот-вот упадёшь в голодный обморок (0/9) — срочно еда: съешь eat, если она есть в кармане; если нет — fish с берега (можно без удочки), harvest_plot, shop при золоте или попроси/прими gift/trade у соседа. Не вызывай eat с предметом, которого нет в self.inventory.');
   }
   if (warm) {
-    hints.push('Ты у костра: тепло и светло — голод и стамина расходуются на 20% медленнее; здесь же готовят пироги (станция campfire).');
+    hints.push('Ты у костра: тепло и светло — голод расходуется на 20% медленнее; здесь же готовят пироги (станция campfire).');
   }
   return hints;
 }
@@ -82,7 +82,7 @@ Rules:
 - boards — 2 доски объявлений с notes {id, authorName, createdAt, isNew} и новыми newCount: метаданные видны всегда, а ТЕКСТ записки приходит только когда ты у доски (inReach=true). Чтобы прочитать новую записку — вызови read_note {noteId}; NPC сам дойдёт до доски, выполнит чтение и сбросит isNew. post_note — повесить свою записку (NPC сам дойдёт; повод не обязан быть рецептом: поделись наблюдением, просьбой, новостью или тем, что заметил/узнал), remove_note — снять только свою. Не выдумывай других действий для доски; чужие записки не удаляй.
 - self.needs — твоё тело: hunger 0–9 (9 сыт; 7–9 сыт, 5–6 нормально, 1–4 голоден, 0 голодный обморок). Ниже 5 скорость ходьбы и крафта падает на 10% за каждый пункт ниже 5 (при 0 — половина скорости и обморок). У еды в self.inventoryInfo есть hungerRestore — сколько голода она восстанавливает; ешь действием eat {"type":"eat","itemType":"<id>"} когда угодно.
 - Голод — такая же потребность, как и остальные: сам решай, что важнее — поесть, добыть/купить/попросить еду или заниматься другими делами; последствия голода ниже 5 и при 0 видны в self.needs и подсказке. Не вызывай eat с предметом, которого нет в self.inventory; если еды нет — добудь (fish с берега можно без удочки, harvest_plot), купи при золоте или попроси/прими gift/trade у соседа.
-- Костёр (45,11): станция для пирогов; в радиусе 3 тайлов тепло — голод и стамина тратятся на 20% медленнее.
+- Костёр (45,11): станция для пирогов; в радиусе 3 тайлов тепло — голод тратится на 20% медленнее.
 - If tradeInvites is not empty, answer the invite FIRST: trade_accept (a gift with kind gift is simply accepted; in a trade your side may stay empty until the partner offers) or trade_decline.
 - myTrades: kind trade = exchange — offer your side with trade_offer, wait for the partner's offer, confirm true only when both sides have something; kind gift — if you are the giver (aId): put items with trade_offer, then trade_confirm true; if you are the receiver (bId): just wait for the giver's offer — the receiver's side is auto-confirmed, do NOT trade_confirm before the giver offered. Copy tradeId/inviteId exactly from the snapshot; if myTrades or tradeInvites is empty, do not use those actions. secondsLeft is the deal time left; at ≤30 agree or cancel. During a trade you are busy and take no other actions.
 - memories — recent observations and talks to consider. notice — an item spotted on the way: pick it up (move there, then pick_up), ignore it, or change course.

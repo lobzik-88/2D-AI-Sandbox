@@ -1,4 +1,5 @@
 import { Player, inCampfireWarmth } from './player';
+import { CAMPFIRE, HUNGER_STEP_MS } from '../constants';
 import { getItemType } from './itemTypes';
 import { itemInputs } from './itemInputs';
 import { buildPerception } from './perception';
@@ -12,13 +13,6 @@ import type { AgentPerception } from './perception';
 import { Agent } from './agent';
 import { AbstractGame } from '../engine/abstractGame';
 import type { Value } from 'convex/values';
-import {
-  CAMPFIRE,
-  HUNGER_STEP_MS,
-  STAMINA_STEP_MS,
-  REST_HUNGER_MULT,
-  REST_STAMINA_MULT,
-} from '../constants';
 
 function player(over: any = {}): Player {
   return new Player({
@@ -53,37 +47,18 @@ describe('hunger model (das-118)', () => {
     expect(player({ hunger: -5 }).hunger).toBe(0);
   });
 
-  it('hunger decreases by 1 every HUNGER_STEP_MS ms and floors at 0', () => {
-    const p = new Player({
-      id: 'p:1', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0,
-      hunger: 8, hungerAcc: 0, lastNeedsAt: 0,
-    } as any);
-    // lastNeedsAt=0, now=HUNGER_STEP_MS-1 => needsDt=239999 < step, no drop
-    p.tick({} as any, HUNGER_STEP_MS - 1);
+  it('hunger decreases by 1 every 480000 ms and floors at 0', () => {
+    const p = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0 });
+    p.tick({} as any, 479_999);
     expect(p.hunger).toBe(8);
-    // now=HUNGER_STEP_MS => needsDt=1 < step, no drop
-    p.tick({} as any, HUNGER_STEP_MS);
-    expect(p.hunger).toBe(8);
-    // now=2*HUNGER_STEP_MS => needsDt=240000 >= step, drop to 7
-    p.tick({} as any, 2 * HUNGER_STEP_MS);
+    p.tick({} as any, 480_000);
     expect(p.hunger).toBe(7);
-    // now=3*HUNGER_STEP_MS => needsDt=240000, drop to 6
-    p.tick({} as any, 3 * HUNGER_STEP_MS);
-    expect(p.hunger).toBe(6);
-    // now=4*HUNGER_STEP_MS => needsDt=240000, drop to 5
-    p.tick({} as any, 4 * HUNGER_STEP_MS);
-    expect(p.hunger).toBe(5);
-    // now=5*HUNGER_STEP_MS => needsDt=240000, drop to 4
-    p.tick({} as any, 5 * HUNGER_STEP_MS);
+    p.tick({} as any, 1_920_000);
     expect(p.hunger).toBe(4);
-    // now=large => drops to 0
     p.tick({} as any, 10_000_000);
     expect(p.hunger).toBe(0);
-    const p2 = new Player({
-      id: 'p:2', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0,
-      hunger: 8, hungerAcc: 5_000, lastNeedsAt: 0,
-    } as any);
-    p2.tick({} as any, HUNGER_STEP_MS);
+    const p2 = player({ hunger: 8, hungerAcc: 5_000, lastNeedsAt: 0 });
+    p2.tick({} as any, 480_000);
     expect(p2.hunger).toBe(7);
     expect(p2.hungerAcc).toBe(5_000);
   });
@@ -202,118 +177,44 @@ describe('hunger model (das-118)', () => {
   });
 });
 
-describe('inCampfireWarmth (das-114)', () => {
-  it('returns true at campfire position', () => {
+describe('campfire warmth (das-114)', () => {
+  it('inCampfireWarmth: inside warmRadius, boundary and outside', () => {
     expect(inCampfireWarmth({ x: CAMPFIRE.x, y: CAMPFIRE.y })).toBe(true);
-  });
-
-  it('returns true at warmRadius boundary (distance === radius)', () => {
     expect(inCampfireWarmth({ x: CAMPFIRE.x + CAMPFIRE.warmRadius, y: CAMPFIRE.y })).toBe(true);
-  });
-
-  it('returns false just outside warmRadius', () => {
     expect(inCampfireWarmth({ x: CAMPFIRE.x + CAMPFIRE.warmRadius + 1, y: CAMPFIRE.y })).toBe(false);
-  });
-
-  it('returns false on the opposite side', () => {
     expect(inCampfireWarmth({ x: CAMPFIRE.x - CAMPFIRE.warmRadius - 1, y: CAMPFIRE.y })).toBe(false);
   });
-});
 
-describe('Player.tick — warmth and stamina (das-114)', () => {
-  it('hunger depletes slower in warmth: effective step = HUNGER_STEP_MS / warmMult', () => {
-    const p = new Player({
-      id: 'p:3',
-      hunger: 8,
-      hungerAcc: 0,
-      position: { x: CAMPFIRE.x, y: CAMPFIRE.y },
-      lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
-      lastNeedsAt: 0,
+  it('hunger drains slower in warmth: step = HUNGER_STEP_MS / warmMult (600 s), outside 480 s', () => {
+    const warmStep = HUNGER_STEP_MS / CAMPFIRE.warmMult;
+    expect(warmStep).toBe(600_000);
+    const warm = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0, position: { x: CAMPFIRE.x, y: CAMPFIRE.y } });
+    warm.tick({} as any, warmStep - 1);
+    expect(warm.hunger).toBe(8);
+    warm.tick({} as any, warmStep);
+    expect(warm.hunger).toBe(7);
+
+    const cool = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0, position: { x: 0, y: 0 } });
+    cool.tick({} as any, HUNGER_STEP_MS - 1);
+    expect(cool.hunger).toBe(8);
+    cool.tick({} as any, HUNGER_STEP_MS);
+    expect(cool.hunger).toBe(7);
+  });
+
+  it('perception self.warm reflects campfire warmth', () => {
+    const map = new WorldMap({
+      width: 60, height: 40, tileSetUrl: '', tileSetDimX: 1, tileSetDimY: 1, tileDim: 16,
+      bgTiles: [], objectTiles: [], animatedSprites: [], zones: ZONES,
     } as any);
-    const warmTime = HUNGER_STEP_MS / CAMPFIRE.warmMult; // 240_000 / 0.8 = 300_000
-    const coolTime = HUNGER_STEP_MS; // 240_000
-
-    // Tick in warmth — hunger drops 1 after warmTime
-    p.tick({} as any, warmTime);
-    expect(p.hunger).toBe(7);
-
-    // Tick in cool — hunger drops 1 after coolTime
-    const p2 = new Player({
-      id: 'p:4',
-      hunger: 8,
-      hungerAcc: 0,
-      position: { x: 0, y: 0 },
-      lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
-      lastNeedsAt: 0,
-    } as any);
-    p2.tick({} as any, coolTime);
-    expect(p2.hunger).toBe(7);
+    const near = player({ position: { x: CAMPFIRE.x, y: CAMPFIRE.y } });
+    expect(buildPerception({ map, players: [near], items: [], selfId: 'p:1' }).self.warm).toBe(true);
+    const far = player({ position: { x: 0, y: 0 } });
+    expect(buildPerception({ map, players: [far], items: [], selfId: 'p:1' }).self.warm).toBe(false);
   });
 
-  it('stamina depletes slower in warmth: effective step = STAMINA_STEP_MS / warmMult', () => {
-    const p = new Player({
-      id: 'p:5',
-      stamina: 50,
-      staminaAcc: 0,
-      position: { x: CAMPFIRE.x, y: CAMPFIRE.y },
-      lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
-      lastNeedsAt: 0,
-    } as any);
-    const warmTime = STAMINA_STEP_MS / CAMPFIRE.warmMult; // 180_000 / 0.8 = 225_000
-
-    p.tick({} as any, warmTime);
-    expect(p.stamina).toBe(49);
-  });
-
-  it('rest + warmth: hunger step = HUNGER_STEP_MS * REST_HUNGER_MULT / warmMult', () => {
-    // Expected: 240_000 * 4 / 0.8 = 1_200_000
-    const p = new Player({
-      id: 'p:6',
-      hunger: 8,
-      hungerAcc: 0,
-      position: { x: CAMPFIRE.x, y: CAMPFIRE.y },
-      lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
-      lastNeedsAt: 0,
-    } as any);
-    p.isResting = true;
-    const restWarmStep = (HUNGER_STEP_MS * REST_HUNGER_MULT) / CAMPFIRE.warmMult;
-
-    p.tick({} as any, restWarmStep);
-    expect(p.hunger).toBe(7);
-  });
-
-  it('stamina starts at 100', () => {
-    const p = new Player({ id: 'p:7', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
-    expect(p.stamina).toBe(100);
-  });
-
-  it('stamina depletes at STAMINA_STEP_MS outside warmth', () => {
-    const p = new Player({ id: 'p:8', stamina: 100, staminaAcc: 0, lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
-    p.tick({} as any, STAMINA_STEP_MS);
-    expect(p.stamina).toBe(99);
-  });
-
-  it('stamina does not accumulate when at 0', () => {
-    const p = new Player({ id: 'p:9', stamina: 0, staminaAcc: 500_000, lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
-    p.tick({} as any, 1_000);
-    expect(p.stamina).toBe(0);
-    expect(p.staminaAcc).toBe(0);
-  });
-});
-
-describe('needsHints — campfire warm hint (das-114)', () => {
-  it('includes campfire hint when warm is true', () => {
-    const hints = needsHints({ hunger: { value: 7 } }, true);
-    expect(hints.some((h) => h.includes('у костра'))).toBe(true);
-  });
-
-  it('does not include campfire hint when warm is false', () => {
-    const hints = needsHints({ hunger: { value: 7 } }, false);
-    expect(hints.some((h) => h.includes('у костра'))).toBe(false);
-  });
-
-  it('does not include campfire hint when warm is undefined', () => {
-    const hints = needsHints({ hunger: { value: 7 } });
-    expect(hints.some((h) => h.includes('у костра'))).toBe(false);
+  it('needsHints adds the campfire line only when warm', () => {
+    expect(needsHints({ hunger: { value: 8 } }, true).some((h) => h.includes('у костра'))).toBe(true);
+    expect(needsHints({ hunger: { value: 8 } }, false).some((h) => h.includes('у костра'))).toBe(false);
+    expect(needsHints({ hunger: { value: 8 } }).some((h) => h.includes('у костра'))).toBe(false);
   });
 });
