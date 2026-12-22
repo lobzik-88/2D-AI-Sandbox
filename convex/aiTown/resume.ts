@@ -18,7 +18,11 @@ export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<
       if (typeof c.lastNeedsAt === 'number') c.lastNeedsAt += gapMs;
       if (typeof c.lastInput === 'number') c.lastInput += gapMs;
       if (c.activity && typeof c.activity.until === 'number') {
-        c.activity = { ...c.activity, until: c.activity.until + gapMs };
+        // Мысли (💭) и «ждёт» (⏳) — не работа, а короткая зацепка в промпте; после паузы
+        // они устаревают (например, «Голоден (3/9)» при уже полном голоде) и сбивают NPC.
+        // Рабочие активности (рыбачит, читает, крафтит) сдвигаем, как и раньше.
+        const transient = c.activity.emoji === '💭' || c.activity.emoji === '⏳';
+        c.activity = transient ? undefined : { ...c.activity, until: c.activity.until + gapMs };
       }
       if (c.pendingCraft && typeof c.pendingCraft.startedAt === 'number') {
         c.pendingCraft = { ...c.pendingCraft, startedAt: c.pendingCraft.startedAt + gapMs };

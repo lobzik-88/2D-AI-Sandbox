@@ -57,6 +57,20 @@ describe('shiftWorldTimestampsOnResume', () => {
     expect(world.players[0].lastNeedsAt).toBe(1000);
   });
 
+  it('clears transient thought/wait activities on resume, keeps working ones', () => {
+    const world = {
+      players: [
+        { id: 'p:1', activity: { description: 'Голоден (3/9). Нужно поесть…', emoji: '💭', until: 1000 } },
+        { id: 'p:2', activity: { description: 'ждёт', emoji: '⏳', until: 2000 } },
+        { id: 'p:3', activity: { description: 'читает записку', emoji: '📖', until: 3000 } },
+      ],
+    };
+    const patch: any = shiftWorldTimestampsOnResume(world, 10_000);
+    expect(patch.players[0].activity).toBeUndefined();
+    expect(patch.players[1].activity).toBeUndefined();
+    expect(patch.players[2].activity).toEqual({ description: 'читает записку', emoji: '📖', until: 13_000 });
+  });
+
   it('does not add optional groups that are absent', () => {
     const patch: any = shiftWorldTimestampsOnResume({ players: [{ id: 'p:1', lastNeedsAt: 10 }] }, 100);
     expect(Object.keys(patch)).toEqual(['players']);

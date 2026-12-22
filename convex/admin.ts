@@ -420,6 +420,31 @@ export const restoreArchivedProfileToHuman = mutation({
   },
 });
 
+/** Снять залипшие мысли/«ждёт» у всех игроков (только на паузе). */
+export const clearTransientActivities = mutation({
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No world');
+    const engine = await ctx.db.get(ws.engineId);
+    if (engine?.running || ws.status === 'running') {
+      throw new Error('Сначала поставь мир на паузу');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const cleared: string[] = [];
+    const players = (world.players as any[]).map((p) => {
+      const emoji = p.activity?.emoji;
+      if (emoji === '💭' || emoji === '⏳') {
+        cleared.push(p.id);
+        return { ...p, activity: undefined };
+      }
+      return p;
+    });
+    await ctx.db.patch(world._id, { players });
+    return cleared;
+  },
+});
+
 /** Разово выставить голод всем игрокам (только на паузе, чтобы движок не затёр патч). */
 export const setAllHunger = mutation({
   args: { hunger: v.number() },
