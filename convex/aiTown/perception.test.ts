@@ -151,7 +151,7 @@ describe('perception', () => {
     const byType = Object.fromEntries(res.self.inventoryInfo.map((i) => [i.itemType, i]));
     expect(byType.hammer_1.equipSlot).toBe('rightHand');
     expect(byType.stick.equipSlot).toBe('rightHand');
-    expect(byType.stone.equipSlot).toBe('rightHand');
+    expect(byType.stone.equipSlot).toBeUndefined();
   });
 
   it('shops expose buys only for what the agent owns and the shop accepts', () => {

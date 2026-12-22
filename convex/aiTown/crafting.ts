@@ -42,6 +42,15 @@ export function findRecipeByInputs(items: { itemType: string; count: number }[])
   return findRecipesByInputs(items)[0];
 }
 
+/** Human-readable list of hand tools accepted by a recipe. */
+export function handToolRequirement(recipe: CraftRecipe): string {
+  return (recipe.needsHandTool ?? []).map((id) => getItemType(id)?.name ?? id).join(' или ');
+}
+
+export function handToolMissingError(recipe: CraftRecipe): string {
+  return `Нужен инструмент в руке (${handToolRequirement(recipe)})`;
+}
+
 /**
  * Hint for an experiment whose input set matched a recipe but whose requirements are not met:
  * the tool must be in the character's hand (equipped), the upgrade base item must be in the inventory.
@@ -55,6 +64,9 @@ export function experimentBlockingHint(
   }
   if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
     return 'Возьмите в руку молоток и попробуйте снова';
+  }
+  if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
+    return `Возьмите в руку инструмент (${handToolRequirement(recipe)}) и попробуйте снова`;
   }
   if (recipe.method === 'upgrade' && recipe.baseItem != null && totalItemCount(inv, recipe.baseItem) < 1) {
     const nm = getItemType(recipe.baseItem)?.name ?? recipe.baseItem;
@@ -127,10 +139,10 @@ export const RECIPES: CraftRecipe[] = [
   { id: 'sharpened_stick:full', output: 'sharpened_stick', method: 'full', inputs: [
     { itemType: 'stick', count: 1 },
   ], needsHammer: false, needsKnife: true },
-  // Full crafts — hand tool (no station: anywhere, any hand tool: stone/hammer)
+  // Full crafts — hand tool (no station: anywhere, any hand tool)
   { id: 'flour', output: 'flour', method: 'full', inputs: [
     { itemType: 'wheat_seeds', count: 3 },
-  ], needsHammer: false, needsHandTool: ['stone', 'hammer_1', 'hammer_2'], timeSec: 10 },
+  ], needsHammer: false, needsHandTool: ['hammer_1', 'hammer_2'], timeSec: 10 },
   // Full crafts — campfire pies
   { id: 'apple_pie', output: 'apple_pie', method: 'full', inputs: [
     { itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'apple', count: 1 },
@@ -291,7 +303,7 @@ export function canStartCraft(
     return { ok: false, error: 'Нужен нож в руке' };
   }
   if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
-    return { ok: false, error: 'Нужен инструмент в руке (камень/молоток)' };
+    return { ok: false, error: handToolMissingError(recipe) };
   }
   if (recipe.method === 'upgrade' && recipe.baseItem != null) {
     const baseGrade = gradeOf(recipe.baseItem);

@@ -61,7 +61,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'coin', name: 'Монетка', kind: 'treasure', emoji: '🪙', description: 'Золотая монетка', value: 10, stackLimit: 100 },
   { id: 'hammer_1', name: 'Молоток 1', kind: 'tool', emoji: '🔨', description: 'Каменный молоток', value: 80, grade: 1, equipSlot: 'rightHand' },
   { id: 'hammer_2', name: 'Молоток 2', kind: 'tool', emoji: '🔨', description: 'Укреплённый молоток', value: 160, grade: 2, equipSlot: 'rightHand' },
-  { id: 'stone', name: 'Камень', kind: 'material', emoji: '🪨', description: 'Гладкий камень', value: 10, equipSlot: 'rightHand' },
+  { id: 'stone', name: 'Камень', kind: 'material', emoji: '🪨', description: 'Гладкий камень', value: 10 },
   { id: 'fishing_rod_1', name: 'Удочка 1', kind: 'tool', emoji: '🎣', description: 'Простая удочка', value: 80, grade: 1, equipSlot: 'rightHand' },
   { id: 'fishing_rod_2', name: 'Удочка 2', kind: 'tool', emoji: '🎣', description: 'Крепкая удочка', value: 160, grade: 2, equipSlot: 'rightHand' },
   { id: 'hoe_1', name: 'Мотыга 1', kind: 'tool', emoji: '⛏️', description: 'Простая мотыга', value: 80, grade: 1, equipSlot: 'rightHand' },

@@ -5,7 +5,7 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, handToolOk, craftDurationMs } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, handToolOk, handToolMissingError, craftDurationMs } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -830,7 +830,7 @@ export const itemInputs = {
         }
         // Hand tool check.
         if (!handToolOk(recipe, player.equipment)) {
-          throw new Error('Нужен инструмент в руке (камень или молоток)');
+          throw new Error(handToolMissingError(recipe));
         }
         const r = canContinueCraft(player.equipment, recipe);
         if (!r.ok) {
@@ -855,7 +855,7 @@ export const itemInputs = {
           }
           // Hand tool check.
           if (!handToolOk(recipe, player.equipment)) {
-            throw new Error('Нужен инструмент в руке (камень или молоток)');
+            throw new Error(handToolMissingError(recipe));
           }
           const r = canContinueCraft(player.equipment, recipe);
           if (!r.ok) {
@@ -875,7 +875,7 @@ export const itemInputs = {
           }
           // Hand tool check.
           if (!handToolOk(recipe, player.equipment)) {
-            throw new Error('Нужен инструмент в руке (камень или молоток)');
+            throw new Error(handToolMissingError(recipe));
           }
           const r = canStartCraft(player.inventory, player.equipment, recipe);
           if (!r.ok) {

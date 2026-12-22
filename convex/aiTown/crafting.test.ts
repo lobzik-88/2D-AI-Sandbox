@@ -239,7 +239,7 @@ describe('handToolOk', () => {
 });
 
 describe('flour recipe', () => {
-  it('flour recipe exists with 3 wheat_seeds, needsHandTool, timeSec 10, no station', () => {
+  it('flour recipe exists with 3 wheat_seeds, hammer in hand, timeSec 10, no station', () => {
     const r = getRecipe('flour');
     expect(r).toBeDefined();
     expect(r?.id).toBe('flour');
@@ -247,21 +247,18 @@ describe('flour recipe', () => {
     expect(r?.method).toBe('full');
     expect(r?.inputs).toEqual([{ itemType: 'wheat_seeds', count: 3 }]);
     expect(r?.needsHammer).toBe(false);
-    expect(r?.needsHandTool).toEqual(['stone', 'hammer_1', 'hammer_2']);
+    expect(r?.needsHandTool).toEqual(['hammer_1', 'hammer_2']);
     expect(r?.timeSec).toBe(10);
     expect(r?.station).toBeUndefined();
   });
 
-  it('handToolOk: flour ok with stone in right hand', () => {
+  it('handToolOk: stone is not a hand tool for flour; hammer is', () => {
     const r = getRecipe('flour');
     expect(r).toBeDefined();
-    if (r) expect(handToolOk(r, { rightHand: 'stone' })).toBe(true);
-  });
-
-  it('handToolOk: flour ok with hammer_1 in left hand', () => {
-    const r = getRecipe('flour');
-    expect(r).toBeDefined();
-    if (r) expect(handToolOk(r, { leftHand: 'hammer_1' })).toBe(true);
+    if (!r) return;
+    expect(handToolOk(r, { rightHand: 'stone' })).toBe(false);
+    expect(handToolOk(r, { leftHand: 'hammer_1' })).toBe(true);
+    expect(handToolOk(r, { rightHand: 'hammer_2' })).toBe(true);
   });
 
   it('handToolOk: flour fails without matching hand tool', () => {
@@ -276,7 +273,7 @@ describe('flour recipe', () => {
     if (r) expect(handToolOk(r, {})).toBe(false);
   });
 
-  it('canStartCraft: flour ok with 3 wheat_seeds + stone in right hand', () => {
+  it('canStartCraft: flour ok with 3 wheat_seeds + hammer_1 in right hand', () => {
     const r = getRecipe('flour');
     expect(r).toBeDefined();
     if (!r) return;
@@ -284,11 +281,11 @@ describe('flour recipe', () => {
       { itemType: 'wheat_seeds', count: 3 },
       ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
     ];
-    const result = canStartCraft(inv, { rightHand: 'stone' }, r);
+    const result = canStartCraft(inv, { rightHand: 'hammer_1' }, r);
     expect(result).toEqual({ ok: true, durationSec: 10 });
   });
 
-  it('canStartCraft: flour fails without hand tool', () => {
+  it('canStartCraft: flour fails without hand tool or with stone (not equippable tool)', () => {
     const r = getRecipe('flour');
     expect(r).toBeDefined();
     if (!r) return;
@@ -296,8 +293,9 @@ describe('flour recipe', () => {
       { itemType: 'wheat_seeds', count: 3 },
       ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
     ];
-    const result = canStartCraft(inv, {}, r);
-    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (камень/молоток)' });
+    const expected = { ok: false, error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)' };
+    expect(canStartCraft(inv, {}, r)).toEqual(expected);
+    expect(canStartCraft(inv, { rightHand: 'stone' }, r)).toEqual(expected);
   });
 
   it('canStartCraft: flour fails with wrong tool in hand', () => {
@@ -309,7 +307,7 @@ describe('flour recipe', () => {
       ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
     ];
     const result = canStartCraft(inv, { rightHand: 'stick' }, r);
-    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (камень/молоток)' });
+    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)' });
   });
 
   it('canStartCraft: flour ok with hammer_1 in left hand', () => {

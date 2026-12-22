@@ -36,15 +36,15 @@ describe('ITEM_TYPES catalog', () => {
     }
   });
 
-  it('non-gear, non-tool items have no equipSlot except equipable stick and stone', () => {
+  it('non-gear, non-tool items have no equipSlot except equipable stick', () => {
     const nonGearNonTool = ITEM_TYPES.filter(
-      (i) => i.kind !== 'gear' && i.kind !== 'tool' && !['stick', 'stone'].includes(i.id),
+      (i) => i.kind !== 'gear' && i.kind !== 'tool' && i.id !== 'stick',
     );
     for (const item of nonGearNonTool) {
       expect(item.equipSlot).toBeUndefined();
     }
     expect(getItemType('stick')!.equipSlot).toBe('rightHand');
-    expect(getItemType('stone')!.equipSlot).toBe('rightHand');
+    expect(getItemType('stone')!.equipSlot).toBeUndefined();
   });
 
   it('under_crafting capsule item is defined', () => {
