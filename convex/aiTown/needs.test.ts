@@ -1,4 +1,5 @@
-import { Player } from './player';
+import { Player, inCampfireWarmth } from './player';
+import { CAMPFIRE, HUNGER_STEP_MS } from '../constants';
 import { getItemType } from './itemTypes';
 import { itemInputs } from './itemInputs';
 import { buildPerception } from './perception';
@@ -173,5 +174,47 @@ describe('hunger model (das-118)', () => {
     const agent = new Agent({ id: 'a:1' as any, playerId: 'p:1', plan: JSON.stringify([{ type: 'eat', itemType: 'bread' }]) } as any);
     agent.tick(game as any, 1000);
     expect(game.inputs).toEqual([{ name: 'eat', args: { playerId: 'p:1', itemType: 'bread' } }]);
+  });
+});
+
+describe('campfire warmth (das-114)', () => {
+  it('inCampfireWarmth: inside warmRadius, boundary and outside', () => {
+    expect(inCampfireWarmth({ x: CAMPFIRE.x, y: CAMPFIRE.y })).toBe(true);
+    expect(inCampfireWarmth({ x: CAMPFIRE.x + CAMPFIRE.warmRadius, y: CAMPFIRE.y })).toBe(true);
+    expect(inCampfireWarmth({ x: CAMPFIRE.x + CAMPFIRE.warmRadius + 1, y: CAMPFIRE.y })).toBe(false);
+    expect(inCampfireWarmth({ x: CAMPFIRE.x - CAMPFIRE.warmRadius - 1, y: CAMPFIRE.y })).toBe(false);
+  });
+
+  it('hunger drains slower in warmth: step = HUNGER_STEP_MS / warmMult (600 s), outside 480 s', () => {
+    const warmStep = HUNGER_STEP_MS / CAMPFIRE.warmMult;
+    expect(warmStep).toBe(600_000);
+    const warm = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0, position: { x: CAMPFIRE.x, y: CAMPFIRE.y } });
+    warm.tick({} as any, warmStep - 1);
+    expect(warm.hunger).toBe(8);
+    warm.tick({} as any, warmStep);
+    expect(warm.hunger).toBe(7);
+
+    const cool = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0, position: { x: 0, y: 0 } });
+    cool.tick({} as any, HUNGER_STEP_MS - 1);
+    expect(cool.hunger).toBe(8);
+    cool.tick({} as any, HUNGER_STEP_MS);
+    expect(cool.hunger).toBe(7);
+  });
+
+  it('perception self.warm reflects campfire warmth', () => {
+    const map = new WorldMap({
+      width: 60, height: 40, tileSetUrl: '', tileSetDimX: 1, tileSetDimY: 1, tileDim: 16,
+      bgTiles: [], objectTiles: [], animatedSprites: [], zones: ZONES,
+    } as any);
+    const near = player({ position: { x: CAMPFIRE.x, y: CAMPFIRE.y } });
+    expect(buildPerception({ map, players: [near], items: [], selfId: 'p:1' }).self.warm).toBe(true);
+    const far = player({ position: { x: 0, y: 0 } });
+    expect(buildPerception({ map, players: [far], items: [], selfId: 'p:1' }).self.warm).toBe(false);
+  });
+
+  it('needsHints adds the campfire line only when warm', () => {
+    expect(needsHints({ hunger: { value: 8 } }, true).some((h) => h.includes('у костра'))).toBe(true);
+    expect(needsHints({ hunger: { value: 8 } }, false).some((h) => h.includes('у костра'))).toBe(false);
+    expect(needsHints({ hunger: { value: 8 } }).some((h) => h.includes('у костра'))).toBe(false);
   });
 });

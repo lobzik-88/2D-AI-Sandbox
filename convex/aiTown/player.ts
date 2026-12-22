@@ -14,6 +14,7 @@ import {
   HUNGER_LOW,
   HUNGER_SPEED_STEP,
   HUNGER_SPEED_FLOOR,
+  CAMPFIRE,
 } from '../constants';
 import { distance, pointsEqual, pathPosition } from '../util/geometry';
 import { Game } from './game';
@@ -46,6 +47,11 @@ import {
   type NodeKind,
   pickFishMessage,
 } from './forage';
+
+/** Тепло костра (das-114): расстояние от позиции до центра тайла костра ≤ warmRadius. */
+export function inCampfireWarmth(pos: { x: number; y: number }): boolean {
+  return distance(pos, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 }) <= CAMPFIRE.warmRadius;
+}
 
 const pathfinding = v.object({
   destination: point,
@@ -182,12 +188,14 @@ export class Player {
     if (this.human && this.lastInput < now - HUMAN_IDLE_TOO_LONG) {
       this.leave(game, now);
     }
-    // Голод: −1 каждые 4 минуты (накопление мс для точности тика).
+    // Голод: −1 каждые HUNGER_STEP_MS (накопление мс для точности тика).
+    // В тепле костра (das-114) накопление идёт медленнее: dt * warmMult (0.8) → −1 за 600 с.
     const prevNeedsAt = this.lastNeedsAt ?? now;
     const needsDt = Math.max(0, now - prevNeedsAt);
     this.lastNeedsAt = now;
+    const heatMult = inCampfireWarmth(this.position) ? CAMPFIRE.warmMult : 1;
     if (needsDt > 0 && this.hunger > 0) {
-      this.hungerAcc += needsDt;
+      this.hungerAcc += needsDt * heatMult;
       while (this.hungerAcc >= HUNGER_STEP_MS && this.hunger > 0) {
         this.hunger = Math.max(0, this.hunger - 1);
         this.hungerAcc -= HUNGER_STEP_MS;

@@ -10,6 +10,7 @@ import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
 import { BOARD_POSITIONS, BOARD_REACH, activeNotes, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START } from '../constants';
+import { inCampfireWarmth } from './player';
 
 export const AGENT_VISION_RADIUS = 12;
 
@@ -95,6 +96,8 @@ export interface AgentPerception {
     approach?: { label: string; action: string; x: number; y: number };
     // Голод (0–9): число, максимум и словесная метка («сыт»/«голоден»/…).
     needs?: { hunger: { value: number; max: number; label: string } };
+    // Присутствует ли в теплоте костра (warmRadius тайлы).
+    warm?: boolean;
   };
   map: { width: number; height: number };
   landmarks: {
@@ -565,6 +568,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         const h = Math.max(0, Math.min(HUNGER_MAX, (self as any).hunger ?? HUNGER_START));
         return { hunger: { value: h, max: HUNGER_MAX, label: hungerLabel(h) } };
       })(),
+      warm: inCampfireWarmth(self.position),
       ...(lastError !== undefined ? { lastError } : {}),
       ...(params.approach ? { approach: params.approach } : {}),
     },
