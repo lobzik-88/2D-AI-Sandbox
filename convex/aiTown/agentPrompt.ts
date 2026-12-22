@@ -8,18 +8,22 @@ import { activityAvailable } from './agentActions';
 import { HUNGER_START } from '../constants';
 
 /** Подсказки по голоду для промпта: напоминание на 6/5, штраф ниже 5, обморок на 0. */
-export function needsHints(needs?: { hunger?: { value: number } }): string[] {
+export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolean): string[] {
+  const hints: string[] = [];
   const h = Math.max(0, Math.min(9, needs?.hunger?.value ?? HUNGER_START));
-  if (h === 6) return ['Ты начинаешь чувствовать голод (6/9).'];
-  if (h === 5) return ['Голод подбирается (5/9) — пора подумать о еде: ниже 5 начнёшь терять скорость.'];
+  if (h === 6) hints.push('Ты начинаешь чувствовать голод (6/9).');
+  if (h === 5) hints.push('Голод подбирается (5/9) — пора подумать о еде: ниже 5 начнёшь терять скорость.');
   if (h >= 1 && h <= 4) {
     const pct = (5 - h) * 10;
-    return [`Ты голоден (${h}/9): скорость ходьбы и крафта −${pct}%. Поешь действием eat, если в self.inventoryInfo есть еда с hungerRestore > 0; если еды нет — добудь или попроси (fish с берега можно и без удочки; harvest_plot; shop при золоте; gift/trade у соседа).`];
+    hints.push(`Ты голоден (${h}/9): скорость ходьбы и крафта −${pct}%. Поешь действием eat, если в self.inventoryInfo есть еда с hungerRestore > 0; если еды нет — добудь или попроси (fish с берега можно и без удочки; harvest_plot; shop при золоте; gift/trade у соседа).`);
   }
   if (h === 0) {
-    return ['Ты вот-вот упадёшь в голодный обморок (0/9) — срочно еда: съешь eat, если она есть в кармане; если нет — fish с берега (можно без удочки), harvest_plot, shop при золоте или попроси/прими gift/trade у соседа. Не вызывай eat с предметом, которого нет в self.inventory.'];
+    hints.push('Ты вот-вот упадёшь в голодный обморок (0/9) — срочно еда: съешь eat, если она есть в кармане; если нет — fish с берега (можно без удочки), harvest_plot, shop при золоте или попроси/прими gift/trade у соседа. Не вызывай eat с предметом, которого нет в self.inventory.');
   }
-  return [];
+  if (warm) {
+    hints.push('Ты у костра: тепло и светло — голод и стамина расходуются на 20% медленнее; здесь же готовят пироги (станция campfire).');
+  }
+  return hints;
 }
 
 /**
@@ -78,6 +82,7 @@ Rules:
 - boards — 2 доски объявлений с notes {id, authorName, createdAt, isNew} и новыми newCount: метаданные видны всегда, а ТЕКСТ записки приходит только когда ты у доски (inReach=true). Чтобы прочитать новую записку — вызови read_note {noteId}; NPC сам дойдёт до доски, выполнит чтение и сбросит isNew. post_note — повесить свою записку (NPC сам дойдёт; повод не обязан быть рецептом: поделись наблюдением, просьбой, новостью или тем, что заметил/узнал), remove_note — снять только свою. Не выдумывай других действий для доски; чужие записки не удаляй.
 - self.needs — твоё тело: hunger 0–9 (9 сыт; 7–9 сыт, 5–6 нормально, 1–4 голоден, 0 голодный обморок). Ниже 5 скорость ходьбы и крафта падает на 10% за каждый пункт ниже 5 (при 0 — половина скорости и обморок). У еды в self.inventoryInfo есть hungerRestore — сколько голода она восстанавливает; ешь действием eat {"type":"eat","itemType":"<id>"} когда угодно.
 - Голод — такая же потребность, как и остальные: сам решай, что важнее — поесть, добыть/купить/попросить еду или заниматься другими делами; последствия голода ниже 5 и при 0 видны в self.needs и подсказке. Не вызывай eat с предметом, которого нет в self.inventory; если еды нет — добудь (fish с берега можно без удочки, harvest_plot), купи при золоте или попроси/прими gift/trade у соседа.
+- Костёр (45,11): станция для пирогов; в радиусе 3 тайлов тепло — голод и стамина тратятся на 20% медленнее.
 - If tradeInvites is not empty, answer the invite FIRST: trade_accept (a gift with kind gift is simply accepted; in a trade your side may stay empty until the partner offers) or trade_decline.
 - myTrades: kind trade = exchange — offer your side with trade_offer, wait for the partner's offer, confirm true only when both sides have something; kind gift — if you are the giver (aId): put items with trade_offer, then trade_confirm true; if you are the receiver (bId): just wait for the giver's offer — the receiver's side is auto-confirmed, do NOT trade_confirm before the giver offered. Copy tradeId/inviteId exactly from the snapshot; if myTrades or tradeInvites is empty, do not use those actions. secondsLeft is the deal time left; at ≤30 agree or cancel. During a trade you are busy and take no other actions.
 - memories — recent observations and talks to consider. notice — an item spotted on the way: pick it up (move there, then pick_up), ignore it, or change course.
@@ -99,7 +104,7 @@ export function buildDecisionMessages(
       role: 'user',
       content: JSON.stringify({
         snapshot: perception,
-        needsHints: needsHints(perception.self.needs),
+        needsHints: needsHints(perception.self.needs, perception.self.warm),
         memories: opts?.memories ?? [],
         notice: opts?.notice,
         activities: ACTIVITIES.map((a, i) => ({

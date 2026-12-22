@@ -14,6 +14,10 @@ import {
   HUNGER_LOW,
   HUNGER_SPEED_STEP,
   HUNGER_SPEED_FLOOR,
+  STAMINA_STEP_MS,
+  REST_HUNGER_MULT,
+  REST_STAMINA_MULT,
+  CAMPFIRE,
 } from '../constants';
 import { distance, pointsEqual, pathPosition } from '../util/geometry';
 import { Game } from './game';
@@ -46,6 +50,10 @@ import {
   type NodeKind,
   pickFishMessage,
 } from './forage';
+
+export function inCampfireWarmth(pos: { x: number; y: number }): boolean {
+  return distance(pos, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 }) <= CAMPFIRE.warmRadius;
+}
 
 const pathfinding = v.object({
   destination: point,
@@ -116,6 +124,8 @@ export const serializedPlayer = {
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
   hunger: v.optional(v.number()),
   hungerAcc: v.optional(v.number()),
+  stamina: v.optional(v.number()),
+  staminaAcc: v.optional(v.number()),
   lastNeedsAt: v.optional(v.number()),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
@@ -142,10 +152,13 @@ export class Player {
   knownRecipes: string[];
   hunger: number;
   hungerAcc: number;
+  stamina: number;
+  staminaAcc: number;
+  isResting: boolean;
   lastNeedsAt?: number;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, stamina, staminaAcc, lastNeedsAt } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -175,6 +188,9 @@ export class Player {
     this.knownRecipes = knownRecipes ?? [];
     this.hunger = Math.max(0, Math.min(HUNGER_MAX, hunger ?? HUNGER_START));
     this.hungerAcc = Math.max(0, hungerAcc ?? 0);
+    this.stamina = Math.max(0, Math.min(100, stamina ?? 100));
+    this.staminaAcc = Math.max(0, staminaAcc ?? 0);
+    this.isResting = false;
     this.lastNeedsAt = lastNeedsAt;
   }
 
@@ -182,18 +198,36 @@ export class Player {
     if (this.human && this.lastInput < now - HUMAN_IDLE_TOO_LONG) {
       this.leave(game, now);
     }
-    // Голод: −1 каждые 4 минуты (накопление мс для точности тика).
+    // Голод и стамина: −1 каждые HUNGER_STEP_MS / STAMINA_STEP_MS мс.
+    // В теплоте костра накопление делится на warmMult (0.8) → медленнее.
+    // В отдыхе накопление умножается на REST_*_MULT (4) → медленнее.
     const prevNeedsAt = this.lastNeedsAt ?? now;
     const needsDt = Math.max(0, now - prevNeedsAt);
     this.lastNeedsAt = now;
+    const inWarmth = this.human ? inCampfireWarmth(this.position) : false;
+    const warmMult = inWarmth ? CAMPFIRE.warmMult : 1;
+    const restMult = this.isResting ? REST_HUNGER_MULT : 1;
+    // --- Голод ---
     if (needsDt > 0 && this.hunger > 0) {
-      this.hungerAcc += needsDt;
+      const effDt = needsDt * restMult / warmMult;
+      this.hungerAcc += effDt;
       while (this.hungerAcc >= HUNGER_STEP_MS && this.hunger > 0) {
         this.hunger = Math.max(0, this.hunger - 1);
         this.hungerAcc -= HUNGER_STEP_MS;
       }
     } else if (this.hunger <= 0) {
       this.hungerAcc = 0;
+    }
+    // --- Стамина ---
+    if (needsDt > 0 && this.stamina > 0) {
+      const effDt = needsDt * restMult / warmMult;
+      this.staminaAcc += effDt;
+      while (this.staminaAcc >= STAMINA_STEP_MS && this.stamina > 0) {
+        this.stamina = Math.max(0, this.stamina - 1);
+        this.staminaAcc -= STAMINA_STEP_MS;
+      }
+    } else if (this.stamina <= 0) {
+      this.staminaAcc = 0;
     }
     if (this.pendingCraft) {
       try {
@@ -592,7 +626,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, stamina, staminaAcc, lastNeedsAt } = this;
     return {
       id,
       human,
@@ -612,6 +646,8 @@ export class Player {
       knownRecipes,
       hunger,
       hungerAcc,
+      stamina,
+      staminaAcc,
       lastNeedsAt,
     };
   }

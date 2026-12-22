@@ -118,9 +118,13 @@ export const DEFAULT_NAME = 'Гриша';
 // ходьбы и крафта за каждый пункт ниже 5 (пол 0.5 при 0). Есть можно когда угодно.
 export const HUNGER_MAX = 9;
 export const HUNGER_START = 8;
-// 8 минут на пункт: 8→0 за 64 минуты, штраф ниже 5 наступает через ~24 минуты.
-// 4 минуты (32 мин до нуля) оказались слишком жестокими для свежего мира без еды и золота.
-export const HUNGER_STEP_MS = 480_000;
+// 4 минуты на пункт: 8→0 за 32 минуты.
+export const HUNGER_STEP_MS = 240_000;
+// Стамина: −1 каждые 3 минуты; в теплоте ×0.8, в отдыхе ×4.
+export const STAMINA_STEP_MS = 180_000;
+// Множитель шага метаболизма в отдыхе: замедляет голод/стамину в 4 раза.
+export const REST_HUNGER_MULT = 4;
+export const REST_STAMINA_MULT = 4;
 export const HUNGER_LOW = 5;
 export const HUNGER_SPEED_STEP = 0.1;
 export const HUNGER_SPEED_FLOOR = 0.5;
