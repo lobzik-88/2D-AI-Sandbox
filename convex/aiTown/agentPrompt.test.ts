@@ -116,6 +116,14 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('"type":"unequip"');
   });
 
+  it('explains tool effects and that tools work only when equipped', () => {
+    expect(prompt).toContain('работает только в руке');
+    expect(prompt).toContain('Инструмент помогает только надетым в руку');
+    expect(prompt).toContain('палка повышает шанс');
+    expect(prompt).toContain('молоток для рыбалки не помощник');
+    expect(prompt).toContain('пироги — только у костра');
+  });
+
   it('mentions no internal IDs for record_thought', () => {
     expect(prompt).toMatch(/not.*[iI]D|[iI][dD].*not|Do NOT|never.*write|Do\s+not/i);
   });

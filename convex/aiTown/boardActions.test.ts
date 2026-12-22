@@ -126,7 +126,7 @@ describe('R2D-14b/17b structural validation gates', () => {
   it('shop validates target shop preconditions outside shop zone', () => {
     const shops = [
       { id: 'shop:0', name: 'Лавка', zoneId: 'shop', position: { x: 10, y: 8 }, items: [
-        { itemType: 'stick', name: 'Ветка', emoji: '🌿', buyPrice: 11, stock: 5 },
+        { itemType: 'stick', name: 'Палка', emoji: '🌿', buyPrice: 11, stock: 5 },
       ] },
     ];
     const rich = basePerception({ self: { gold: 100, inventory: { rope: 2, water: 1 } }, shops });

@@ -2,9 +2,11 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
-import { getRecipe, planExperiment, canStartCraft } from './aiTown/crafting';
+import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
+import { distance } from './util/geometry';
 import {
+  CAMPFIRE,
   DEFAULT_NAME,
   ENGINE_ACTION_DURATION,
   IDLE_WORLD_TIMEOUT,
@@ -584,16 +586,64 @@ export const humanCraft = mutation({
       throw new ConvexError('Неизвестный рецепт');
     }
 
-    // Validate cellIndex bounds and capsule match (continue-craft path).
+    const anyHuman = human as any;
+    if (anyHuman.pendingCraft) {
+      throw new ConvexError('Вы заняты крафтом');
+    }
+    if (anyHuman.pendingWork) {
+      throw new ConvexError('Вы заняты');
+    }
+
+    // Resolve the recipe actually used: an existing capsule (by cellIndex or by output, so full/upgrade
+    // variants continue each other) or, for a new craft, the upgrade-first variant.
+    let effective = recipe;
+    let isContinue = false;
     if (args.cellIndex != null) {
       if (args.cellIndex < 0 || args.cellIndex >= INVENTORY_SIZE) {
         throw new ConvexError('Неверный индекс клетки');
       }
-      const inv = (human as any).inventory ?? [];
+      const inv = anyHuman.inventory ?? [];
       const cellItem = inv[args.cellIndex];
-      if (!cellItem || !cellItem.capsule || cellItem.capsule.recipeId !== args.recipeId) {
+      const cellRecipe = cellItem?.capsule ? getRecipe(cellItem.capsule.recipeId) : undefined;
+      if (!cellItem || !cellItem.capsule || !cellRecipe || cellRecipe.output !== recipe.output) {
         throw new ConvexError('В этой клетке нет заготовки этого рецепта');
       }
+      effective = cellRecipe;
+      isContinue = true;
+    } else {
+      const inv = anyHuman.inventory ?? [];
+      const idx = findCapsuleCellByOutput(inv, recipe.output);
+      if (idx >= 0) {
+        const foundCap = inv[idx]?.capsule;
+        const foundRecipe = foundCap ? getRecipe(foundCap.recipeId) : undefined;
+        if (foundRecipe) {
+          effective = foundRecipe;
+          isContinue = true;
+        }
+      } else {
+        effective = preferUpgradeRecipe(recipe, inv);
+        if (!((anyHuman.knownRecipes ?? []) as string[]).includes(effective.id)) {
+          throw new ConvexError('Рецепт неизвестен — попробуй поэкспериментировать');
+        }
+      }
+    }
+
+    // Station check (same rule as engine): campfire recipes need the player within cookRadius.
+    if (effective.station === 'campfire') {
+      const d = distance(anyHuman.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
+      if (d > CAMPFIRE.cookRadius) {
+        throw new ConvexError('Нужно стоять у костра');
+      }
+    }
+    // Tool checks before inserting the input, so the UI shows the reason instead of a silent no-op.
+    if (!handToolOk(effective, anyHuman.equipment ?? {})) {
+      throw new ConvexError(handToolMissingError(effective));
+    }
+    const check = isContinue
+      ? canContinueCraft(anyHuman.equipment ?? {}, effective)
+      : canStartCraft(anyHuman.inventory ?? [], anyHuman.equipment ?? {}, effective);
+    if (!check.ok) {
+      throw new ConvexError(check.error);
     }
 
     return await insertInput(ctx, args.worldId, 'craft', { playerId: human.id, recipeId: args.recipeId, cellIndex: args.cellIndex });

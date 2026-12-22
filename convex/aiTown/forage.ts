@@ -15,7 +15,7 @@ export const PLOT_POSITIONS = [
 export type NodeKind = 'bush' | 'tree' | 'rock';
 
 export const GATHER_NODES: { kind: NodeKind; x: number; y: number }[] = [
-  // Ветки (21.12.2026): три дерева в роще x45 (y=36/38/40); тайлы деревьев непроходимы — собирают с соседнего тайла (46,y).
+  // Палки (21.12.2026): три дерева в роще x45 (y=36/38/40); тайлы деревьев непроходимы — собирают с соседнего тайла (46,y).
   { kind: 'tree', x: 45, y: 36 },
   { kind: 'tree', x: 45, y: 38 },
   { kind: 'tree', x: 45, y: 40 },
@@ -42,7 +42,7 @@ export const GROW_MS = 300_000;
 export const FISH_MS = 25_000;
 export const GATHER_MS = 25_000;
 export const COLLECT_WATER_MS = 5_000;
-// 21.12.2026 (владелец): ветки и камень восстанавливаются за 10 с.
+// 21.12.2026 (владелец): палки и камень восстанавливаются за 10 с.
 export const NODE_RESPAWN_MS = 10_000;
 export const ROCK_RESPAWN_MS = 10_000;
 

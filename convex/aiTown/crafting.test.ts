@@ -11,6 +11,7 @@ import {
   canContinueCraft,
   bakeProgress,
   bakeCraftProgress,
+  liveCraftProgressMs,
   capsuleDataValidator,
   preferUpgradeRecipe,
   findCapsuleCellByOutput,
@@ -475,6 +476,36 @@ describe('canContinueCraft', () => {
     if (!recipe) return;
     expect(canContinueCraft({}, recipe)).toEqual({ ok: false, error: 'Нужен молоток в руке' });
   });
+
+  it('flour: needs hammer in hand to continue, rejects empty/stone hands', () => {
+    const recipe = getRecipe('flour');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    expect(canContinueCraft({}, recipe)).toEqual({
+      ok: false,
+      error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)',
+    });
+    expect(canContinueCraft({ rightHand: 'stone' }, recipe)).toEqual({
+      ok: false,
+      error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)',
+    });
+    expect(canContinueCraft({ leftHand: 'hammer_1' }, recipe)).toEqual({ ok: true });
+  });
+
+  it('sharpened stick: needs knife in hand to continue', () => {
+    const recipe = getRecipe('sharpened_stick:full');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    expect(canContinueCraft({}, recipe)).toEqual({ ok: false, error: 'Нужен нож в руке' });
+    expect(canContinueCraft({ rightHand: 'stone_knife_1' }, recipe)).toEqual({ ok: true });
+  });
+
+  it('plain recipe without tools continues with empty hands', () => {
+    const recipe = getRecipe('hammer_1');
+    expect(recipe).toBeDefined();
+    if (!recipe) return;
+    expect(canContinueCraft({}, recipe)).toEqual({ ok: true });
+  });
 });
 
 describe('bakeProgress', () => {
@@ -573,6 +604,17 @@ describe('bakeCraftProgress', () => {
     expect(carrier.inventory).toEqual([null]);
   });
 
+  it('applies hunger speed multiplier when baking interrupted progress', () => {
+    const capsule = { recipeId: 'hammer_1', progressMs: 0, durationMs: 10000, materials: [] };
+    const carrier: any = {
+      pendingCraft: { recipeId: 'hammer_1', cellIndex: 0, startedAt: 100 },
+      inventory: [{ itemType: 'under_crafting', count: 1, capsule }, null],
+    };
+    bakeCraftProgress(carrier, 5100, 0.5);
+    expect(carrier.inventory[0]!.capsule!.progressMs).toBe(2500);
+    expect(carrier.pendingCraft).toBeUndefined();
+  });
+
   it('does nothing when capsule not found in cell', () => {
     const carrier: any = {
       pendingCraft: { recipeId: 'hammer_1', cellIndex: 0, startedAt: 100 },
@@ -581,6 +623,23 @@ describe('bakeCraftProgress', () => {
     bakeCraftProgress(carrier, 11000);
     expect(carrier.pendingCraft).toBeUndefined();
     expect(carrier.inventory).toEqual([null]);
+  });
+});
+
+describe('liveCraftProgressMs', () => {
+  const capsule = { recipeId: 'fish_pie', progressMs: 40000, durationMs: 45000, materials: [] };
+
+  it('adds running time since pendingCraft started and clamps at duration', () => {
+    expect(liveCraftProgressMs(capsule, 1000, 3000, 1)).toBe(42000);
+    expect(liveCraftProgressMs(capsule, 1000, 9000, 1)).toBe(45000);
+  });
+
+  it('returns only baked progress when craft is interrupted/paused', () => {
+    expect(liveCraftProgressMs(capsule, undefined, 999999, 1)).toBe(40000);
+  });
+
+  it('scales running progress by hunger multiplier', () => {
+    expect(liveCraftProgressMs(capsule, 1000, 3000, 0.8)).toBe(41600);
   });
 });
 

@@ -343,6 +343,9 @@ export function canContinueCraft(
   if (recipe.needsKnife && !knifeInHand(equipment)) {
     return { ok: false, error: 'Нужен нож в руке' };
   }
+  if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
+    return { ok: false, error: handToolMissingError(recipe) };
+  }
   return { ok: true };
 }
 
@@ -353,15 +356,32 @@ export function bakeProgress(capsule: CapsuleData, elapsedMs: number): CapsuleDa
   };
 }
 
+/**
+ * Live progress of a capsule for UI/timers: baked progress plus time elapsed since the
+ * active `pendingCraft` started (scaled by hunger slowdown, same as Player.tick).
+ * When `pendingStartedAt` is undefined the craft is interrupted/paused and only baked progress counts.
+ */
+export function liveCraftProgressMs(
+  capsule: CapsuleData,
+  pendingStartedAt: number | undefined,
+  now: number,
+  speedMult = 1,
+): number {
+  const running = pendingStartedAt == null
+    ? 0
+    : Math.max(0, now - pendingStartedAt) * Math.max(0, speedMult);
+  return Math.min(capsule.durationMs, capsule.progressMs + running);
+}
+
 export interface CraftCarrier { pendingCraft?: PendingCraft; inventory: Inventory }
 
-export function bakeCraftProgress(carrier: CraftCarrier, now: number): void {
+export function bakeCraftProgress(carrier: CraftCarrier, now: number, speedMult = 1): void {
   if (carrier.pendingCraft == null) return;
   const pc = carrier.pendingCraft;
   const cell = carrier.inventory[pc.cellIndex];
   if (cell != null && cell.capsule != null) {
     const inv = [...carrier.inventory];
-    inv[pc.cellIndex] = { ...cell, capsule: bakeProgress(cell.capsule, now - pc.startedAt) };
+    inv[pc.cellIndex] = { ...cell, capsule: bakeProgress(cell.capsule, (now - pc.startedAt) * Math.max(0, speedMult)) };
     carrier.inventory = inv;
   }
   carrier.pendingCraft = undefined;

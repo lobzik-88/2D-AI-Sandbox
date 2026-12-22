@@ -574,7 +574,7 @@ export class Player {
 
   leave(game: Game, now: number) {
     if (this.pendingCraft) {
-      bakeCraftProgress(this, now);
+      bakeCraftProgress(this, now, this.hungerSpeedMult());
     }
     this.pendingWork = undefined;
     // Stop our conversation if we're leaving the game.
@@ -666,7 +666,7 @@ export const playerInputs = {
       }
       if (player.pendingCraft) {
         // Movement interrupts crafting: progress is frozen into the capsule, craft can be continued later.
-        bakeCraftProgress(player, now);
+        bakeCraftProgress(player, now, player.hungerSpeedMult());
         player.pendingCraft = undefined;
         player.activity = undefined;
       }

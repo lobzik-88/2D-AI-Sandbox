@@ -44,7 +44,7 @@ export interface ShopDef {
 const hasItem = (id: string) => getItemType(id) !== undefined;
 
 // Economy 20.12.2026 (owner): all world prices ×10; shop sells at item price +10%, buys from player at item price.
-// Item price = ITEM_TYPES[].value (already in the new ×10 scale). E.g. ветка: цена 10, продажа игроку 11, скупка 10.
+// Item price = ITEM_TYPES[].value (already in the new ×10 scale). E.g. палка: цена 10, продажа игроку 11, скупка 10.
 export const SHOP_MARKUP_PERCENT = 10;
 
 export function shopLotPrice(itemType: string): number | undefined {

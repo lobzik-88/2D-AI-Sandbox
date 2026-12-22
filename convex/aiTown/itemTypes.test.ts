@@ -44,6 +44,7 @@ describe('ITEM_TYPES catalog', () => {
       expect(item.equipSlot).toBeUndefined();
     }
     expect(getItemType('stick')!.equipSlot).toBe('rightHand');
+    expect(getItemType('stick')!.name).toBe('Палка');
     expect(getItemType('stone')!.equipSlot).toBeUndefined();
   });
 

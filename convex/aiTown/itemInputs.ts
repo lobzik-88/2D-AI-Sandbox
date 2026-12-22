@@ -377,7 +377,7 @@ export const itemInputs = {
       if (player.pendingCraft) {
         const recipe = getRecipe(player.pendingCraft.recipeId);
         if (recipe?.needsHammer && hammerGradeInHand(player.equipment) === undefined) {
-          bakeCraftProgress(player, now);
+          bakeCraftProgress(player, now, player.hungerSpeedMult?.() ?? 1);
           player.activity = undefined;
         }
       }
@@ -898,7 +898,7 @@ export const itemInputs = {
       player.activity = {
         description: `Крафтит: ${getItemType(recipe.output)?.name ?? recipe.output}`,
         emoji: '🛠️',
-        until: now + Math.max(0, cap.durationMs - cap.progressMs),
+        until: now + Math.max(0, cap.durationMs - cap.progressMs) / (player.hungerSpeedMult?.() ?? 1),
       };
       return null;
     },
@@ -984,7 +984,7 @@ export const itemInputs = {
       player.activity = {
         description: `Крафтит: ${(getItemType(recipe.output)?.name ?? recipe.output)}`,
         emoji: '🛠️',
-        until: now + dur,
+        until: now + dur / (player.hungerSpeedMult?.() ?? 1),
       };
 
       (game as any).logEvent?.(now, player.id, 'experiment_success', {
@@ -1216,7 +1216,7 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = {
-        description: node.kind === 'rock' ? 'Добывает камень' + ' 🪨' : 'Ломает ветки' + ' 🌿',
+        description: node.kind === 'rock' ? 'Добывает камень' + ' 🪨' : 'Собирает палки' + ' 🌿',
         emoji: node.kind === 'rock' ? '🪨' : '🌿',
         until: now + dur,
       };

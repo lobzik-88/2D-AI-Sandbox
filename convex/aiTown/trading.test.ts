@@ -88,7 +88,7 @@ describe('validateOffer', () => {
     const inv: Inventory = emptyInventory();
     inv[0] = { itemType: 'stick', count: 2 };
     const result = validateOffer({ items: [{ itemType: 'stick', count: 5 }], gold: 0 }, inv, 10);
-    expect(result).toEqual({ ok: false, error: 'Не хватает предметов: Ветка' });
+    expect(result).toEqual({ ok: false, error: 'Не хватает предметов: Палка' });
   });
 
   it('error when not enough gold', () => {

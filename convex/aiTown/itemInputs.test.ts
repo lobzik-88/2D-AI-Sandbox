@@ -1,7 +1,7 @@
 import { Player, playerInputs } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
-import { getRecipe, findRecipeByInputs } from './crafting';
+import { getRecipe, findRecipeByInputs, bakeCraftProgress } from './crafting';
 
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
@@ -1262,6 +1262,157 @@ describe('experiment', () => {
       .toThrow('Нет места в инвентаре');
     expect(hasItemInGrid(player, 'stone', 2)).toBe(true);
     expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
+  });
+});
+
+describe('craft — interruption and continuation for every recipe class', () => {
+  function interruptAt(player: Player, now: number): void {
+    bakeCraftProgress(player, now, player.hungerSpeedMult());
+    expect(player.pendingCraft).toBeUndefined();
+  }
+
+  for (const pie of [
+    { id: 'fish_pie', ingredient: 'fish' as const },
+    { id: 'apple_pie', ingredient: 'apple' as const },
+  ]) {
+    it(`${pie.id}: interrupted at campfire keeps progress and finishes after resume`, () => {
+      const game = makeGame(null, { x: 45.5, y: 11.5 });
+      const player = game.world.players.get('p:1')!;
+      player.knownRecipes = [pie.id];
+      fillCell(player, 0, 'water', 1);
+      fillCell(player, 1, 'flour', 1);
+      fillCell(player, 2, pie.ingredient, 1);
+      const T0 = 100_000;
+      craft.handler(game, T0, { playerId: 'p:1', recipeId: pie.id });
+      const idx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE);
+      expect(idx).toBeGreaterThanOrEqual(0);
+      const capsule = (player.inventory[idx] as any).capsule;
+      expect(capsule.durationMs).toBe(45_000);
+      expect(player.pendingCraft?.recipeId).toBe(pie.id);
+
+      interruptAt(player, T0 + 20_000);
+      expect((player.inventory[idx] as any).capsule.progressMs).toBe(20_000);
+
+      // Resume at the campfire: keeps baked progress, timer counts the remaining 25 s.
+      craft.handler(game, T0 + 30_000, { playerId: 'p:1', recipeId: pie.id });
+      expect(player.pendingCraft?.recipeId).toBe(pie.id);
+      expect((player.inventory[idx] as any).capsule.progressMs).toBe(20_000);
+      player.tick(game as any, T0 + 30_000 + 24_999);
+      expect(hasItemInGrid(player, pie.id, 1)).toBe(false);
+      player.tick(game as any, T0 + 30_000 + 25_001);
+      expect(hasItemInGrid(player, pie.id, 1)).toBe(true);
+      expect(player.pendingCraft).toBeUndefined();
+    });
+
+    it(`${pie.id}: resuming outside the campfire is rejected without losing the capsule`, () => {
+      const game = makeGame(null, { x: 45.5, y: 11.5 });
+      const player = game.world.players.get('p:1')!;
+      player.knownRecipes = [pie.id];
+      fillCell(player, 0, 'water', 1);
+      fillCell(player, 1, 'flour', 1);
+      fillCell(player, 2, pie.ingredient, 1);
+      const T0 = 100_000;
+      craft.handler(game, T0, { playerId: 'p:1', recipeId: pie.id });
+      const idx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE);
+      interruptAt(player, T0 + 20_000);
+      player.position = { x: 3, y: 39 };
+      expect(() => craft.handler(game, T0 + 20_000, { playerId: 'p:1', recipeId: pie.id }))
+        .toThrow('Нужно стоять у костра');
+      expect(player.pendingCraft).toBeUndefined();
+      expect((player.inventory[idx] as any).capsule.progressMs).toBe(20_000);
+      expect(hasItemInGrid(player, pie.id, 1)).toBe(false);
+    });
+  }
+
+  it('flour: interrupted capsule keeps progress; requires hammer in hand to continue', () => {
+    const game = makeGame('garden', { x: 2, y: 2 });
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['flour'];
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    fillCell(player, 0, 'wheat_seeds', 3);
+    const T0 = 100_000;
+    craft.handler(game, T0, { playerId: 'p:1', recipeId: 'flour' });
+    const idx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE);
+    interruptAt(player, T0 + 4000);
+    expect((player.inventory[idx] as any).capsule.progressMs).toBe(4000);
+
+    player.equipment = { ...player.equipment, rightHand: undefined };
+    expect(() => craft.handler(game, T0 + 5000, { playerId: 'p:1', recipeId: 'flour' }))
+      .toThrow('Нужен инструмент в руке (Молоток 1 или Молоток 2)');
+    expect(player.pendingCraft).toBeUndefined();
+
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    craft.handler(game, T0 + 5000, { playerId: 'p:1', recipeId: 'flour' });
+    player.tick(game as any, T0 + 5000 + 5999);
+    expect(hasItemInGrid(player, 'flour', 1)).toBe(false);
+    player.tick(game as any, T0 + 5000 + 6001);
+    expect(hasItemInGrid(player, 'flour', 1)).toBe(true);
+  });
+
+  it('upgrade recipe: interrupted capsule keeps progress and base item; hammer still required', () => {
+    const game = makeGame('garden', { x: 2, y: 2 });
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['upgrade_stone_knife'];
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    fillCell(player, 0, 'stone_knife_1', 1);
+    fillCell(player, 1, 'rope', 1);
+    const T0 = 100_000;
+    craft.handler(game, T0, { playerId: 'p:1', recipeId: 'upgrade_stone_knife' });
+    const idx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE);
+    expect((player.inventory[idx] as any).capsule.durationMs).toBe(7500);
+    interruptAt(player, T0 + 2000);
+
+    player.equipment = { ...player.equipment, rightHand: undefined };
+    expect(() => craft.handler(game, T0 + 3000, { playerId: 'p:1', recipeId: 'upgrade_stone_knife' }))
+      .toThrow('Нужен молоток в руке');
+
+    player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
+    craft.handler(game, T0 + 3000, { playerId: 'p:1', recipeId: 'upgrade_stone_knife' });
+    player.tick(game as any, T0 + 3000 + 5499);
+    expect(hasItemInGrid(player, 'stone_knife_2', 1)).toBe(false);
+    player.tick(game as any, T0 + 3000 + 5501);
+    expect(hasItemInGrid(player, 'stone_knife_2', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'stone_knife_1', 1)).toBe(false);
+  });
+
+  it('knife recipe: interrupted capsule keeps progress; knife must be in hand to continue', () => {
+    const game = makeGame('garden', { x: 2, y: 2 });
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['sharpened_stick:full'];
+    player.equipment = { ...player.equipment, rightHand: 'stone_knife_1' };
+    fillCell(player, 0, 'stick', 1);
+    const T0 = 100_000;
+    craft.handler(game, T0, { playerId: 'p:1', recipeId: 'sharpened_stick:full' });
+    const idx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE);
+    interruptAt(player, T0 + 3000);
+
+    player.equipment = { ...player.equipment, rightHand: undefined };
+    expect(() => craft.handler(game, T0 + 4000, { playerId: 'p:1', recipeId: 'sharpened_stick:full' }))
+      .toThrow('Нужен нож в руке');
+
+    player.equipment = { ...player.equipment, rightHand: 'stone_knife_1' };
+    craft.handler(game, T0 + 4000, { playerId: 'p:1', recipeId: 'sharpened_stick:full' });
+    player.tick(game as any, T0 + 4000 + 6999);
+    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(false);
+    player.tick(game as any, T0 + 4000 + 7001);
+    expect(hasItemInGrid(player, 'sharpened_stick', 1)).toBe(true);
+    expect((player.inventory[idx] as any).capsule).toBeUndefined();
+  });
+
+  it('plain no-tool recipe (hammer_1): interrupted capsule continues and finishes', () => {
+    const game = makeGame('garden', { x: 2, y: 2 });
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['hammer_1'];
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    const T0 = 100_000;
+    craft.handler(game, T0, { playerId: 'p:1', recipeId: 'hammer_1' });
+    interruptAt(player, T0 + 4000);
+    craft.handler(game, T0 + 5000, { playerId: 'p:1', recipeId: 'hammer_1' });
+    player.tick(game as any, T0 + 5000 + 5999);
+    expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(false);
+    player.tick(game as any, T0 + 5000 + 6001);
+    expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
   });
 });
 

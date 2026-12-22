@@ -37,7 +37,7 @@ describe('extractRecentPlayerLog', () => {
     const log = extractRecentPlayerLog(events, 'p:8', 5);
     expect(log.map((e) => e.text)).toEqual([
       'читает записку',
-      'в лавке: покупает Яблоко×2, продаёт Ветка×1',
+      'в лавке: покупает Яблоко×2, продаёт Палка×1',
       'пора в лавку',
       'идёт к (10, 12)',
       'старая мысль',

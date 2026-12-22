@@ -9,8 +9,9 @@ import { ServerGame } from '../hooks/serverGame';
 import type { Player } from '../../convex/aiTown/player';
 import type { InventoryCell } from '../../convex/aiTown/inventory';
 import { getPlayerToken } from '../playerToken';
-import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand } from '../../convex/aiTown/crafting';
+import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand, findCapsuleCellByOutput, liveCraftProgressMs } from '../../convex/aiTown/crafting';
 import { findCapsuleCell } from '../../convex/aiTown/inventory';
+import { CAMPFIRE } from '../../convex/constants';
 
 // ------------------------------------------------------------------
 // Types
@@ -297,6 +298,8 @@ export default function InventoryPanel({
   // Filter recipes to only known ones
   const knownIds = player.knownRecipes ?? [];
   const visibleRecipes = RECIPES.filter((r) => knownIds.includes(r.id));
+  const craftNow = Date.now();
+  const craftSpeed = currentPlayer?.hungerSpeedMult?.() ?? 1;
 
   // Player name for the header
   const playerName =
@@ -549,12 +552,33 @@ export default function InventoryPanel({
               const outputType = getItemType(recipe.output);
               const isUpgrade = recipe.method === 'upgrade';
               const hammerInHand = hammerGradeInHand(player.equipment) != null;
-              const idx = findCapsuleCell(player.inventory, recipe.id);
+              const idxExact = findCapsuleCell(player.inventory, recipe.id);
+              const idx = idxExact >= 0 ? idxExact : findCapsuleCellByOutput(player.inventory, recipe.output);
               const hasCap = idx >= 0;
               const cell = hasCap ? player.inventory[idx] : null;
-              const r = hasCap
-                ? canContinueCraft(player.equipment, recipe)
+              const capRecipe = cell?.capsule ? RECIPES.find((r) => r.id === cell.capsule!.recipeId) : undefined;
+              const effectiveRecipe = capRecipe ?? recipe;
+              let r = hasCap
+                ? canContinueCraft(player.equipment, effectiveRecipe)
                 : canStartCraft(player.inventory, player.equipment, recipe);
+              if (r.ok && effectiveRecipe.station === 'campfire') {
+                const d = Math.hypot(
+                  player.position.x - (CAMPFIRE.x + 0.5),
+                  player.position.y - (CAMPFIRE.y + 0.5),
+                );
+                if (d > CAMPFIRE.cookRadius) {
+                  r = { ok: false, error: 'Нужно стоять у костра — подойди к костру' };
+                }
+              }
+              const pendingStart = hasCap && player.pendingCraft != null && player.pendingCraft.cellIndex === idx
+                ? player.pendingCraft.startedAt
+                : undefined;
+              const capProgressMs = cell?.capsule != null
+                ? liveCraftProgressMs(cell.capsule, pendingStart, craftNow, craftSpeed)
+                : 0;
+              const capRemainSec = cell?.capsule != null
+                ? Math.max(0, Math.ceil((cell.capsule.durationMs - capProgressMs) / 1000))
+                : 0;
 
               return (
                 <div key={recipe.id} className="flex items-start gap-2 mb-1 pb-1 border-b border-brown-600 last:border-0">
@@ -584,8 +608,12 @@ export default function InventoryPanel({
                     </div>
                     {hasCap && cell?.capsule != null && (
                       <div className="text-xs text-emerald-300 mt-0.5">
-                        Заготовка: {Math.round(100 * cell.capsule.progressMs / cell.capsule.durationMs)}%
+                        Заготовка: {Math.round(100 * capProgressMs / cell.capsule.durationMs)}%
+                        {capRemainSec > 0 ? ` · осталось ${capRemainSec} с` : ' · готово'}
                       </div>
+                    )}
+                    {hasCap && !r.ok && (
+                      <div className="text-xs text-amber-400 mt-0.5">{r.error}</div>
                     )}
                   </div>
                   <button
@@ -601,7 +629,13 @@ export default function InventoryPanel({
                         await craft({ worldId, recipeId: recipe.id, token: getPlayerToken() });
                         setCraftError(null);
                       } catch (err) {
-                        setCraftError(err instanceof Error ? err.message : 'Нельзя скрафтить');
+                        setCraftError(
+                          err instanceof ConvexError
+                            ? String(err.data)
+                            : err instanceof Error
+                              ? err.message
+                              : 'Нельзя скрафтить',
+                        );
                       }
                     }}
                   >

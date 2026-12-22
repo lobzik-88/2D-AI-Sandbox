@@ -73,7 +73,7 @@ describe('perception', () => {
     (self as any).equipment = { rightHand: 'hammer_1' };
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.self.equipment).toEqual([
-      { slot: 'rightHand', itemType: 'hammer_1', name: 'Молоток 1', emoji: '🔨', description: 'Каменный молоток' },
+      { slot: 'rightHand', itemType: 'hammer_1', name: 'Молоток 1', emoji: '🔨', description: 'Каменный молоток: в руке дробит камень и даёт больше камня, нужен для муки и улучшений' },
     ]);
     (self as any).equipment = {};
   });
@@ -175,7 +175,7 @@ describe('perception', () => {
     const res = buildPerception({ map, players: [p], items: [], selfId: 'p:12', shops: shops as any });
     const shop0 = res.shops.find((s) => s.id === 'shop:0')!;
     expect(shop0.buys).toEqual([
-      { itemType: 'stick', name: 'Ветка', emoji: '🌿', sellPrice: sellPrice('stick', 'shop:0'), youHave: 3, canSell: true },
+      { itemType: 'stick', name: 'Палка', emoji: '🌿', sellPrice: sellPrice('stick', 'shop:0'), youHave: 3, canSell: true },
       { itemType: 'stone', name: 'Камень', emoji: '🪨', sellPrice: sellPrice('stone', 'shop:0'), youHave: 1, canSell: true },
     ]);
     const tavern = res.shops.find((s) => s.id === 'shop:1')!;

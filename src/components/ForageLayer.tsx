@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from '@pixi/react';
 import { TextStyle } from 'pixi.js';
 import { plotStage, nodeReady, GROW_MS, type NodeKind } from '../../convex/aiTown/forage.ts';
+import { liveCraftProgressMs } from '../../convex/aiTown/crafting.ts';
 import type { ServerGame } from '../hooks/serverGame.ts';
 import type { SerializedPlot, SerializedNode } from '../../convex/aiTown/world.ts';
 import type { Player } from '../../convex/aiTown/player.ts';
@@ -165,10 +166,12 @@ export function ForageLayer({
       const cell = player.inventory[pc.cellIndex];
       if (cell?.capsule != null) {
         const capsule = cell.capsule;
-        const remaining = capsule.durationMs - capsule.progressMs;
+        const speedMult = typeof player.hungerSpeedMult === 'function' ? player.hungerSpeedMult() : 1;
+        const progressMs = liveCraftProgressMs(capsule, pc.startedAt, now, speedMult);
+        const remaining = capsule.durationMs - progressMs;
         if (remaining > 0) {
           pbar = {
-            ratio: clamp01(capsule.progressMs / capsule.durationMs),
+            ratio: clamp01(progressMs / capsule.durationMs),
             remainingMs: remaining,
           };
           paction = 'craft';
