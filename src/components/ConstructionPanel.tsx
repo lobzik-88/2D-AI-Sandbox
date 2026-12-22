@@ -68,6 +68,9 @@ export default function ConstructionPanel({
   const [voteMessage, setVoteMessage] = useState<string | null>(null);
   const [voteError, setVoteError] = useState<string | null>(null);
   const [voteBusy, setVoteBusy] = useState(false);
+  const buyLand = useMutation(api.world.humanBuyLand);
+  const [landBusy, setLandBusy] = useState<string | null>(null);
+  const [landError, setLandError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -77,6 +80,8 @@ export default function ConstructionPanel({
     setVoteError(null);
     setShowVoteForm(false);
     setStartVoteError(null);
+    setLandError(null);
+    setLandBusy(null);
   }, [open, siteId]);
 
   useEffect(() => {
@@ -100,6 +105,7 @@ export default function ConstructionPanel({
   const cityName = game.world.cityName;
   const voting = game.world.voting;
   const news = game.world.news ?? [];
+  const lands = game.world.lands ?? [];
 
   const token = getPlayerToken();
   const human = [...game.world.players.values()].find((p) => p.human === token);
@@ -325,6 +331,68 @@ export default function ConstructionPanel({
                 <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
               </div>
             </div>
+            )}
+
+            {/* Участки: только в построенной ратуше */}
+            {isTownHall && completed && (
+              <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
+                <div className="font-display text-base mb-2">🏞 Участки</div>
+                {lands.length === 0 ? (
+                  <div className="text-xs text-brown-300">Нет доступных участков.</div>
+                ) : (
+                  <div className="space-y-2">
+                    {lands.map((l) => {
+                      const owned = l.ownerId === human?.id;
+                      const canAfford = (human?.gold ?? 0) >= l.price;
+                      return (
+                        <div key={l.id} className="flex items-center justify-between rounded border border-brown-800 bg-brown-800 p-2">
+                          <div className="text-sm">
+                            <span className="font-semibold">{l.id.toUpperCase()}</span>
+                            {' · '}{l.x},{l.y}
+                            {' · '}{l.price} 🪙
+                            {' · '}
+                            {owned ? (
+                              <span>
+                                <span className="text-emerald-400">ваш</span>
+                                {l.house && (
+                                  <>
+                                    {' · '}🏠 {l.house.model}
+                                  </>
+                                )}
+                              </span>
+                            ) : l.ownerId ? (
+                              <span className="text-amber-400">занят</span>
+                            ) : (
+                              <span className="text-brown-300">свободен</span>
+                            )}
+                          </div>
+                          {!l.ownerId && (
+                            <button
+                              type="button"
+                              disabled={landBusy === l.id || !canAfford}
+                              className={`${BTN_CLASS} text-xs py-1 px-2 ${!canAfford ? 'opacity-50' : ''} ${landBusy === l.id ? 'opacity-50' : ''}`}
+                              onClick={async () => {
+                                setLandError(null);
+                                setLandBusy(l.id);
+                                try {
+                                  await buyLand({ worldId, landId: l.id, token: getPlayerToken() });
+                                } catch (e: any) {
+                                  setLandError(e?.data ?? e?.message ?? 'Не удалось купить');
+                                } finally {
+                                  setLandBusy(null);
+                                }
+                              }}
+                            >
+                              {landBusy === l.id ? 'Покупаю…' : !canAfford ? 'Не хватает золота' : `Купить за ${l.price} 🪙`}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {landError && <div className="mt-2 text-xs text-red-400">{landError}</div>}
+              </div>
             )}
 
             {/* Городские новости у ратуши (постятся владельцем через Hermes) */}
