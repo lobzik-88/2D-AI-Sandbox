@@ -5,6 +5,7 @@ import {
   createTownHallSite,
   type ConstructionSite,
 } from './construction';
+import { councilStateValidator, emptyCouncil, type CouncilState } from './council';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -112,6 +113,8 @@ export const serializedWorld = {
   notes: v.optional(v.array(v.object(serializedNote))),
   /** Стройки/здания. Если поле не задано (старый мир) — создаётся стройка ратуши. */
   constructions: v.optional(v.array(constructionSiteValidator)),
+  /** Городской совет и казна. Если поля нет (старый мир) — пустая казна. */
+  council: v.optional(councilStateValidator),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -130,6 +133,7 @@ export class World {
   tradeInvites: SerializedTradeInvite[];
   notes: SerializedNote[];
   constructions: ConstructionSite[];
+  council: CouncilState;
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -148,6 +152,7 @@ export class World {
     this.notes = serialized.notes ?? [];
     // Старые миры без поля constructions получают стройплощадку ратуши при загрузке (без вайпа).
     this.constructions = serialized.constructions ?? [createTownHallSite()];
+    this.council = serialized.council ?? emptyCouncil();
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -182,6 +187,7 @@ export class World {
       tradeInvites: this.tradeInvites,
       notes: this.notes,
       constructions: this.constructions,
+      council: this.council,
     };
   }
 }

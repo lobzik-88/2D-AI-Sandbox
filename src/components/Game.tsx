@@ -141,13 +141,22 @@ export default function Game() {
     // 3) Construction site: can contribute from the ring tiles (south/west/east).
     if (!interaction) {
       for (const site of game.world.constructions ?? []) {
-        if (site.status !== 'building' || !isOnConstructionInteraction(human.position, site)) continue;
-        interaction = {
-          label: `🏗 Внести вклад: ${site.name} (${Math.min(99, constructionPercent(site))}%)`,
-          run: async () => {
-            setConstructionSiteId(site.id);
-          },
-        };
+        if (!isOnConstructionInteraction(human.position, site)) continue;
+        if (site.status === 'building') {
+          interaction = {
+            label: `🏗 Внести вклад: ${site.name} (${Math.min(99, constructionPercent(site))}%)`,
+            run: async () => {
+              setConstructionSiteId(site.id);
+            },
+          };
+        } else {
+          interaction = {
+            label: `🏛 Дашборд города: ${site.name}`,
+            run: async () => {
+              setConstructionSiteId(site.id);
+            },
+          };
+        }
         break;
       }
     }

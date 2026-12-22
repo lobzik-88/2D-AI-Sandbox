@@ -6,6 +6,7 @@ import { emptyInventory, placeCapsule, INVENTORY_SIZE } from './inventory';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { getItemType } from './itemTypes';
 import { RECIPES, newCapsule } from './crafting';
+import { World } from './world';
 
 function invWith(items: Array<{ itemType: string; count: number }>) {
   const inv = emptyInventory();
@@ -221,9 +222,32 @@ describe('Таверна (shop:1): sells food; buys food + gems + tools + capsul
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.net).toBe(13);
+    expect(r.tax).toBe(3);
     expect(r.gold).toBe(47);
     expect(stockOf(r.stock, 'bread')).toBe(9);
     expect(stockOf(r.stock, 'apple')).toBe(11);
+  });
+
+  test('tax is 10% shop margin on purchases only (2 sticks → 2; selling → 0)', () => {
+    const T0 = 'shop:0';
+    const buy = exchangeItems(emptyInventory(), 50, [{ itemType: 'stick', qty: 2 }], initialShopStock(T0), T0);
+    expect(buy.ok && buy.tax).toBe(2);
+    expect(buy.ok && buy.paid).toBe(22);
+    const sell = exchangeItems(invWith([{ itemType: 'rope', count: 1 }]), 0, [{ itemType: 'rope', qty: -1 }], initialShopStock(T0), T0);
+    expect(sell.ok && sell.tax).toBe(0);
+    const both = exchangeItems(invWith([{ itemType: 'rope', count: 1 }]), 50, [
+      { itemType: 'stick', qty: 2 },
+      { itemType: 'rope', qty: -1 },
+    ], initialShopStock(T0), T0);
+    expect(both.ok && both.tax).toBe(2); // продажа в казну не идёт — только покупки
+  });
+
+  test('World defaults council gold to 0 for old worlds and serializes it', () => {
+    const w = new World({ nextId: 0, conversations: [], players: [], agents: [] } as any);
+    expect(w.council).toEqual({ gold: 0 });
+    expect(w.serialize().council).toEqual({ gold: 0 });
+    const w2 = new World({ nextId: 0, conversations: [], players: [], agents: [], council: { gold: 14 } } as any);
+    expect(w2.serialize().council).toEqual({ gold: 14 });
   });
 
   test('rejects selling clothes to Таверна', () => {

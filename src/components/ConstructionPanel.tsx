@@ -64,6 +64,7 @@ export default function ConstructionPanel({
 
   const site = (game.world.constructions ?? []).find((s) => s.id === siteId);
   if (!site) return null;
+  const treasuryGold = game.world.council?.gold ?? 0;
 
   const token = getPlayerToken();
   const human = [...game.world.players.values()].find((p) => p.human === token);
@@ -150,6 +151,17 @@ export default function ConstructionPanel({
               >
                 ✕
               </button>
+            </div>
+
+            {/* Дашборд города: казна видна только при взаимодействии с ратушей */}
+            <div className="mb-3 flex items-center justify-between rounded border border-amber-700 bg-brown-700 p-3">
+              <div>
+                <div className="text-xs uppercase tracking-wider text-brown-300">🏛 Дашборд города · Казна</div>
+                <div className="text-xs text-brown-300">
+                  10% с покупок в лавках · деньги за городские участки
+                </div>
+              </div>
+              <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
             </div>
 
             {/* Progress */}

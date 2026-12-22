@@ -392,7 +392,7 @@ export const itemInputs = {
       playerId,
       lines: v.array(v.object({ itemType: v.string(), qty: v.number() })),
     },
-    handler: (game: ItemInputsGame, _now: number, args: { playerId: string; lines: Array<{ itemType: string; qty: number }> }) => {
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; lines: Array<{ itemType: string; qty: number }> }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
       if (!player) {
@@ -416,6 +416,21 @@ export const itemInputs = {
       player.inventory = r.inventory;
       player.gold = r.gold;
       shop.stock = r.stock;
+      // 10% разницы «продажа − покупка» с каждой покупки уходит в городскую казну.
+      if (r.tax > 0) {
+        const w = game.world as any;
+        w.council = w.council ?? { gold: 0 };
+        w.council.gold = (w.council.gold ?? 0) + r.tax;
+        if ((game as any).logEvent) {
+          (game as any).logEvent(now, 'system', 'treasury', {
+            source: 'shop_margin',
+            shopId: shop.id,
+            playerId: player.id,
+            amount: r.tax,
+            treasuryGold: w.council.gold,
+          });
+        }
+      }
       return null;
     },
   },

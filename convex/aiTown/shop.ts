@@ -178,7 +178,7 @@ export function exchangeItems(
   stock: ShopStockEntry[],
   shopId = 'shop:0',
 ):
-  | { ok: true; inventory: Inventory; gold: number; paid: number; earned: number; net: number; stock: ShopStockEntry[] }
+  | { ok: true; inventory: Inventory; gold: number; paid: number; earned: number; net: number; tax: number; stock: ShopStockEntry[] }
   | { ok: false; error: string } {
   const def = shopDef(shopId);
   if (!def) {
@@ -271,10 +271,14 @@ export function exchangeItems(
     sellLines.push({ itemType: line.itemType, qty: line.qty });
   }
 
-  // 5. Compute net = paid - earned
+  // 5. Compute net = paid - earned; tax = городская казна с покупок (10% = buyPrice − value)
   let paid = 0;
+  let tax = 0;
   for (const line of buyLines) {
-    paid += line.qty * buyPrice(line.itemType, shopId)!;
+    const price = buyPrice(line.itemType, shopId)!;
+    const base = getItemType(line.itemType)?.value ?? 0;
+    paid += line.qty * price;
+    tax += line.qty * Math.max(0, price - base);
   }
   let earned = capsuleEarned;
   for (const line of sellLines) {
@@ -334,6 +338,7 @@ export function exchangeItems(
     paid,
     earned,
     net,
+    tax,
     stock: workingStock,
   };
 }

@@ -659,6 +659,28 @@ describe('exchange', () => {
     expect(hatStock!.count).toBe(hatStockBefore + 1);
   });
 
+  it('routes 10% shop margin on purchases to world.council.gold; sells add nothing', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 50;
+    (game.world as any).council = { gold: 7 };
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'stick', qty: 2 }] });
+    expect(player.gold).toBe(28);
+    expect((game.world as any).council.gold).toBe(9); // 2 палки: 22 уплачено, 2 — казна
+    fillCell(player, 0, 'rope', 1);
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'rope', qty: -1 }] });
+    expect(player.gold).toBe(58);
+    expect((game.world as any).council.gold).toBe(9); // продажа в казну не идёт
+  });
+
+  it('creates council gold lazily for an old world without council field', () => {
+    const game = makeGame('shop');
+    const player = game.world.players.get('p:1')!;
+    player.gold = 50;
+    exchange.handler(game, 0, { playerId: 'p:1', lines: [{ itemType: 'stick', qty: 1 }] });
+    expect((game.world as any).council).toEqual({ gold: 1 });
+  });
+
   it('throws "Лавка не найдена" when shops is empty', () => {
     const game = makeGame('shop');
     game.world.shops = [];
