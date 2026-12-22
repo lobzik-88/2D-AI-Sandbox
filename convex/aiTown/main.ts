@@ -30,7 +30,8 @@ async function loadWorldStatus(db: DatabaseReader, worldId: Id<'worlds'>) {
 }
 
 export async function startEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
-  const { engineId } = await loadWorldStatus(ctx.db, worldId);
+  const worldStatus = await loadWorldStatus(ctx.db, worldId);
+  const { engineId } = worldStatus;
   const engine = await ctx.db.get(engineId);
   if (!engine) {
     throw new Error(`Invalid engine ID: ${engineId}`);
@@ -49,6 +50,18 @@ export async function startEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
         await ctx.db.patch(worldId, shiftPatch as any);
       }
     }
+  }
+  // Новый запуск (в том числе после мягкой авто-паузы) начинает счётчик ошибок LLM заново.
+  if (
+    worldStatus.llmFailures !== undefined ||
+    worldStatus.llmFailuresWindowStart !== undefined ||
+    worldStatus.pauseReason !== undefined
+  ) {
+    await ctx.db.patch(worldStatus._id, {
+      llmFailures: undefined,
+      llmFailuresWindowStart: undefined,
+      pauseReason: undefined,
+    });
   }
   const generationNumber = engine.generationNumber + 1;
   await ctx.db.patch(engineId, {

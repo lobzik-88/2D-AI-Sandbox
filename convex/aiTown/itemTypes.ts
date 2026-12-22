@@ -39,13 +39,13 @@ export function stackLimitFor(itemType: ItemType | undefined): number {
 }
 
 export const ITEM_TYPES: ItemType[] = [
-  { id: 'bread', name: 'Хлеб', kind: 'food', emoji: '🍞', description: 'Свежий ломоть хлеба', value: 30, hungerRestore: 3 },
-  { id: 'apple', name: 'Яблоко', kind: 'food', emoji: '🍎', description: 'Красное наливное яблоко', value: 20, hungerRestore: 2 },
-  { id: 'apple_pie', name: 'Пирог яблочный', kind: 'food', emoji: '🥧', description: 'Тёплый яблочный пирог', value: 60, hungerRestore: 4 },
-  { id: 'fish_pie', name: 'Пирог рыбный', kind: 'food', emoji: '🥧', description: 'Сытный рыбный пирог', value: 60, hungerRestore: 4 },
-  { id: 'fish', name: 'Рыба', kind: 'food', emoji: '🐟', description: 'Свежепойманная рыба', value: 40, hungerRestore: 1 },
+  { id: 'bread', name: 'Хлеб', kind: 'food', emoji: '🍞', description: 'Свежий ломоть хлеба', value: 30, hungerRestore: 6 },
+  { id: 'apple', name: 'Яблоко', kind: 'food', emoji: '🍎', description: 'Красное наливное яблоко', value: 20, hungerRestore: 4 },
+  { id: 'apple_pie', name: 'Пирог яблочный', kind: 'food', emoji: '🥧', description: 'Тёплый яблочный пирог', value: 60, hungerRestore: 8 },
+  { id: 'fish_pie', name: 'Пирог рыбный', kind: 'food', emoji: '🥧', description: 'Сытный рыбный пирог', value: 60, hungerRestore: 8 },
+  { id: 'fish', name: 'Рыба', kind: 'food', emoji: '🐟', description: 'Свежепойманная рыба', value: 40, hungerRestore: 2 },
   { id: 'wheat_seeds', name: 'Семена пшеницы', kind: 'material', emoji: '🌾', description: 'Мешочек семян пшеницы', value: 20, hungerRestore: 0 },
-  { id: 'flour', name: 'Мука', kind: 'food', emoji: '🥣', description: 'Молотая мука из семян пшеницы', value: 70, hungerRestore: 1 },
+  { id: 'flour', name: 'Мука', kind: 'food', emoji: '🥣', description: 'Молотая мука из семян пшеницы', value: 70, hungerRestore: 2 },
   { id: 'water', name: 'Вода', kind: 'material', emoji: '💧', description: 'Свежая вода', value: 0, stackLimit: 10 },
   { id: 'sharpened_stick', name: 'Заострённая палка', kind: 'tool', emoji: '🗡️', description: 'Заострённая палка: в руке повышает шанс поймать рыбу по сравнению с обычной палкой', value: 30, equipSlot: 'rightHand', stackLimit: 1 },
   { id: 'flower', name: 'Цветок', kind: 'material', emoji: '🌸', description: 'Полевой цветок', value: 10 },

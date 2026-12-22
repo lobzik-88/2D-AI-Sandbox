@@ -37,6 +37,11 @@ export const aiTownTables = {
     engineId: v.id('engines'),
     lastViewed: v.number(),
     status: v.union(v.literal('running'), v.literal('stoppedByDeveloper'), v.literal('inactive')),
+    // Причина мягкой паузы (например, авто-пауза после серии отказов LLM).
+    pauseReason: v.optional(v.string()),
+    // Серия ошибок LLM для авто-паузы; сбрасывается при успешном ответе и запуске движка.
+    llmFailures: v.optional(v.number()),
+    llmFailuresWindowStart: v.optional(v.number()),
   }).index('worldId', ['worldId']),
 
   // This table contains the map data for a given world. Since it's a bit larger than the player

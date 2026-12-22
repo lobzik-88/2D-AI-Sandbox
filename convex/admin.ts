@@ -7,6 +7,7 @@ import { ZONES } from '../data/zones';
 import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { GATHER_NODES } from './aiTown/forage';
 import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
+import { HUNGER_MAX } from './constants';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -416,5 +417,30 @@ export const restoreArchivedProfileToHuman = mutation({
       knownRecipes: profile.knownRecipes ?? [],
       inventoryCells: (profile.inventory ?? []).filter(Boolean).length,
     };
+  },
+});
+
+/** Разово выставить голод всем игрокам (только на паузе, чтобы движок не затёр патч). */
+export const setAllHunger = mutation({
+  args: { hunger: v.number() },
+  handler: async (ctx, args) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No world');
+    const engine = await ctx.db.get(ws.engineId);
+    if (engine?.running || ws.status === 'running') {
+      throw new Error('Сначала поставь мир на паузу — иначе движок перезапишет голод');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const hunger = Math.max(0, Math.min(HUNGER_MAX, Math.round(args.hunger)));
+    const now = Date.now();
+    const players = (world.players as any[]).map((p) => ({
+      ...p,
+      hunger,
+      hungerAcc: 0,
+      lastNeedsAt: now,
+    }));
+    await ctx.db.patch(world._id, { players });
+    return players.map((p) => ({ id: p.id, name: p.name ?? null, human: p.human ?? null, hunger }));
   },
 });

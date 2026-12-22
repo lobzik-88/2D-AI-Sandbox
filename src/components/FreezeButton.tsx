@@ -7,6 +7,7 @@ export default function FreezeButton() {
   const defaultWorld = useQuery(api.world.defaultWorldStatus);
 
   const frozen = defaultWorld?.status === 'stoppedByDeveloper';
+  const pauseReason = frozen ? defaultWorld?.pauseReason : undefined;
 
   const unfreeze = useMutation(api.testing.resume);
   const freeze = useMutation(api.testing.stop);
@@ -26,7 +27,13 @@ export default function FreezeButton() {
       <Button
         onClick={flipSwitch}
         className="hidden lg:block"
-        title="When freezing a world, the agents will take some time to stop what they are doing before they become frozen. "
+        title={
+          frozen
+            ? pauseReason
+              ? `Пауза: ${pauseReason}. Нажми «Продолжить», когда LLM снова доступна.`
+              : 'Продолжить игру'
+            : 'When freezing a world, the agents will take some time to stop what they are doing before they become frozen. '
+        }
         imgUrl="/assets/star.svg"
       >
         {frozen ? 'Продолжить' : 'Пауза'}

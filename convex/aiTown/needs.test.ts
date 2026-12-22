@@ -22,11 +22,13 @@ function player(over: any = {}): Player {
 
 describe('hunger model (das-118)', () => {
   it('items declare hungerRestore', () => {
-    expect(getItemType('bread')?.hungerRestore).toBe(3);
-    expect(getItemType('apple')?.hungerRestore).toBe(2);
-    expect(getItemType('fish')?.hungerRestore).toBe(1);
+    expect(getItemType('bread')?.hungerRestore).toBe(6);
+    expect(getItemType('apple')?.hungerRestore).toBe(4);
+    expect(getItemType('fish')?.hungerRestore).toBe(2);
     expect(getItemType('wheat_seeds')?.hungerRestore).toBe(0);
-    expect(getItemType('apple_pie')?.hungerRestore).toBe(4);
+    expect(getItemType('apple_pie')?.hungerRestore).toBe(8);
+    expect(getItemType('fish_pie')?.hungerRestore).toBe(8);
+    expect(getItemType('flour')?.hungerRestore).toBe(2);
     expect(getItemType('stone')?.hungerRestore).toBeUndefined();
     expect(getItemType('water')?.hungerRestore).toBeUndefined();
   });
@@ -47,18 +49,18 @@ describe('hunger model (das-118)', () => {
     expect(player({ hunger: -5 }).hunger).toBe(0);
   });
 
-  it('hunger decreases by 1 every 480000 ms and floors at 0', () => {
+  it('hunger decreases by 1 every 720000 ms and floors at 0', () => {
     const p = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0 });
-    p.tick({} as any, 479_999);
+    p.tick({} as any, 719_999);
     expect(p.hunger).toBe(8);
-    p.tick({} as any, 480_000);
+    p.tick({} as any, 720_000);
     expect(p.hunger).toBe(7);
-    p.tick({} as any, 1_920_000);
+    p.tick({} as any, 2_880_000);
     expect(p.hunger).toBe(4);
     p.tick({} as any, 10_000_000);
     expect(p.hunger).toBe(0);
     const p2 = player({ hunger: 8, hungerAcc: 5_000, lastNeedsAt: 0 });
-    p2.tick({} as any, 480_000);
+    p2.tick({} as any, 720_000);
     expect(p2.hunger).toBe(7);
     expect(p2.hungerAcc).toBe(5_000);
   });
@@ -89,7 +91,7 @@ describe('hunger model (das-118)', () => {
 
     const c = mk([{ itemType: 'flour', count: 1 }, { itemType: 'stone', count: 1 }], 3);
     itemInputs.eat.handler(c.game, 1000, { playerId: 'p:1' });
-    expect(c.p.hunger).toBe(4);
+    expect(c.p.hunger).toBe(5);
     expect(c.p.inventory[0]).toBeNull();
 
     const d = mk([{ itemType: 'stone', count: 1 }], 4);
@@ -109,7 +111,7 @@ describe('hunger model (das-118)', () => {
     const p = player({ inventory: inv, hunger: 4 });
     const r = buildPerception({ map, players: [p], items: [], selfId: 'p:1' });
     expect(r.self.needs?.hunger).toEqual({ value: 4, max: 9, label: 'голоден' });
-    expect(r.self.inventoryInfo.find((i) => i.itemType === 'bread')?.hungerRestore).toBe(3);
+    expect(r.self.inventoryInfo.find((i) => i.itemType === 'bread')?.hungerRestore).toBe(6);
     expect(r.self.inventoryInfo.find((i) => i.itemType === 'stone')?.hungerRestore).toBeUndefined();
     p.hunger = 8;
     expect(buildPerception({ map, players: [p], items: [], selfId: 'p:1' }).self.needs?.hunger.label).toBe('сыт');
@@ -124,7 +126,7 @@ describe('hunger model (das-118)', () => {
     const base = {
       self: {
         id: 'p:1', position: { x: 2, y: 2 }, zoneId: 'garden', inventory: { bread: 1 },
-        inventoryInfo: [{ itemType: 'bread', name: 'Хлеб', description: '', hungerRestore: 3 }],
+        inventoryInfo: [{ itemType: 'bread', name: 'Хлеб', description: '', hungerRestore: 6 }],
         capsules: [], equipment: [], gold: 0, knownRecipes: [],
         needs: { hunger: { value: 4, max: 9, label: 'голоден' } },
       },
@@ -187,9 +189,9 @@ describe('campfire warmth (das-114)', () => {
     expect(inCampfireWarmth({ x: CAMPFIRE.x - CAMPFIRE.warmRadius - 1, y: CAMPFIRE.y })).toBe(false);
   });
 
-  it('hunger drains slower in warmth: step = HUNGER_STEP_MS / warmMult (600 s), outside 480 s', () => {
+  it('hunger drains slower in warmth: step = HUNGER_STEP_MS / warmMult (900 s), outside 720 s', () => {
     const warmStep = HUNGER_STEP_MS / CAMPFIRE.warmMult;
-    expect(warmStep).toBe(600_000);
+    expect(warmStep).toBe(900_000);
     const warm = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0, position: { x: CAMPFIRE.x, y: CAMPFIRE.y } });
     warm.tick({} as any, warmStep - 1);
     expect(warm.hunger).toBe(8);

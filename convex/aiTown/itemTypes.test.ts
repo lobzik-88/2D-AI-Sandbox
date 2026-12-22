@@ -70,7 +70,7 @@ describe('ITEM_TYPES catalog', () => {
     expect(wheat!.hungerRestore).toBe(0);
     expect(wheat!.equipSlot).toBeUndefined();
   });
-  it('flour is defined as food, hungerRestore 1, value 70', () => {
+  it('flour is defined as food, hungerRestore 2, value 70', () => {
     const flour = getItemType('flour');
     expect(flour).toBeDefined();
     expect(flour!.id).toBe('flour');
@@ -78,7 +78,7 @@ describe('ITEM_TYPES catalog', () => {
     expect(flour!.kind).toBe('food');
     expect(flour!.emoji).toBe('🥣');
     expect(flour!.value).toBe(70);
-    expect(flour!.hungerRestore).toBe(1);
+    expect(flour!.hungerRestore).toBe(2);
     expect(flour!.equipSlot).toBeUndefined();
   });
 

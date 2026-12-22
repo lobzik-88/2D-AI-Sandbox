@@ -85,13 +85,27 @@ export const agentGenerateMessage = internalAction({
       default:
         assertNever(args.type);
     }
-    const text = await completionFn(
-      ctx,
-      args.worldId,
-      args.conversationId as GameId<'conversations'>,
-      args.playerId as GameId<'players'>,
-      args.otherPlayerId as GameId<'players'>,
-    );
+    let text: string;
+    try {
+      text = await completionFn(
+        ctx,
+        args.worldId,
+        args.conversationId as GameId<'conversations'>,
+        args.playerId as GameId<'players'>,
+        args.otherPlayerId as GameId<'players'>,
+      );
+      try {
+        await ctx.runMutation(internal.aiTown.llmHealth.recordLlmSuccess, { worldId: args.worldId });
+      } catch { /* здоровье LLM не должно ломать разговор */ }
+    } catch (err) {
+      try {
+        await ctx.runMutation(internal.aiTown.llmHealth.recordLlmFailure, {
+          worldId: args.worldId,
+          error: String(err).slice(0, 300),
+        });
+      } catch { /* здоровье LLM не должно маскировать ошибку */ }
+      throw err;
+    }
 
     await ctx.runMutation(internal.aiTown.agentOperations.agentSendMessage, {
       worldId: args.worldId,
@@ -320,10 +334,25 @@ export const agentDoSomething = internalAction({
           notice: args.notice,
         });
         const t0 = Date.now();
-        const { content } = await chatCompletion({
-          messages: messagesForLlm,
-          max_tokens: 400,
-        });
+        let content: string;
+        try {
+          const res = await chatCompletion({
+            messages: messagesForLlm,
+            max_tokens: 400,
+          });
+          content = res.content as string;
+          try {
+            await ctx.runMutation(internal.aiTown.llmHealth.recordLlmSuccess, { worldId: args.worldId });
+          } catch { /* здоровье LLM не должно ломать решение */ }
+        } catch (err) {
+          try {
+            await ctx.runMutation(internal.aiTown.llmHealth.recordLlmFailure, {
+              worldId: args.worldId,
+              error: String(err).slice(0, 300),
+            });
+          } catch { /* здоровье LLM не должно маскировать ошибку */ }
+          throw err;
+        }
         const latencyMs = Date.now() - t0;
         const { valid, rejected } = parseDecisionReply(content, perception);
         try {

@@ -77,7 +77,7 @@ export const stop = mutation({
       return;
     }
     console.log(`Stopping engine ${engine._id}...`);
-    await ctx.db.patch(worldStatus._id, { status: 'stoppedByDeveloper' });
+    await ctx.db.patch(worldStatus._id, { status: 'stoppedByDeveloper', pauseReason: undefined });
     await stopEngine(ctx, worldStatus.worldId);
   },
 });
