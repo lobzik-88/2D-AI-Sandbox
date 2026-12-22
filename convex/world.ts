@@ -7,7 +7,7 @@ import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted } from './aiTown/board';
 import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
-import { applyVote, type VotingState } from './aiTown/voting';
+import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voting';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
@@ -463,6 +463,49 @@ export const humanVote = mutation({
       optionId: args.optionId,
     });
     return { ok: true, optionLabel: check.optionLabel };
+  },
+});
+
+/** Человек в ратуше сам запускает городское голосование (вопрос, 2–8 вариантов, таймер). */
+export const humanStartVote = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    question: v.string(),
+    options: v.array(v.string()),
+    durationMs: v.optional(v.number()),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const sites = ((world as any).constructions ?? [createTownHallSite()]) as ConstructionSite[];
+    const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
+    if (!site || !isOnConstructionInteraction((human as any).position, site)) {
+      throw new ConvexError('Подойди к ратуше');
+    }
+    if (site.status !== 'completed') throw new ConvexError('Ратуша ещё не построена');
+    const proposal = validateVoteProposal(args.question, args.options, args.durationMs);
+    if (!proposal.ok) throw new ConvexError(proposal.error);
+    const voting: VotingState = (world as any).voting ?? { enabled: false };
+    if (voting.ballot?.status === 'open') {
+      throw new ConvexError('Сейчас уже идёт голосование — дождись его завершения');
+    }
+    await insertInput(ctx, args.worldId, 'startVote', {
+      playerId: human.id,
+      question: proposal.question,
+      options: proposal.options,
+      durationMs: proposal.durationMs,
+    });
+    return {
+      ok: true,
+      question: proposal.question,
+      options: proposal.options,
+      durationMs: proposal.durationMs,
+    };
   },
 });
 

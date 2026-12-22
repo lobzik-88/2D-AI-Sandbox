@@ -50,8 +50,15 @@ export default function ConstructionPanel({
 }) {
   const deposit = useMutation(api.world.humanBuildDeposit);
   const castVote = useMutation(api.world.humanVote);
+  const startVote = useMutation(api.world.humanStartVote);
   const approachConstruction = useMutation(api.world.humanApproachConstruction);
   const [approachBusy, setApproachBusy] = useState(false);
+  const [showVoteForm, setShowVoteForm] = useState(false);
+  const [voteQuestion, setVoteQuestion] = useState('');
+  const [voteOptionsText, setVoteOptionsText] = useState('');
+  const [voteHours, setVoteHours] = useState('24');
+  const [startVoteError, setStartVoteError] = useState<string | null>(null);
+  const [startVoteBusy, setStartVoteBusy] = useState(false);
   const [sticks, setSticks] = useState('');
   const [stones, setStones] = useState('');
   const [gold, setGold] = useState('');
@@ -68,6 +75,8 @@ export default function ConstructionPanel({
     setError(null);
     setVoteMessage(null);
     setVoteError(null);
+    setShowVoteForm(false);
+    setStartVoteError(null);
   }, [open, siteId]);
 
   useEffect(() => {
@@ -242,6 +251,37 @@ export default function ConstructionPanel({
     }
   };
 
+  const submitNewVote = async () => {
+    setStartVoteError(null);
+    const options = voteOptionsText
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const hours = Number(voteHours);
+    if (!Number.isFinite(hours) || hours < 0.02 || hours > 168) {
+      setStartVoteError('Таймер — от 1 минуты до 168 часов');
+      return;
+    }
+    setStartVoteBusy(true);
+    try {
+      await startVote({
+        worldId,
+        token: getPlayerToken(),
+        question: voteQuestion,
+        options,
+        durationMs: Math.round(hours * 60 * 60 * 1000),
+      });
+      setShowVoteForm(false);
+      setVoteQuestion('');
+      setVoteOptionsText('');
+      setVoteHours('24');
+    } catch (e: any) {
+      setStartVoteError(e?.data ?? e?.message ?? 'Не удалось запустить голосование');
+    } finally {
+      setStartVoteBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
@@ -385,6 +425,88 @@ export default function ConstructionPanel({
                 </div>
               );
             })()}
+
+            {/* Запуск нового голосования человеком из ратуши */}
+            {isTownHall && completed && voting?.ballot?.status !== 'open' && (
+              <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="font-display text-base">🗳 Городское голосование</div>
+                  {!showVoteForm && (
+                    <button
+                      type="button"
+                      className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white text-sm py-1 px-2`}
+                      onClick={() => {
+                        setShowVoteForm(true);
+                        setStartVoteError(null);
+                      }}
+                    >
+                      Инициировать голосование
+                    </button>
+                  )}
+                </div>
+                {!showVoteForm ? (
+                  <div className="text-xs text-brown-300">
+                    Запусти голосование жителей: вопрос, 2–8 вариантов и таймер. Горожане увидят
+                    бюллетень в снимке и начнут голосовать; закроется само, когда проголосуют все
+                    или истечёт время.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <input
+                      type="text"
+                      maxLength={200}
+                      className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none"
+                      placeholder="Вопрос (например: Что построить из казны?)"
+                      value={voteQuestion}
+                      onChange={(e) => setVoteQuestion(e.target.value)}
+                    />
+                    <textarea
+                      rows={4}
+                      className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none resize-none"
+                      placeholder={'Варианты — по одному в строке, 2–8:\nСталелитейка\nПубличный дом\nБиблиотека\nЦерковь'}
+                      value={voteOptionsText}
+                      onChange={(e) => setVoteOptionsText(e.target.value)}
+                    />
+                    <label className="text-xs text-brown-300 flex items-center gap-2">
+                      Таймер, часов:
+                      <input
+                        type="number"
+                        min={0.02}
+                        max={168}
+                        step={1}
+                        className="w-20 bg-brown-900 border border-brown-700 text-brown-100 p-1 text-sm rounded outline-none"
+                        value={voteHours}
+                        onChange={(e) => setVoteHours(e.target.value)}
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white text-sm py-1 px-2 ${startVoteBusy ? 'opacity-60' : ''}`}
+                        disabled={startVoteBusy}
+                        onClick={submitNewVote}
+                      >
+                        {startVoteBusy ? 'Запускаю…' : 'Запустить голосование'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`${BTN_CLASS} text-sm py-1 px-2`}
+                        disabled={startVoteBusy}
+                        onClick={() => {
+                          setShowVoteForm(false);
+                          setStartVoteError(null);
+                        }}
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                    {startVoteError && (
+                      <div className="text-xs text-red-400">{startVoteError}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Progress */}
             <div className="mb-3">

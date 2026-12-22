@@ -52,6 +52,52 @@ export const votingStateValidator = v.object({
 
 /** Таймер голосования по умолчанию — сутки; можно переопределить durationMs при старте. */
 export const VOTING_DEFAULT_DURATION_MS = 24 * 60 * 60 * 1000;
+export const VOTE_MIN_OPTIONS = 2;
+export const VOTE_MAX_OPTIONS = 8;
+export const VOTE_QUESTION_MAX = 200;
+export const VOTE_OPTION_MAX = 80;
+export const VOTE_MIN_DURATION_MS = 60_000;
+export const VOTE_MAX_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type VoteProposal =
+  | { ok: true; question: string; options: string[]; durationMs: number }
+  | { ok: false; error: string };
+
+/** Проверка вопроса/вариантов/таймера для голосования, запускаемого человеком из ратуши. */
+export function validateVoteProposal(
+  questionRaw: string,
+  optionsRaw: readonly string[],
+  durationMsRaw?: number,
+): VoteProposal {
+  const question = questionRaw.trim();
+  if (!question) return { ok: false, error: 'Напиши вопрос голосования' };
+  if (question.length > VOTE_QUESTION_MAX) {
+    return { ok: false, error: `Вопрос слишком длинный — не больше ${VOTE_QUESTION_MAX} символов` };
+  }
+  const options = optionsRaw.map((s) => s.trim()).filter((s) => s.length > 0);
+  if (options.length < VOTE_MIN_OPTIONS) {
+    return { ok: false, error: `Нужно хотя бы ${VOTE_MIN_OPTIONS} варианта` };
+  }
+  if (options.length > VOTE_MAX_OPTIONS) {
+    return { ok: false, error: `Слишком много вариантов — не больше ${VOTE_MAX_OPTIONS}` };
+  }
+  for (const o of options) {
+    if (o.length > VOTE_OPTION_MAX) {
+      return { ok: false, error: `Вариант слишком длинный — не больше ${VOTE_OPTION_MAX} символов` };
+    }
+  }
+  const seen = new Set<string>();
+  for (const o of options) {
+    const key = o.toLowerCase();
+    if (seen.has(key)) return { ok: false, error: `Варианты повторяются: «${o}»` };
+    seen.add(key);
+  }
+  const durationMs = durationMsRaw ?? VOTING_DEFAULT_DURATION_MS;
+  if (!Number.isFinite(durationMs) || durationMs < VOTE_MIN_DURATION_MS || durationMs > VOTE_MAX_DURATION_MS) {
+    return { ok: false, error: 'Таймер — от 1 минуты до 7 суток' };
+  }
+  return { ok: true, question, options, durationMs };
+}
 
 export type VoteOption = Infer<typeof voteOptionValidator>;
 export type BallotVote = Infer<typeof ballotVoteValidator>;
@@ -303,6 +349,44 @@ export const votingInputs = {
       game.world.voting = res.voting;
       player.activity = {
         description: `Голос: ${res.optionLabel}`,
+        emoji: '🗳',
+        until: now + 8_000,
+      };
+      return null;
+    },
+  }),
+  /** Input `startVote`: человек в ратуше объявляет новое голосование (kind='project'). */
+  startVote: inputHandler({
+    args: {
+      playerId,
+      question: v.string(),
+      options: v.array(v.string()),
+      durationMs: v.optional(v.number()),
+    },
+    handler: (
+      game: Game,
+      now: number,
+      args: { playerId: string; question: string; options: string[]; durationMs?: number },
+    ) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      const proposal = validateVoteProposal(args.question, args.options, args.durationMs);
+      if (!proposal.ok) throw new Error(proposal.error);
+      if (game.world.voting.ballot?.status === 'open') {
+        throw new Error('Сейчас уже идёт голосование — дождись его завершения');
+      }
+      const ballot = createBallot({
+        id: `ballot_${now}`,
+        kind: 'project',
+        question: proposal.question,
+        options: proposal.options,
+        now,
+        durationMs: proposal.durationMs,
+      });
+      game.world.voting = { enabled: true, ballot };
+      player.activity = {
+        description: `Голосование: ${proposal.question}`,
         emoji: '🗳',
         until: now + 8_000,
       };

@@ -5,6 +5,7 @@ import {
   createBallot,
   emptyVoting,
   tallyBallot,
+  validateVoteProposal,
   votingInputs,
   winnerOptionId,
   VOTING_DEFAULT_DURATION_MS,
@@ -237,6 +238,51 @@ describe('voting', () => {
     votingInputs.vote.handler(game, 5000, { playerId: 'p:1', ballotId: 'b1', optionId: 'o3' });
     expect(tallyBallot(game.world.voting.ballot)).toEqual({ o1: 0, o2: 0, o3: 1 });
     expect(player.activity).toMatchObject({ emoji: '🗳', description: 'Голос: Третий', until: 13000 });
+  });
+
+  test('запуск голосования человеком: валидация вопроса/вариантов/таймера и input startVote', () => {
+    expect(validateVoteProposal('  ', ['А', 'Б']).ok).toBe(false);
+    expect(validateVoteProposal('Вопрос?', ['А']).ok).toBe(false);
+    expect(validateVoteProposal('Вопрос?', ['А', 'а']).ok).toBe(false);
+    expect(validateVoteProposal('Вопрос?', ['1', '2', '3', '4', '5', '6', '7', '8', '9']).ok).toBe(false);
+    expect(validateVoteProposal('Вопрос?', ['А', 'Б'], 1000).ok).toBe(false);
+    const ok = validateVoteProposal('  Что построить?  ', [' А ', '', ' Б ', 'В'], 2 * 60 * 60 * 1000);
+    expect(ok).toEqual({
+      ok: true,
+      question: 'Что построить?',
+      options: ['А', 'Б', 'В'],
+      durationMs: 2 * 60 * 60 * 1000,
+    });
+
+    const player: any = { id: 'p:2082', inventory: [], activity: undefined };
+    const game: any = {
+      world: { players: new Map([['p:2082', player]]), voting: { enabled: true, ballot: closeBallot(openVoting(), 2000, 2).ok ? (closeBallot(openVoting(), 2000, 2) as any).voting.ballot : undefined } },
+    };
+    votingInputs.startVote.handler(game, 9000, {
+      playerId: 'p:2082',
+      question: 'Что построить из казны?',
+      options: ['Сталелитейка', 'Библиотека'],
+      durationMs: 6 * 60 * 60 * 1000,
+    });
+    const b = game.world.voting.ballot;
+    expect(game.world.voting.enabled).toBe(true);
+    expect(b).toMatchObject({
+      id: 'ballot_9000',
+      kind: 'project',
+      question: 'Что построить из казны?',
+      status: 'open',
+      endsAt: 9000 + 6 * 60 * 60 * 1000,
+    });
+    expect(b.options.map((o: any) => o.label)).toEqual(['Сталелитейка', 'Библиотека']);
+    expect(player.activity).toMatchObject({ emoji: '🗳', description: 'Голосование: Что построить из казны?' });
+    // Пока голосование открыто, второе запустить нельзя.
+    expect(() =>
+      votingInputs.startVote.handler(game, 10000, {
+        playerId: 'p:2082',
+        question: 'Ещё вопрос?',
+        options: ['Да', 'Нет'],
+      }),
+    ).toThrow('уже идёт голосование');
   });
 
   test('World по умолчанию выключает голосование и сериализует cityName', () => {
