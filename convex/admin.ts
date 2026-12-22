@@ -499,6 +499,7 @@ export const startVote = mutation({
     options: v.array(v.string()),
     enabled: v.optional(v.boolean()),
     ballotId: v.optional(v.string()),
+    durationMs: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const world = await pausedWorld(ctx);
@@ -525,6 +526,7 @@ export const startVote = mutation({
       question,
       options: labels,
       now,
+      durationMs: args.durationMs,
     });
     const nextVoting: VotingState = { enabled: args.enabled ?? true, ballot };
     await ctx.db.patch(world._id, { voting: nextVoting } as any);
@@ -541,6 +543,7 @@ export const startCityNameVote = mutation({
   args: {
     question: v.optional(v.string()),
     enabled: v.optional(v.boolean()),
+    durationMs: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const world = await pausedWorld(ctx);
@@ -557,6 +560,7 @@ export const startCityNameVote = mutation({
       question,
       options: [...CITY_NAME_OPTIONS],
       now,
+      durationMs: args.durationMs,
     });
     const nextVoting: VotingState = { enabled: args.enabled ?? true, ballot };
     await ctx.db.patch(world._id, { voting: nextVoting } as any);
@@ -629,6 +633,7 @@ export const closeVote = mutation({
       cityName = res.winner.label;
       patch.cityName = cityName;
     }
+    // (авто-закрытие по явке/таймеру делает Game.tick; ручное закрытие — тоже валидно)
     await ctx.db.patch(world._id, patch as any);
     return {
       ok: true,

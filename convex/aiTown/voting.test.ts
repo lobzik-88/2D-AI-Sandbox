@@ -1,11 +1,13 @@
 import {
   applyVote,
+  autoAdvanceVoting,
   closeBallot,
   createBallot,
   emptyVoting,
   tallyBallot,
   votingInputs,
   winnerOptionId,
+  VOTING_DEFAULT_DURATION_MS,
   type VotingState,
 } from './voting';
 import { validateAgentActions, parseAgentActions } from './agentActions';
@@ -158,6 +160,52 @@ describe('voting', () => {
       expect(res.runoff).toBeFalsy();
       expect(res.winner?.label).toBe('Первый');
     }
+  });
+
+  test('таймер голосования: создаётся endsAt, авто-закрытие по всем проголосовавшим и по таймеру', () => {
+    let state = openVoting();
+    expect(state.ballot!.endsAt).toBe(1000 + VOTING_DEFAULT_DURATION_MS);
+    // Не все проголосовали и таймер не истёк → не меняется.
+    const one = applyVote(state, 'p:1', 'b1', 'o2', 1000);
+    expect(one.ok).toBe(true);
+    if (!one.ok) return;
+    state = one.voting;
+    expect(autoAdvanceVoting(state, 2000, 2).changed).toBe(false);
+
+    // Все проголосовали (2 из 2) → авто-закрытие и победитель.
+    const two = applyVote(state, 'p:2', 'b1', 'o2', 1500);
+    expect(two.ok).toBe(true);
+    if (!two.ok) return;
+    state = two.voting;
+    const all = autoAdvanceVoting(state, 2000, 2);
+    expect(all.changed).toBe(true);
+    expect(all.reason).toBe('all_voted');
+    expect(all.winner?.label).toBe('Второй');
+    expect(all.voting.ballot?.status).toBe('closed');
+
+    // Таймер истёк без всех голосов → закрывает (один голосовавший кандидат побеждает).
+    let partial = openVoting();
+    const p1 = applyVote(partial, 'p:1', 'b1', 'o3', 1000);
+    if (p1.ok) partial = p1.voting;
+    const expired = autoAdvanceVoting(partial, 1000 + VOTING_DEFAULT_DURATION_MS + 1, 2);
+    expect(expired.changed).toBe(true);
+    expect(expired.reason).toBe('timer');
+    expect(expired.winner?.label).toBe('Третий');
+    expect(expired.voting.ballot?.status).toBe('closed');
+
+    // Таймер истёк при ничьей → автоматический второй тур с новым таймером.
+    let tie = openVoting();
+    const t1 = applyVote(tie, 'p:1', 'b1', 'o1', 1000);
+    if (t1.ok) tie = t1.voting;
+    const t2 = applyVote(tie, 'p:2', 'b1', 'o2', 1000);
+    if (t2.ok) tie = t2.voting;
+    const runoff = autoAdvanceVoting(tie, 1000 + VOTING_DEFAULT_DURATION_MS + 1, 3);
+    expect(runoff.changed).toBe(true);
+    expect(runoff.reason).toBe('timer');
+    expect(runoff.runoff).toBe(true);
+    expect(runoff.voting.ballot?.round).toBe(2);
+    expect(runoff.voting.ballot?.status).toBe('open');
+    expect(runoff.voting.ballot?.endsAt).toBeGreaterThan(1000 + VOTING_DEFAULT_DURATION_MS + 1);
   });
 
   test('финальный список названий — 8 уникальных вариантов владельца', () => {

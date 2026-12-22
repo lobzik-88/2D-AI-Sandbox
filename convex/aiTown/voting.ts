@@ -36,6 +36,8 @@ export const ballotValidator = v.object({
   status: v.union(v.literal('open'), v.literal('closed')),
   /** Тур: 1 — первый, 2 — второй (автоматический при отсутствии явного лидера). */
   round: v.optional(v.number()),
+  /** Дедлайн голосования (мс epoch). Нет у старых бюллетеней — тогда работает только отсечка по явке. */
+  endsAt: v.optional(v.number()),
   createdAt: v.number(),
   closedAt: v.optional(v.number()),
   winnerOptionId: v.optional(v.string()),
@@ -47,6 +49,9 @@ export const votingStateValidator = v.object({
   /** Закрытый бюллетень первого тура, если идёт второй. */
   previous: v.optional(ballotValidator),
 });
+
+/** Таймер голосования по умолчанию — сутки; можно переопределить durationMs при старте. */
+export const VOTING_DEFAULT_DURATION_MS = 24 * 60 * 60 * 1000;
 
 export type VoteOption = Infer<typeof voteOptionValidator>;
 export type BallotVote = Infer<typeof ballotVoteValidator>;
@@ -65,7 +70,9 @@ export function createBallot(args: {
   options: string[];
   now: number;
   round?: number;
+  durationMs?: number;
 }): Ballot {
+  const duration = args.durationMs ?? VOTING_DEFAULT_DURATION_MS;
   return {
     id: args.id,
     kind: args.kind,
@@ -74,6 +81,7 @@ export function createBallot(args: {
     votes: [],
     status: 'open',
     round: args.round ?? 1,
+    endsAt: args.now + Math.max(1, duration),
     createdAt: args.now,
   };
 }
@@ -233,6 +241,45 @@ export function closeBallot(
     ok: true,
     runoff: true,
     voting: { ...state, previous: closedRound, ballot: runoff },
+  };
+}
+
+export type AutoVoteAdvance = {
+  changed: boolean;
+  voting: VotingState;
+  reason?: 'all_voted' | 'timer';
+  winner?: { id: string; label: string; votes: number };
+  runoff?: boolean;
+};
+
+/**
+ * Автоматическое закрытие голосования на тике мира:
+ *  - проголосовали все избиратели (`eligibleVoters`) — закрываем/запускаем 2-й тур;
+ *  - истёк таймер `endsAt` — закрываем/запускаем 2-й тур.
+ * Если голосование ещё открыто и условия не выполнены — возвращает changed:false.
+ * Старые бюллетени без endsAt закрываются только по явке.
+ */
+export function autoAdvanceVoting(
+  state: VotingState,
+  now: number,
+  eligibleVoters: number,
+): AutoVoteAdvance {
+  const ballot = state.ballot;
+  if (!state.enabled || !ballot || ballot.status !== 'open') {
+    return { changed: false, voting: state };
+  }
+  const allVoted = eligibleVoters > 0 && ballot.votes.length >= eligibleVoters;
+  const timerExpired = typeof ballot.endsAt === 'number' && now >= ballot.endsAt;
+  if (!allVoted && !timerExpired) return { changed: false, voting: state };
+  const reason: 'all_voted' | 'timer' = allVoted ? 'all_voted' : 'timer';
+  const res = closeBallot(state, now, eligibleVoters);
+  if (!res.ok) return { changed: false, voting: state };
+  return {
+    changed: true,
+    voting: res.voting,
+    reason,
+    ...(res.winner ? { winner: res.winner } : {}),
+    ...(res.runoff ? { runoff: true } : {}),
   };
 }
 

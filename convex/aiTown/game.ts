@@ -16,6 +16,7 @@ import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades, pruneInvites, TRADE_DISTANCE, TRADE_EXPIRE_MS, emptyOffer } from './trading';
 import { advanceConstructions } from './construction';
+import { autoAdvanceVoting } from './voting';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
@@ -206,6 +207,21 @@ export class Game extends AbstractGame {
 
   tick(now: number) {
     advanceConstructions(this.world.constructions, now);
+    // Голосование: авто-закрытие по явке всех жителей или по таймеру.
+    const voteAdvance = autoAdvanceVoting(this.world.voting, now, this.world.players.size);
+    if (voteAdvance.changed) {
+      this.world.voting = voteAdvance.voting;
+      if (voteAdvance.winner && voteAdvance.voting.ballot?.kind === 'city_name') {
+        this.world.cityName = voteAdvance.winner.label;
+      }
+      this.logEvent(now, 'system', 'vote_update', {
+        reason: voteAdvance.reason,
+        round: voteAdvance.voting.ballot?.round ?? 1,
+        runoff: voteAdvance.runoff ?? false,
+        winner: voteAdvance.winner ?? null,
+        cityName: this.world.cityName ?? null,
+      });
+    }
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);
     const aliveTrades = pruneTrades(this.world.trades, positions);

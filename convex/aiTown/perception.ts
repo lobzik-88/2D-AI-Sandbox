@@ -129,6 +129,8 @@ export interface PerceptionVoting {
     myVoteOptionId?: string;
     status: 'open' | 'closed';
     winnerOptionId?: string;
+    endsAt?: number;
+    secondsLeft?: number;
   };
 }
 
@@ -724,6 +726,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         ...(myVote ? { myVoteOptionId: myVote.optionId } : {}),
         status: b.status,
         ...(b.winnerOptionId ? { winnerOptionId: b.winnerOptionId } : {}),
+        ...(typeof b.endsAt === 'number'
+          ? { endsAt: b.endsAt, secondsLeft: Math.max(0, Math.ceil((b.endsAt - tNow) / 1000)) }
+          : {}),
       };
     }
   }

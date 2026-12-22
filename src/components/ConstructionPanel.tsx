@@ -22,6 +22,16 @@ const BTN_CLASS =
   'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
   + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
 
+function formatVoteRemaining(sec: number): string {
+  if (sec >= 3600) {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return `${h} ч ${m} мин`;
+  }
+  if (sec >= 60) return `${Math.floor(sec / 60)} мин ${sec % 60} с`;
+  return `${sec} с`;
+}
+
 export default function ConstructionPanel({
   worldId,
   game,
@@ -233,6 +243,10 @@ export default function ConstructionPanel({
               const previous = voting.previous;
               const previousCounts = previous ? tallyBallot(previous as any) : undefined;
               const round = ballot.round ?? 1;
+              const secLeft =
+                typeof ballot.endsAt === 'number'
+                  ? Math.max(0, Math.ceil((ballot.endsAt - Date.now()) / 1000))
+                  : undefined;
               const myOption = human
                 ? ballot.votes.find((v) => v.playerId === human.id)?.optionId
                 : undefined;
@@ -247,6 +261,9 @@ export default function ConstructionPanel({
                       {ballot.status === 'open'
                         ? `голосование идёт${round >= 2 ? ' · 2-й тур' : ''}`
                         : 'закрыто'}
+                      {ballot.status === 'open' && secLeft !== undefined
+                        ? ` · ⏱ ${secLeft > 0 ? formatVoteRemaining(secLeft) : 'время вышло'}`
+                        : ''}
                     </div>
                   </div>
                   {round >= 2 && previous && previousCounts && (
@@ -289,6 +306,7 @@ export default function ConstructionPanel({
                     <div className="mt-2 text-xs text-brown-300">
                       Один голос на жителя; до закрытия можно передумать — выбери другой вариант.
                       {round >= 2 ? ' Идёт второй тур: в бюллетене только финалисты.' : ''}
+                      {' '}Закроется само, когда проголосуют все жители или истечёт таймер.
                     </div>
                   )}
                 </div>
