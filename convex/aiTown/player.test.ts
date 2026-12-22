@@ -606,6 +606,43 @@ describe('Player tick — craft completion activity feedback', () => {
     expect(p.activity!.description).toContain('Готово за');
     expect(p.activity!.description).toContain('как обычно');
   });
+
+  it('flour craft completion merges into an existing flour stack and frees the capsule cell', () => {
+    const now = 10000;
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingCraft: { recipeId: 'flour', cellIndex: 0, startedAt: 0 },
+      equipment: { rightHand: 'hammer_1' },
+      inventory: [
+        { itemType: CAPSULE_ITEM_TYPE, count: 1, capsule: { recipeId: 'flour', progressMs: 0, durationMs: 10000, materials: [] } },
+        { itemType: 'flour', count: 3 },
+        ...new Array(INVENTORY_SIZE - 2).fill(null),
+      ],
+    });
+    p.tick(game, now);
+    expect(p.pendingCraft).toBeUndefined();
+    expect(p.inventory[0]).toBeNull();
+    expect(p.inventory[1]).toEqual({ itemType: 'flour', count: 4 });
+    expect(p.inventory.filter((c) => c?.itemType === 'flour')).toHaveLength(1);
+  });
+});
+
+describe('Player constructor — inventory stacking repair', () => {
+  it('merges old duplicate flour bowls on load', () => {
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      inventory: [
+        { itemType: 'flour', count: 1 },
+        null,
+        { itemType: 'flour', count: 2 },
+        ...new Array(INVENTORY_SIZE - 3).fill(null),
+      ],
+    });
+    expect(p.inventory.filter((c) => c?.itemType === 'flour')).toHaveLength(1);
+    expect(p.inventory[0]).toEqual({ itemType: 'flour', count: 3 });
+    expect(p.inventory[2]).toBeNull();
+  });
 });
 
 describe('Player completeWork — gather activity feedback', () => {

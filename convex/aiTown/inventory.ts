@@ -117,6 +117,49 @@ export function addItemsToInventory(
   return { inventory: result, added: count - remaining };
 }
 
+/**
+ * Схлопнуть одинаковые стакающиеся предметы в один стак (до stackLimit), сохраняя
+ * порядок первых ячеек и не трогая капсулы. Нужно, чтобы старые/крафтовые дубли
+ * муки и других стакающихся предметов не лежали «мисками» по одной штуке.
+ */
+export function mergeInventoryStacks(inv: Inventory): Inventory {
+  const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
+  const byType = new Map<string, number[]>();
+  for (let i = 0; i < result.length; i++) {
+    const cell = result[i];
+    if (cell == null || cell.capsule != null) continue;
+    const limit = stackLimitFor(getItemType(cell.itemType));
+    if (limit <= 1) continue;
+    const indices = byType.get(cell.itemType) ?? [];
+    indices.push(i);
+    byType.set(cell.itemType, indices);
+  }
+  for (const [itemType, indices] of byType) {
+    if (indices.length < 2) continue;
+    const limit = stackLimitFor(getItemType(itemType));
+    let total = 0;
+    for (const i of indices) total += result[i]?.count ?? 0;
+    for (const i of indices) {
+      if (total <= 0) {
+        result[i] = null;
+        continue;
+      }
+      const put = Math.min(limit, total);
+      result[i] = { itemType, count: put };
+      total -= put;
+    }
+    // Теоретически недостижимо (ёмкости существующих ячеек хватает), но не теряем предметы.
+    for (let i = 0; i < result.length && total > 0; i++) {
+      if (result[i] == null) {
+        const put = Math.min(limit, total);
+        result[i] = { itemType, count: put };
+        total -= put;
+      }
+    }
+  }
+  return result;
+}
+
 export function removeItemsFromInventory(
   inv: Inventory,
   itemType: string,

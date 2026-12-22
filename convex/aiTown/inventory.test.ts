@@ -4,6 +4,7 @@ import {
   totalItemCount,
   canFitItems,
   addItemsToInventory,
+  mergeInventoryStacks,
   removeItemsFromInventory,
   removeFromCell,
   equipFromCell,
@@ -163,6 +164,34 @@ describe('canFitItems', () => {
     const inv = emptyInventory();
     inv[0] = { itemType: 'bread', count: 1 };
     expect(canFitItems(inv, 'bread', 5)).toBe(true);
+  });
+});
+
+describe('mergeInventoryStacks', () => {
+  it('схлопывает две миски муки в один стак и освобождает лишнюю ячейку', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'flour', count: 1 };
+    inv[3] = { itemType: 'flour', count: 1 };
+    const merged = mergeInventoryStacks(inv);
+    expect(merged[0]).toEqual({ itemType: 'flour', count: 2 });
+    expect(merged[3]).toBeNull();
+    expect(merged.filter((c) => c?.itemType === 'flour')).toHaveLength(1);
+  });
+
+  it('уважает stackLimit 10 и сохраняет капсулы и нестакающиеся предметы', () => {
+    const inv = emptyInventory();
+    inv[0] = { itemType: 'flour', count: 6 };
+    inv[1] = { itemType: 'flour', count: 7 };
+    inv[2] = { itemType: CAPSULE_ITEM_TYPE, count: 1, capsule: { recipeId: 'flour', progressMs: 1, durationMs: 2, materials: [] } };
+    inv[4] = { itemType: 'sharpened_stick', count: 1 };
+    inv[5] = { itemType: 'sharpened_stick', count: 1 };
+    const merged = mergeInventoryStacks(inv);
+    expect(merged[0]).toEqual({ itemType: 'flour', count: 10 });
+    expect(merged[1]).toEqual({ itemType: 'flour', count: 3 });
+    expect((merged[2] as any).capsule).toBeDefined(); // капсула не тронута
+    // sharpened_stick имеет stackLimit 1 — не сливаем
+    expect(merged[4]).toEqual({ itemType: 'sharpened_stick', count: 1 });
+    expect(merged[5]).toEqual({ itemType: 'sharpened_stick', count: 1 });
   });
 });
 

@@ -23,8 +23,8 @@ import { dropFirst } from './playerQueue';
 import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
-import { addItemsToInventory, Inventory, Equipment, normalizeInventory, CAPSULE_ITEM_TYPE } from './inventory';
-import { getItemType, StatName } from './itemTypes';
+import { addItemsToInventory, mergeInventoryStacks, Inventory, Equipment, normalizeInventory, CAPSULE_ITEM_TYPE } from './inventory';
+import { getItemType, stackLimitFor, StatName } from './itemTypes';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
 import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, BASE_TIME_SEC, type PendingCraft } from './crafting';
@@ -161,7 +161,7 @@ export class Player {
     this.position = position;
     this.facing = facing;
     this.speed = speed;
-    this.inventory = normalizeInventory(inventory);
+    this.inventory = mergeInventoryStacks(normalizeInventory(inventory));
     this.equipment = {
       hat: equipment?.hat,
       outfit: equipment?.outfit,
@@ -216,8 +216,22 @@ export class Player {
         } else if (cap.progressMs + (now - startedAt) * craftMult >= cap.durationMs &&
                    !(recipe.needsHammer && hammerGradeInHand(this.equipment) === undefined)) {
           const inv = [...this.inventory];
-          inv[cellIndex] = { itemType: recipe.output, count: 1 };
-          this.inventory = inv;
+          // Стакающиеся результаты (мука и т.п.) докладываем в существующий стак и освобождаем
+          // ячейку капсулы; орудия/уникальные оставляем в ячейке капсулы, как раньше.
+          const limit = stackLimitFor(getItemType(recipe.output));
+          if (limit <= 1) {
+            inv[cellIndex] = { itemType: recipe.output, count: 1 };
+            this.inventory = inv;
+          } else {
+            inv[cellIndex] = null;
+            const added = addItemsToInventory(inv, recipe.output, 1);
+            if (added.added === 1) {
+              this.inventory = added.inventory;
+            } else {
+              inv[cellIndex] = { itemType: recipe.output, count: 1 };
+              this.inventory = inv;
+            }
+          }
           this.pendingCraft = undefined;
           const actualMs = cap.progressMs + (now - startedAt) * craftMult;
           this.activity = { description: durationFeedback(actualMs, BASE_TIME_SEC * 1000) + ' — ' + (getItemType(recipe.output)?.name ?? recipe.output), emoji: '✅', until: now + 5000 };
