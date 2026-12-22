@@ -72,6 +72,7 @@ Actions:
 {"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно
 
 Rules:
+- A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.
 - Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter); branch trees are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - pick_up is only for visible.items; nodes (trees/rocks in visible.nodes, ids node:*) are collected ONLY with gather_node {nodeId}.
