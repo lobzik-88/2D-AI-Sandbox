@@ -251,7 +251,7 @@ describe('validateAgentAction', () => {
       self: { ...makePerception().self, inventory: { bread: 1, stone: 1, stick: 1 } },
     });
     expect(validateAgentAction({ type: 'equip', itemType: 'bread' }, p)).toBe('item is not equippable');
-    expect(validateAgentAction({ type: 'equip', itemType: 'stone' }, p)).toBeUndefined();
+    expect(validateAgentAction({ type: 'equip', itemType: 'stone' }, p)).toBe('item is not equippable');
     expect(validateAgentAction({ type: 'equip', itemType: 'stick' }, p)).toBeUndefined();
   });
 
