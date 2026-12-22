@@ -8,6 +8,7 @@ import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { GATHER_NODES } from './aiTown/forage';
 import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
 import { HUNGER_MAX } from './constants';
+import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTown/voting';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -467,5 +468,108 @@ export const setAllHunger = mutation({
     }));
     await ctx.db.patch(world._id, { players });
     return players.map((p) => ({ id: p.id, name: p.name ?? null, human: p.human ?? null, hunger }));
+  },
+});
+
+/** Вспомогательная проверка: мир на паузе, иначе движок перезапишет правку мира. */
+async function pausedWorld(ctx: any) {
+  const ws = await ctx.db.query('worldStatus').first();
+  if (!ws) throw new Error('No world');
+  const engine = await ctx.db.get(ws.engineId);
+  if (engine?.running || ws.status === 'running') {
+    throw new Error('Сначала поставь мир на паузу — иначе движок перезапишет голосование');
+  }
+  const world = await ctx.db.get(ws.worldId);
+  if (!world) throw new Error('World not found');
+  return world as any;
+}
+
+/**
+ * Запустить городское голосование (только на паузе; пока в живом мире не вызывалось).
+ * `kind: 'city_name'` — выбор названия города из списка вариантов владельца;
+ * `kind: 'project'` — выбор объекта для траты казны (механика голоса та же).
+ * Варианты приходят строками; id вариантов — o1..oN в порядке списка.
+ */
+export const startVote = mutation({
+  args: {
+    kind: v.union(v.literal('city_name'), v.literal('project')),
+    question: v.string(),
+    options: v.array(v.string()),
+    enabled: v.optional(v.boolean()),
+    ballotId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    if (voting.ballot?.status === 'open') {
+      throw new Error('Уже есть открытое голосование — сначала закрой его (admin:closeVote)');
+    }
+    const question = args.question.trim();
+    if (!question) throw new Error('Пустой вопрос голосования');
+    const labels: string[] = [];
+    for (const raw of args.options) {
+      const label = raw.trim();
+      if (!label) throw new Error('Пустой вариант ответа');
+      if (label.length > 80) throw new Error('Вариант длиннее 80 символов');
+      if (labels.includes(label)) throw new Error(`Вариант повторяется: ${label}`);
+      labels.push(label);
+    }
+    if (labels.length < 2) throw new Error('Нужно хотя бы 2 варианта');
+    if (labels.length > 8) throw new Error('Не больше 8 вариантов');
+    const now = Date.now();
+    const ballot = createBallot({
+      id: args.ballotId ?? `ballot_${now}`,
+      kind: args.kind,
+      question,
+      options: labels,
+      now,
+    });
+    const nextVoting: VotingState = { enabled: args.enabled ?? true, ballot };
+    await ctx.db.patch(world._id, { voting: nextVoting } as any);
+    return {
+      ok: true,
+      enabled: nextVoting.enabled,
+      ballotId: ballot.id,
+      options: ballot.options,
+    };
+  },
+});
+
+/** Включить/выключить показ и приём голосов (бюллетень сохраняется). Только на паузе. */
+export const setVotingEnabled = mutation({
+  args: { enabled: v.boolean() },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    const nextVoting: VotingState = { ...voting, enabled: args.enabled };
+    await ctx.db.patch(world._id, { voting: nextVoting } as any);
+    return { ok: true, enabled: nextVoting.enabled, ballot: nextVoting.ballot ?? null };
+  },
+});
+
+/**
+ * Закрыть голосование и подвести итог. Только на паузе.
+ * Победитель — большинство голосов; при равенстве — первый по порядку вариантов.
+ * Для city_name победитель сразу становится названием города (`world.cityName`).
+ */
+export const closeVote = mutation({
+  handler: async (ctx) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    const res = closeBallot(voting, Date.now());
+    if (!res.ok) throw new Error(res.error);
+    const patch: Record<string, unknown> = { voting: res.voting };
+    let cityName: string | undefined;
+    if (res.winner && res.voting.ballot?.kind === 'city_name') {
+      cityName = res.winner.label;
+      patch.cityName = cityName;
+    }
+    await ctx.db.patch(world._id, patch as any);
+    return {
+      ok: true,
+      winner: res.winner ?? null,
+      cityName: cityName ?? world.cityName ?? null,
+      ballot: res.voting.ballot ?? null,
+    };
   },
 });

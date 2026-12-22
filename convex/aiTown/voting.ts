@@ -1,0 +1,186 @@
+import { Infer, v } from 'convex/values';
+import { inputHandler } from './inputHandler';
+import { parseGameId, playerId } from './ids';
+import type { Game } from './game';
+
+/**
+ * Городские голосования жителей (NPC и человек).
+ *
+ * Правила простые:
+ *  - один игрок — один голос; до закрытия голос можно поменять (переголосовать);
+ *  - голосовать можно только при включённом флаге `voting.enabled` и открытом бюллетене;
+ *  - победитель — вариант с наибольшим числом голосов; при равенстве побеждает
+ *    вариант, который раньше стоит в списке (детерминированно, без жребия);
+ *  - голосование закрывается вручную (админ-командой), после закрытия голоса не принимаются;
+ *  - для `city_name` победитель становится `world.cityName`.
+ *
+ * Пока в живом мире `voting.enabled = false` — механика готова, но не запущена.
+ */
+export const voteOptionValidator = v.object({
+  id: v.string(),
+  label: v.string(),
+});
+
+export const ballotVoteValidator = v.object({
+  playerId: v.string(),
+  optionId: v.string(),
+  at: v.number(),
+});
+
+export const ballotValidator = v.object({
+  id: v.string(),
+  kind: v.union(v.literal('city_name'), v.literal('project')),
+  question: v.string(),
+  options: v.array(voteOptionValidator),
+  votes: v.array(ballotVoteValidator),
+  status: v.union(v.literal('open'), v.literal('closed')),
+  createdAt: v.number(),
+  closedAt: v.optional(v.number()),
+  winnerOptionId: v.optional(v.string()),
+});
+
+export const votingStateValidator = v.object({
+  enabled: v.boolean(),
+  ballot: v.optional(ballotValidator),
+});
+
+export type VoteOption = Infer<typeof voteOptionValidator>;
+export type BallotVote = Infer<typeof ballotVoteValidator>;
+export type Ballot = Infer<typeof ballotValidator>;
+export type VotingState = Infer<typeof votingStateValidator>;
+
+export function emptyVoting(): VotingState {
+  return { enabled: false };
+}
+
+/** Создать открытый бюллетень; id вариантов — o1..oN в порядке списка. */
+export function createBallot(args: {
+  id: string;
+  kind: 'city_name' | 'project';
+  question: string;
+  options: string[];
+  now: number;
+}): Ballot {
+  return {
+    id: args.id,
+    kind: args.kind,
+    question: args.question,
+    options: args.options.map((label, i) => ({ id: `o${i + 1}`, label })),
+    votes: [],
+    status: 'open',
+    createdAt: args.now,
+  };
+}
+
+/** Посчитать голоса по вариантам (включая нулевые). */
+export function tallyBallot(ballot: Ballot): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const o of ballot.options) counts[o.id] = 0;
+  for (const vote of ballot.votes) {
+    if (vote.optionId in counts) counts[vote.optionId] += 1;
+  }
+  return counts;
+}
+
+/** Победитель: больше всех голосов; при равенстве — первый по порядку вариантов. */
+export function winnerOptionId(ballot: Ballot): string | undefined {
+  const counts = tallyBallot(ballot);
+  let best: string | undefined;
+  let bestCount = 0;
+  for (const o of ballot.options) {
+    const n = counts[o.id] ?? 0;
+    if (n > bestCount) {
+      best = o.id;
+      bestCount = n;
+    }
+  }
+  return best;
+}
+
+export type ApplyVoteResult =
+  | { ok: true; voting: VotingState; optionLabel: string; changed: boolean }
+  | { ok: false; error: string };
+
+/** Отдать/поменять голос. Чистая функция: возвращает новое состояние. */
+export function applyVote(
+  state: VotingState,
+  who: string,
+  ballotId: string,
+  optionId: string,
+  now: number,
+): ApplyVoteResult {
+  if (!state.enabled) return { ok: false, error: 'Голосование сейчас не проводится' };
+  const ballot = state.ballot;
+  if (!ballot) return { ok: false, error: 'Сейчас нет голосования' };
+  if (ballot.status !== 'open') return { ok: false, error: 'Голосование уже закрыто' };
+  if (ballot.id !== ballotId) return { ok: false, error: 'Голосование изменилось — посмотри свежий бюллетень' };
+  const option = ballot.options.find((o) => o.id === optionId);
+  if (!option) return { ok: false, error: 'Нет такого варианта' };
+  const existing = ballot.votes.find((v) => v.playerId === who);
+  const changed = !existing || existing.optionId !== optionId;
+  const votes = existing
+    ? ballot.votes.map((v) =>
+        v.playerId === who ? { playerId: who, optionId, at: now } : v,
+      )
+    : [...ballot.votes, { playerId: who, optionId, at: now }];
+  return {
+    ok: true,
+    voting: { ...state, ballot: { ...ballot, votes } },
+    optionLabel: option.label,
+    changed,
+  };
+}
+
+export type CloseBallotResult =
+  | { ok: true; voting: VotingState; winner?: { id: string; label: string; votes: number } }
+  | { ok: false; error: string };
+
+/** Закрыть открытое голосование; победитель фиксируется в бюллетене. */
+export function closeBallot(state: VotingState, now: number): CloseBallotResult {
+  const ballot = state.ballot;
+  if (!ballot) return { ok: false, error: 'Нет голосования' };
+  if (ballot.status !== 'open') return { ok: false, error: 'Голосование уже закрыто' };
+  const winnerId = winnerOptionId(ballot);
+  const closed: Ballot = {
+    ...ballot,
+    status: 'closed',
+    closedAt: now,
+    ...(winnerId ? { winnerOptionId: winnerId } : {}),
+  };
+  const winning = winnerId ? ballot.options.find((o) => o.id === winnerId) : undefined;
+  return {
+    ok: true,
+    voting: { ...state, ballot: closed },
+    ...(winning
+      ? { winner: { id: winning.id, label: winning.label, votes: tallyBallot(ballot)[winning.id] ?? 0 } }
+      : {}),
+  };
+}
+
+/**
+ * Input `vote`: отдать голос. NPC приходит к ратуше сам (auto-approach),
+ * человек голосует из панели «О городе», открытой у ратуши.
+ */
+export const votingInputs = {
+  vote: inputHandler({
+    args: {
+      playerId,
+      ballotId: v.string(),
+      optionId: v.string(),
+    },
+    handler: (game: Game, now: number, args: { playerId: string; ballotId: string; optionId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      const res = applyVote(game.world.voting, pId, args.ballotId, args.optionId, now);
+      if (!res.ok) throw new Error(res.error);
+      game.world.voting = res.voting;
+      player.activity = {
+        description: `Голос: ${res.optionLabel}`,
+        emoji: '🗳',
+        until: now + 8_000,
+      };
+      return null;
+    },
+  }),
+};

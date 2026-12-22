@@ -115,7 +115,8 @@ export function approachForAction(
       }
       return best;
     }
-    case 'build_deposit': {
+    case 'build_deposit':
+    case 'vote': {
       const site = (game?.world?.constructions ?? [])[0];
       if (!site) return undefined;
       if (isOnConstructionInteraction(player.position, site)) return undefined;

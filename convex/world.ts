@@ -7,6 +7,7 @@ import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { boardDef } from './aiTown/board';
 import { depositConstruction, isOnConstructionInteraction, createTownHallSite, type ConstructionSite } from './aiTown/construction';
+import { applyVote, type VotingState } from './aiTown/voting';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
@@ -399,6 +400,37 @@ export const humanBuildDeposit = mutation({
       gold: offered.gold,
     });
     return { ok: true, accepted: res.accepted, returned: res.returned, message: res.message };
+  },
+});
+
+export const humanVote = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    ballotId: v.string(),
+    optionId: v.string(),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const sites = ((world as any).constructions ?? [createTownHallSite()]) as ConstructionSite[];
+    const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
+    if (!site || !isOnConstructionInteraction((human as any).position, site)) {
+      throw new ConvexError('Подойди к ратуше');
+    }
+    const voting: VotingState = (world as any).voting ?? { enabled: false };
+    const check = applyVote(voting, human.id, args.ballotId, args.optionId, Date.now());
+    if (!check.ok) throw new ConvexError(check.error);
+    await insertInput(ctx, args.worldId, 'vote', {
+      playerId: human.id,
+      ballotId: args.ballotId,
+      optionId: args.optionId,
+    });
+    return { ok: true, optionLabel: check.optionLabel };
   },
 });
 

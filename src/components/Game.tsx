@@ -151,7 +151,7 @@ export default function Game() {
           };
         } else {
           interaction = {
-            label: `🏛 Дашборд города: ${site.name}`,
+            label: `🏛 О городе · ${site.name}`,
             run: async () => {
               setConstructionSiteId(site.id);
             },

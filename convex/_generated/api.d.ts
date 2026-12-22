@@ -51,6 +51,7 @@ import type * as aiTown_resume from "../aiTown/resume.js";
 import type * as aiTown_shop from "../aiTown/shop.js";
 import type * as aiTown_starterItems from "../aiTown/starterItems.js";
 import type * as aiTown_trading from "../aiTown/trading.js";
+import type * as aiTown_voting from "../aiTown/voting.js";
 import type * as aiTown_world from "../aiTown/world.js";
 import type * as aiTown_worldMap from "../aiTown/worldMap.js";
 import type * as constants from "../constants.js";
@@ -128,6 +129,7 @@ declare const fullApi: ApiFromModules<{
   "aiTown/shop": typeof aiTown_shop;
   "aiTown/starterItems": typeof aiTown_starterItems;
   "aiTown/trading": typeof aiTown_trading;
+  "aiTown/voting": typeof aiTown_voting;
   "aiTown/world": typeof aiTown_world;
   "aiTown/worldMap": typeof aiTown_worldMap;
   constants: typeof constants;

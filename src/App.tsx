@@ -70,7 +70,7 @@ export default function Home() {
         </h1>
 
         <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-1 text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
-          Городок, где живут и общаются ИИ-персонажи.
+          Город, где живут и общаются ИИ-персонажи.
           {/* <Unauthenticated>
             <div className="my-1.5 sm:my-0" />
             Log in to join the town

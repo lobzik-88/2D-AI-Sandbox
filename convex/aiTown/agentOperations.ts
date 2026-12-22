@@ -23,6 +23,7 @@ import { sleep } from '../util/sleep';
 import { serializedPlayer, Player } from './player';
 import { serializedWorldItem, serializedPlot, serializedNode } from './world';
 import { constructionSiteValidator } from './construction';
+import { votingStateValidator } from './voting';
 import { buildPerception } from './perception';
 import { activityAvailable } from './agentActions';
 import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
@@ -173,6 +174,7 @@ export const agentDoSomething = internalAction({
     plots: v.optional(v.array(v.object(serializedPlot))),
     nodes: v.optional(v.array(v.object(serializedNode))),
     constructions: v.optional(v.array(constructionSiteValidator)),
+    voting: v.optional(votingStateValidator),
     conversationInvite: v.optional(v.object({ playerId: v.string(), name: v.optional(v.string()) })),
     notes: v.optional(
       v.array(
@@ -246,6 +248,7 @@ export const agentDoSomething = internalAction({
           plots: args.plots ?? [],
           nodes: args.nodes ?? [],
           constructions: args.constructions ?? [],
+          voting: args.voting,
           lastActionError: agent.lastActionError,
           conversationInvite: args.conversationInvite,
           notes: args.notes ?? [],

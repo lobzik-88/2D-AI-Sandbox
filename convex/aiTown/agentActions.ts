@@ -100,6 +100,7 @@ export type AgentAction =
   | { type: 'remove_note'; noteId: string }
   | { type: 'read_note'; noteId: string }
   | { type: 'eat'; itemType: string }
+  | { type: 'vote'; ballotId: string; optionId: string }
   | { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number };
 
 export const AGENT_ACTION_TYPES = [
@@ -133,6 +134,7 @@ export const AGENT_ACTION_TYPES = [
   'remove_note',
   'read_note',
   'eat',
+  'vote',
   'build_deposit',
 ] as const;
 
@@ -429,6 +431,18 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'eat', itemType } };
     }
 
+    case 'vote': {
+      const ballotId = obj.ballotId;
+      const optionId = obj.optionId;
+      if (typeof ballotId !== 'string' || ballotId.length === 0) {
+        return { ok: false, error: 'vote.ballotId must be a non-empty string' };
+      }
+      if (typeof optionId !== 'string' || optionId.length === 0) {
+        return { ok: false, error: 'vote.optionId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'vote', ballotId, optionId } };
+    }
+
     case 'build_deposit': {
       const out: { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number } = {
         type: 'build_deposit',
@@ -718,6 +732,23 @@ export function validateAgentAction(
       const it = (perception.self.inventoryInfo ?? []).find((i) => i.itemType === action.itemType);
       if (!it || (it.hungerRestore ?? 0) <= 0) {
         return `eat: в карманах нет «${action.itemType}» (или это несъедобно)`;
+      }
+      return undefined;
+    }
+
+    case 'vote': {
+      const voting = perception.voting;
+      if (!voting || !voting.enabled || !voting.ballot) {
+        return 'vote: сейчас голосования нет';
+      }
+      if (voting.ballot.status !== 'open') {
+        return 'vote: голосование уже закрыто';
+      }
+      if (action.ballotId !== voting.ballot.id) {
+        return 'vote: голосование изменилось — возьми ballotId из voting.ballot.id';
+      }
+      if (!voting.ballot.options.some((o) => o.id === action.optionId)) {
+        return 'vote: нет такого варианта в voting.ballot.options';
       }
       return undefined;
     }

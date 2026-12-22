@@ -1,0 +1,222 @@
+import {
+  applyVote,
+  closeBallot,
+  createBallot,
+  emptyVoting,
+  tallyBallot,
+  votingInputs,
+  winnerOptionId,
+  type VotingState,
+} from './voting';
+import { validateAgentActions, parseAgentActions } from './agentActions';
+import { buildSystemPrompt } from './agentPrompt';
+import { World } from './world';
+
+function openVoting(): VotingState {
+  const ballot = createBallot({
+    id: 'b1',
+    kind: 'city_name',
+    question: 'Как назвать город?',
+    options: ['Первый', 'Второй', 'Третий'],
+    now: 1000,
+  });
+  return { enabled: true, ballot };
+}
+
+describe('voting', () => {
+  test('выключенное голосование не принимает голоса', () => {
+    const res = applyVote(emptyVoting(), 'p:1', 'b1', 'o1', 1000);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('не проводится');
+  });
+
+  test('один игрок — один голос, переголосование заменяет прежний', () => {
+    let state = openVoting();
+    const r1 = applyVote(state, 'p:1', 'b1', 'o1', 1000);
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+    state = r1.voting;
+    expect(tallyBallot(state.ballot!)).toEqual({ o1: 1, o2: 0, o3: 0 });
+
+    const r2 = applyVote(state, 'p:1', 'b1', 'o2', 2000);
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    state = r2.voting;
+    expect(tallyBallot(state.ballot!)).toEqual({ o1: 0, o2: 1, o3: 0 });
+    expect(state.ballot!.votes).toHaveLength(1); // не дублируется
+    expect(state.ballot!.votes[0]).toMatchObject({ playerId: 'p:1', optionId: 'o2', at: 2000 });
+
+    const same = applyVote(state, 'p:1', 'b1', 'o2', 3000);
+    expect(same.ok && same.changed).toBe(false);
+  });
+
+  test('отклоняет чужой ballotId, несуществующий вариант и закрытое голосование', () => {
+    let state = openVoting();
+    const badBallot = applyVote(state, 'p:1', 'other', 'o1', 1000);
+    expect(badBallot.ok).toBe(false);
+    if (!badBallot.ok) expect(badBallot.error).toContain('изменилось');
+    const badOption = applyVote(state, 'p:1', 'b1', 'o99', 1000);
+    expect(badOption.ok).toBe(false);
+    if (!badOption.ok) expect(badOption.error).toContain('варианта');
+
+    const closed = closeBallot(state, 4000);
+    expect(closed.ok).toBe(true);
+    if (!closed.ok) return;
+    state = closed.voting;
+    expect(state.ballot?.status).toBe('closed');
+    const late = applyVote(state, 'p:1', 'b1', 'o1', 5000);
+    expect(late.ok).toBe(false);
+    if (!late.ok) expect(late.error).toContain('закрыто');
+  });
+
+  test('победитель — большинство; при равенстве первый по порядку вариантов', () => {
+    let state = openVoting();
+    for (const [who, opt] of [['p:1', 'o2'], ['p:2', 'o2'], ['p:3', 'o1']] as const) {
+      const r = applyVote(state, who, 'b1', opt, 1000);
+      expect(r.ok).toBe(true);
+      if (r.ok) state = r.voting;
+    }
+    expect(winnerOptionId(state.ballot!)).toBe('o2');
+    const res = closeBallot(state, 5000);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.winner).toEqual({ id: 'o2', label: 'Второй', votes: 2 });
+      expect(res.voting.ballot?.winnerOptionId).toBe('o2');
+      expect(res.voting.ballot?.closedAt).toBe(5000);
+    }
+
+    // Ничья 1:1 между o1 и o2 → побеждает o1 (раньше в списке).
+    let tie = openVoting();
+    for (const [who, opt] of [['p:1', 'o2'], ['p:2', 'o1']] as const) {
+      const r = applyVote(tie, who, 'b1', opt, 1000);
+      if (r.ok) tie = r.voting;
+    }
+    expect(winnerOptionId(tie.ballot!)).toBe('o1');
+    const closedTie = closeBallot(tie, 5000);
+    expect(closedTie.ok && closedTie.winner?.label).toBe('Первый');
+  });
+
+  test('без голосов закрытие не назначает победителя', () => {
+    const res = closeBallot(openVoting(), 5000);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.winner).toBeUndefined();
+      expect(res.voting.ballot?.status).toBe('closed');
+      expect(res.voting.ballot?.winnerOptionId).toBeUndefined();
+    }
+  });
+
+  test('input vote записывает голос и ставит activity 🗳', () => {
+    const player: any = { id: 'p:1', inventory: [], activity: undefined };
+    const game: any = {
+      world: {
+        players: new Map([['p:1', player]]),
+        voting: openVoting(),
+      },
+    };
+    votingInputs.vote.handler(game, 5000, { playerId: 'p:1', ballotId: 'b1', optionId: 'o3' });
+    expect(tallyBallot(game.world.voting.ballot)).toEqual({ o1: 0, o2: 0, o3: 1 });
+    expect(player.activity).toMatchObject({ emoji: '🗳', description: 'Голос: Третий', until: 13000 });
+  });
+
+  test('World по умолчанию выключает голосование и сериализует cityName', () => {
+    const w = new World({ nextId: 0, conversations: [], players: [], agents: [] } as any);
+    expect(w.voting).toEqual({ enabled: false });
+    expect(w.serialize().voting).toEqual({ enabled: false });
+    expect(w.serialize().cityName).toBeUndefined();
+
+    const ballot = createBallot({ id: 'b9', kind: 'city_name', question: 'Q', options: ['А', 'Б'], now: 1 });
+    const w2 = new World({
+      nextId: 0,
+      conversations: [],
+      players: [],
+      agents: [],
+      voting: { enabled: true, ballot },
+      cityName: 'Б',
+    } as any);
+    expect(w2.serialize().voting).toEqual({ enabled: true, ballot });
+    expect(w2.serialize().cityName).toBe('Б');
+  });
+
+  test('агентский экшен vote: парсинг и валидация по снимку', () => {
+    const parsed = parseAgentActions('{"actions":[{"type":"vote","ballotId":"b1","optionId":"o2"}]}');
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'vote', ballotId: 'b1', optionId: 'o2' }]);
+
+    const perception: any = {
+      self: { knownRecipes: [], inventory: {}, equipment: [], gold: 0 },
+      map: { width: 64, height: 48 },
+      visible: { items: [], agents: [], plots: [], nodes: [] },
+      myTrades: [],
+      voting: {
+        enabled: true,
+        ballot: {
+          id: 'b1',
+          kind: 'city_name',
+          question: 'Как назвать город?',
+          options: [{ id: 'o1', label: 'Первый' }, { id: 'o2', label: 'Второй' }],
+          counts: [{ optionId: 'o1', votes: 0 }, { optionId: 'o2', votes: 0 }],
+          votesTotal: 0,
+          status: 'open',
+        },
+      },
+    };
+    expect(validateAgentActions([{ type: 'vote', ballotId: 'b1', optionId: 'o2' }] as any, perception).valid).toHaveLength(1);
+    expect(validateAgentActions([{ type: 'vote', ballotId: 'b1', optionId: 'o9' }] as any, perception).valid).toHaveLength(0);
+    expect(validateAgentActions([{ type: 'vote', ballotId: 'old', optionId: 'o1' }] as any, perception).valid).toHaveLength(0);
+
+    const noVoting: any = { ...perception, voting: undefined };
+    const none = validateAgentActions([{ type: 'vote', ballotId: 'b1', optionId: 'o1' }] as any, noVoting);
+    expect(none.valid).toHaveLength(0);
+    expect(none.rejected[0].reason).toContain('голосования нет');
+
+    const closed: any = { ...perception, voting: { ...perception.voting, ballot: { ...perception.voting.ballot, status: 'closed' } } };
+    const late = validateAgentActions([{ type: 'vote', ballotId: 'b1', optionId: 'o1' }] as any, closed);
+    expect(late.valid).toHaveLength(0);
+    expect(late.rejected[0].reason).toContain('закрыто');
+  });
+
+  test('промпт: vote появляется только при включённом открытом голосовании', () => {
+    const base: any = { self: { knownRecipes: [] } };
+    const off = buildSystemPrompt(base);
+    expect(off).not.toContain('"type":"vote"');
+    expect(off).not.toContain('voting (есть в снимке');
+
+    const on = buildSystemPrompt({
+      ...base,
+      voting: {
+        enabled: true,
+        ballot: {
+          id: 'b1',
+          kind: 'city_name',
+          question: 'Как назвать город?',
+          options: [{ id: 'o1', label: 'Первый' }, { id: 'o2', label: 'Второй' }],
+          counts: [{ optionId: 'o1', votes: 0 }, { optionId: 'o2', votes: 0 }],
+          votesTotal: 0,
+          status: 'open',
+        },
+      },
+    });
+    expect(on).toContain('"type":"vote"');
+    expect(on).toContain('ballotId');
+    expect(on).toContain('voting (есть в снимке');
+
+    const closed = buildSystemPrompt({
+      ...base,
+      voting: {
+        enabled: true,
+        ballot: {
+          id: 'b1',
+          kind: 'city_name',
+          question: 'Как назвать город?',
+          options: [{ id: 'o1', label: 'Первый' }],
+          counts: [{ optionId: 'o1', votes: 1 }],
+          votesTotal: 1,
+          status: 'closed',
+          winnerOptionId: 'o1',
+        },
+      },
+    });
+    expect(closed).not.toContain('"type":"vote"');
+  });
+});

@@ -11,6 +11,7 @@ import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { PLOT_POSITIONS, GATHER_NODES } from './aiTown/forage';
 import { createTownHallSite } from './aiTown/construction';
 import { emptyCouncil } from './aiTown/council';
+import { emptyVoting } from './aiTown/voting';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
 
@@ -78,6 +79,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     notes: [],
     constructions: [createTownHallSite()],
     council: emptyCouncil(),
+    voting: emptyVoting(),
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,

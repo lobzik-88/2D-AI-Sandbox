@@ -11,6 +11,7 @@ import { plotStage, nodeReady, canGather } from './forage';
 import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
+import { tallyBallot, type VotingState } from './voting';
 import {
   canContributeToConstruction,
   constructionAcceptedTotals,
@@ -114,6 +115,21 @@ export interface PerceptionConstruction {
   inReach: boolean;
 }
 
+export interface PerceptionVoting {
+  enabled: boolean;
+  ballot?: {
+    id: string;
+    kind: string;
+    question: string;
+    options: { id: string; label: string }[];
+    counts: { optionId: string; votes: number }[];
+    votesTotal: number;
+    myVoteOptionId?: string;
+    status: 'open' | 'closed';
+    winnerOptionId?: string;
+  };
+}
+
 export interface AgentPerception {
   self: {
     id: string;
@@ -179,6 +195,8 @@ export interface AgentPerception {
     }[];
   }[];
   constructions?: PerceptionConstruction[];
+  // Городское голосование: появляется в снимке только когда voting.enabled=true.
+  voting?: PerceptionVoting;
   // Public stall info: what is sold, at what price and how much is left.
   shops: {
     id: string;
@@ -222,6 +240,7 @@ type PerceptionParams = {
   conversationInvite?: { playerId: string; name?: string };
   notes?: BoardNote[];
   constructions?: ConstructionSite[];
+  voting?: VotingState;
   lastBoardReadAt?: number;
   approach?: { label: string; action: string; x: number; y: number };
   shops?: Array<{
@@ -674,6 +693,28 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     };
   });
 
+  // Голосование: только когда включено; выключенное не попадает в снимок и промпт.
+  let votingData: PerceptionVoting | undefined;
+  if (params.voting?.enabled) {
+    votingData = { enabled: true };
+    const b = params.voting.ballot;
+    if (b) {
+      const counts = tallyBallot(b as any);
+      const myVote = b.votes.find((vote) => vote.playerId === selfId);
+      votingData.ballot = {
+        id: b.id,
+        kind: b.kind,
+        question: b.question,
+        options: b.options.map((o) => ({ id: o.id, label: o.label })),
+        counts: b.options.map((o) => ({ optionId: o.id, votes: counts[o.id] ?? 0 })),
+        votesTotal: b.votes.length,
+        ...(myVote ? { myVoteOptionId: myVote.optionId } : {}),
+        status: b.status,
+        ...(b.winnerOptionId ? { winnerOptionId: b.winnerOptionId } : {}),
+      };
+    }
+  }
+
   return {
     self: {
       id: self.id,
@@ -708,6 +749,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     ...(params.conversationInvite ? { conversationInvite: params.conversationInvite } : {}),
     boards,
     constructions: constructionsData,
+    ...(votingData ? { voting: votingData } : {}),
     shops,
   };
 }

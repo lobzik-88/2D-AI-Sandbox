@@ -14,6 +14,7 @@ import {
   CONSTRUCTION_STICK_VALUE,
   CONSTRUCTION_STONE_VALUE,
 } from '../../convex/aiTown/construction.ts';
+import { tallyBallot } from '../../convex/aiTown/voting.ts';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body';
@@ -35,17 +36,23 @@ export default function ConstructionPanel({
   onClose: () => void;
 }) {
   const deposit = useMutation(api.world.humanBuildDeposit);
+  const castVote = useMutation(api.world.humanVote);
   const [sticks, setSticks] = useState('');
   const [stones, setStones] = useState('');
   const [gold, setGold] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [voteMessage, setVoteMessage] = useState<string | null>(null);
+  const [voteError, setVoteError] = useState<string | null>(null);
+  const [voteBusy, setVoteBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setMessage(null);
     setError(null);
+    setVoteMessage(null);
+    setVoteError(null);
   }, [open, siteId]);
 
   useEffect(() => {
@@ -65,6 +72,8 @@ export default function ConstructionPanel({
   const site = (game.world.constructions ?? []).find((s) => s.id === siteId);
   if (!site) return null;
   const treasuryGold = game.world.council?.gold ?? 0;
+  const cityName = game.world.cityName;
+  const voting = game.world.voting;
 
   const token = getPlayerToken();
   const human = [...game.world.players.values()].find((p) => p.human === token);
@@ -133,6 +142,21 @@ export default function ConstructionPanel({
     }
   };
 
+  const castBallot = async (ballotId: string, optionId: string) => {
+    if (voteBusy) return;
+    setVoteError(null);
+    setVoteMessage(null);
+    setVoteBusy(true);
+    try {
+      const res: any = await castVote({ worldId, ballotId, optionId, token });
+      if (res?.optionLabel) setVoteMessage(`Голос засчитан: ${res.optionLabel}`);
+    } catch (e: any) {
+      setVoteError(e?.data ?? e?.message ?? 'Не удалось проголосовать');
+    } finally {
+      setVoteBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
@@ -153,16 +177,77 @@ export default function ConstructionPanel({
               </button>
             </div>
 
-            {/* Дашборд города: казна видна только при взаимодействии с ратушей */}
-            <div className="mb-3 flex items-center justify-between rounded border border-amber-700 bg-brown-700 p-3">
-              <div>
-                <div className="text-xs uppercase tracking-wider text-brown-300">🏛 Дашборд города · Казна</div>
-                <div className="text-xs text-brown-300">
-                  10% с покупок в лавках · деньги за городские участки
-                </div>
+            {/* «О городе»: казна и название видны только при взаимодействии с ратушей */}
+            <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3">
+              <div className="mb-2">
+                <div className="text-xs uppercase tracking-wider text-brown-300">🏛 О городе</div>
+                <div className="text-sm text-brown-200">Город: {cityName ?? 'название ещё не выбрано'}</div>
               </div>
-              <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-brown-300">
+                  Казна города <span className="opacity-80">(10% с покупок в лавках · деньги за участки)</span>
+                </div>
+                <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
+              </div>
             </div>
+
+            {/* Голосование: показывается только когда включено владельцем */}
+            {voting?.enabled && voting.ballot && (() => {
+              const ballot = voting.ballot;
+              const counts = tallyBallot(ballot as any);
+              const myOption = human
+                ? ballot.votes.find((v) => v.playerId === human.id)?.optionId
+                : undefined;
+              const winner = ballot.winnerOptionId
+                ? ballot.options.find((o) => o.id === ballot.winnerOptionId)
+                : undefined;
+              return (
+                <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className="font-display text-base">🗳 {ballot.question}</div>
+                    <div className="text-xs text-brown-300">
+                      {ballot.status === 'open' ? 'голосование идёт' : 'закрыто'}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {ballot.options.map((o) => {
+                      const n = counts[o.id] ?? 0;
+                      const mine = myOption === o.id;
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          disabled={ballot.status !== 'open' || voteBusy}
+                          onClick={() => castBallot(ballot.id, o.id)}
+                          className={
+                            'w-full flex items-center justify-between rounded border px-3 py-2 text-sm '
+                            + (mine
+                              ? 'border-amber-400 bg-brown-800 text-amber-200'
+                              : 'border-brown-900 bg-brown-800 hover:bg-brown-600 text-white')
+                            + (ballot.status !== 'open' ? ' opacity-70 cursor-default' : ' cursor-pointer')
+                          }
+                        >
+                          <span>{mine ? '✓ ' : ''}{o.label}</span>
+                          <span className="text-xs opacity-80">{n} голос(ов)</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {ballot.status === 'closed' && winner && (
+                    <div className="mt-2 text-xs text-amber-300">
+                      Итог: {winner.label} ({counts[winner.id] ?? 0} голос(ов))
+                    </div>
+                  )}
+                  {voteError && <div className="mt-2 text-xs text-red-400">{voteError}</div>}
+                  {voteMessage && <div className="mt-2 text-xs text-green-400">{voteMessage}</div>}
+                  {ballot.status === 'open' && (
+                    <div className="mt-2 text-xs text-brown-300">
+                      Один голос на жителя; до закрытия можно передумать — выбери другой вариант.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Progress */}
             <div className="mb-3">

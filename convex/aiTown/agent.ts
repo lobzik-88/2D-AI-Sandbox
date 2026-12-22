@@ -97,6 +97,7 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
 function approachLabelFor(action: AgentAction): string {
   switch (action.type) {
     case 'shop': return 'лавка/таверна';
+    case 'vote': return 'ратуша (голосование)';
     case 'plant_seed':
     case 'water_plot':
     case 'harvest_plot': return 'грядка';
@@ -265,6 +266,7 @@ export class Agent {
       nodes: game.world.nodes ?? [],
       notes: (game.world as any).notes ?? [],
       constructions: game.world.constructions ?? [],
+      voting: game.world.voting,
       lastBoardReadAt: this.lastBoardReadAt ?? 0,
       ...(invitedNow && invitedOtherId
         ? (() => {
@@ -584,6 +586,15 @@ export class Agent {
             break;
           case 'eat':
             try { game.handleInput(now, 'eat', { playerId: player.id, itemType: action.itemType }); } catch { /* нет еды/занят */ }
+            break;
+          case 'vote':
+            try {
+              game.handleInput(now, 'vote', {
+                playerId: player.id,
+                ballotId: action.ballotId,
+                optionId: action.optionId,
+              });
+            } catch { /* голосование закрыто/не включено/устаревший бюллетень */ }
             break;
           case 'build_deposit': {
             const site = (game.world as any).constructions?.[0];
