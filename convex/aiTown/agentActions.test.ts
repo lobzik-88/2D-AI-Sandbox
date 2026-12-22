@@ -767,6 +767,20 @@ describe('validateAgentAction — trade types', () => {
     expect(reason).toContain('unknown trade');
   });
 
+  it('gift trade_offer with empty items/gold → rejected; with an item → ok', () => {
+    const gift = {
+      id: 't:gift', partnerId: 'p:2',
+      myItems: [], myGold: 0, partnerItems: [], partnerGold: 0,
+      myConfirmed: false, partnerConfirmed: false,
+      kind: 'gift' as const, secondsLeft: 90,
+    };
+    const perception = makePerception({ myTrades: [gift] });
+    const empty = validateAgentAction({ type: 'trade_offer', tradeId: 't:gift', items: [], gold: 0 }, perception);
+    expect(empty).toBeDefined();
+    expect(empty).toContain('пустой подарок');
+    expect(validateAgentAction({ type: 'trade_offer', tradeId: 't:gift', items: [{ itemType: 'stone', count: 1 }], gold: 0 }, perception)).toBeUndefined();
+  });
+
   it('trade_confirm with known tradeId → ok', () => {
     const perception = makePerception({
       myTrades: [{

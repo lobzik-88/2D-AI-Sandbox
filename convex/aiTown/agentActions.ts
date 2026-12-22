@@ -814,9 +814,12 @@ export function validateAgentAction(
     }
 
     case 'trade_offer': {
-      const tradeIds = new Set(perception.myTrades.map((t) => t.id));
-      if (!tradeIds.has(action.tradeId)) {
+      const trade = perception.myTrades.find((t) => t.id === action.tradeId);
+      if (!trade) {
         return `trade_offer: unknown trade "${action.tradeId}"`;
+      }
+      if (trade.kind === 'gift' && action.items.length === 0 && (action.gold ?? 0) === 0) {
+        return 'gift: пустой подарок нельзя — положи предметы в trade_offer (пустой gift не подтверждается)';
       }
       return undefined;
     }
