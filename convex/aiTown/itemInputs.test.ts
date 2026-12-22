@@ -1,7 +1,7 @@
 import { Player, playerInputs } from './player';
 import { itemInputs } from './itemInputs';
 import { INVENTORY_SIZE, emptyInventory, CAPSULE_ITEM_TYPE } from './inventory';
-import { getRecipe, findRecipeByInputs, bakeCraftProgress } from './crafting';
+import { getRecipe, findRecipeByInputs, bakeCraftProgress, CAMPFIRE_STATION_ERROR } from './crafting';
 
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
@@ -1317,7 +1317,7 @@ describe('craft — interruption and continuation for every recipe class', () =>
       interruptAt(player, T0 + 20_000);
       player.position = { x: 3, y: 39 };
       expect(() => craft.handler(game, T0 + 20_000, { playerId: 'p:1', recipeId: pie.id }))
-        .toThrow('Нужно стоять у костра');
+        .toThrow(CAMPFIRE_STATION_ERROR);
       expect(player.pendingCraft).toBeUndefined();
       expect((player.inventory[idx] as any).capsule.progressMs).toBe(20_000);
       expect(hasItemInGrid(player, pie.id, 1)).toBe(false);
@@ -1413,6 +1413,87 @@ describe('craft — interruption and continuation for every recipe class', () =>
     expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(false);
     player.tick(game as any, T0 + 5000 + 6001);
     expect(hasItemInGrid(player, 'hammer_1', 1)).toBe(true);
+  });
+});
+
+describe('experiment — campfire station and existing capsule', () => {
+  function fillFishPie(player: Player, start = 0): void {
+    fillCell(player, start, 'water', 1);
+    fillCell(player, start + 1, 'flour', 1);
+    fillCell(player, start + 2, 'fish', 1);
+  }
+
+  it('fish_pie outside campfire → understandable hint for AI, nothing consumed, no capsule', () => {
+    const game = makeGame('garden', { x: 2, y: 2 });
+    const player = game.world.players.get('p:1')!;
+    fillFishPie(player);
+    const now = 100_000;
+    const result = experiment.handler(game, now, {
+      playerId: 'p:1',
+      items: [{ itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'fish', count: 1 }],
+    });
+    expect(result).toBeNull();
+    expect(hasItemInGrid(player, 'water', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'flour', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'fish', 1)).toBe(true);
+    expect(hasItemInGrid(player, 'fish_pie', 1)).toBe(false);
+    expect(player.inventory.some((c) => c?.itemType === CAPSULE_ITEM_TYPE)).toBe(false);
+    expect(player.pendingCraft).toBeUndefined();
+    expect(player.knownRecipes).toHaveLength(0);
+    expect(player.activity?.emoji).toBe('💡');
+    expect(player.activity?.description).toBe(CAMPFIRE_STATION_ERROR);
+    expect(player.activity?.until).toBe(now + 6000);
+    expect(player.activity?.description).toContain('на костре (45,11)');
+  });
+
+  it('apple_pie outside campfire is also rejected (station applies to every campfire recipe)', () => {
+    const game = makeGame('garden', { x: 2, y: 2 });
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'water', 1);
+    fillCell(player, 1, 'flour', 1);
+    fillCell(player, 2, 'apple', 1);
+    experiment.handler(game, 1000, {
+      playerId: 'p:1',
+      items: [{ itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'apple', count: 1 }],
+    });
+    expect(hasItemInGrid(player, 'apple', 1)).toBe(true);
+    expect(player.inventory.some((c) => c?.itemType === CAPSULE_ITEM_TYPE)).toBe(false);
+    expect(player.activity?.description).toBe(CAMPFIRE_STATION_ERROR);
+  });
+
+  it('apple_pie at campfire starts capsule normally', () => {
+    const game = makeGame(null, { x: 45.5, y: 11.5 });
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'water', 1);
+    fillCell(player, 1, 'flour', 1);
+    fillCell(player, 2, 'apple', 1);
+    experiment.handler(game, 1000, {
+      playerId: 'p:1',
+      items: [{ itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'apple', count: 1 }],
+    });
+    const cap = player.inventory.find((c) => c?.itemType === CAPSULE_ITEM_TYPE) as any;
+    expect(cap?.capsule?.recipeId).toBe('apple_pie');
+    expect(player.pendingCraft?.recipeId).toBe('apple_pie');
+    expect(hasItemInGrid(player, 'apple', 1)).toBe(false);
+  });
+
+  it('experiment will not start a second capsule while one already exists (hint to continue craft)', () => {
+    const game = makeGame(null, { x: 45.5, y: 11.5 });
+    const player = game.world.players.get('p:1')!;
+    fillFishPie(player);
+    const items = [{ itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'fish', count: 1 }];
+    experiment.handler(game, 1000, { playerId: 'p:1', items });
+    // Simulate interruption: baked progress, pendingCraft cleared; capsule remains.
+    bakeCraftProgress(player, 5000, player.hungerSpeedMult());
+    expect(player.pendingCraft).toBeUndefined();
+    fillFishPie(player, 3);
+    const result = experiment.handler(game, 6000, { playerId: 'p:1', items });
+    expect(result).toBeNull();
+    expect(player.pendingCraft).toBeUndefined();
+    expect(player.inventory.filter((c) => c?.itemType === CAPSULE_ITEM_TYPE)).toHaveLength(1);
+    expect(hasItemInGrid(player, 'fish', 1)).toBe(true); // second set not consumed
+    expect(player.activity?.emoji).toBe('💡');
+    expect(player.activity?.description).toContain('Уже есть заготовка');
   });
 });
 

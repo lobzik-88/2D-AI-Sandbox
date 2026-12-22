@@ -2,6 +2,8 @@ import { v } from 'convex/values';
 import { removeItemsFromInventory, placeCapsule, totalItemCount, CAPSULE_ITEM_TYPE } from './inventory';
 import type { CapsuleData, Equipment, Inventory } from './inventory';
 import { getItemType } from './itemTypes';
+import { CAMPFIRE } from '../constants';
+import { distance } from '../util/geometry';
 
 export interface CraftInput { itemType: string; count: number }
 
@@ -51,14 +53,28 @@ export function handToolMissingError(recipe: CraftRecipe): string {
   return `Нужен инструмент в руке (${handToolRequirement(recipe)})`;
 }
 
+export const CAMPFIRE_STATION_ERROR = 'Кажется, из этого может получиться пирог, но делать это нужно на костре (45,11)';
+
+/** Station requirement shared by craft, experiment and prechecks. */
+export function stationBlockingError(
+  recipe: CraftRecipe, position?: { x: number; y: number },
+): string | null {
+  if (recipe.station !== 'campfire' || !position) return null;
+  const d = distance(position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
+  return d > CAMPFIRE.cookRadius ? CAMPFIRE_STATION_ERROR : null;
+}
+
 /**
  * Hint for an experiment whose input set matched a recipe but whose requirements are not met:
- * the tool must be in the character's hand (equipped), the upgrade base item must be in the inventory.
- * Returns null when the recipe is executable. Materials are NOT consumed for a blocked attempt.
+ * the tool must be in the character's hand (equipped), campfire recipes require standing at
+ * the campfire, the upgrade base item must be in the inventory. Returns null when executable.
+ * Materials are NOT consumed for a blocked attempt.
  */
 export function experimentBlockingHint(
-  recipe: CraftRecipe, inv: Inventory, equipment: Equipment,
+  recipe: CraftRecipe, inv: Inventory, equipment: Equipment, position?: { x: number; y: number },
 ): string | null {
+  const stationErr = stationBlockingError(recipe, position);
+  if (stationErr) return stationErr;
   if (recipe.needsKnife && !knifeInHand(equipment)) {
     return 'Возьмите в руку нож и попробуйте снова';
   }
@@ -87,6 +103,7 @@ export type ExperimentPlan =
  */
 export function planExperiment(
   items: { itemType: string; count: number }[], inv: Inventory, equipment: Equipment,
+  position?: { x: number; y: number },
 ): ExperimentPlan {
   const matches = findRecipesByInputs(items);
   if (matches.length === 0) {
@@ -94,10 +111,13 @@ export function planExperiment(
   }
   let firstHint: string | null = null;
   for (const recipe of matches) {
-    const hint = experimentBlockingHint(recipe, inv, equipment);
+    const hint = experimentBlockingHint(recipe, inv, equipment, position);
     if (hint != null) {
       if (firstHint == null) firstHint = hint;
       continue;
+    }
+    if (findCapsuleCellByOutput(inv, recipe.output) >= 0) {
+      return { ok: false, kind: 'hint', message: 'Уже есть заготовка этого предмета — продолжи крафт' };
     }
     for (const input of recipe.inputs) {
       if (totalItemCount(inv, input.itemType) < input.count) {

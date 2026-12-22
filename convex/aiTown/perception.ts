@@ -9,7 +9,7 @@ import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
 import { BOARD_POSITIONS, BOARD_REACH, activeNotes, type BoardNote } from './board';
-import { HUNGER_MAX, HUNGER_START } from '../constants';
+import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
 
 export const AGENT_VISION_RADIUS = 12;
@@ -293,6 +293,20 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
     return true;
   };
+  // Campfire tile may be blocked by its sprite/object layer; give the LLM a walkable tile to stand on.
+  const campfireCenter = (() => {
+    for (let r = 0; r <= 3; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = CAMPFIRE.x + dx;
+          const y = CAMPFIRE.y + dy;
+          if (walkableTile(x, y)) return { x, y };
+        }
+      }
+    }
+    return { x: CAMPFIRE.x, y: CAMPFIRE.y };
+  })();
   const zoneCenter = (b: { x: number; y: number; width: number; height: number }): { x: number; y: number } | undefined => {
     const cx = b.x + b.width / 2;
     const cy = b.y + b.height / 2;
@@ -317,6 +331,14 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       ...(z.kind === 'water' || z.kind === 'fishing' ? {} : { center: zoneCenter(z.bounds) }),
     })),
     ...plotSignLandmarks,
+    {
+      id: 'campfire',
+      name: 'Костёр',
+      kind: 'campfire',
+      description: 'Костёр: станция для приготовления пирогов; в радиусе 3 тайлов тепло — голод расходуется медленнее',
+      bounds: { x: CAMPFIRE.x, y: CAMPFIRE.y, width: 1, height: 1 },
+      center: campfireCenter,
+    },
   ];
 
   // Visible items: within radius, sorted by distance asc

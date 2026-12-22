@@ -5,14 +5,14 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, handToolOk, handToolMissingError, craftDurationMs } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, handToolOk, handToolMissingError, craftDurationMs, stationBlockingError } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
 import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
 import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
-import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
+import { HUNGER_MAX, HUNGER_START } from '../constants';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -822,11 +822,9 @@ export const itemInputs = {
         cap = cell.capsule;
         recipe = cellRecipe;
         // Station check: campfire recipes require proximity to the fire.
-        if (recipe.station === 'campfire') {
-          const d = distance(player.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
-          if (d > CAMPFIRE.cookRadius) {
-            throw new Error('Нужно стоять у костра');
-          }
+        const stationErr = stationBlockingError(recipe, player.position);
+        if (stationErr) {
+          throw new Error(stationErr);
         }
         // Hand tool check.
         if (!handToolOk(recipe, player.equipment)) {
@@ -847,11 +845,9 @@ export const itemInputs = {
           cap = foundCap;
           recipe = getRecipe(foundCap.recipeId) ?? recipe;
           // Station check: campfire recipes require proximity to the fire.
-          if (recipe.station === 'campfire') {
-            const d = distance(player.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
-            if (d > CAMPFIRE.cookRadius) {
-              throw new Error('Нужно стоять у костра');
-            }
+          const stationErr = stationBlockingError(recipe, player.position);
+          if (stationErr) {
+            throw new Error(stationErr);
           }
           // Hand tool check.
           if (!handToolOk(recipe, player.equipment)) {
@@ -867,11 +863,9 @@ export const itemInputs = {
             throw new Error('Рецепт неизвестен — попробуй поэкспериментировать');
           }
           // Station check: campfire recipes require proximity to the fire.
-          if (recipe.station === 'campfire') {
-            const d = distance(player.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
-            if (d > CAMPFIRE.cookRadius) {
-              throw new Error('Нужно стоять у костра');
-            }
+          const stationErr = stationBlockingError(recipe, player.position);
+          if (stationErr) {
+            throw new Error(stationErr);
           }
           // Hand tool check.
           if (!handToolOk(recipe, player.equipment)) {
@@ -931,7 +925,7 @@ export const itemInputs = {
       // If the recipe is right but e.g. the knife is not in hand, don't roll or consume anything —
       // leave a hint in the character's activity so both the human UI (via humanExperiment precheck) and
       // AI agents (next perception self.activity) see what to do.
-      const plan = planExperiment(args.items, player.inventory, player.equipment);
+      const plan = planExperiment(args.items, player.inventory, player.equipment, player.position);
       if (!plan.ok) {
         if (plan.kind === 'hint') {
           player.activity = {

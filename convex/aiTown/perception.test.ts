@@ -103,9 +103,9 @@ describe('perception', () => {
     }
   });
 
-  it('includes landmarks from all zones + 7 plot signposts + the mill signpost; far sign text is hidden', () => {
+  it('includes landmarks from all zones + 7 plot signposts + mill sign + campfire; far sign text is hidden', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
-    expect(result.landmarks).toHaveLength(20);
+    expect(result.landmarks).toHaveLength(21);
     const signs = result.landmarks.filter((l) => l.kind === 'plot_sign');
     expect(signs).toHaveLength(8);
     expect(signs[0].id).toBe('plot_sign_p1');
@@ -126,6 +126,12 @@ describe('perception', () => {
     expect(zoneIds).toContain('river');
     expect(zoneIds).toContain('river_lower');
     expect(zoneIds).toContain('mine');
+    const campfire = result.landmarks.find((l) => l.id === 'campfire');
+    expect(campfire).toBeDefined();
+    expect(campfire?.kind).toBe('campfire');
+    expect(campfire?.description).toContain('пирог');
+    expect(campfire?.center).toBeDefined();
+    expect(campfire?.bounds).toEqual({ x: 45, y: 11, width: 1, height: 1 });
   });
 
   it('exposes signpost text within vision radius (plot sign and mill)', () => {

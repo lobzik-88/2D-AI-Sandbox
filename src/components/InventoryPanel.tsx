@@ -9,9 +9,8 @@ import { ServerGame } from '../hooks/serverGame';
 import type { Player } from '../../convex/aiTown/player';
 import type { InventoryCell } from '../../convex/aiTown/inventory';
 import { getPlayerToken } from '../playerToken';
-import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand, findCapsuleCellByOutput, liveCraftProgressMs } from '../../convex/aiTown/crafting';
+import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand, findCapsuleCellByOutput, liveCraftProgressMs, stationBlockingError } from '../../convex/aiTown/crafting';
 import { findCapsuleCell } from '../../convex/aiTown/inventory';
-import { CAMPFIRE } from '../../convex/constants';
 
 // ------------------------------------------------------------------
 // Types
@@ -561,13 +560,10 @@ export default function InventoryPanel({
               let r = hasCap
                 ? canContinueCraft(player.equipment, effectiveRecipe)
                 : canStartCraft(player.inventory, player.equipment, recipe);
-              if (r.ok && effectiveRecipe.station === 'campfire') {
-                const d = Math.hypot(
-                  player.position.x - (CAMPFIRE.x + 0.5),
-                  player.position.y - (CAMPFIRE.y + 0.5),
-                );
-                if (d > CAMPFIRE.cookRadius) {
-                  r = { ok: false, error: 'Нужно стоять у костра — подойди к костру' };
+              if (r.ok) {
+                const stationErr = stationBlockingError(effectiveRecipe, player.position);
+                if (stationErr) {
+                  r = { ok: false, error: stationErr };
                 }
               }
               const pendingStart = hasCap && player.pendingCraft != null && player.pendingCraft.cellIndex === idx

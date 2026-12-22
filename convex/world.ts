@@ -2,16 +2,9 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
-import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe } from './aiTown/crafting';
+import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
-import { distance } from './util/geometry';
-import {
-  CAMPFIRE,
-  DEFAULT_NAME,
-  ENGINE_ACTION_DURATION,
-  IDLE_WORLD_TIMEOUT,
-  WORLD_HEARTBEAT_INTERVAL,
-} from './constants';
+import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { boardDef } from './aiTown/board';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
@@ -629,11 +622,9 @@ export const humanCraft = mutation({
     }
 
     // Station check (same rule as engine): campfire recipes need the player within cookRadius.
-    if (effective.station === 'campfire') {
-      const d = distance(anyHuman.position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
-      if (d > CAMPFIRE.cookRadius) {
-        throw new ConvexError('Нужно стоять у костра');
-      }
+    const stationErr = stationBlockingError(effective, anyHuman.position);
+    if (stationErr) {
+      throw new ConvexError(stationErr);
     }
     // Tool checks before inserting the input, so the UI shows the reason instead of a silent no-op.
     if (!handToolOk(effective, anyHuman.equipment ?? {})) {
@@ -669,7 +660,7 @@ export const humanExperiment = mutation({
     if (!args.items || args.items.length === 0 || args.items.some((it) => !Number.isInteger(it.count) || it.count <= 0)) {
       throw new ConvexError('Некорректные материалы');
     }
-    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any);
+    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, (human as any).position);
     if (!plan.ok) {
       throw new ConvexError(plan.message);
     }

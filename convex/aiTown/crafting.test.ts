@@ -20,6 +20,7 @@ import {
   planExperiment,
   handToolOk,
   craftDurationMs,
+  CAMPFIRE_STATION_ERROR,
 } from './crafting';
 import { emptyInventory, INVENTORY_SIZE, placeCapsule } from './inventory';
 import type { Inventory, Equipment } from './inventory';
@@ -943,6 +944,41 @@ describe('planExperiment — requirements & hints', () => {
     );
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.recipe.id).toBe('upgrade_fishing_rod');
+  });
+
+  it('campfire recipe far from campfire -> friendly station hint, not executable', () => {
+    const items = [
+      { itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'fish', count: 1 },
+    ];
+    const res = planExperiment(items, fill(items), {}, { x: 2, y: 2 });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('hint');
+      expect(res.message).toBe(CAMPFIRE_STATION_ERROR);
+      expect(res.message).toContain('пирог');
+      expect(res.message).toContain('костре (45,11)');
+    }
+  });
+
+  it('campfire recipe near the campfire -> executable; existing capsule -> hint to continue', () => {
+    const items = [
+      { itemType: 'water', count: 1 }, { itemType: 'flour', count: 1 }, { itemType: 'apple', count: 1 },
+    ];
+    const near = planExperiment(items, fill(items), {}, { x: 45.5, y: 11.5 });
+    expect(near.ok).toBe(true);
+    if (near.ok) expect(near.recipe.id).toBe('apple_pie');
+
+    const inv = fill(items);
+    inv[5] = {
+      itemType: 'under_crafting', count: 1,
+      capsule: { recipeId: 'apple_pie', progressMs: 1000, durationMs: 45000, materials: [] },
+    };
+    const dup = planExperiment(items, inv, {}, { x: 45.5, y: 11.5 });
+    expect(dup.ok).toBe(false);
+    if (!dup.ok) {
+      expect(dup.kind).toBe('hint');
+      expect(dup.message).toContain('Уже есть заготовка');
+    }
   });
 
   it('unknown combination -> no_recipe «Из этого ничего не выходит»', () => {
