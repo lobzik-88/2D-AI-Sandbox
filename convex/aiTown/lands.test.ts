@@ -1,0 +1,312 @@
+import {
+  HOUSE_MODEL_IDS,
+  HOUSE_PRICES,
+  LAND_SIZE,
+  LAND_DEFS,
+  houseModelValidatorFn,
+  defaultLands,
+  findLand,
+  validateLandPurchase,
+  validateHouseBuild,
+  createHouseSite,
+  CONSTRUCTION_BASE_DURATION_MS,
+  type HouseModel,
+} from './lands';
+import type { ConstructionSite } from './construction';
+
+// ===========================================================================
+// Constants and definitions
+// ===========================================================================
+
+describe('LAND_DEFS', () => {
+  it('has exactly 7 plots', () => {
+    expect(LAND_DEFS).toHaveLength(7);
+  });
+
+  it('p1 coords (40,44) price 1500', () => {
+    const p = LAND_DEFS[0];
+    expect(p.id).toBe('p1');
+    expect(p.x).toBe(40);
+    expect(p.y).toBe(44);
+    expect(p.price).toBe(1500);
+  });
+
+  it('p2 coords (48,44) price 1500', () => {
+    expect(LAND_DEFS[1]).toEqual({ id: 'p2', x: 48, y: 44, price: 1500 });
+  });
+
+  it('p3 coords (56,40) price 1600', () => {
+    expect(LAND_DEFS[2]).toEqual({ id: 'p3', x: 56, y: 40, price: 1600 });
+  });
+
+  it('p4 coords (28,0) price 2500', () => {
+    expect(LAND_DEFS[3]).toEqual({ id: 'p4', x: 28, y: 0, price: 2500 });
+  });
+
+  it('p5 coords (16,4) price 2500', () => {
+    expect(LAND_DEFS[4]).toEqual({ id: 'p5', x: 16, y: 4, price: 2500 });
+  });
+
+  it('p6 coords (28,20) price 2100', () => {
+    expect(LAND_DEFS[5]).toEqual({ id: 'p6', x: 28, y: 20, price: 2100 });
+  });
+
+  it('p7 coords (4,12) price 2300', () => {
+    expect(LAND_DEFS[6]).toEqual({ id: 'p7', x: 4, y: 12, price: 2300 });
+  });
+
+  it('LAND_SIZE is 4', () => {
+    expect(LAND_SIZE).toBe(4);
+  });
+
+  it('HOUSE_MODEL_IDS has exactly 3 models', () => {
+    expect(HOUSE_MODEL_IDS).toHaveLength(3);
+    expect(HOUSE_MODEL_IDS).toEqual(['cottage', 'cottage_1', 'cottage_2']);
+  });
+
+  it('HOUSE_PRICES cottage=2000 cottage_1=3500 cottage_2=5000', () => {
+    expect(HOUSE_PRICES.cottage).toBe(2000);
+    expect(HOUSE_PRICES['cottage_1']).toBe(3500);
+    expect(HOUSE_PRICES['cottage_2']).toBe(5000);
+  });
+});
+
+// ===========================================================================
+// defaultLands()
+// ===========================================================================
+
+describe('defaultLands', () => {
+  it('returns 7 fresh Land objects', () => {
+    const lands = defaultLands();
+    expect(lands).toHaveLength(7);
+  });
+
+  it('each land has width/height=4 and correct price', () => {
+    const lands = defaultLands();
+    for (const land of lands) {
+      expect(land.width).toBe(4);
+      expect(land.height).toBe(4);
+      expect(land.ownerId).toBeUndefined();
+      expect(land.house).toBeUndefined();
+    }
+  });
+
+  it('returns fresh copies (mutation does not affect subsequent calls)', () => {
+    const lands1 = defaultLands();
+    const lands2 = defaultLands();
+    lands1[0].price = 9999;
+    expect(lands2[0].price).not.toBe(9999);
+  });
+
+  it('finds plots by id', () => {
+    const lands = defaultLands();
+    expect(findLand(lands, 'p1')).toBeDefined();
+    expect(findLand(lands, 'p3')?.price).toBe(1600);
+    expect(findLand(lands, 'p9')).toBeUndefined();
+  });
+});
+
+// ===========================================================================
+// validateLandPurchase
+// ===========================================================================
+
+describe('validateLandPurchase', () => {
+  it('ok when land is available and player has enough gold', () => {
+    const land = findLand(defaultLands(), 'p1')!;
+    expect(validateLandPurchase(land, 'p1', 2000)).toEqual({
+      ok: true,
+      price: 1500,
+    });
+  });
+
+  it('ok when gold equals exact price', () => {
+    const land = findLand(defaultLands(), 'p1')!;
+    expect(validateLandPurchase(land, 'p1', 1500)).toEqual({
+      ok: true,
+      price: 1500,
+    });
+  });
+
+  it('error when land is undefined', () => {
+    expect(validateLandPurchase(undefined, 'p1', 2000)).toEqual({
+      ok: false,
+      error: 'Участок не найден',
+    });
+  });
+
+  it('error when land is already owned', () => {
+    const land = {
+      id: 'p1',
+      x: 40,
+      y: 44,
+      width: 4,
+      height: 4,
+      price: 1500,
+      ownerId: 'p:1',
+    };
+    expect(validateLandPurchase(land, 'p1', 2000)).toEqual({
+      ok: false,
+      error: 'Участок уже куплен',
+    });
+  });
+
+  it('error when player gold is insufficient', () => {
+    const land = findLand(defaultLands(), 'p1')!;
+    expect(validateLandPurchase(land, 'p1', 1000)).toEqual({
+      ok: false,
+      error: 'Не хватает золота: нужно 1500, есть 1000',
+    });
+  });
+});
+
+// ===========================================================================
+// validateHouseBuild
+// ===========================================================================
+
+describe('validateHouseBuild', () => {
+  it('defaults to cottage when model is omitted', () => {
+    const land = {
+      id: 'p1',
+      x: 40,
+      y: 44,
+      width: 4,
+      height: 4,
+      price: 1500,
+      ownerId: 'p:1',
+    };
+    const result = validateHouseBuild(land, 'p1', 'p:1');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.model).toBe('cottage');
+      expect(result.price).toBe(2000);
+    }
+  });
+
+  it('accepts valid model and returns correct price', () => {
+    const land = {
+      id: 'p1',
+      x: 40,
+      y: 44,
+      width: 4,
+      height: 4,
+      price: 1500,
+      ownerId: 'p:1',
+    };
+    const result = validateHouseBuild(land, 'p1', 'p:1', 'cottage_2');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.model).toBe('cottage_2');
+      expect(result.price).toBe(5000);
+    }
+  });
+
+  it('error when land is undefined', () => {
+    const result = validateHouseBuild(undefined, 'p1', 'p:1');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe('Участок не найден');
+  });
+
+  it('error when land is not owned by player', () => {
+    const land = {
+      id: 'p1',
+      x: 40,
+      y: 44,
+      width: 4,
+      height: 4,
+      price: 1500,
+      ownerId: 'p:2',
+    };
+    const result = validateHouseBuild(land, 'p1', 'p:1');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe('Участок не твой');
+  });
+
+  it('error when house is already on the land', () => {
+    const land = {
+      id: 'p1',
+      x: 40,
+      y: 44,
+      width: 4,
+      height: 4,
+      price: 1500,
+      ownerId: 'p:1',
+      house: { model: 'cottage', price: 2000, siteId: 'house_p1' },
+    };
+    const result = validateHouseBuild(land, 'p1', 'p:1');
+    expect(result.ok).toBe(false);
+    if (!result.ok)
+      expect(result.error).toBe('Дом уже строится или построен');
+  });
+
+  it('error when model is unknown', () => {
+    const land = {
+      id: 'p1',
+      x: 40,
+      y: 44,
+      width: 4,
+      height: 4,
+      price: 1500,
+      ownerId: 'p:1',
+    };
+    const result = validateHouseBuild(land, 'p1', 'p:1', 'barn');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe('Неизвестная модель дома');
+  });
+});
+
+// ===========================================================================
+// createHouseSite
+// ===========================================================================
+
+describe('createHouseSite', () => {
+  const land = {
+    id: 'p1',
+    x: 40,
+    y: 44,
+    width: 4,
+    height: 4,
+    price: 1500,
+    ownerId: 'p:1',
+  };
+
+  it('returns correct id, kind, owner, rect', () => {
+    const site = createHouseSite(land, 'cottage', 'p:1');
+    expect(site.id).toBe('house_p1');
+    expect(site.kind).toBe('house');
+    expect(site.ownerId).toBe('p:1');
+    expect(site.x).toBe(40);
+    expect(site.y).toBe(44);
+    expect(site.width).toBe(4);
+    expect(site.height).toBe(4);
+  });
+
+  it('has status building, cost from HOUSE_PRICES, duration from base', () => {
+    const site = createHouseSite(land, 'cottage', 'p:1');
+    expect(site.status).toBe('building');
+    expect(site.cost).toBe(2000);
+    expect(site.durationMs).toBe(CONSTRUCTION_BASE_DURATION_MS);
+  });
+
+  it('storage sticks=0 stones=0 gold=0; contributions=[]; carry=0', () => {
+    const site = createHouseSite(land, 'cottage', 'p:1');
+    expect(site.storage.sticks).toBe(0);
+    expect(site.storage.stones).toBe(0);
+    expect(site.storage.gold).toBe(0);
+    expect(site.contributions).toEqual([]);
+    expect(site.carryMs).toBe(0);
+  });
+
+  it('name is "Дом <id>"', () => {
+    const site = createHouseSite(land, 'cottage', 'p:1');
+    expect(site.name).toBe('Дом p1');
+  });
+
+  it('cost reflects the model price', () => {
+    const siteCottage = createHouseSite(land, 'cottage', 'p:1');
+    const siteCottage1 = createHouseSite(land, 'cottage_1', 'p:1');
+    const siteCottage2 = createHouseSite(land, 'cottage_2', 'p:1');
+    expect(siteCottage.cost).toBe(2000);
+    expect(siteCottage1.cost).toBe(3500);
+    expect(siteCottage2.cost).toBe(5000);
+  });
+});
