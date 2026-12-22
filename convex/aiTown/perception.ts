@@ -11,6 +11,7 @@ import { plotStage, nodeReady, canGather } from './forage';
 import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
+import type { Land } from './lands';
 import { tallyBallot, type VotingState } from './voting';
 import type { NewsItem } from './news';
 import {
@@ -116,6 +117,19 @@ export interface PerceptionConstruction {
   inReach: boolean;
 }
 
+export interface PerceptionLand {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  price: number;
+  ownerId?: string;
+  isOwn: boolean;
+  canBuy: boolean;
+  house?: { model: string; price: number; siteId: string; status?: 'building' | 'completed' };
+}
+
 export interface PerceptionVoting {
   enabled: boolean;
   ballot?: {
@@ -199,6 +213,8 @@ export interface AgentPerception {
     }[];
   }[];
   constructions?: PerceptionConstruction[];
+  // Земельные участки: доступны всем игрокам, приватный — только владельцу.
+  lands?: PerceptionLand[];
   // Городские новости у ратуши (сначала самые свежие); только если они есть.
   news?: NewsItem[];
   // Городское голосование: появляется в снимке только когда voting.enabled=true.
@@ -246,6 +262,7 @@ type PerceptionParams = {
   conversationInvite?: { playerId: string; name?: string };
   notes?: BoardNote[];
   constructions?: ConstructionSite[];
+  lands?: Land[];
   news?: NewsItem[];
   voting?: VotingState;
   lastBoardReadAt?: number;
@@ -428,6 +445,34 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     };
   });
   const townHallDone = isTownHallCompleted(params.constructions);
+
+  // ── Lands ───────────────────────────────────────────────────────────────
+  const landsData: PerceptionLand[] = (params.lands ?? []).map((land) => {
+    const matchingSite = (params.constructions ?? []).find(
+      (c) => land.house && c.id === land.house!.siteId,
+    );
+    const houseInfo: PerceptionLand['house'] | undefined = land.house
+      ? {
+          model: land.house.model,
+          price: land.house.price,
+          siteId: land.house.siteId,
+          ...(matchingSite ? { status: matchingSite.status } : {}),
+        }
+      : undefined;
+    return {
+      id: land.id,
+      x: land.x,
+      y: land.y,
+      width: land.width,
+      height: land.height,
+      price: land.price,
+      ...(land.ownerId ? { ownerId: land.ownerId } : {}),
+      isOwn: !!land.ownerId && land.ownerId === self!.id,
+      canBuy: !land.ownerId && (self!.gold ?? 0) >= land.price,
+      ...(houseInfo ? { house: houseInfo } : {}),
+    };
+  });
+
   const constructionLandmarks: AgentPerception['landmarks'] = (params.constructions ?? []).map((site) => {
     const ring = constructionInteractionTiles(site);
     let center: { x: number; y: number } | undefined;
@@ -771,6 +816,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     ...(params.conversationInvite ? { conversationInvite: params.conversationInvite } : {}),
     boards,
     constructions: constructionsData,
+    ...(landsData.length ? { lands: landsData } : {}),
     ...(newsData.length > 0 ? { news: newsData } : {}),
     ...(votingData ? { voting: votingData } : {}),
     shops,
