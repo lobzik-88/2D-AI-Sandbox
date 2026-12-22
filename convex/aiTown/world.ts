@@ -8,6 +8,7 @@ import {
 import { councilStateValidator, emptyCouncil, type CouncilState } from './council';
 import { votingStateValidator, emptyVoting, type VotingState } from './voting';
 import { newsItemValidator, type NewsItem } from './news';
+import { landValidator, defaultLands, type Land } from './lands';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -123,6 +124,8 @@ export const serializedWorld = {
   cityName: v.optional(v.string()),
   /** Городские новости у ратуши (новые в конце; старые миры получают []). */
   news: v.optional(v.array(newsItemValidator)),
+  /** Участки земли с домами (новые миры получают дефолтный сет; старые — undefined → defaultLands). */
+  lands: v.optional(v.array(landValidator)),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -145,6 +148,7 @@ export class World {
   voting: VotingState;
   cityName?: string;
   news: NewsItem[];
+  lands: Land[];
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -167,6 +171,7 @@ export class World {
     this.voting = serialized.voting ?? emptyVoting();
     this.cityName = serialized.cityName;
     this.news = serialized.news ?? [];
+    this.lands = serialized.lands ?? defaultLands();
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -205,6 +210,7 @@ export class World {
       voting: this.voting,
       ...(this.cityName !== undefined ? { cityName: this.cityName } : {}),
       news: this.news,
+      lands: this.lands,
     };
   }
 }

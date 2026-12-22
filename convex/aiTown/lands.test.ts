@@ -310,3 +310,61 @@ describe('createHouseSite', () => {
     expect(siteCottage2.cost).toBe(5000);
   });
 });
+
+// ===========================================================================
+// World integration
+// ===========================================================================
+
+import { World } from './world';
+import { type Land } from './lands';
+
+describe('World lands', () => {
+  it('new World gets 7 default lands', () => {
+    const world = new World({ nextId: 0, conversations: [], players: [], agents: [] } as any);
+    expect(world.lands).toHaveLength(7);
+  });
+
+  it('serialize().lands has 7 entries', () => {
+    const world = new World({ nextId: 0, conversations: [], players: [], agents: [] } as any);
+    const ser = world.serialize();
+    expect(ser.lands).toHaveLength(7);
+  });
+
+  it('owned land + house survives serialize -> new World', () => {
+    const originalLands = defaultLands();
+    const ownedLand: Land = {
+      ...originalLands[0],
+      ownerId: 'p:1',
+      house: { model: 'cottage', price: 2000, siteId: 'house_p1' },
+    };
+    const customLands: Land[] = originalLands.map((l, i) =>
+      i === 0 ? ownedLand : l,
+    );
+
+    const ser = {
+      nextId: 10,
+      conversations: [] as any[],
+      players: [] as any[],
+      agents: [] as any[],
+      lands: customLands,
+    };
+
+    const world = new World(ser as any);
+    expect(world.lands).toHaveLength(7);
+
+    const ser2 = world.serialize();
+    expect(ser2.lands).toHaveLength(7);
+    expect(ser2.lands![0]).toEqual(ownedLand);
+
+    const roundTrip = new World(ser2 as any);
+    expect(roundTrip.lands).toHaveLength(7);
+    expect(roundTrip.lands[0]).toEqual(ownedLand);
+  });
+
+  it('old world without lands field gets defaultLands()', () => {
+    const oldSer = { nextId: 0, conversations: [], players: [], agents: [] } as any;
+    const world = new World(oldSer);
+    expect(world.lands).toHaveLength(7);
+    expect(world.lands[0].id).toBe('p1');
+  });
+});
