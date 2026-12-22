@@ -198,6 +198,8 @@ describe('perception + AI: construction site data and build_deposit', () => {
     expect(prompt).toContain('Стройка (constructions[])');
     expect(prompt).toContain('сразу выбирай build_deposit');
     expect(prompt).toContain('публичный журнал вкладов');
+    expect(prompt).not.toContain('соревновательный');
+    expect(prompt).not.toContain('догоняй');
   });
 
   it('approachForAction walks to a walkable ring tile, not to the board tile', () => {
