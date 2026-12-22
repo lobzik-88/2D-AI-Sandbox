@@ -31,6 +31,7 @@ const ENV_KEYS = [
   'LLM_EMBEDDING_MODEL',
   'LLM_EMBEDDING_API_KEY',
   'LLM_DISABLE_THINKING',
+  'LLM_DISABLE_PROMPT_CACHE',
   'LLM_CHAT_REASONING_EFFORT',
   'LLM_TIMEOUT_MS',
   'DEEPSEEK_API_KEY',
@@ -225,7 +226,7 @@ describe('LLM provider split (chat / embeddings)', () => {
   test('chatCompletion sends chat_template_kwargs only to local custom provider', async () => {
     const chatBody = { choices: [{ message: { role: 'assistant', content: 'ok' } }] };
     fetchHandler = async () => jsonResponse(chatBody);
-    setEnv({ ...legacyLocalEnv(), LLM_DISABLE_THINKING: '1' });
+    setEnv({ ...legacyLocalEnv(), LLM_DISABLE_THINKING: '1', LLM_DISABLE_PROMPT_CACHE: '1' });
     const res = await chatCompletion({ messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 });
     expect(res.content).toBe('ok');
     expect(fetchCalls).toHaveLength(1);
@@ -235,6 +236,7 @@ describe('LLM provider split (chat / embeddings)', () => {
     const body = JSON.parse(init.body);
     expect(body.model).toBe('gemma-4-26b-a4b');
     expect(body.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(body.cache_prompt).toBe(false);
   });
 
   test('DeepSeek chat gets no chat_template_kwargs while embeddings still go to bge-m3', async () => {
@@ -253,6 +255,7 @@ describe('LLM provider split (chat / embeddings)', () => {
       LLM_CHAT_MODEL: 'deepseek-flash',
       DEEPSEEK_API_KEY: 'dk',
       LLM_DISABLE_THINKING: '1',
+      LLM_DISABLE_PROMPT_CACHE: '1',
     });
 
     await chatCompletion({ messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 });
@@ -262,6 +265,7 @@ describe('LLM provider split (chat / embeddings)', () => {
     const chatBody = JSON.parse(chatInit.body);
     expect(chatBody.model).toBe('deepseek-flash');
     expect(chatBody.chat_template_kwargs).toBeUndefined();
+    expect(chatBody.cache_prompt).toBeUndefined();
     expect(chatBody.reasoning_effort).toBe('none');
 
     const emb = await fetchEmbeddingBatch(['hello']);

@@ -395,6 +395,12 @@ export async function chatCompletion(
         ...(process.env.LLM_DISABLE_THINKING === '1' && shouldDisableThinking(chat.provider)
           ? { chat_template_kwargs: { enable_thinking: false } }
           : {}),
+        // Qwen3.6 (qwen35moe) has hybrid recurrent/SSM layers; llama-server's
+        // slot prompt reuse can trigger a GPU fault on partial state rollback.
+        // Sending cache_prompt:false per request avoids slot reuse (llama.cpp API).
+        ...(process.env.LLM_DISABLE_PROMPT_CACHE === '1' && shouldDisableThinking(chat.provider)
+          ? { cache_prompt: false }
+          : {}),
       }),
     });
     if (!result.ok) {
