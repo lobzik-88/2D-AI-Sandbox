@@ -4,10 +4,18 @@ import { conversationInputs } from './conversation';
 import { agentInputs } from './agentInputs';
 import { itemInputs } from './itemInputs';
 import { votingInputs } from './voting';
+import { landInputs } from './landInputs';
 
 // It's easy to hit circular dependencies with these imports,
 // so assert at module scope so we hit errors when analyzing.
-if (playerInputs === undefined || conversationInputs === undefined || agentInputs === undefined || itemInputs === undefined || votingInputs === undefined) {
+if (
+  playerInputs === undefined
+  || conversationInputs === undefined
+  || agentInputs === undefined
+  || itemInputs === undefined
+  || votingInputs === undefined
+  || landInputs === undefined
+) {
   throw new Error("Input map is undefined, check if there's a circular import.");
 }
 export const inputs = {
@@ -20,6 +28,8 @@ export const inputs = {
   ...itemInputs,
   // Городские голосования.
   ...votingInputs,
+  // Покупка земли и строительство домов.
+  ...landInputs,
 };
 export type Inputs = typeof inputs;
 export type InputNames = keyof Inputs;
