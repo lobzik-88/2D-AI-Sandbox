@@ -14,6 +14,8 @@ import MusicButton from './components/buttons/MusicButton.tsx';
 import Button from './components/buttons/Button.tsx';
 import InteractButton from './components/buttons/InteractButton.tsx';
 import FreezeButton from './components/FreezeButton.tsx';
+import LoginModal from './components/LoginModal.tsx';
+import AccountBadge from './components/AccountBadge.tsx';
 import { MAX_HUMAN_PLAYERS } from '../convex/constants.ts';
 export default function Home() {
   const [helpModalOpen, setHelpModalOpen] = useState(false);
@@ -38,7 +40,9 @@ export default function Home() {
           </p>
           <h2 className="text-4xl mt-4">Участие</h2>
           <p>
-            Нажми «Войти» — твой персонаж появится на карте (под ним подсвеченный круг).
+            Войди по логину (4+ символа) и PIN (4 цифры) в окне входа — прогресс (инвентарь,
+            золото, рецепты) сохраняется за логином. Потом нажми «Войти» — твой персонаж
+            появится на карте (под ним подсвеченный круг).
           </p>
           <p className="text-2xl mt-2">Управление:</p>
           <p className="mt-4">Клик по карте — идти в эту точку.</p>
@@ -93,6 +97,8 @@ export default function Home() {
           </div>
         </footer>
         <MapEditorModal open={mapEditorOpen} onClose={() => setMapEditorOpen(false)} />
+        <LoginModal />
+        <AccountBadge />
         <ToastContainer position="bottom-right" autoClose={2000} closeOnClick theme="dark" />
       </div>
     </main>

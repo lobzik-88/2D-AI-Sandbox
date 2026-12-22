@@ -8,11 +8,26 @@ import { serializedWorld } from './world';
 import { serializedWorldMap } from './worldMap';
 import { serializedConversation } from './conversation';
 import { conversationId, playerId } from './ids';
+import { accountProfileValidator } from './account';
 
 export const aiTownTables = {
   // This table has a single document that stores all players, conversations, and agents. This
-  // data is small and changes regularly over time.
+  // data is small and changes regularly with each world step.
   worlds: defineTable({ ...serializedWorld }),
+
+  // Логины игроков: 4+ символа логин, 4-значный PIN (хранится SHA-256 хэш),
+  // профиль (инвентарь/экипировка/золото/рецепты/голод) переживает новый p:id.
+  playerAccounts: defineTable({
+    login: v.string(),
+    pinHash: v.string(),
+    sessionToken: v.optional(v.string()),
+    profile: v.optional(accountProfileValidator),
+    playerId: v.optional(v.string()),
+    legacyToken: v.optional(v.string()),
+    name: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('login', ['login']),
 
   // Worlds can be started or stopped by the developer or paused for inactivity, and this
   // infrequently changing document tracks this world state.

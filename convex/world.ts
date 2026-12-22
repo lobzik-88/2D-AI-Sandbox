@@ -15,6 +15,7 @@ import { SerializedPlayer } from './aiTown/player';
 import { kickEngine, startEngine, stopEngine } from './aiTown/main';
 import { engineInsertInput } from './engine/abstractGame';
 import { extractRecentPlayerLog } from './aiTown/playerRecent';
+import { accountLoginFromToken } from './aiTown/account';
 
 export const defaultWorldStatus = query({
   handler: async (ctx) => {
@@ -131,20 +132,36 @@ export const joinWorld = mutation({
     //   throw new ConvexError(`Not logged in`);
     // }
     const identity = args.token ?? DEFAULT_NAME;
-    const name = DEFAULT_NAME;
-
-    // if (!name) {
-    //   throw new ConvexError(`Missing name on ${JSON.stringify(identity)}`);
-    // }
     const world = await ctx.db.get(args.worldId);
     if (!world) {
       throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     }
+    let name = DEFAULT_NAME;
+    let profile: any;
+    let preferredPlayerId: string | undefined;
+    const acctLogin = accountLoginFromToken(identity);
+    if (acctLogin) {
+      const account = await (ctx.db as any)
+        .query('playerAccounts')
+        .withIndex('login', (q: any) => q.eq('login', acctLogin))
+        .unique();
+      if (!account) {
+        throw new ConvexError('Аккаунт не найден — войдите заново');
+      }
+      if (account.sessionToken !== identity) {
+        throw new ConvexError('Сессия устарела — войдите заново');
+      }
+      profile = account.profile ?? undefined;
+      if (typeof account.name === 'string' && account.name.trim()) name = account.name;
+      preferredPlayerId = typeof account.playerId === 'string' ? account.playerId : undefined;
+    }
     return await insertInput(ctx, world._id, 'join', {
       name,
       character: characters[Math.floor(Math.random() * characters.length)].name,
-      description: `${DEFAULT_NAME} — живой игрок-человек в городке.`,
+      description: `${name} — живой игрок-человек в городке.`,
       tokenIdentifier: identity,
+      ...(profile ? { profile } : {}),
+      ...(preferredPlayerId ? { preferredPlayerId } : {}),
     });
   },
 });
@@ -770,6 +787,17 @@ export const humanSetName = mutation({
         description,
         character: '',
       });
+    }
+    // Если игрок вошёл по логину — сохраняем имя в аккаунте, оно вернётся при следующем входе.
+    const acctLogin = accountLoginFromToken((human as any).human);
+    if (acctLogin) {
+      const account = await (ctx.db as any)
+        .query('playerAccounts')
+        .withIndex('login', (q: any) => q.eq('login', acctLogin))
+        .unique();
+      if (account) {
+        await ctx.db.patch(account._id, { name, updatedAt: Date.now() } as any);
+      }
     }
     return name;
   },

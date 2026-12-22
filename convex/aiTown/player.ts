@@ -28,6 +28,7 @@ import { getItemType, StatName } from './itemTypes';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
 import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, BASE_TIME_SEC, type PendingCraft } from './crafting';
+import { accountProfileValidator, type AccountProfile } from './account';
 import {
   workDurationMs,
   fishChance,
@@ -494,6 +495,8 @@ export class Player {
     character: string,
     description: string,
     tokenIdentifier?: string,
+    profile?: AccountProfile,
+    preferredPlayerId?: string,
   ) {
     if (tokenIdentifier) {
       let numHumans = 0;
@@ -534,16 +537,34 @@ export class Player {
     if (!characters.find((c) => c.name === character)) {
       throw new Error(`Invalid character: ${character}`);
     }
-    const playerId = game.allocId('players');
+    let playerId: GameId<'players'> | undefined;
+    if (preferredPlayerId) {
+      try {
+        const pid = parseGameId('players', preferredPlayerId);
+        if (!game.world.players.has(pid)) playerId = pid;
+      } catch { /* invalid saved id -> allocate new */ }
+    }
+    playerId ??= game.allocId('players');
 
-    // Humans get a starter kit; agents join with nothing.
+    // Humans get a starter kit on first join; a returning account restores its saved profile.
     let inventory = normalizeInventory(undefined);
     let gold = 0;
+    let equipment: Equipment = {};
+    let knownRecipes: string[] = [];
+    let hunger = HUNGER_START;
     if (tokenIdentifier) {
-      for (const si of HUMAN_STARTER_INVENTORY) {
-        inventory = addItemsToInventory(inventory, si.itemType, si.count).inventory;
+      if (profile) {
+        inventory = normalizeInventory(profile.inventory as any);
+        equipment = (profile.equipment ?? {}) as Equipment;
+        gold = profile.gold ?? 0;
+        knownRecipes = profile.knownRecipes ?? [];
+        hunger = Math.max(0, Math.min(HUNGER_MAX, profile.hunger ?? HUNGER_START));
+      } else {
+        for (const si of HUMAN_STARTER_INVENTORY) {
+          inventory = addItemsToInventory(inventory, si.itemType, si.count).inventory;
+        }
+        gold = HUMAN_STARTER_GOLD;
       }
-      gold = HUMAN_STARTER_GOLD;
     }
 
     game.world.players.set(
@@ -556,7 +577,11 @@ export class Player {
         facing,
         speed: 0,
         inventory,
+        equipment,
         gold,
+        knownRecipes,
+        hunger,
+        hungerAcc: 0,
       }),
     );
     game.playerDescriptions.set(
@@ -632,9 +657,20 @@ export const playerInputs = {
       character: v.string(),
       description: v.string(),
       tokenIdentifier: v.optional(v.string()),
+      profile: v.optional(accountProfileValidator),
+      preferredPlayerId: v.optional(v.string()),
     },
     handler: (game, now, args) => {
-      Player.join(game, now, args.name, args.character, args.description, args.tokenIdentifier);
+      Player.join(
+        game,
+        now,
+        args.name,
+        args.character,
+        args.description,
+        args.tokenIdentifier,
+        args.profile,
+        args.preferredPlayerId,
+      );
       return null;
     },
   }),
@@ -647,6 +683,60 @@ export const playerInputs = {
         throw new Error(`Invalid player ID ${playerId}`);
       }
       player.leave(game, now);
+      return null;
+    },
+  }),
+  // Сменить токен человека (миграция старого UUID-игрока на сессию логин-аккаунта).
+  rekeyHuman: inputHandler({
+    args: { playerId, token: v.string() },
+    handler: (game, _now, args) => {
+      const playerId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(playerId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${playerId}`);
+      }
+      player.human = args.token;
+      return null;
+    },
+  }),
+  // Восстановить профиль аккаунта в живого игрока (и при желании вернуть прежний p:id).
+  adoptAccountProfile: inputHandler({
+    args: {
+      playerId,
+      newPlayerId: v.optional(v.string()),
+      profile: accountProfileValidator,
+    },
+    handler: (game, _now, args) => {
+      const oldId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(oldId);
+      if (!player) throw new Error(`Invalid player ID ${args.playerId}`);
+      if (args.newPlayerId && args.newPlayerId !== args.playerId) {
+        try {
+          const newId = parseGameId('players', args.newPlayerId);
+          if (!game.world.players.has(newId)) {
+            const oldDesc = game.playerDescriptions.get(oldId);
+            game.world.players.delete(oldId);
+            player.id = newId;
+            game.world.players.set(newId, player);
+            if (oldDesc) {
+              game.playerDescriptions.set(newId, new PlayerDescription({ ...oldDesc.serialize(), playerId: newId }));
+              game.descriptionsModified = true;
+            }
+          }
+        } catch { /* invalid saved id -> keep current */ }
+      }
+      const p = args.profile;
+      player.inventory = normalizeInventory(p.inventory as any);
+      player.equipment = (p.equipment ?? {}) as Equipment;
+      player.gold = p.gold ?? 0;
+      player.knownRecipes = p.knownRecipes ?? [];
+      player.hunger = Math.max(0, Math.min(HUNGER_MAX, p.hunger ?? HUNGER_START));
+      player.hungerAcc = 0;
+      player.pendingCraft = undefined;
+      player.pendingWork = undefined;
+      player.activity = undefined;
+      player.queue = [];
+      delete player.pathfinding;
       return null;
     },
   }),

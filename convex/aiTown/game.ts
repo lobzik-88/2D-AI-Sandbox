@@ -30,6 +30,7 @@ import { internal } from '../_generated/api';
 import { HistoricalObject } from '../engine/historicalObject';
 import { AgentDescription, serializedAgentDescription } from './agentDescription';
 import { parseMap, serializeMap } from '../util/object';
+import { accountLoginFromToken, accountProfilesEqual, profileFromPlayer } from './account';
 
 const gameState = v.object({
   world: v.object(serializedWorld),
@@ -383,9 +384,33 @@ export class Game extends AbstractGame {
       throw new Error(`No world found with id ${worldId}`);
     }
     const newWorld = diff.world;
+    // Синхронизация профилей логин-аккаунтов: инвентарь/экипировка/золото/рецепты/голод
+    // сохраняются в playerAccounts, чтобы пережить новый p:id (и уход/бездействие).
+    const syncAccountProfile = async (playerDoc: any) => {
+      const login = accountLoginFromToken(playerDoc?.human);
+      if (!login) return;
+      const account = await (ctx.db as any)
+        .query('playerAccounts')
+        .withIndex('login', (q: any) => q.eq('login', login))
+        .unique();
+      if (!account) return;
+      if (account.sessionToken && account.sessionToken !== playerDoc.human) return;
+      const profile = profileFromPlayer(playerDoc);
+      const patch: any = {};
+      if (!accountProfilesEqual(account.profile, profile)) patch.profile = profile;
+      if (account.playerId !== playerDoc.id) patch.playerId = playerDoc.id;
+      if (Object.keys(patch).length > 0) {
+        patch.updatedAt = Date.now();
+        await ctx.db.patch(account._id, patch);
+      }
+    };
+    for (const player of newWorld.players) {
+      await syncAccountProfile(player);
+    }
     // Archive newly deleted players, conversations, and agents.
     for (const player of existingWorld.players) {
       if (!newWorld.players.some((p) => p.id === player.id)) {
+        await syncAccountProfile(player);
         await ctx.db.insert('archivedPlayers', { worldId, ...player });
       }
     }

@@ -9,7 +9,7 @@ import { Id } from '../../../convex/_generated/dataModel';
 import { useCallback } from 'react';
 import { waitForInput } from '../../hooks/sendInput';
 import { useServerGame } from '../../hooks/serverGame';
-import { getPlayerToken } from '../../playerToken';
+import { getPlayerToken, isLoggedIn } from '../../playerToken';
 
 export default function InteractButton() {
   // const { isAuthenticated } = useConvexAuth();
@@ -56,6 +56,9 @@ export default function InteractButton() {
     if (isPlaying) {
       console.log(`Leaving game for player ${userPlayerId}`);
       void leave({ worldId, token: getPlayerToken() });
+    } else if (!isLoggedIn()) {
+      // Сначала окно логина; после входа пользователь сам нажмёт «Войти» ещё раз.
+      window.dispatchEvent(new Event('ai-town-open-login'));
     } else {
       console.log(`Joining game`);
       void joinInput(worldId);

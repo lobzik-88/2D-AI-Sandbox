@@ -6,6 +6,7 @@ import * as gentleMap from '../data/gentle';
 import { ZONES } from '../data/zones';
 import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { GATHER_NODES } from './aiTown/forage';
+import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -279,5 +280,141 @@ export const refreshMineNodes = mutation({
     rockNodes.forEach((n, i) => { n.x = rocks[i].x; n.y = rocks[i].y; delete n.depletedUntil; });
     await ctx.db.patch(world._id, { nodes });
     return `rock nodes moved: ${rockNodes.map((n: any) => n.id + '@' + n.x + ',' + n.y).join(', ')}`;
+  },
+});
+
+/**
+ * Одноразовая миграция старого игрока (UUID-токен) в логин-аккаунт:
+ * сохраняет профиль (инвентарь/экипировку/золото/рецепты), имя и p:id;
+ * при первом входе по логину (пока движок на паузе) игрок переподключается на сессию аккаунта.
+ */
+export const adoptHumanIntoAccount = mutation({
+  args: {
+    login: v.string(),
+    pin: v.string(),
+    playerId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const lv = validateAccountLogin(args.login);
+    if (!lv.ok) throw new Error(lv.error);
+    const pv = validateAccountPin(args.pin);
+    if (!pv.ok) throw new Error(pv.error);
+    const ws = await ctx.db
+      .query('worldStatus')
+      .filter((q) => q.eq(q.field('isDefault'), true))
+      .unique();
+    if (!ws) throw new Error('No default world');
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const players = [...(world.players as any[])];
+    let player: any = args.playerId
+      ? players.find((p) => p.id === args.playerId)
+      : [...players].reverse().find((p) => p.human);
+    let fromArchive = false;
+    if (!player) {
+      // Игрок мог уйти/быть архивирован после снятия паузы — берём последний человеческий профиль.
+      const archived = (await ctx.db
+        .query('archivedPlayers')
+        .withIndex('worldId', (q) => q.eq('worldId', world._id))
+        .collect()) as any[];
+      const humans = archived
+        .filter((p) => p.human && (!args.playerId || p.id === args.playerId))
+        .sort((a, b) => (b._creationTime ?? 0) - (a._creationTime ?? 0));
+      player = humans[0];
+      fromArchive = true;
+    }
+    if (!player) throw new Error('Human player not found (neither in world nor in archive)');
+    const profile = profileFromPlayer(player);
+    const desc =
+      (await ctx.db
+        .query('playerDescriptions')
+        .withIndex('worldId', (q) => q.eq('worldId', world._id))
+        .filter((q) => q.eq(q.field('playerId'), player.id))
+        .first()) as any;
+    const name = typeof desc?.name === 'string' && desc.name.trim() ? desc.name : undefined;
+    const pinHash = await hashAccountPin(lv.login, pv.pin);
+    const now = Date.now();
+    const account = await (ctx.db as any)
+      .query('playerAccounts')
+      .withIndex('login', (q: any) => q.eq('login', lv.login))
+      .unique();
+    const fields = {
+      login: lv.login,
+      pinHash,
+      profile,
+      playerId: player.id,
+      legacyToken: fromArchive ? undefined : player.human,
+      ...(name ? { name } : {}),
+      updatedAt: now,
+    };
+    if (account) {
+      await ctx.db.patch(account._id, fields as any);
+    } else {
+      await ctx.db.insert('playerAccounts' as any, {
+        ...fields,
+        createdAt: now,
+      } as any);
+    }
+    return {
+      login: lv.login,
+      playerId: player.id,
+      name: name ?? null,
+      gold: profile.gold,
+      knownRecipes: profile.knownRecipes ?? [],
+      inventoryCells: (profile.inventory ?? []).filter(Boolean).length,
+    };
+  },
+});
+
+/**
+ * Восстановить в текущего человека профиль из архива (например, p:2082) и вернуть его p:id.
+ * Работает через input adoptAccountProfile, чтобы движок применил состояние и синхронизировал аккаунт.
+ */
+export const restoreArchivedProfileToHuman = mutation({
+  args: { login: v.string(), fromPlayerId: v.string() },
+  handler: async (ctx, args) => {
+    const lv = validateAccountLogin(args.login);
+    if (!lv.ok) throw new Error(lv.error);
+    const ws = await ctx.db
+      .query('worldStatus')
+      .filter((q) => q.eq(q.field('isDefault'), true))
+      .unique();
+    if (!ws) throw new Error('No default world');
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const human = (world.players as any[]).find((p) => p.human && String(p.human).startsWith('acct:'));
+    if (!human) throw new Error('No logged-in human in world');
+    const archived = (await ctx.db
+      .query('archivedPlayers')
+      .withIndex('worldId', (q) => q.eq('worldId', world._id))
+      .collect()) as any[];
+    const source = archived.find((p) => p.id === args.fromPlayerId);
+    if (!source) throw new Error(`Archived player ${args.fromPlayerId} not found`);
+    const profile = profileFromPlayer(source);
+    await insertInput(ctx, world._id, 'adoptAccountProfile' as any, {
+      playerId: human.id,
+      newPlayerId: source.id,
+      profile,
+    });
+    const account = await (ctx.db as any)
+      .query('playerAccounts')
+      .withIndex('login', (q: any) => q.eq('login', lv.login))
+      .unique();
+    if (account) {
+      await ctx.db.patch(account._id, {
+        profile,
+        playerId: source.id,
+        legacyToken: undefined,
+        updatedAt: Date.now(),
+      } as any);
+    }
+    return {
+      login: lv.login,
+      from: human.id,
+      to: source.id,
+      gold: profile.gold,
+      knownRecipes: profile.knownRecipes ?? [],
+      inventoryCells: (profile.inventory ?? []).filter(Boolean).length,
+    };
   },
 });

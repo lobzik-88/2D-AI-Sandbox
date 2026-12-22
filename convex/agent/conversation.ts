@@ -46,9 +46,12 @@ export function buildConversationContext(
     .slice(-2)
     .map((n) => `«${n.text!.trim()}»${n.authorName ? ` — ${n.authorName}` : ''}`)
     .join('; ');
-  return `Сейчас: голод ${player.hunger ?? 8}/9, золото ${player.gold ?? 0}, в кармане: ${
+  // Не пихаем «голод N/9» в каждый разговор: иначе все реплики сводятся к еде.
+  // О голоде говорим только когда он действительно сильный (≤3).
+  const hungerNote = typeof player.hunger === 'number' && player.hunger <= 3 ? ' Сильно голоден.' : '';
+  return `Сейчас: золото ${player.gold ?? 0}, в кармане: ${
     items || 'пусто'
-  }.${activity}${board ? ` На доске: ${board}.` : ''}`;
+  }.${activity}${board ? ` На доске: ${board}.` : ''}${hungerNote}`;
 }
 
 export async function startConversationMessage(

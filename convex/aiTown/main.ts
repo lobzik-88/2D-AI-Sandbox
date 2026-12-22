@@ -6,6 +6,7 @@ import { internal } from '../_generated/api';
 import { sleep } from '../util/sleep';
 import { Id } from '../_generated/dataModel';
 import { ENGINE_ACTION_DURATION } from '../constants';
+import { shiftWorldTimestampsOnResume } from './resume';
 
 export async function createEngine(ctx: MutationCtx) {
   const now = Date.now();
@@ -38,6 +39,17 @@ export async function startEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
     throw new Error(`Engine ${engineId} isn't currently stopped`);
   }
   const now = Date.now();
+  const gapMs = Math.max(0, now - (engine.currentTime ?? now));
+  // Пауза не должна тикать голодом/крафтом/стройкой: сдвигаем таймстампы мира на её длительность.
+  if (gapMs > 0) {
+    const worldDoc = await ctx.db.get(worldId);
+    if (worldDoc) {
+      const shiftPatch = shiftWorldTimestampsOnResume(worldDoc as any, gapMs);
+      if (shiftPatch) {
+        await ctx.db.patch(worldId, shiftPatch as any);
+      }
+    }
+  }
   const generationNumber = engine.generationNumber + 1;
   await ctx.db.patch(engineId, {
     // Forcibly advance time to the present. This does mean we'll skip

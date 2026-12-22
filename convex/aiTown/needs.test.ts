@@ -136,8 +136,8 @@ describe('hunger model (das-118)', () => {
     expect(validateAgentAction({ type: 'eat', itemType: 'stone' }, base)).toContain('в карманах нет');
     expect(parseStoredPlan(serializePlan([{ type: 'eat', itemType: 'bread' }]))).toEqual([{ type: 'eat', itemType: 'bread' }]);
 
-    expect(needsHints({ hunger: { value: 6 } })[0]).toContain('начинаешь чувствовать голод');
-    expect(needsHints({ hunger: { value: 5 } })[0]).toContain('Голод подбирается');
+    expect(needsHints({ hunger: { value: 6 } })).toEqual([]);
+    expect(needsHints({ hunger: { value: 5 } })).toEqual([]);
     expect(needsHints({ hunger: { value: 4 } })[0]).toContain('−10%');
     expect(needsHints({ hunger: { value: 2 } })[0]).toContain('−30%');
     expect(needsHints({ hunger: { value: 2 } })[0]).toContain('без удочки');

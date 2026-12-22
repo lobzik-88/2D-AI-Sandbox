@@ -8,10 +8,12 @@
  * @module
  */
 
+import type * as accounts from "../accounts.js";
 import type * as admin from "../admin.js";
 import type * as agent_conversation from "../agent/conversation.js";
 import type * as agent_embeddingsCache from "../agent/embeddingsCache.js";
 import type * as agent_memory from "../agent/memory.js";
+import type * as aiTown_account from "../aiTown/account.js";
 import type * as aiTown_agent from "../aiTown/agent.js";
 import type * as aiTown_agentActions from "../aiTown/agentActions.js";
 import type * as aiTown_agentApproach from "../aiTown/agentApproach.js";
@@ -43,6 +45,7 @@ import type * as aiTown_player from "../aiTown/player.js";
 import type * as aiTown_playerDescription from "../aiTown/playerDescription.js";
 import type * as aiTown_playerQueue from "../aiTown/playerQueue.js";
 import type * as aiTown_playerRecent from "../aiTown/playerRecent.js";
+import type * as aiTown_resume from "../aiTown/resume.js";
 import type * as aiTown_shop from "../aiTown/shop.js";
 import type * as aiTown_starterItems from "../aiTown/starterItems.js";
 import type * as aiTown_trading from "../aiTown/trading.js";
@@ -80,10 +83,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accounts: typeof accounts;
   admin: typeof admin;
   "agent/conversation": typeof agent_conversation;
   "agent/embeddingsCache": typeof agent_embeddingsCache;
   "agent/memory": typeof agent_memory;
+  "aiTown/account": typeof aiTown_account;
   "aiTown/agent": typeof aiTown_agent;
   "aiTown/agentActions": typeof aiTown_agentActions;
   "aiTown/agentApproach": typeof aiTown_agentApproach;
@@ -115,6 +120,7 @@ declare const fullApi: ApiFromModules<{
   "aiTown/playerDescription": typeof aiTown_playerDescription;
   "aiTown/playerQueue": typeof aiTown_playerQueue;
   "aiTown/playerRecent": typeof aiTown_playerRecent;
+  "aiTown/resume": typeof aiTown_resume;
   "aiTown/shop": typeof aiTown_shop;
   "aiTown/starterItems": typeof aiTown_starterItems;
   "aiTown/trading": typeof aiTown_trading;

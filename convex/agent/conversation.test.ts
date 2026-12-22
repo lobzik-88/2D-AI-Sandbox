@@ -44,9 +44,9 @@ describe('talk prompt: one-sentence persona + grounded context', () => {
     { authorName: 'Пит', text: 'У меня есть пирог и яблоки.' },
   ];
 
-  test('context includes needs, gold, inventory, activity and the latest two notes', () => {
+  test('context includes gold, inventory, activity and the latest two notes (no hunger nagging)', () => {
     const ctx = buildConversationContext(player, notes, NOW);
-    expect(ctx).toContain('голод 6/9');
+    expect(ctx).not.toContain('голод');
     expect(ctx).toContain('золото 25');
     expect(ctx).toContain('Пирог яблочный×1');
     expect(ctx).toContain('Камень×5');
