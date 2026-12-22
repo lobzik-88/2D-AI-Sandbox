@@ -9,6 +9,7 @@ import { createEngine } from './aiTown/main';
 import { ENGINE_ACTION_DURATION } from './constants';
 import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { PLOT_POSITIONS, GATHER_NODES } from './aiTown/forage';
+import { createTownHallSite } from './aiTown/construction';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
 
@@ -74,6 +75,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     trades: [],
     tradeInvites: [],
     notes: [],
+    constructions: [createTownHallSite()],
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,

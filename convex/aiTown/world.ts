@@ -1,5 +1,10 @@
 import { ObjectType, v } from 'convex/values';
 import { capsuleDataValidator } from './crafting';
+import {
+  constructionSiteValidator,
+  createTownHallSite,
+  type ConstructionSite,
+} from './construction';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -105,6 +110,8 @@ export const serializedWorld = {
   trades: v.optional(v.array(v.object(serializedTrade))),
   tradeInvites: v.optional(v.array(v.object(serializedTradeInvite))),
   notes: v.optional(v.array(v.object(serializedNote))),
+  /** Стройки/здания. Если поле не задано (старый мир) — создаётся стройка ратуши. */
+  constructions: v.optional(v.array(constructionSiteValidator)),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -122,6 +129,7 @@ export class World {
   trades: SerializedTrade[];
   tradeInvites: SerializedTradeInvite[];
   notes: SerializedNote[];
+  constructions: ConstructionSite[];
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -138,6 +146,8 @@ export class World {
     this.trades = serialized.trades ?? [];
     this.tradeInvites = serialized.tradeInvites ?? [];
     this.notes = serialized.notes ?? [];
+    // Старые миры без поля constructions получают стройплощадку ратуши при загрузке (без вайпа).
+    this.constructions = serialized.constructions ?? [createTownHallSite()];
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -171,6 +181,7 @@ export class World {
       trades: this.trades,
       tradeInvites: this.tradeInvites,
       notes: this.notes,
+      constructions: this.constructions,
     };
   }
 }

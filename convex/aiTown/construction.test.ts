@@ -1,0 +1,287 @@
+import {
+  CONSTRUCTION_BASE_DURATION_MS,
+  TOWN_HALL_BOARD_POS,
+  TOWN_HALL_COST,
+  TOWN_HALL_RECT,
+  TOWN_HALL_SITE_TILES,
+  advanceConstructions,
+  canContributeToConstruction,
+  constructionAcceptedTotals,
+  constructionCapacityLeft,
+  constructionInteractionTiles,
+  constructionPercent,
+  constructionProgressRatio,
+  createTownHallSite,
+  depositConstruction,
+  isConstructionTileBlocked,
+  resourceQuotasForCost,
+  tickConstruction,
+} from './construction';
+
+const MIN = 60 * 1000;
+
+describe('town hall constants and placement', () => {
+  it('has 5000 cost, 3×2 rect at X52-54 Y17-18, and 6 site tiles', () => {
+    expect(TOWN_HALL_COST).toBe(5000);
+    expect(TOWN_HALL_RECT).toEqual({ x: 52, y: 17, width: 3, height: 2 });
+    expect(TOWN_HALL_SITE_TILES.flat()).toEqual([759, 760, 761, 805, 927, 929]);
+    expect(TOWN_HALL_BOARD_POS).toEqual({ x: 53, y: 19 });
+  });
+
+  it('quotas are 125 sticks and 125 stones (25% + 25%)', () => {
+    expect(resourceQuotasForCost(5000)).toEqual({ sticks: 125, stones: 125 });
+  });
+
+  it('town hall is public: anyone can contribute', () => {
+    const site = createTownHallSite();
+    expect(site.ownerId).toBeUndefined();
+    expect(canContributeToConstruction(site, 'p:1')).toBe(true);
+    expect(canContributeToConstruction(site, 'p:2')).toBe(true);
+  });
+
+  it('private construction only owner can contribute', () => {
+    const site = createTownHallSite();
+    site.ownerId = 'p:1';
+    expect(canContributeToConstruction(site, 'p:1')).toBe(true);
+    expect(canContributeToConstruction(site, 'p:2')).toBe(false);
+    const res = depositConstruction(site, { id: 'p:2', name: 'Чужой' }, { gold: 10 }, 1000);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('владелец');
+  });
+
+  it('blocks all 6 footprint tiles and nothing outside', () => {
+    const site = createTownHallSite();
+    const sites = [site];
+    for (let x = 52; x <= 54; x++) {
+      for (let y = 17; y <= 18; y++) expect(isConstructionTileBlocked(sites, x, y)).toBe(true);
+    }
+    expect(isConstructionTileBlocked(sites, 51, 17)).toBe(false);
+    expect(isConstructionTileBlocked(sites, 55, 18)).toBe(false);
+    expect(isConstructionTileBlocked(sites, 53, 16)).toBe(false);
+    expect(isConstructionTileBlocked(sites, 53, 19)).toBe(false);
+  });
+
+  it('interaction tiles are all 9 tiles around south, west and east (no north)', () => {
+    const tiles = constructionInteractionTiles(createTownHallSite());
+    expect(tiles).toHaveLength(9);
+    const keys = new Set(tiles.map((t) => `${t.x},${t.y}`));
+    for (const k of [
+      '51,17', '51,18', '51,19',
+      '55,17', '55,18', '55,19',
+      '52,19', '53,19', '54,19',
+    ]) expect(keys.has(k)).toBe(true);
+    expect(keys.has('53,16')).toBe(false);
+    expect(keys.has('52,16')).toBe(false);
+  });
+});
+
+describe('depositConstruction — partial acceptance and ledger', () => {
+  it('accepts full mixed package 125 sticks + 125 stones + 2500 gold', () => {
+    const site = createTownHallSite();
+    const res = depositConstruction(
+      site,
+      { id: 'p:1', name: 'Гриша' },
+      { sticks: 125, stones: 125, gold: 2500 },
+      1_000,
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.accepted).toEqual({ sticks: 125, stones: 125, gold: 2500 });
+      expect(res.returned).toEqual({ sticks: 0, stones: 0, gold: 0 });
+      expect(res.message).toContain('Принято');
+    }
+    expect(site.storage).toEqual({ sticks: 125, stones: 125, gold: 2500 });
+    expect(constructionCapacityLeft(site)).toBe(0);
+    expect(site.startedAt).toBe(1_000);
+  });
+
+  it('allows money-only 5000 gold', () => {
+    const site = createTownHallSite();
+    const res = depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, 1_000);
+    expect(res.ok).toBe(true);
+    expect(site.storage.gold).toBe(5000);
+    expect(constructionCapacityLeft(site)).toBe(0);
+  });
+
+  it('accepts only what fits and returns the rest: 10 left, 12 offered → 10 accepted, 2 returned', () => {
+    const site = createTownHallSite();
+    // Закрываем всё, кроме 10 золота.
+    expect(depositConstruction(site, { id: 'p:1', name: 'A' }, { sticks: 125, stones: 125, gold: 2490 }, 1_000).ok).toBe(true);
+    expect(constructionCapacityLeft(site)).toBe(10);
+    const res = depositConstruction(site, { id: 'p:2', name: 'Боб' }, { gold: 12 }, 2_000);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.accepted).toEqual({ sticks: 0, stones: 0, gold: 10 });
+      expect(res.returned).toEqual({ sticks: 0, stones: 0, gold: 2 });
+      expect(res.message).toMatch(/Принято: золота 10/);
+      expect(res.message).toMatch(/Возвращено: золота 2/);
+    }
+    expect(site.storage.gold).toBe(2500);
+    expect(constructionCapacityLeft(site)).toBe(0);
+  });
+
+  it('returns extra sticks beyond quota (125 max) without blocking accepted part', () => {
+    const site = createTownHallSite();
+    const res = depositConstruction(site, { id: 'p:1' }, { sticks: 130 }, 1_000);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.accepted.sticks).toBe(125);
+      expect(res.returned.sticks).toBe(5);
+      expect(res.message).toContain('палок 5');
+    }
+    expect(site.storage.sticks).toBe(125);
+    expect(constructionCapacityLeft(site)).toBe(3750);
+  });
+
+  it('rejects when storage is already full with a clear error', () => {
+    const site = createTownHallSite();
+    expect(depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, 1_000).ok).toBe(true);
+    const res = depositConstruction(site, { id: 'p:2' }, { gold: 1 }, 1_000);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('полностью обеспечена');
+    expect(site.storage.gold).toBe(5000);
+  });
+
+  it('validates bad/empty offers', () => {
+    const site = createTownHallSite();
+    expect(depositConstruction(site, { id: 'p:1' }, {}, 1_000).ok).toBe(false);
+    expect(depositConstruction(site, { id: 'p:1' }, { sticks: -1 }, 1_000).ok).toBe(false);
+    expect(depositConstruction(site, { id: 'p:1' }, { gold: 1.5 }, 1_000).ok).toBe(false);
+  });
+
+  it('tracks cumulative public contributions by player (accepted only)', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1', name: 'Алиса' }, { sticks: 10, gold: 100 }, 1_000);
+    depositConstruction(site, { id: 'p:2', name: 'Боб' }, { stones: 4, gold: 50 }, 2_000);
+    depositConstruction(site, { id: 'p:1', name: 'Алиса' }, { sticks: 5 }, 3_000);
+    expect(site.contributions).toEqual([
+      { playerId: 'p:1', name: 'Алиса', sticks: 15, stones: 0, gold: 100 },
+      { playerId: 'p:2', name: 'Боб', sticks: 0, stones: 4, gold: 50 },
+    ]);
+    expect(constructionAcceptedTotals(site)).toEqual({ sticks: 15, stones: 4, gold: 150 });
+  });
+});
+
+describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min one resource', () => {
+  const NOW = 10_000_000;
+
+  it('does nothing with empty storage and pauses without accumulating time', () => {
+    const site = createTownHallSite();
+    tickConstruction(site, NOW);
+    tickConstruction(site, NOW + 60 * MIN);
+    expect(site.progressMs).toBe(0);
+    depositConstruction(site, { id: 'p:1' }, { gold: 100 }, NOW + 60 * MIN);
+    // Депозит не должен получить прогресс за час простоя.
+    tickConstruction(site, NOW + 60 * MIN + 1_000);
+    expect(site.progressMs).toBeLessThan(1000);
+    expect(site.progressMs).toBeGreaterThan(0);
+  });
+
+  it('money-only 5000 finishes in exactly 30 minutes; 15 minutes = 50%', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
+    tickConstruction(site, NOW + 15 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.5, 6);
+    expect(site.status).toBe('building');
+    tickConstruction(site, NOW + 30 * MIN);
+    expect(site.progressMs).toBe(CONSTRUCTION_BASE_DURATION_MS);
+    expect(constructionPercent(site)).toBe(100);
+    expect(site.status).toBe('completed');
+    expect(site.completedAt).toBe(NOW + 30 * MIN);
+    expect(site.storage.gold).toBe(0);
+  });
+
+  it('resources only: 125+125 fills 50% in 7.5 min then stops without money', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { sticks: 125, stones: 125 }, NOW);
+    tickConstruction(site, NOW + 7.5 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.5, 6);
+    expect(site.storage).toEqual({ sticks: 0, stones: 0, gold: 0 });
+    tickConstruction(site, NOW + 60 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.5, 6);
+    expect(site.status).toBe('building');
+  });
+
+  it('full package finishes in 22.5 min (7.5 resources + 15 money)', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { sticks: 125, stones: 125, gold: 2500 }, NOW);
+    tickConstruction(site, NOW + 7.5 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.5, 6);
+    expect(site.storage.sticks).toBe(0);
+    expect(site.storage.stones).toBe(0);
+    expect(site.storage.gold).toBe(2500);
+    tickConstruction(site, NOW + 22.5 * MIN);
+    expect(constructionPercent(site)).toBe(100);
+    expect(site.status).toBe('completed');
+    expect(site.completedAt).toBe(NOW + 22.5 * MIN);
+    expect(site.storage.gold).toBe(0);
+  });
+
+  it('one resource type: 125 sticks (25%) + 3750 money finishes in 26.25 min', () => {
+    const site = createTownHallSite();
+    // Сначала палки, затем деньги: 1250 + 3750 = 5000.
+    depositConstruction(site, { id: 'p:1' }, { sticks: 125, gold: 3750 }, NOW);
+    tickConstruction(site, NOW + 3.75 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.25, 6);
+    tickConstruction(site, NOW + 26.25 * MIN);
+    expect(site.progressMs).toBe(CONSTRUCTION_BASE_DURATION_MS);
+    expect(site.status).toBe('completed');
+    expect(site.completedAt).toBe(NOW + 26.25 * MIN);
+  });
+
+  it('money deposited first starts the timer, later resources preempt remaining money', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { gold: 500 }, NOW);
+    tickConstruction(site, NOW + 3 * MIN);
+    // 500 золота × 360 мс = 180 000 мс прогресса = 10%.
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.1, 6);
+    expect(site.storage.gold).toBe(0);
+    const res = depositConstruction(site, { id: 'p:2' }, { sticks: 125, stones: 125 }, NOW + 3 * MIN);
+    expect(res.ok).toBe(true);
+    // Ресурсы (2× быстрее) закрывают 50% за 7.5 мин.
+    tickConstruction(site, NOW + 3 * MIN + 7.5 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.6, 6);
+    expect(site.storage.gold).toBe(0);
+    // Остаток денег на складе ещё не вносили — стройка стоит на 60%.
+    tickConstruction(site, NOW + 60 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.6, 6);
+  });
+
+  it('advanceConstructions ticks all sites and handles sub-tick carry without losing time', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
+    // 16-мс тики: через 30 минут должно быть 100% без дрейфа.
+    for (let t = NOW + 16; t <= NOW + 30 * MIN; t += 16) tickConstruction(site, t);
+    expect(site.status).toBe('completed');
+    expect(site.progressMs).toBe(CONSTRUCTION_BASE_DURATION_MS);
+
+    const s2 = createTownHallSite();
+    depositConstruction(s2, { id: 'p:1' }, { gold: 5000 }, NOW);
+    advanceConstructions([s2], NOW + 1_000);
+    expect(s2.progressMs).toBeGreaterThan(0);
+  });
+
+  it('paused gap does not add progress after storage ran out', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { gold: 100 }, NOW); // 100 золота = 36 000 мс = 2%
+    tickConstruction(site, NOW + 36_000);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.02, 6);
+    tickConstruction(site, NOW + 10 * MIN);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.02, 6);
+    depositConstruction(site, { id: 'p:1' }, { gold: 100 }, NOW + 10 * MIN);
+    tickConstruction(site, NOW + 10 * MIN + 36_000);
+    expect(constructionProgressRatio(site)).toBeCloseTo(0.04, 6);
+  });
+
+  it('completed site rejects further deposits and ticks', () => {
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
+    tickConstruction(site, NOW + 30 * MIN);
+    expect(site.status).toBe('completed');
+    const res = depositConstruction(site, { id: 'p:1' }, { gold: 1 }, NOW + 31 * MIN);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('завершено');
+    tickConstruction(site, NOW + 40 * MIN);
+    expect(site.completedAt).toBe(NOW + 30 * MIN);
+  });
+});

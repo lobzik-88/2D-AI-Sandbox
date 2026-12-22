@@ -1,0 +1,423 @@
+import { Infer, v } from 'convex/values';
+
+/**
+ * Строительство общественных и частных зданий: чистые правила без привязки к движку/UI.
+ *
+ * Экономика (решение владельца 22.12.2026):
+ *  - 25% стоимости — палки, 25% — камни, 50% — деньги;
+ *  - ресурсами можно закрыть максимум 50% стоимости; деньги добирают остаток (и могут закрыть 100%);
+ *  - палки/камни расходуются первыми, деньги — после них;
+ *  - база: 30 минут при оплате только деньгами; полный ресурсный набор даёт 22.5 минуты,
+ *    один тип ресурсов — 26.25 минуты (линейно по доле стоимости в ресурсах);
+ *  - пока склад пуст, таймер стоит; с первым взносом стартует.
+ *
+ * Как получается линейное ускорение: единица стоимости (1 золото) = 1 единица работы.
+ * Деньги дают 1 единицу работы за 1 единицу времени (360 мс/золото при цене 5000),
+ * палки/камни (значение 10) — 3600 мс работы за 1800 мс реального времени (в 2 раза быстрее).
+ * Полный набор 125+125 ресурсов = 50% стоимости = 7.5 мин, деньги 2500 = 15 мин, итого 22.5 мин.
+ * Один тип ресурсов (125 шт.) = 25% = 3.75 мин, деньги 3750 = 22.5 мин, итого 26.25 мин.
+ */
+
+export const CONSTRUCTION_BASE_DURATION_MS = 30 * 60 * 1000;
+export const CONSTRUCTION_RESOURCE_SHARE = 0.25;
+export const CONSTRUCTION_RESOURCE_SPEED = 2;
+export const CONSTRUCTION_STICK_VALUE = 10;
+export const CONSTRUCTION_STONE_VALUE = 10;
+
+export const TOWN_HALL_ID = 'town_hall';
+export const TOWN_HALL_NAME = 'Ратуша';
+export const TOWN_HALL_COST = 5000;
+export const TOWN_HALL_RECT = { x: 52, y: 17, width: 3, height: 2 } as const;
+/** Тайлы стройплощадки 3×2: верхний ряд 759 760 761, нижний 805 927 929. */
+export const TOWN_HALL_SITE_TILES: readonly (readonly number[])[] = [
+  [759, 760, 761],
+  [805, 927, 929],
+] as const;
+/** Статичная доска объявлений перед стройкой (по центру южной стороны, 3 тайла шириной). */
+export const TOWN_HALL_BOARD_POS = { x: 53, y: 19 } as const;
+
+export const constructionStorageValidator = v.object({
+  sticks: v.number(),
+  stones: v.number(),
+  gold: v.number(),
+});
+export type ConstructionStorage = Infer<typeof constructionStorageValidator>;
+
+export const constructionContributionValidator = v.object({
+  playerId: v.string(),
+  name: v.string(),
+  sticks: v.number(),
+  stones: v.number(),
+  gold: v.number(),
+});
+export type ConstructionContribution = Infer<typeof constructionContributionValidator>;
+
+export const constructionSiteValidator = v.object({
+  id: v.string(),
+  kind: v.string(),
+  name: v.string(),
+  ownerId: v.optional(v.string()),
+  x: v.number(),
+  y: v.number(),
+  width: v.number(),
+  height: v.number(),
+  status: v.union(v.literal('building'), v.literal('completed')),
+  cost: v.number(),
+  durationMs: v.number(),
+  storage: constructionStorageValidator,
+  contributions: v.array(constructionContributionValidator),
+  progressMs: v.number(),
+  lastTickAt: v.optional(v.number()),
+  startedAt: v.optional(v.number()),
+  completedAt: v.optional(v.number()),
+  carryMs: v.optional(v.number()),
+});
+export type ConstructionSite = Infer<typeof constructionSiteValidator>;
+
+export interface ConstructionPlayer {
+  id: string;
+  name?: string;
+}
+
+export interface ConstructionOffer {
+  sticks?: number;
+  stones?: number;
+  gold?: number;
+}
+
+export interface ConstructionDepositSuccess {
+  ok: true;
+  accepted: ConstructionStorage;
+  returned: ConstructionStorage;
+  message: string;
+}
+
+export interface ConstructionDepositFailure {
+  ok: false;
+  error: string;
+}
+
+export type ConstructionDepositResult = ConstructionDepositSuccess | ConstructionDepositFailure;
+
+export function createTownHallSite(): ConstructionSite {
+  return {
+    id: TOWN_HALL_ID,
+    kind: 'town_hall',
+    name: TOWN_HALL_NAME,
+    x: TOWN_HALL_RECT.x,
+    y: TOWN_HALL_RECT.y,
+    width: TOWN_HALL_RECT.width,
+    height: TOWN_HALL_RECT.height,
+    status: 'building',
+    cost: TOWN_HALL_COST,
+    durationMs: CONSTRUCTION_BASE_DURATION_MS,
+    storage: { sticks: 0, stones: 0, gold: 0 },
+    contributions: [],
+    progressMs: 0,
+    carryMs: 0,
+  };
+}
+
+/** Доли ресурсов: 25% стоимости каждого типа / стоимость предмета. Для 5000 — 125 палок и 125 камней. */
+export function resourceQuotasForCost(cost: number): { sticks: number; stones: number } {
+  return {
+    sticks: Math.floor((cost * CONSTRUCTION_RESOURCE_SHARE) / CONSTRUCTION_STICK_VALUE),
+    stones: Math.floor((cost * CONSTRUCTION_RESOURCE_SHARE) / CONSTRUCTION_STONE_VALUE),
+  };
+}
+
+export function constructionAcceptedTotals(site: ConstructionSite): ConstructionStorage {
+  const totals: ConstructionStorage = { sticks: 0, stones: 0, gold: 0 };
+  for (const c of site.contributions) {
+    totals.sticks += c.sticks;
+    totals.stones += c.stones;
+    totals.gold += c.gold;
+  }
+  return totals;
+}
+
+/** Сколько ещё стоимости (в золотом эквиваленте) можно внести в склад. */
+export function constructionCapacityLeft(site: ConstructionSite): number {
+  const t = constructionAcceptedTotals(site);
+  const acceptedValue =
+    t.sticks * CONSTRUCTION_STICK_VALUE + t.stones * CONSTRUCTION_STONE_VALUE + t.gold;
+  return Math.max(0, site.cost - acceptedValue);
+}
+
+export function constructionProgressRatio(site: ConstructionSite): number {
+  if (site.durationMs <= 0) return 1;
+  return Math.max(0, Math.min(1, site.progressMs / site.durationMs));
+}
+
+export function constructionPercent(site: ConstructionSite): number {
+  return Math.floor(constructionProgressRatio(site) * 100 + 1e-9);
+}
+
+export function isConstructionCompleted(site: ConstructionSite): boolean {
+  return site.status === 'completed' || site.progressMs >= site.durationMs;
+}
+
+/** Частная стройка — только владелец; общественная (`ownerId` не задан) — любой игрок. */
+export function canContributeToConstruction(site: ConstructionSite, playerId: string): boolean {
+  return site.ownerId === undefined || site.ownerId === playerId;
+}
+
+/** Занята ли клетка фундаментом/стройплощадкой (блокер для движения). */
+export function isConstructionTileBlocked(
+  sites: readonly ConstructionSite[] | undefined,
+  tileX: number,
+  tileY: number,
+): boolean {
+  if (!sites) return false;
+  for (const site of sites) {
+    if (
+      tileX >= site.x &&
+      tileX < site.x + site.width &&
+      tileY >= site.y &&
+      tileY < site.y + site.height
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Все тайлы вокруг стройки с юга, запада и востока (север закрыт лесом/зданием). */
+export function constructionInteractionTiles(
+  site: Pick<ConstructionSite, 'x' | 'y' | 'width' | 'height'>,
+): { x: number; y: number }[] {
+  const tiles: { x: number; y: number }[] = [];
+  for (let y = site.y; y <= site.y + site.height; y++) {
+    tiles.push({ x: site.x - 1, y });
+    tiles.push({ x: site.x + site.width, y });
+  }
+  for (let x = site.x; x < site.x + site.width; x++) {
+    tiles.push({ x, y: site.y + site.height });
+  }
+  return tiles;
+}
+
+/** Работа в мс прогресса за один предмет/монету (без множителя скорости). */
+export function workMsPerUnit(site: ConstructionSite, value: number): number {
+  if (site.cost <= 0) return 0;
+  return (value / site.cost) * site.durationMs;
+}
+
+function completeConstruction(site: ConstructionSite, now: number): void {
+  site.progressMs = site.durationMs;
+  site.status = 'completed';
+  site.completedAt = now;
+  site.carryMs = 0;
+}
+
+/**
+ * Продвинуть стройку до момента `now`. Мутирует site.
+ * Таймер идёт только пока в складе есть что расходовать: сначала палки, потом камни, потом деньги.
+ * Пауза (пустой склад) время не накапливает.
+ */
+export function tickConstruction(site: ConstructionSite, now: number): void {
+  if (site.status === 'completed') return;
+  if (site.lastTickAt === undefined) {
+    site.lastTickAt = now;
+    site.carryMs = 0;
+    return;
+  }
+  let delta = now - site.lastTickAt;
+  site.lastTickAt = now;
+  if (delta <= 0) return;
+  if (site.progressMs >= site.durationMs) {
+    completeConstruction(site, now);
+    return;
+  }
+
+  let timeLeft = delta + (site.carryMs ?? 0);
+  site.carryMs = 0;
+
+  const phases: Array<{
+    key: 'sticks' | 'stones' | 'gold';
+    value: number;
+    resource: boolean;
+  }> = [
+    { key: 'sticks', value: CONSTRUCTION_STICK_VALUE, resource: true },
+    { key: 'stones', value: CONSTRUCTION_STONE_VALUE, resource: true },
+    { key: 'gold', value: 1, resource: false },
+  ];
+
+  for (const phase of phases) {
+    if (timeLeft <= 0) break;
+    let items = site.storage[phase.key];
+    if (items <= 0) continue;
+
+    const workPerItem = workMsPerUnit(site, phase.value);
+    if (workPerItem <= 0) continue;
+    const realPerItem = phase.resource ? workPerItem / CONSTRUCTION_RESOURCE_SPEED : workPerItem;
+
+    if (timeLeft < realPerItem) {
+      site.carryMs = timeLeft;
+      timeLeft = 0;
+      break;
+    }
+
+    const maxByProgress = Math.max(
+      0,
+      Math.floor((site.durationMs - site.progressMs) / workPerItem + 1e-9),
+    );
+    const n = Math.min(items, Math.floor(timeLeft / realPerItem), maxByProgress);
+    if (n > 0) {
+      site.storage[phase.key] = items - n;
+      items -= n;
+      site.progressMs += n * workPerItem;
+      timeLeft -= n * realPerItem;
+    }
+
+    if (site.progressMs >= site.durationMs - 1e-6) {
+      completeConstruction(site, now);
+      return;
+    }
+
+    if (items > 0) {
+      // Закончилось время тика (или упёрлись в прогресс) — остаток переносим на следующий тик.
+      site.carryMs = Math.max(0, timeLeft);
+      timeLeft = 0;
+      break;
+    }
+  }
+
+  // Если после всех фаз в складе пусто, остаток времени не копим (пауза).
+  if (site.storage.sticks <= 0 && site.storage.stones <= 0 && site.storage.gold <= 0) {
+    site.carryMs = 0;
+  }
+  if (site.progressMs >= site.durationMs - 1e-6) {
+    completeConstruction(site, now);
+  }
+}
+
+export function advanceConstructions(sites: readonly ConstructionSite[] | undefined, now: number): void {
+  if (!sites) return;
+  for (const site of sites) tickConstruction(site, now);
+}
+
+function describeStorage(n: ConstructionStorage): string {
+  const parts: string[] = [];
+  if (n.sticks > 0) parts.push(`палок ${n.sticks}`);
+  if (n.stones > 0) parts.push(`камней ${n.stones}`);
+  if (n.gold > 0) parts.push(`золота ${n.gold}`);
+  return parts.join(', ');
+}
+
+function depositMessage(accepted: ConstructionStorage, returned: ConstructionStorage): string {
+  let msg = `Принято: ${describeStorage(accepted)}`;
+  const ret = describeStorage(returned);
+  if (ret.length > 0) {
+    msg += `. Возвращено: ${ret} — больше в склад не помещается`;
+  }
+  return msg;
+}
+
+function sanitizeOffer(offer: ConstructionOffer): { ok: true; value: ConstructionStorage } | { ok: false; error: string } {
+  const values: ConstructionStorage = {
+    sticks: offer.sticks ?? 0,
+    stones: offer.stones ?? 0,
+    gold: offer.gold ?? 0,
+  };
+  for (const key of ['sticks', 'stones', 'gold'] as const) {
+    const n = values[key];
+    if (typeof n !== 'number' || !Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
+      return { ok: false, error: 'Некорректное количество вклада' };
+    }
+  }
+  if (values.sticks + values.stones + values.gold <= 0) {
+    return { ok: false, error: 'Нечего вносить' };
+  }
+  return { ok: true, value: values };
+}
+
+/**
+ * Внести ресурсы/деньги в строительный склад. Лишнее не блокирует транзакцию:
+ * принимаем сколько помещается, остальное возвращаем с понятным сообщением.
+ */
+export function depositConstruction(
+  site: ConstructionSite,
+  player: ConstructionPlayer,
+  offer: ConstructionOffer,
+  now: number,
+): ConstructionDepositResult {
+  if (isConstructionCompleted(site)) {
+    return { ok: false, error: 'Строительство уже завершено' };
+  }
+  if (!canContributeToConstruction(site, player.id)) {
+    return { ok: false, error: 'В частную стройку может вносить только владелец' };
+  }
+  const clean = sanitizeOffer(offer);
+  if (!clean.ok) return clean;
+  const offered = clean.value;
+
+  tickConstruction(site, now);
+  if (isConstructionCompleted(site)) {
+    return { ok: false, error: 'Строительство уже завершено' };
+  }
+
+  const quotas = resourceQuotasForCost(site.cost);
+  const acceptedTotals = constructionAcceptedTotals(site);
+  let capacity = constructionCapacityLeft(site);
+
+  const accepted: ConstructionStorage = { sticks: 0, stones: 0, gold: 0 };
+
+  const stickQuotaLeft = Math.max(0, quotas.sticks - acceptedTotals.sticks);
+  accepted.sticks = Math.min(
+    offered.sticks,
+    stickQuotaLeft,
+    Math.floor(capacity / CONSTRUCTION_STICK_VALUE),
+  );
+  capacity -= accepted.sticks * CONSTRUCTION_STICK_VALUE;
+
+  const stoneQuotaLeft = Math.max(0, quotas.stones - acceptedTotals.stones);
+  accepted.stones = Math.min(
+    offered.stones,
+    stoneQuotaLeft,
+    Math.floor(capacity / CONSTRUCTION_STONE_VALUE),
+  );
+  capacity -= accepted.stones * CONSTRUCTION_STONE_VALUE;
+
+  accepted.gold = Math.min(offered.gold, capacity);
+
+  const acceptedValue =
+    accepted.sticks * CONSTRUCTION_STICK_VALUE +
+    accepted.stones * CONSTRUCTION_STONE_VALUE +
+    accepted.gold;
+  if (acceptedValue <= 0) {
+    if (capacity <= 0) {
+      return { ok: false, error: 'Стройка уже полностью обеспечена — вносить больше нечего' };
+    }
+    return { ok: false, error: 'Склад не принял ни одного предмета — не хватает места' };
+  }
+
+  const returned: ConstructionStorage = {
+    sticks: offered.sticks - accepted.sticks,
+    stones: offered.stones - accepted.stones,
+    gold: offered.gold - accepted.gold,
+  };
+
+  site.storage.sticks += accepted.sticks;
+  site.storage.stones += accepted.stones;
+  site.storage.gold += accepted.gold;
+
+  const existing = site.contributions.find((c) => c.playerId === player.id);
+  if (existing) {
+    existing.sticks += accepted.sticks;
+    existing.stones += accepted.stones;
+    existing.gold += accepted.gold;
+    if (player.name) existing.name = player.name;
+  } else {
+    site.contributions.push({
+      playerId: player.id,
+      name: player.name ?? player.id,
+      sticks: accepted.sticks,
+      stones: accepted.stones,
+      gold: accepted.gold,
+    });
+  }
+  if (site.startedAt === undefined) site.startedAt = now;
+
+  return { ok: true, accepted, returned, message: depositMessage(accepted, returned) };
+}

@@ -7,6 +7,7 @@ import { Game } from './game';
 import { GameId } from './ids';
 import { Player } from './player';
 import { WorldMap } from './worldMap';
+import { isConstructionTileBlocked } from './construction';
 
 type PathCandidate = {
   position: Point;
@@ -167,6 +168,9 @@ export function blocked(game: Game, now: number, pos: Point, playerId?: GameId<'
     .filter((p) => p.id !== playerId)
     .map((p) => p.position);
   const solidPoints = (game.world.objects ?? []).map((o) => o.position);
+  if (isConstructionTileBlocked(game.world.constructions, Math.floor(pos.x), Math.floor(pos.y))) {
+    return 'world blocked';
+  }
   return blockedWithPositions(pos, otherPositions, game.worldMap, solidPoints);
 }
 

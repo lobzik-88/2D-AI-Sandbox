@@ -15,6 +15,7 @@ import { runAgentOperation } from './agent';
 import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades, pruneInvites, TRADE_DISTANCE, TRADE_EXPIRE_MS, emptyOffer } from './trading';
+import { advanceConstructions } from './construction';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
@@ -203,6 +204,7 @@ export class Game extends AbstractGame {
   }
 
   tick(now: number) {
+    advanceConstructions(this.world.constructions, now);
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);
     const aliveTrades = pruneTrades(this.world.trades, positions);
