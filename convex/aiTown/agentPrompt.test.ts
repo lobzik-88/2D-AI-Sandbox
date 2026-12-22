@@ -171,6 +171,18 @@ describe('buildSystemPrompt', () => {
     );
   });
 
+  it('contains plan-snapshot validation rule', () => {
+    expect(prompt).toContain('validated against the single current snapshot');
+  });
+
+  it('warns against dependent steps in one plan', () => {
+    expect(prompt).toContain('Do not put dependent steps');
+  });
+
+  it('states at most 4 actions per plan', () => {
+    expect(prompt).toContain('at most 4 actions');
+  });
+
   it('with knownRecipes → includes recipe hint', () => {
     const p = makePerception({ self: { ...makePerception().self, knownRecipes: ['fishing_rod_1', 'plank'] } });
     const prompt = buildSystemPrompt(p);
