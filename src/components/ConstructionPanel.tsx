@@ -16,6 +16,7 @@ import {
   CONSTRUCTION_STONE_VALUE,
 } from '../../convex/aiTown/construction.ts';
 import { tallyBallot } from '../../convex/aiTown/voting.ts';
+import { HOUSE_PRICES, HOUSE_MODEL_IDS } from '../../convex/aiTown/lands.ts';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body';
@@ -69,8 +70,12 @@ export default function ConstructionPanel({
   const [voteError, setVoteError] = useState<string | null>(null);
   const [voteBusy, setVoteBusy] = useState(false);
   const buyLand = useMutation(api.world.humanBuyLand);
+  const buildHouse = useMutation(api.world.humanBuildHouse);
   const [landBusy, setLandBusy] = useState<string | null>(null);
   const [landError, setLandError] = useState<string | null>(null);
+  const [buildBusy, setBuildBusy] = useState<string | null>(null);
+  const [buildError, setBuildError] = useState<string | null>(null);
+  const [houseModel, setHouseModel] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -82,6 +87,8 @@ export default function ConstructionPanel({
     setStartVoteError(null);
     setLandError(null);
     setLandBusy(null);
+    setBuildError(null);
+    setBuildBusy(null);
   }, [open, siteId]);
 
   useEffect(() => {
@@ -344,6 +351,7 @@ export default function ConstructionPanel({
                     {lands.map((l) => {
                       const owned = l.ownerId === human?.id;
                       const canAfford = (human?.gold ?? 0) >= l.price;
+                      const selectedModel = (houseModel[l.id] ?? 'cottage') as 'cottage' | 'cottage_1' | 'cottage_2';
                       return (
                         <div key={l.id} className="flex items-center justify-between rounded border border-brown-800 bg-brown-800 p-2">
                           <div className="text-sm">
@@ -386,12 +394,56 @@ export default function ConstructionPanel({
                               {landBusy === l.id ? 'Покупаю…' : !canAfford ? 'Не хватает золота' : `Купить за ${l.price} 🪙`}
                             </button>
                           )}
+                          {owned && !l.house && (
+                            <div className="flex items-center gap-1">
+                              <select
+                                className="bg-brown-900 border border-brown-700 text-brown-100 text-xs py-1 px-2 rounded outline-none"
+                                value={selectedModel}
+                                onChange={(e) =>
+                                  setHouseModel((prev) => ({ ...prev, [l.id]: e.target.value }))
+                                }
+                              >
+                                {HOUSE_MODEL_IDS.map((m) => (
+                                  <option key={m} value={m}>
+                                    {m} — {HOUSE_PRICES[m]} 🪙
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={buildBusy === l.id}
+                                className={`${BTN_CLASS} text-xs py-1 px-2 ${buildBusy === l.id ? 'opacity-50' : ''}`}
+                                onClick={async () => {
+                                  setBuildError(null);
+                                  setBuildBusy(l.id);
+                                  try {
+                                    await buildHouse({
+                                      worldId,
+                                      landId: l.id,
+                                      model: selectedModel,
+                                      token: getPlayerToken(),
+                                    });
+                                  } catch (e: any) {
+                                    setBuildError(e?.data ?? e?.message ?? 'Не удалось начать стройку');
+                                  } finally {
+                                    setBuildBusy(null);
+                                  }
+                                }}
+                              >
+                                {buildBusy === l.id ? 'Строю…' : `Построить дом`}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 )}
-                {landError && <div className="mt-2 text-xs text-red-400">{landError}</div>}
+                {(landError || buildError) && (
+                  <div className="mt-2 text-xs text-red-400">
+                    {landError ?? buildError}
+                  </div>
+                )}
               </div>
             )}
 
