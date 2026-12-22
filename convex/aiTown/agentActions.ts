@@ -730,9 +730,18 @@ export function validateAgentAction(
         return 'build_deposit: нечего вносить';
       }
       const inv = perception.self.inventory ?? {};
-      if (sticks > (inv.stick ?? 0)) return 'build_deposit: нет столько палок в кармане';
-      if (stones > (inv.stone ?? 0)) return 'build_deposit: нет столько камней в кармане';
-      if (gold > (perception.self.gold ?? 0)) return 'build_deposit: не хватает золота';
+      // Просит больше, чем есть, — это допустимо: движок заберёт всё, что есть,
+      // и напишет «столько нет — забрали столько-то». Отклоняем только когда
+      // нечего взять вообще (ни одного запрошенного ресурса в наличии).
+      const haveSticks = inv.stick ?? 0;
+      const haveStones = inv.stone ?? 0;
+      const haveGold = perception.self.gold ?? 0;
+      const takeSticks = Math.min(sticks, haveSticks);
+      const takeStones = Math.min(stones, haveStones);
+      const takeGold = Math.min(gold, haveGold);
+      if (takeSticks + takeStones + takeGold <= 0) {
+        return `build_deposit: нечего вносить — в наличии палок ${haveSticks}, камней ${haveStones}, золота ${haveGold}`;
+      }
       const site =
         (perception.constructions ?? []).find((s) => s.id === 'town_hall') ??
         (perception.constructions ?? [])[0];

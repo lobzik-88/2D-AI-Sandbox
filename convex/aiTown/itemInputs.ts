@@ -1434,17 +1434,15 @@ export const itemInputs = {
       if (sticks + stones + gold <= 0) {
         throw new Error('Нечего вносить');
       }
-      if (totalItemCount(player.inventory, 'stick') < sticks) {
-        throw new Error('Не хватает палок');
-      }
-      if (totalItemCount(player.inventory, 'stone') < stones) {
-        throw new Error('Не хватает камней');
-      }
-      if ((player.gold ?? 0) < gold) {
-        throw new Error('Не хватает золота');
-      }
+      // Просит больше, чем есть, — не отказ: заберём всё, что есть, и напишем об этом.
+      // depositConstruction сам ограничит вклад наличием (available).
+      const available = {
+        sticks: totalItemCount(player.inventory, 'stick'),
+        stones: totalItemCount(player.inventory, 'stone'),
+        gold: Math.max(0, Math.floor(player.gold ?? 0)),
+      };
       const name = game.playerDescriptions?.get(pId)?.name ?? player.id;
-      const res = depositConstruction(site, { id: player.id, name }, { sticks, stones, gold }, now);
+      const res = depositConstruction(site, { id: player.id, name }, { sticks, stones, gold }, now, available);
       if (!res.ok) {
         throw new Error(res.error);
       }

@@ -315,12 +315,40 @@ function describeStorage(n: ConstructionStorage): string {
   return parts.join(', ');
 }
 
-function depositMessage(accepted: ConstructionStorage, returned: ConstructionStorage): string {
+const OFFER_LABELS: Record<keyof ConstructionStorage, string> = {
+  sticks: 'Палок',
+  stones: 'Камней',
+  gold: 'Золота',
+};
+
+/** «Палок столько нет: просил 105, а у тебя 40 — забрали 40» по каждому нехватившему ресурсу. */
+function shortfallMessage(
+  requested: ConstructionStorage,
+  available: ConstructionStorage,
+  accepted: ConstructionStorage,
+): string {
+  const parts: string[] = [];
+  for (const key of ['sticks', 'stones', 'gold'] as const) {
+    if (requested[key] > available[key]) {
+      parts.push(
+        `${OFFER_LABELS[key]} столько нет: просил ${requested[key]}, а у тебя ${available[key]} — забрали ${accepted[key]}`,
+      );
+    }
+  }
+  return parts.join('. ');
+}
+
+function depositMessage(
+  accepted: ConstructionStorage,
+  returned: ConstructionStorage,
+  shortfall = '',
+): string {
   let msg = `Принято: ${describeStorage(accepted)}`;
   const ret = describeStorage(returned);
   if (ret.length > 0) {
     msg += `. Возвращено: ${ret} — больше в склад не помещается`;
   }
+  if (shortfall) msg = `${shortfall}. ${msg}`;
   return msg;
 }
 
@@ -345,12 +373,16 @@ function sanitizeOffer(offer: ConstructionOffer): { ok: true; value: Constructio
 /**
  * Внести ресурсы/деньги в строительный склад. Лишнее не блокирует транзакцию:
  * принимаем сколько помещается, остальное возвращаем с понятным сообщением.
+ * Если передан `available` (что реально есть у игрока) и он просит больше,
+ * чем у него есть, — забираем всё, что есть, и пишем об этом в сообщении
+ * («Палок столько нет: просил 105, а у тебя 40 — забрали 40»).
  */
 export function depositConstruction(
   site: ConstructionSite,
   player: ConstructionPlayer,
   offer: ConstructionOffer,
   now: number,
+  available?: ConstructionStorage,
 ): ConstructionDepositResult {
   if (isConstructionCompleted(site)) {
     return { ok: false, error: 'Строительство уже завершено' };
@@ -360,7 +392,24 @@ export function depositConstruction(
   }
   const clean = sanitizeOffer(offer);
   if (!clean.ok) return clean;
-  const offered = clean.value;
+  const requested = clean.value;
+  const normalize = (n: number | undefined): number =>
+    typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  const have: ConstructionStorage = available
+    ? { sticks: normalize(available.sticks), stones: normalize(available.stones), gold: normalize(available.gold) }
+    : requested;
+  const offered: ConstructionStorage = {
+    sticks: Math.min(requested.sticks, have.sticks),
+    stones: Math.min(requested.stones, have.stones),
+    gold: Math.min(requested.gold, have.gold),
+  };
+  if (offered.sticks + offered.stones + offered.gold <= 0) {
+    const missing = (['sticks', 'stones', 'gold'] as const)
+      .filter((key) => requested[key] > have[key])
+      .map((key) => `${OFFER_LABELS[key]} столько нет (просил ${requested[key]}, а у тебя ${have[key]})`)
+      .join('; ');
+    return { ok: false, error: missing ? `${missing} — вносить нечего` : 'Нечего вносить' };
+  }
 
   tickConstruction(site, now);
   if (isConstructionCompleted(site)) {
@@ -429,5 +478,6 @@ export function depositConstruction(
   }
   if (site.startedAt === undefined) site.startedAt = now;
 
-  return { ok: true, accepted, returned, message: depositMessage(accepted, returned) };
+  const shortfall = available ? shortfallMessage(requested, have, accepted) : '';
+  return { ok: true, accepted, returned, message: depositMessage(accepted, returned, shortfall) };
 }

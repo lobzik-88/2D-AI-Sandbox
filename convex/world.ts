@@ -375,10 +375,12 @@ export const humanBuildDeposit = mutation({
       }
       return n;
     };
-    if (offered.sticks > countItem('stick')) throw new ConvexError('Не хватает палок');
-    if (offered.stones > countItem('stone')) throw new ConvexError('Не хватает камней');
-    if (offered.gold > ((human as any).gold ?? 0)) throw new ConvexError('Не хватает золота');
-
+    const available = {
+      sticks: countItem('stick'),
+      stones: countItem('stone'),
+      gold: Math.max(0, Math.floor((human as any).gold ?? 0)),
+    };
+    // Просит больше, чем есть, — забираем всё, что есть, остальное не трогаем.
     // Проверяем на копии: реальное состояние меняет движок через input buildDeposit.
     const clone = JSON.parse(JSON.stringify(site)) as ConstructionSite;
     const res = depositConstruction(
@@ -386,6 +388,7 @@ export const humanBuildDeposit = mutation({
       { id: human.id, name: 'Игрок' },
       offered,
       Date.now(),
+      available,
     );
     if (!res.ok) throw new ConvexError(res.error);
     await insertInput(ctx, args.worldId, 'buildDeposit', {

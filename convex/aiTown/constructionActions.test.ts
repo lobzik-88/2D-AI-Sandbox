@@ -79,17 +79,24 @@ describe('itemInputs.buildDeposit', () => {
     expect(game._player.activity?.description).toContain('Возвращено: палок 3, камней 2, золота 2');
   });
 
-  it('throws when player is not on the ring, lacks items, or offers nothing', () => {
+  it('throws when player is not on the ring or offers nothing; clamps a request above stock and reports it', () => {
     const gameFar = makeGame({ x: 5.5, y: 5.5 });
     expect(() => buildDeposit.handler(gameFar, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 1 }))
       .toThrow('Подойди к стройплощадке');
     const game = makeGame();
     expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall' }))
       .toThrow('Нечего вносить');
-    expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 5 }))
-      .toThrow('Не хватает палок');
-    expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall', gold: 101 }))
-      .toThrow('Не хватает золота');
+    // «Хочет отдать 105, когда у него 40»: забираем 40 и пишем, что столько нет.
+    expect(buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 5 })).toBeNull();
+    expect(game._site.storage.sticks).toBe(3);
+    expect(game._player.activity?.description).toContain('Палок столько нет: просил 5, а у тебя 3 — забрали 3');
+    expect(game._player.activity?.description).toContain('Принято: палок 3');
+
+    const game2 = makeGame();
+    expect(buildDeposit.handler(game2, 1000, { playerId: 'p:1', siteId: 'town_hall', gold: 101 })).toBeNull();
+    expect(game2._player.gold).toBe(0);
+    expect(game2._player.activity?.description).toContain('Золота столько нет: просил 101, а у тебя 100 — забрали 100');
+    expect(game2._player.activity?.description).toContain('Принято: золота 100');
   });
 
   it('rejects private site for non-owner and forbids completed sites', () => {
@@ -187,11 +194,14 @@ describe('perception + AI: construction site data and build_deposit', () => {
     const site = createTownHallSite();
     const perception = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
     const ok = validateAgentActions([{ type: 'build_deposit', sticks: 2, gold: 1000 }] as any, perception);
-    expect(ok.valid).toHaveLength(0); // золота 100 < 1000
+    expect(ok.valid).toHaveLength(1); // просит больше золота, чем есть, но палки есть — движок заберёт сколько есть
     const ok2 = validateAgentActions([{ type: 'build_deposit', sticks: 2, gold: 50 }] as any, perception);
     expect(ok2.valid).toHaveLength(1);
-    const noSticks = validateAgentActions([{ type: 'build_deposit', sticks: 3 }] as any, perception);
-    expect(noSticks.valid).toHaveLength(0);
+    const asksMore = validateAgentActions([{ type: 'build_deposit', sticks: 3 }] as any, perception);
+    expect(asksMore.valid).toHaveLength(1); // 3 при 2 в кармане — заберём 2 и напишем об этом
+    const nothing = validateAgentActions([{ type: 'build_deposit', stones: 1 }] as any, perception);
+    expect(nothing.valid).toHaveLength(0); // камней 0 — вносить нечего
+    expect(nothing.rejected[0].reason).toContain('в наличии палок 2, камней 0, золота 100');
 
     const prompt = buildSystemPrompt(perception);
     expect(prompt).toContain('"type":"build_deposit"');

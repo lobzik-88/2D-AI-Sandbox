@@ -103,6 +103,26 @@ describe('depositConstruction — partial acceptance and ledger', () => {
     expect(constructionCapacityLeft(site)).toBe(0);
   });
 
+  it('clamps a request above available stock and explains the shortfall', () => {
+    const site = createTownHallSite();
+    const res = depositConstruction(
+      site,
+      { id: 'p:2', name: 'Боб' },
+      { sticks: 105 },
+      1_000,
+      { sticks: 40, stones: 0, gold: 0 },
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.accepted).toEqual({ sticks: 40, stones: 0, gold: 0 });
+      expect(res.returned).toEqual({ sticks: 0, stones: 0, gold: 0 });
+      expect(res.message).toContain('Палок столько нет: просил 105, а у тебя 40 — забрали 40');
+      expect(res.message).toContain('Принято: палок 40');
+    }
+    expect(site.storage.sticks).toBe(40);
+    expect(site.contributions[0]).toMatchObject({ playerId: 'p:2', sticks: 40 });
+  });
+
   it('accepts only what fits and returns the rest: 10 left, 12 offered → 10 accepted, 2 returned', () => {
     const site = createTownHallSite();
     // Закрываем всё, кроме 10 золота.
