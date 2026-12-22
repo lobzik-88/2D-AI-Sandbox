@@ -202,14 +202,9 @@ export const PixiGame = (props: {
         return tx >= s.x && tx < s.x + s.width && ty >= s.y && ty < s.y + s.height;
       });
       if (hoverSite) {
-        return {
-          pointer: true,
-          tip: {
-            x: (hoverSite.x + hoverSite.width / 2) * t,
-            y: hoverSite.y * t - 6,
-            text: `🏗 ${hoverSite.name}: ${hoverSite.status === 'completed' ? 100 : Math.min(99, constructionPercent(hoverSite))}%`,
-          },
-        };
+        // У стройки уже есть статичный прогресс-бар над площадкой — второй (hover-тултип)
+        // не показываем, чтобы не дублировать его.
+        return { pointer: true, tip: null };
       }
       return { pointer: false, tip: null };
     };
