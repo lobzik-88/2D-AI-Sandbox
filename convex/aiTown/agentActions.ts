@@ -102,7 +102,7 @@ export type AgentAction =
   | { type: 'eat'; itemType: string }
   | { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number };
 
-const KNOWN_TYPES: Set<string> = new Set([
+export const AGENT_ACTION_TYPES = [
   'wait',
   'move',
   'pick_up',
@@ -134,7 +134,9 @@ const KNOWN_TYPES: Set<string> = new Set([
   'read_note',
   'eat',
   'build_deposit',
-]);
+] as const;
+
+const KNOWN_TYPES: Set<string> = new Set<string>(AGENT_ACTION_TYPES);
 
 // ---------------------------------------------------------------------------
 // Parsing

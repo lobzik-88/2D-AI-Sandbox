@@ -1,6 +1,7 @@
 import { Agent } from './agent';
 import { Player } from './player';
 import { AbstractGame } from '../engine/abstractGame';
+import { createTownHallSite } from './construction';
 import type { Value } from 'convex/values';
 
 class FakeGame extends AbstractGame {
@@ -29,6 +30,7 @@ class FakeGame extends AbstractGame {
       trades: [],
       tradeInvites: [],
       notes: [],
+      constructions: [createTownHallSite()],
       playerConversation: () => undefined,
     };
     this.worldMap = {
@@ -102,6 +104,33 @@ describe('Agent auto-approach execution (R2D-17c)', () => {
     expect(game.inputs.filter((i) => i.name === 'exchange')).toHaveLength(0);
     expect(agent.lastActionError).toContain('shop');
   });
+  it('build_deposit: plan survives parseStoredPlan, walks to construction ring, then deposits', () => {
+    const game = new FakeGame();
+    const player = addPlayer(game, 43, 14);
+    player.inventory[0] = { itemType: 'stick', count: 10 };
+    player.inventory[1] = { itemType: 'stone', count: 5 };
+    const plan = JSON.stringify([
+      { type: 'record_thought', text: 'помогу со стройкой' },
+      { type: 'build_deposit', sticks: 10, stones: 5 },
+    ]);
+    const agent = new Agent({ id: 'a:9' as any, playerId: 'p:1', plan } as any);
+    // record_thought выполняется первым и ставит 5-секундную активность
+    agent.tick(game as any, 1000);
+    expect(game.inputs).toHaveLength(0);
+    agent.tick(game as any, 7000);
+    // подходит к кольцу стройки, вклад ещё не отправлен
+    expect(player.pathfinding?.destination).toBeDefined();
+    expect(game.inputs).toHaveLength(0);
+    expect(JSON.parse(agent.approach!).action).toBe('build_deposit');
+    const dest = player.pathfinding!.destination;
+    arrive(player, dest.x, dest.y);
+    agent.tick(game as any, 8000);
+    expect(game.inputs).toEqual([
+      { name: 'buildDeposit', args: { playerId: 'p:1', siteId: 'town_hall', sticks: 10, stones: 5 } },
+    ]);
+    expect(agent.approach).toBeUndefined();
+  });
+
   it('approach state serializes and incoming trade invite interrupts walking', () => {
     const game = new FakeGame();
     const player = addPlayer(game);

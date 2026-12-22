@@ -5,7 +5,7 @@ import {
   describeAction,
   shortThought,
 } from './agentPlan';
-import { MAX_ACTIONS_PER_PLAN } from './agentActions';
+import { AGENT_ACTION_TYPES, MAX_ACTIONS_PER_PLAN } from './agentActions';
 import type { AgentAction } from './agentActions';
 
 // ---------------------------------------------------------------------------
@@ -45,6 +45,23 @@ describe('parseStoredPlan — round-trip', () => {
     ];
     const raw = serializePlan(plan);
     expect(parseStoredPlan(raw)).toEqual(plan);
+  });
+
+  it('round-trips build_deposit (regression: was silently dropped by parseStoredPlan)', () => {
+    const plan: AgentAction[] = [
+      { type: 'trade_decline', inviteId: 'inv:1' },
+      { type: 'record_thought', text: 'иду помогать со стройкой' },
+      { type: 'build_deposit', sticks: 10, stones: 5 },
+    ];
+    const raw = serializePlan(plan);
+    expect(parseStoredPlan(raw)).toEqual(plan);
+  });
+
+  it('keeps every action type known to the LLM parser', () => {
+    for (const type of AGENT_ACTION_TYPES) {
+      const raw = JSON.stringify([{ type }]);
+      expect(parseStoredPlan(raw)).toEqual([{ type }]);
+    }
   });
 });
 

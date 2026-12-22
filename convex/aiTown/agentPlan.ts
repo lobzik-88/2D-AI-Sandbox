@@ -1,42 +1,14 @@
 import type { AgentAction } from './agentActions';
-import { MAX_ACTIONS_PER_PLAN } from './agentActions';
+import { AGENT_ACTION_TYPES, MAX_ACTIONS_PER_PLAN } from './agentActions';
 
 // ---------------------------------------------------------------------------
 // Known action types for runtime validation
 // ---------------------------------------------------------------------------
 
-const KNOWN_TYPES = new Set<string>([
-  'wait',
-  'move',
-  'pick_up',
-  'drop',
-  'equip',
-  'unequip',
-  'record_thought',
-  'activity',
-  'trade_open',
-  'trade_offer',
-  'trade_confirm',
-  'trade_cancel',
-  'trade_accept',
-  'trade_decline',
-  'shop',
-  'craft',
-  'plant_seed',
-  'water_plot',
-  'harvest_plot',
-  'gather_node',
-  'fish',
-  'collect_water',
-  'experiment',
-  'talk',
-  'talk_accept',
-  'talk_decline',
-  'post_note',
-  'remove_note',
-  'read_note',
-  'eat',
-]);
+// Single source of truth: the same list the LLM parser accepts. Keeping a
+// second hand-maintained Set here silently dropped actions like build_deposit
+// when plans were persisted/parsed between decisions.
+const KNOWN_TYPES = new Set<string>(AGENT_ACTION_TYPES);
 
 // ---------------------------------------------------------------------------
 // serializePlan
