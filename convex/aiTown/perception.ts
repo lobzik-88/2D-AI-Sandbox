@@ -19,6 +19,8 @@ import {
   constructionProgressRatio,
   isOnConstructionInteraction,
   resourceQuotasForCost,
+  CONSTRUCTION_STICK_VALUE,
+  CONSTRUCTION_STONE_VALUE,
   type ConstructionSite,
 } from './construction';
 
@@ -93,6 +95,20 @@ export interface PerceptionConstruction {
   progressPct: number;
   storage: { sticks: number; stones: number; gold: number };
   accepted: { sticks: number; stones: number; gold: number };
+  // Публичный журнал вкладов: по игрокам, отсортирован по ценности вклада (лидер сверху).
+  contributions: {
+    playerId: string;
+    name: string;
+    sticks: number;
+    stones: number;
+    gold: number;
+    /** Ценность вклада в золотом эквиваленте: палка/камень = 10, золото = 1. */
+    value: number;
+    /** Место в публичном журнале, 1 = лидер. */
+    rank: number;
+    /** true для собственной строки агента (сравни playerId с self.id). */
+    isSelf: boolean;
+  }[];
   need: { sticks: number; stones: number; gold: number };
   canContribute: boolean;
   inReach: boolean;
@@ -348,6 +364,22 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const constructionsData: PerceptionConstruction[] = (params.constructions ?? []).map((site) => {
     const accepted = constructionAcceptedTotals(site);
     const quotas = resourceQuotasForCost(site.cost);
+    const contributions = [...site.contributions]
+      .map((c) => ({
+        ...c,
+        value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
+      }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru') || a.playerId.localeCompare(b.playerId))
+      .map((c, index) => ({
+        playerId: c.playerId,
+        name: c.name,
+        sticks: c.sticks,
+        stones: c.stones,
+        gold: c.gold,
+        value: c.value,
+        rank: index + 1,
+        isSelf: c.playerId === self!.id,
+      }));
     return {
       id: site.id,
       name: site.name,
@@ -356,6 +388,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       progressPct: Math.floor(constructionProgressRatio(site) * 100),
       storage: { ...site.storage },
       accepted,
+      contributions,
       need: {
         sticks: Math.max(0, quotas.sticks - accepted.sticks),
         stones: Math.max(0, quotas.stones - accepted.stones),

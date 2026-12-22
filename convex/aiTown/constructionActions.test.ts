@@ -153,11 +153,26 @@ describe('perception + AI: construction site data and build_deposit', () => {
     expect(r.constructions).toHaveLength(1);
     expect(r.constructions![0]).toMatchObject({ id: 'town_hall', status: 'building', progressPct: 0, canContribute: true, inReach: true });
     expect(r.constructions![0].need).toEqual({ sticks: 125, stones: 125, gold: 5000 });
+    expect(r.constructions![0].contributions).toEqual([]);
     const lm = r.landmarks.find((l) => l.kind === 'construction');
     expect(lm?.id).toBe('construction_town_hall');
     expect(lm?.bounds).toEqual({ x: 52, y: 17, width: 3, height: 2 });
     expect(lm?.center).toEqual({ x: 52, y: 19 });
     expect(lm?.description).toContain('build_deposit');
+  });
+
+  it('contributions are a public ranked journal (leader first, values, isSelf)', () => {
+    const self = new Player({ id: 'p:8', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1', name: 'Гриша' }, { gold: 1000 }, 1000);
+    depositConstruction(site, { id: 'p:2', name: 'Боб' }, { stones: 16 }, 1000);
+    depositConstruction(site, { id: 'p:8', name: 'Пит' }, { sticks: 14, stones: 5 }, 1000);
+    const r = buildPerception({ map, players: [self], items: [], selfId: 'p:8', constructions: [site] });
+    expect(r.constructions![0].contributions).toEqual([
+      { playerId: 'p:1', name: 'Гриша', sticks: 0, stones: 0, gold: 1000, value: 1000, rank: 1, isSelf: false },
+      { playerId: 'p:8', name: 'Пит', sticks: 14, stones: 5, gold: 0, value: 190, rank: 2, isSelf: true },
+      { playerId: 'p:2', name: 'Боб', sticks: 0, stones: 16, gold: 0, value: 160, rank: 3, isSelf: false },
+    ]);
   });
 
   it('parses and validates build_deposit actions', () => {
@@ -182,6 +197,7 @@ describe('perception + AI: construction site data and build_deposit', () => {
     expect(prompt).toContain('"type":"build_deposit"');
     expect(prompt).toContain('Стройка (constructions[])');
     expect(prompt).toContain('сразу выбирай build_deposit');
+    expect(prompt).toContain('публичный журнал вкладов');
   });
 
   it('approachForAction walks to a walkable ring tile, not to the board tile', () => {

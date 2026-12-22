@@ -11,6 +11,8 @@ import {
   constructionCapacityLeft,
   constructionPercent,
   resourceQuotasForCost,
+  CONSTRUCTION_STICK_VALUE,
+  CONSTRUCTION_STONE_VALUE,
 } from '../../convex/aiTown/construction.ts';
 
 const PANEL_CLASS =
@@ -267,12 +269,20 @@ export default function ConstructionPanel({
                 {site.contributions.length === 0 && (
                   <p className="text-xs text-brown-300">Пока никто не вносил вклад.</p>
                 )}
-                {site.contributions.map((c) => (
+                {[...site.contributions]
+                  .map((c) => ({
+                    ...c,
+                    value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
+                  }))
+                  .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru') || a.playerId.localeCompare(b.playerId))
+                  .map((c, index) => (
                   <div
                     key={c.playerId}
                     className="flex items-center justify-between text-xs py-1 border-b border-brown-700 last:border-0"
                   >
-                    <span className="font-semibold">{c.name}</span>
+                    <span className="font-semibold">
+                      {index + 1}. {c.name}
+                    </span>
                     <span className="text-brown-300">
                       {c.sticks > 0 && <>палки {c.sticks} </>}
                       {c.stones > 0 && <>камни {c.stones} </>}
