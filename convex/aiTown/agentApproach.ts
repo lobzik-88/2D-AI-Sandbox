@@ -116,10 +116,11 @@ export function approachForAction(
       return best;
     }
     case 'build_deposit':
-    case 'vote': {
+    case 'vote':
+    case 'buy_land': {
       const sites = (game?.world?.constructions ?? []) as any[];
       let site: any;
-      if (action.type === 'vote') {
+      if (action.type === 'vote' || action.type === 'buy_land') {
         site = sites.find((s) => s.id === 'town_hall' || s.kind === 'town_hall') ?? sites[0];
       } else {
         const actionSiteId = (action as any).siteId as string | undefined;

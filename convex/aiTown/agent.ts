@@ -85,6 +85,11 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
             })),
           }
         : null;
+    } else if (action.type === 'buy_land') {
+      const land = (game?.world?.lands ?? []).find((l: any) => l.id === action.landId);
+      target = land
+        ? { id: land.id, ownerId: land.ownerId ?? null, price: land.price ?? 0 }
+        : null;
     }
     return JSON.stringify({
       x: Math.floor(player.position?.x ?? 0),
@@ -110,6 +115,7 @@ function approachLabelFor(action: AgentAction): string {
     case 'gather_node': return 'узел';
     case 'fish': return 'рыбное место';
     case 'build_deposit': return 'стройплощадка';
+    case 'buy_land': return 'ратуша';
     case 'post_note':
     case 'remove_note':
     case 'read_note': return 'доска объявлений';
@@ -622,6 +628,11 @@ export class Agent {
             } catch { /* далеко/нет ресурсов/занят */ }
             break;
           }
+          case 'buy_land':
+            try {
+              game.handleInput(now, 'buyLand', { playerId: player.id, landId: action.landId });
+            } catch { /* участок уже куплен / не хватает золота / закрыт */ }
+            break;
         } } finally {
           (game as any).handleInput = origHandleInput;
         }
