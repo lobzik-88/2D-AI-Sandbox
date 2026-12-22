@@ -5,7 +5,7 @@ import { insertInput } from './aiTown/insertInput';
 import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
-import { boardDef } from './aiTown/board';
+import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted } from './aiTown/board';
 import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
 import { applyVote, type VotingState } from './aiTown/voting';
 import { FISHING_APPROACH } from '../data/zones';
@@ -463,6 +463,39 @@ export const humanVote = mutation({
       optionId: args.optionId,
     });
     return { ok: true, optionLabel: check.optionLabel };
+  },
+});
+
+/** Подойти к доске объявлений: как у лавки — walk_to к ближайшему активному тайлу доски. */
+export const humanApproachBoard = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    boardId: v.optional(v.string()),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const townHallDone = isTownHallCompleted((world as any).constructions);
+    const boards = boardsFor(townHallDone);
+    const def = args.boardId
+      ? boards.find((b) => b.id === args.boardId)
+      : boards[0];
+    if (!def) throw new ConvexError('Доска не найдена');
+    const pos = (human as any).position;
+    if (isOnBoardActiveTile(pos, def)) {
+      return { ok: true, alreadyThere: true, tile: null };
+    }
+    const tile = boardApproachTile(def, pos);
+    await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [{ kind: 'walk_to', x: tile.x, y: tile.y }],
+    });
+    return { ok: true, alreadyThere: false, tile };
   },
 });
 

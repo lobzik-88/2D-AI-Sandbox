@@ -4,12 +4,25 @@ import { parseAgentActions, validateAgentAction } from './agentActions';
 import { parseStoredPlan, serializePlan } from './agentPlan';
 import { buildSystemPrompt } from './agentPrompt';
 import type { AgentPerception } from './perception';
+import { boardApproachTile, boardDef, isOnBoardActiveTile } from './board';
 
 function nearPlayer(over: any = {}): Player {
   return new Player({
     id: 'p:1', lastInput: 0, position: { x: 8, y: 13 }, facing: { dx: 1, dy: 0 }, speed: 0, ...over,
   } as any);
 }
+
+describe('boardApproachTile', () => {
+  it('выбирает ближайший активный тайл доски (подход как у лавки)', () => {
+    const board = boardDef('board:0');
+    const tile = boardApproachTile(board, { x: 8, y: 20 });
+    expect(tile).toEqual({ x: 8, y: 13 });
+    expect(isOnBoardActiveTile({ x: tile.x, y: tile.y }, board)).toBe(true);
+    // Сбоку — ближайший боковой активный тайл, а не сама клетка доски.
+    const side = boardApproachTile(board, { x: 5, y: 12 });
+    expect(side).toEqual({ x: 7, y: 12 });
+  });
+});
 
 describe('read_note: настоящий подход к доске и словарь доски', () => {
   it('parse/validate/plan: read_note, post_note, remove_note — три слова доски', () => {

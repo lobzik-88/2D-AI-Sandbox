@@ -39,6 +39,7 @@ export default function Game() {
   const [pendingShopId, setPendingShopId] = useState<string | null>(null);
   const shopOpen = shopId !== null;
   const [boardId, setBoardId] = useState<string | null>(null);
+  const [pendingBoardId, setPendingBoardId] = useState<string | null>(null);
   const boardOpen = boardId !== null;
   const [constructionSiteId, setConstructionSiteId] = useState<string | null>(null);
   const [pendingConstructionSiteId, setPendingConstructionSiteId] = useState<string | null>(null);
@@ -82,6 +83,21 @@ export default function Game() {
       setPendingShopId(null);
     }
   }, [pendingShopId, game, humanToken]);
+
+  // Reopen the board panel once the human reaches the active tile of the board they walked to.
+  useEffect(() => {
+    if (!pendingBoardId || !game) return;
+    const h = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
+    if (!h) {
+      setPendingBoardId(null);
+      return;
+    }
+    const def = allBoardDef(pendingBoardId, isTownHallCompleted(game.world.constructions));
+    if (isOnBoardActiveTile(h.position, def)) {
+      setBoardId(pendingBoardId);
+      setPendingBoardId(null);
+    }
+  }, [pendingBoardId, game, humanToken]);
 
   // Reopen the construction panel once the human reaches the ring tile they walked to.
   useEffect(() => {
@@ -259,6 +275,8 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
         {/* Board panel overlay (DOM — must live outside <Stage>, like ShopPopup) */}
         {worldId && (() => {
           const def = allBoardDef(boardId ?? 'board:0', isTownHallCompleted(game.world.constructions));
+          const h = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
+          const inReach = h ? isOnBoardActiveTile(h.position, def) : false;
           return (
             <BoardPanel
               worldId={worldId}
@@ -268,6 +286,8 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
               onClose={() => setBoardId(null)}
               staticText={def.staticText}
               title={def.staticText ? '📌 Стройка ратуши' : undefined}
+              inReach={inReach}
+              onWalkingToBoard={setPendingBoardId}
             />
           );
         })()}

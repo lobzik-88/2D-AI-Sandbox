@@ -25,7 +25,7 @@ import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
-import { boardAtOrActiveTile, isOnBoardActiveTile, isTownHallCompleted } from '../../convex/aiTown/board';
+import { boardAtOrActiveTile, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
 import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
@@ -104,21 +104,10 @@ export const PixiGame = (props: {
     const townHallDone = isTownHallCompleted(props.game.world.constructions);
     const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y, townHallDone);
     if (boardHit) {
-      const me = props.game.world.players.get(humanPlayerId);
-      const inReach = me ? isOnBoardActiveTile(me.position, boardHit.board) : false;
-      if (boardHit.kind === 'board') {
-        if (!inReach) {
-          toast.error('Слишком далеко — подойди к доске');
-          return;
-        }
-        props.onBoardClick?.(boardHit.board.id);
-        return;
-      }
-      // Active tile: if already standing on one of them, open; otherwise walk there.
-      if (inReach) {
-        props.onBoardClick?.(boardHit.board.id);
-        return;
-      }
+      // Клик по доске/её активному тайлу открывает предпросмотр (как у лавки и ратуши):
+      // издалека — кнопка «Читать объявления», она ведёт персонажа к доске.
+      props.onBoardClick?.(boardHit.board.id);
+      return;
     }
     // Construction site footprint: клик открывает панель-предпросмотр (как у лавки) из любого места.
     // В самой панели — кнопка «Узнать новости» / «Внести вклад», она ведёт персонажа к кольцу стройки.

@@ -27,6 +27,8 @@ export default function BoardPanel({
   onClose,
   staticText,
   title,
+  inReach = true,
+  onWalkingToBoard,
 }: {
   worldId: Id<'worlds'>;
   boardId: string;
@@ -36,7 +38,11 @@ export default function BoardPanel({
   /** Если задан — статичная доска (только чтение, без записок). */
   staticText?: string;
   title?: string;
+  /** Стоит ли человек на активном тайле доски; издалека — предпросмотр с кнопкой. */
+  inReach?: boolean;
+  onWalkingToBoard?: (boardId: string) => void;
 }) {
+  const [approachBusy, setApproachBusy] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   // Backdrop closes on click, but ignore the click that immediately follows opening
@@ -47,6 +53,7 @@ export default function BoardPanel({
   }, [open]);
   const postNote = useMutation(api.world.humanPostNote);
   const removeNote = useMutation(api.world.humanRemoveNote);
+  const approachBoard = useMutation(api.world.humanApproachBoard);
 
   const wordCount = useCallback(() => countWords(text), [text]);
   const postEnabled = wordCount() > 0 && wordCount() <= 50;
@@ -67,6 +74,62 @@ export default function BoardPanel({
   if (!open) return null;
 
   const readOnly = staticText != null;
+
+  // Предпросмотр как у лавки/ратуши: издалека — пустое меню и кнопка «Читать объявления».
+  if (!inReach) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && Date.now() - openedAtRef.current > 250) onClose();
+        }}
+      >
+        <div onClick={(e) => e.stopPropagation()}>
+          <ExpandFromCenter open={open} className="w-[420px] max-w-[95vw]">
+            <div className={PANEL_CLASS}>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-display text-2xl tracking-wider">
+                  {readOnly ? title ?? '📌 Объявление' : '📌 Доска объявлений'}
+                </h2>
+                <button
+                  className="text-brown-300 hover:text-brown-100 cursor-pointer"
+                  onClick={onClose}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="text-center text-brown-300 py-4">
+                Подойди к доске и нажми «Читать объявления»
+              </div>
+              <div className="flex justify-center">
+                <button
+                  className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white ${approachBusy ? 'opacity-60' : ''}`}
+                  disabled={approachBusy}
+                  onClick={async () => {
+                    setError(null);
+                    setApproachBusy(true);
+                    try {
+                      await approachBoard({ worldId, boardId, token: getPlayerToken() });
+                      onWalkingToBoard?.(boardId);
+                    } catch (err: unknown) {
+                      setError(err instanceof Error ? err.message : 'Не получается подойти');
+                    } finally {
+                      setApproachBusy(false);
+                    }
+                  }}
+                >
+                  {approachBusy ? 'Иду…' : 'Читать объявления'}
+                </button>
+              </div>
+              {error && (
+                <div className="mt-2 text-sm text-amber-400 text-center">{error}</div>
+              )}
+            </div>
+          </ExpandFromCenter>
+        </div>
+      </div>
+    );
+  }
   const handlePost = async () => {
     setError(null);
     await toastOnError(

@@ -72,6 +72,19 @@ export function isOnBoardActiveTile(
   return boardActiveTiles(board).some((t) => t.x === tx && t.y === ty);
 }
 
+/** Ближайший к игроку активный тайл доски (с него читают/пишут объявления). */
+export function boardApproachTile(
+  board: Pick<BoardDef, 'x' | 'y'>,
+  from: { x: number; y: number },
+): { x: number; y: number } {
+  const tiles = boardActiveTiles(board);
+  return tiles.reduce((best, t) => {
+    const d = (t.x - from.x) ** 2 + (t.y - from.y) ** 2;
+    const bestD = (best.x - from.x) ** 2 + (best.y - from.y) ** 2;
+    return d < bestD ? t : best;
+  });
+}
+
 /** Найти доску по кликнутой клетке: сама доска (kind='board') или активный тайл (kind='active'). */
 export function boardAtOrActiveTile(
   tileX: number,
