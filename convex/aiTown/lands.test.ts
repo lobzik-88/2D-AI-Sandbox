@@ -230,7 +230,7 @@ describe('validateHouseBuild', () => {
       height: 4,
       price: 1500,
       ownerId: 'p:1',
-      house: { model: 'cottage', price: 2000, siteId: 'house_p1' },
+      house: { model: 'cottage' as const, price: 2000, siteId: 'house_p1' },
     };
     const result = validateHouseBuild(land, 'p1', 'p:1');
     expect(result.ok).toBe(false);

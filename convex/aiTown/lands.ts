@@ -1,4 +1,4 @@
-import { v } from 'convex/values';
+import { Infer, v } from 'convex/values';
 import { CONSTRUCTION_BASE_DURATION_MS, type ConstructionSite } from './construction';
 
 // Re-export for tests that import from lands
@@ -40,7 +40,7 @@ export const houseSiteValidator = v.object({
   siteId: v.string(),
 });
 
-export type HouseSiteInfo = v.Infer<typeof houseSiteValidator>;
+export type HouseSiteInfo = Infer<typeof houseSiteValidator>;
 
 export const landValidator = v.object({
   id: v.string(),
@@ -53,7 +53,7 @@ export const landValidator = v.object({
   house: v.optional(houseSiteValidator),
 });
 
-export type Land = v.Infer<typeof landValidator>;
+export type Land = Infer<typeof landValidator>;
 
 // ---------------------------------------------------------------------------
 // Land definitions
