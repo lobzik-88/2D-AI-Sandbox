@@ -121,6 +121,7 @@ export interface PerceptionVoting {
     id: string;
     kind: string;
     question: string;
+    round: number;
     options: { id: string; label: string }[];
     counts: { optionId: string; votes: number }[];
     votesTotal: number;
@@ -705,6 +706,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         id: b.id,
         kind: b.kind,
         question: b.question,
+        round: b.round ?? 1,
         options: b.options.map((o) => ({ id: o.id, label: o.label })),
         counts: b.options.map((o) => ({ optionId: o.id, votes: counts[o.id] ?? 0 })),
         votesTotal: b.votes.length,

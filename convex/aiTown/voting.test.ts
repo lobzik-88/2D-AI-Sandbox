@@ -11,6 +11,7 @@ import {
 import { validateAgentActions, parseAgentActions } from './agentActions';
 import { buildSystemPrompt } from './agentPrompt';
 import { World } from './world';
+import { CITY_NAME_OPTIONS } from '../../data/cityNameOptions';
 
 function openVoting(): VotingState {
   const ballot = createBallot({
@@ -69,7 +70,7 @@ describe('voting', () => {
     if (!late.ok) expect(late.error).toContain('закрыто');
   });
 
-  test('победитель — большинство; при равенстве первый по порядку вариантов', () => {
+  test('победитель — большинство; при ничьей автоматический второй тур', () => {
     let state = openVoting();
     for (const [who, opt] of [['p:1', 'o2'], ['p:2', 'o2'], ['p:3', 'o1']] as const) {
       const r = applyVote(state, who, 'b1', opt, 1000);
@@ -85,15 +86,86 @@ describe('voting', () => {
       expect(res.voting.ballot?.closedAt).toBe(5000);
     }
 
-    // Ничья 1:1 между o1 и o2 → побеждает o1 (раньше в списке).
+    // Ничья 1:1 между o1 и o2 → явного лидера нет, автоматический второй тур.
     let tie = openVoting();
     for (const [who, opt] of [['p:1', 'o2'], ['p:2', 'o1']] as const) {
       const r = applyVote(tie, who, 'b1', opt, 1000);
       if (r.ok) tie = r.voting;
     }
-    expect(winnerOptionId(tie.ballot!)).toBe('o1');
     const closedTie = closeBallot(tie, 5000);
-    expect(closedTie.ok && closedTie.winner?.label).toBe('Первый');
+    expect(closedTie.ok).toBe(true);
+    if (closedTie.ok) {
+      expect(closedTie.runoff).toBe(true);
+      expect(closedTie.winner).toBeUndefined();
+      expect(closedTie.voting.previous?.status).toBe('closed');
+      expect(closedTie.voting.ballot?.round).toBe(2);
+      expect(closedTie.voting.ballot?.status).toBe('open');
+      expect(closedTie.voting.ballot?.options.map((o) => o.label)).toEqual(['Первый', 'Второй']);
+      // Второй тур: снова ничья 1:1 → побеждает первый по порядку финалист.
+      let r2 = closedTie.voting;
+      const ballotId = r2.ballot!.id;
+      for (const [who, opt] of [['p:1', 'o2'], ['p:2', 'o1']] as const) {
+        const r = applyVote(r2, who, ballotId, opt, 5500);
+        if (r.ok) r2 = r.voting;
+      }
+      const final = closeBallot(r2, 6000);
+      expect(final.ok && final.runoff).toBeFalsy();
+      expect(final.ok && final.winner?.label).toBe('Первый');
+    }
+  });
+
+  test('явный лидер — строго больше половины всех жителей (4 из 6)', () => {
+    let state = openVoting();
+    for (const who of ['p:1', 'p:2', 'p:3', 'p:4']) {
+      const r = applyVote(state, who, 'b1', 'o2', 1000);
+      if (r.ok) state = r.voting;
+    }
+    const res = closeBallot(state, 5000, 6);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.runoff).toBeFalsy();
+      expect(res.winner).toEqual({ id: 'o2', label: 'Второй', votes: 4 });
+    }
+  });
+
+  test('нет большинства — второй тур: лидер + все, кто делит второе место', () => {
+    // 5 избирателей, голоса: o1=2, o2=1 (один воздержался) → 2 из 5 — не большинство.
+    let state = openVoting();
+    for (const [who, opt] of [['p:1', 'o1'], ['p:2', 'o1'], ['p:3', 'o2']] as const) {
+      const r = applyVote(state, who, 'b1', opt, 1000);
+      if (r.ok) state = r.voting;
+    }
+    const res = closeBallot(state, 5000, 5);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.runoff).toBe(true);
+      expect(res.voting.ballot?.round).toBe(2);
+      expect(res.voting.ballot?.options.map((o) => o.label)).toEqual(['Первый', 'Второй']);
+      expect(res.voting.previous?.winnerOptionId).toBeUndefined();
+      expect(tallyBallot(res.voting.previous!)).toEqual({ o1: 2, o2: 1, o3: 0 });
+    }
+  });
+
+  test('если голосовал только один кандидат — он побеждает даже без большинства', () => {
+    let state = openVoting();
+    for (const who of ['p:1', 'p:2']) {
+      const r = applyVote(state, who, 'b1', 'o1', 1000);
+      if (r.ok) state = r.voting;
+    }
+    const res = closeBallot(state, 5000, 6);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.runoff).toBeFalsy();
+      expect(res.winner?.label).toBe('Первый');
+    }
+  });
+
+  test('финальный список названий — 8 уникальных вариантов владельца', () => {
+    expect(CITY_NAME_OPTIONS).toHaveLength(8);
+    expect(new Set(CITY_NAME_OPTIONS).size).toBe(8);
+    expect(CITY_NAME_OPTIONS).toEqual([
+      'Бхопал', 'Озёрск', 'Бобград', 'Уиндскейл', 'СНТ «Рассвет-2D»', 'Сентрейлия', 'Три-Майл-Айленд', 'Лав-Канал',
+    ]);
   });
 
   test('без голосов закрытие не назначает победителя', () => {

@@ -50,7 +50,7 @@ export function buildSystemPrompt(perception: AgentPerception): string {
     ? `\n{"type":"vote","ballotId":"<voting.ballot.id>","optionId":"<id из voting.ballot.options>"} — отдать голос за вариант из voting.ballot (один голос на игрока; до закрытия голос можно поменять; NPC сам подойдёт к свободному тайлу кольца ратуши)`
     : '';
   const votingRule = openBallot
-    ? `\n- voting (есть в снимке, пока идёт голосование): voting.ballot {id, kind, question, options[{id,label}], counts[{optionId,votes}], votesTotal, myVoteOptionId, status, winnerOptionId}. Один игрок — один голос; повторный vote заменяет свой голос, пока status=open; после status=closed голоса не принимаются. Голосовать действием vote {ballotId, optionId}; NPC сам подходит к ратуше.`
+    ? `\n- voting (есть в снимке, пока идёт голосование): voting.ballot {id, kind, question, round, options[{id,label}], counts[{optionId,votes}], votesTotal, myVoteOptionId, status, winnerOptionId}. round=1 — первый тур, round=2 — второй тур (в бюллетене только финалисты). Один игрок — один голос; повторный vote заменяет свой голос, пока status=open; после status=closed голоса не принимаются. Голосовать действием vote {ballotId, optionId}; NPC сам подходит к ратуше.`
     : '';
 
   return `You are a character in a small 2D world. Return only JSON: {"actions":[...]}, at most 4 actions, no prose.

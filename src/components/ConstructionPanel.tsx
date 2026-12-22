@@ -195,6 +195,9 @@ export default function ConstructionPanel({
             {voting?.enabled && voting.ballot && (() => {
               const ballot = voting.ballot;
               const counts = tallyBallot(ballot as any);
+              const previous = voting.previous;
+              const previousCounts = previous ? tallyBallot(previous as any) : undefined;
+              const round = ballot.round ?? 1;
               const myOption = human
                 ? ballot.votes.find((v) => v.playerId === human.id)?.optionId
                 : undefined;
@@ -206,9 +209,16 @@ export default function ConstructionPanel({
                   <div className="mb-2 flex items-center justify-between">
                     <div className="font-display text-base">🗳 {ballot.question}</div>
                     <div className="text-xs text-brown-300">
-                      {ballot.status === 'open' ? 'голосование идёт' : 'закрыто'}
+                      {ballot.status === 'open'
+                        ? `голосование идёт${round >= 2 ? ' · 2-й тур' : ''}`
+                        : 'закрыто'}
                     </div>
                   </div>
+                  {round >= 2 && previous && previousCounts && (
+                    <div className="mb-2 text-xs text-brown-300">
+                      1-й тур: {previous.options.map((o) => `${o.label} — ${previousCounts[o.id] ?? 0}`).join(' · ')}
+                    </div>
+                  )}
                   <div className="space-y-1">
                     {ballot.options.map((o) => {
                       const n = counts[o.id] ?? 0;
@@ -243,6 +253,7 @@ export default function ConstructionPanel({
                   {ballot.status === 'open' && (
                     <div className="mt-2 text-xs text-brown-300">
                       Один голос на жителя; до закрытия можно передумать — выбери другой вариант.
+                      {round >= 2 ? ' Идёт второй тур: в бюллетене только финалисты.' : ''}
                     </div>
                   )}
                 </div>

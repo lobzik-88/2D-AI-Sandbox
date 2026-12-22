@@ -9,6 +9,7 @@ import { GATHER_NODES } from './aiTown/forage';
 import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
 import { HUNGER_MAX } from './constants';
 import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTown/voting';
+import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -535,6 +536,38 @@ export const startVote = mutation({
   },
 });
 
+export const startCityNameVote = mutation({
+  args: {
+    question: v.optional(v.string()),
+    enabled: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    if (voting.ballot?.status === 'open') {
+      throw new Error('Уже есть открытое голосование — сначала закрой его (admin:closeVote)');
+    }
+    const question = (args.question ?? 'Как назвать город?').trim();
+    if (!question) throw new Error('Пустой вопрос голосования');
+    const now = Date.now();
+    const ballot = createBallot({
+      id: `ballot_${now}`,
+      kind: 'city_name',
+      question,
+      options: [...CITY_NAME_OPTIONS],
+      now,
+    });
+    const nextVoting: VotingState = { enabled: args.enabled ?? true, ballot };
+    await ctx.db.patch(world._id, { voting: nextVoting } as any);
+    return {
+      ok: true,
+      enabled: nextVoting.enabled,
+      ballotId: ballot.id,
+      options: ballot.options,
+    };
+  },
+});
+
 /** Включить/выключить показ и приём голосов (бюллетень сохраняется). Только на паузе. */
 export const setVotingEnabled = mutation({
   args: { enabled: v.boolean() },
@@ -556,9 +589,23 @@ export const closeVote = mutation({
   handler: async (ctx) => {
     const world = await pausedWorld(ctx);
     const voting: VotingState = world.voting ?? emptyVoting();
-    const res = closeBallot(voting, Date.now());
+    // Явный лидер = строго больше половины всех жителей (игроков мира).
+    const eligible = Math.max(1, ((world.players as any[]) ?? []).length);
+    const res = closeBallot(voting, Date.now(), eligible);
     if (!res.ok) throw new Error(res.error);
     const patch: Record<string, unknown> = { voting: res.voting };
+    if (res.runoff) {
+      // Автоматический второй тур уже открыт в res.voting.ballot; город ещё не назван.
+      await ctx.db.patch(world._id, patch as any);
+      return {
+        ok: true,
+        runoff: true,
+        winner: null,
+        cityName: world.cityName ?? null,
+        ballot: res.voting.ballot ?? null,
+        previous: res.voting.previous ?? null,
+      };
+    }
     let cityName: string | undefined;
     if (res.winner && res.voting.ballot?.kind === 'city_name') {
       cityName = res.winner.label;
@@ -567,9 +614,11 @@ export const closeVote = mutation({
     await ctx.db.patch(world._id, patch as any);
     return {
       ok: true,
+      runoff: false,
       winner: res.winner ?? null,
       cityName: cityName ?? world.cityName ?? null,
       ballot: res.voting.ballot ?? null,
+      previous: res.voting.previous ?? null,
     };
   },
 });

@@ -34,6 +34,8 @@ export const ballotValidator = v.object({
   options: v.array(voteOptionValidator),
   votes: v.array(ballotVoteValidator),
   status: v.union(v.literal('open'), v.literal('closed')),
+  /** Тур: 1 — первый, 2 — второй (автоматический при отсутствии явного лидера). */
+  round: v.optional(v.number()),
   createdAt: v.number(),
   closedAt: v.optional(v.number()),
   winnerOptionId: v.optional(v.string()),
@@ -42,6 +44,8 @@ export const ballotValidator = v.object({
 export const votingStateValidator = v.object({
   enabled: v.boolean(),
   ballot: v.optional(ballotValidator),
+  /** Закрытый бюллетень первого тура, если идёт второй. */
+  previous: v.optional(ballotValidator),
 });
 
 export type VoteOption = Infer<typeof voteOptionValidator>;
@@ -60,6 +64,7 @@ export function createBallot(args: {
   question: string;
   options: string[];
   now: number;
+  round?: number;
 }): Ballot {
   return {
     id: args.id,
@@ -68,6 +73,7 @@ export function createBallot(args: {
     options: args.options.map((label, i) => ({ id: `o${i + 1}`, label })),
     votes: [],
     status: 'open',
+    round: args.round ?? 1,
     createdAt: args.now,
   };
 }
@@ -132,28 +138,101 @@ export function applyVote(
 }
 
 export type CloseBallotResult =
-  | { ok: true; voting: VotingState; winner?: { id: string; label: string; votes: number } }
+  | {
+      ok: true;
+      voting: VotingState;
+      winner?: { id: string; label: string; votes: number };
+      /** true — явного лидера нет, автоматически открыт второй тур (voting.ballot). */
+      runoff?: boolean;
+    }
   | { ok: false; error: string };
 
-/** Закрыть открытое голосование; победитель фиксируется в бюллетене. */
-export function closeBallot(state: VotingState, now: number): CloseBallotResult {
+/**
+ * Закрыть открытое голосование.
+ *
+ * Явный лидер — строго больше половины всех избирателей (`eligibleVoters`):
+ *  - есть явный лидер → он победитель, голосование закрыто;
+ *  - нет явного лидера (первый тур) → автоматически создаётся второй тур:
+ *    в него проходят кандидаты с максимальным числом голосов; если лидер
+ *    единственный, к нему добавляются все, кто делит второе место (чтобы
+ *    второй тур был соревнованием, а не подтверждением одного кандидата).
+ *    Если голосовал только один кандидат (у остальных 0) — он победитель.
+ *  - во втором туре побеждает набравший больше всех; при равенстве — первый
+ *    по порядку вариантов (детерминированно, без третьего тура);
+ *  - если голосов нет — победителя нет.
+ * `eligibleVoters` не передан — считаем по числу проголосовавших (для тестов/чистых функций).
+ */
+export function closeBallot(
+  state: VotingState,
+  now: number,
+  eligibleVoters?: number,
+): CloseBallotResult {
   const ballot = state.ballot;
   if (!ballot) return { ok: false, error: 'Нет голосования' };
   if (ballot.status !== 'open') return { ok: false, error: 'Голосование уже закрыто' };
-  const winnerId = winnerOptionId(ballot);
-  const closed: Ballot = {
-    ...ballot,
-    status: 'closed',
-    closedAt: now,
-    ...(winnerId ? { winnerOptionId: winnerId } : {}),
-  };
-  const winning = winnerId ? ballot.options.find((o) => o.id === winnerId) : undefined;
+
+  const counts = tallyBallot(ballot);
+  const maxCount = Math.max(0, ...ballot.options.map((o) => counts[o.id] ?? 0));
+  if (maxCount <= 0) {
+    const closed: Ballot = { ...ballot, status: 'closed', closedAt: now };
+    return { ok: true, voting: { ...state, ballot: closed } };
+  }
+
+  const round = ballot.round ?? 1;
+  const eligible = eligibleVoters ?? ballot.votes.length;
+  const leaders = ballot.options.filter((o) => (counts[o.id] ?? 0) === maxCount);
+  const hasMajority = maxCount * 2 > eligible;
+
+  let winner: VoteOption | undefined;
+  let finalists: VoteOption[] = [];
+
+  if (hasMajority || round >= 2) {
+    winner = leaders[0];
+  } else if (leaders.length > 1) {
+    // Ничья на вершине — во второй тур идут все лидеры.
+    finalists = leaders;
+  } else {
+    // Единственный лидер без большинства — добавляем всех, кто делит второе место.
+    const others = ballot.options.filter((o) => (counts[o.id] ?? 0) < maxCount);
+    const secondMax = Math.max(0, ...others.map((o) => counts[o.id] ?? 0));
+    if (secondMax <= 0) {
+      winner = leaders[0];
+    } else {
+      finalists = ballot.options.filter((o) => {
+        const n = counts[o.id] ?? 0;
+        return n === maxCount || n === secondMax;
+      });
+    }
+  }
+
+  if (winner) {
+    const closed: Ballot = {
+      ...ballot,
+      status: 'closed',
+      closedAt: now,
+      winnerOptionId: winner.id,
+    };
+    return {
+      ok: true,
+      voting: { ...state, ballot: closed },
+      winner: { id: winner.id, label: winner.label, votes: counts[winner.id] ?? 0 },
+    };
+  }
+
+  // Автоматический второй тур: старый бюллетень закрыт и сохранён в previous.
+  const closedRound: Ballot = { ...ballot, status: 'closed', closedAt: now };
+  const runoff = createBallot({
+    id: `${ballot.id}_r2`,
+    kind: ballot.kind,
+    question: ballot.question,
+    options: finalists.map((o) => o.label),
+    now,
+    round: 2,
+  });
   return {
     ok: true,
-    voting: { ...state, ballot: closed },
-    ...(winning
-      ? { winner: { id: winning.id, label: winning.label, votes: tallyBallot(ballot)[winning.id] ?? 0 } }
-      : {}),
+    runoff: true,
+    voting: { ...state, previous: closedRound, ballot: runoff },
   };
 }
 
