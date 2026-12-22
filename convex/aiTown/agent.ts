@@ -66,12 +66,18 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
       const shops = game?.world?.shops ?? [];
       target = shops.length > 0 ? shops.map((s: any) => ({ id: s.id, stock: s.stock ?? [] })) : null;
     } else if (action.type === 'build_deposit') {
-      const site = (game?.world?.constructions ?? [])[0];
-      target = site
+      const sites = (game?.world?.constructions ?? []) as any[];
+      const actionSiteId = (action as any).siteId as string | undefined;
+      const chosen =
+        (actionSiteId ? sites.find((s) => s.id === actionSiteId) : undefined) ??
+        sites.find((s) => s.status === 'building' && (s.ownerId == null || s.ownerId === player.id)) ??
+        sites.find((s) => s.status === 'building') ??
+        sites[0];
+      target = chosen
         ? {
-            id: site.id,
-            status: site.status,
-            contributions: (site.contributions ?? []).map((c: any) => ({
+            id: chosen.id,
+            status: chosen.status,
+            contributions: (chosen.contributions ?? []).map((c: any) => ({
               playerId: c.playerId,
               sticks: c.sticks,
               stones: c.stones,
@@ -267,6 +273,7 @@ export class Agent {
       notes: (game.world as any).notes ?? [],
       constructions: game.world.constructions ?? [],
       voting: game.world.voting,
+      news: game.world.news ?? [],
       lastBoardReadAt: this.lastBoardReadAt ?? 0,
       ...(invitedNow && invitedOtherId
         ? (() => {
@@ -597,11 +604,16 @@ export class Agent {
             } catch { /* голосование закрыто/не включено/устаревший бюллетень */ }
             break;
           case 'build_deposit': {
-            const site = (game.world as any).constructions?.[0];
+            const sites = ((game.world as any).constructions ?? []) as any[];
+            const site =
+              (action.siteId ? sites.find((s) => s.id === action.siteId) : undefined) ??
+              sites.find((s) => s.status === 'building' && (s.ownerId == null || s.ownerId === player.id)) ??
+              sites.find((s) => s.status === 'building') ??
+              sites[0];
             try {
               game.handleInput(now, 'buildDeposit', {
                 playerId: player.id,
-                siteId: site?.id ?? 'town_hall',
+                siteId: site?.id ?? action.siteId ?? 'town_hall',
                 ...(action.sticks != null ? { sticks: action.sticks } : {}),
                 ...(action.stones != null ? { stones: action.stones } : {}),
                 ...(action.gold != null ? { gold: action.gold } : {}),

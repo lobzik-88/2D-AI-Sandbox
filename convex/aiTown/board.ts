@@ -33,6 +33,19 @@ export const STATIC_BOARDS: BoardDef[] = [
 
 export const ALL_BOARDS: BoardDef[] = [...BOARD_POSITIONS, ...STATIC_BOARDS];
 
+/** Доски для мира: статичная доска у стройки существует только пока ратуша строится. */
+export function boardsFor(townHallCompleted: boolean): BoardDef[] {
+  return townHallCompleted ? BOARD_POSITIONS : [...BOARD_POSITIONS, ...STATIC_BOARDS];
+}
+
+export function isTownHallCompleted(
+  constructions: readonly { id?: string; kind?: string; status?: string }[] | undefined,
+): boolean {
+  return (constructions ?? []).some(
+    (s) => (s.id === 'town_hall' || s.kind === 'town_hall') && s.status === 'completed',
+  );
+}
+
 /**
  * Пять активных тайлов доски (владелец, 22.12):
  *   222  — задняя сторона (стройка/стена)
@@ -63,8 +76,9 @@ export function isOnBoardActiveTile(
 export function boardAtOrActiveTile(
   tileX: number,
   tileY: number,
+  townHallCompleted = false,
 ): { board: BoardDef; kind: 'board' | 'active' } | undefined {
-  for (const board of ALL_BOARDS) {
+  for (const board of boardsFor(townHallCompleted)) {
     if (board.x === tileX && board.y === tileY) return { board, kind: 'board' };
     if (boardActiveTiles(board).some((t) => t.x === tileX && t.y === tileY)) {
       return { board, kind: 'active' };
@@ -73,12 +87,18 @@ export function boardAtOrActiveTile(
   return undefined;
 }
 
-export function allBoardDef(boardId: string | undefined): BoardDef {
-  return ALL_BOARDS.find((b) => b.id === boardId) ?? ALL_BOARDS[0];
+export function allBoardDef(boardId: string | undefined, townHallCompleted = false): BoardDef {
+  const boards = boardsFor(townHallCompleted);
+  return boards.find((b) => b.id === boardId) ?? boards[0];
 }
 
-/** Статичная доска у стройки непроходима (как и обычные доски с коллайдером 367). */
-export function isStaticBoardTileBlocked(tileX: number, tileY: number): boolean {
+/** Статичная доска у стройки непроходима, пока ратуша строится; после постройки клетка свободна. */
+export function isStaticBoardTileBlocked(
+  tileX: number,
+  tileY: number,
+  townHallCompleted = false,
+): boolean {
+  if (townHallCompleted) return false;
   return STATIC_BOARDS.some((b) => b.x === tileX && b.y === tileY);
 }
 // Радиус оставлен для совместимости со старыми вызовами; взаимодействие теперь по активным тайлам.

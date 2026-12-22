@@ -117,12 +117,24 @@ export function approachForAction(
     }
     case 'build_deposit':
     case 'vote': {
-      const site = (game?.world?.constructions ?? [])[0];
+      const sites = (game?.world?.constructions ?? []) as any[];
+      let site: any;
+      if (action.type === 'vote') {
+        site = sites.find((s) => s.id === 'town_hall' || s.kind === 'town_hall') ?? sites[0];
+      } else {
+        const actionSiteId = (action as any).siteId as string | undefined;
+        site =
+          (actionSiteId ? sites.find((s) => s.id === actionSiteId) : undefined) ??
+          sites.find((s) => s.status === 'building' && (s.ownerId == null || s.ownerId === player.id)) ??
+          sites.find((s) => s.status === 'building') ??
+          sites[0];
+      }
       if (!site) return undefined;
       if (isOnConstructionInteraction(player.position, site)) return undefined;
+      const townHallDone = site.status === 'completed';
       const blocked = (tx: number, ty: number): boolean => {
-        if (isStaticBoardTileBlocked(tx, ty)) return true;
-        if (tx === 53 && ty === 19) return true; // доска у стройки (на случай, если STATIC_BOARDS ещё не загружен)
+        if (isStaticBoardTileBlocked(tx, ty, townHallDone)) return true;
+        if (!townHallDone && tx === 53 && ty === 19) return true; // доска у стройки, пока она строится
         const map = game?.worldMap;
         for (const layer of map?.objectTiles ?? []) {
           if (layer?.[tx]?.[ty] !== undefined && layer[tx][ty] !== -1) return true;

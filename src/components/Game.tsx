@@ -15,7 +15,7 @@ import { useServerGame } from '../hooks/serverGame.ts';
 import ShopPopup from './ShopPopup.tsx';
 import BoardPanel from './BoardPanel.tsx';
 import ConstructionPanel from './ConstructionPanel.tsx';
-import { NOTE_TTL_MS, ALL_BOARDS, allBoardDef, isOnBoardActiveTile, type BoardNote } from '../../convex/aiTown/board';
+import { NOTE_TTL_MS, boardsFor, allBoardDef, isOnBoardActiveTile, isTownHallCompleted, type BoardNote } from '../../convex/aiTown/board';
 import { constructionPercent, isOnConstructionInteraction } from '../../convex/aiTown/construction';
 import TradeWindow from './TradeWindow.tsx';
 import { getPlayerToken } from '../playerToken.ts';
@@ -151,7 +151,7 @@ export default function Game() {
           };
         } else {
           interaction = {
-            label: `🏛 О городе · ${site.name}`,
+            label: site.kind === 'town_hall' ? `🏛 О городе · ${site.name}` : `🏛 ${site.name}`,
             run: async () => {
               setConstructionSiteId(site.id);
             },
@@ -162,7 +162,9 @@ export default function Game() {
     }
     // 4) Static / interactive board active tiles: read-only board opens here too.
     if (!interaction) {
-      const b = ALL_BOARDS.find((board) => isOnBoardActiveTile(human.position, board));
+      const b = boardsFor(isTownHallCompleted(game.world.constructions)).find((board) =>
+        isOnBoardActiveTile(human.position, board),
+      );
       if (b) {
         interaction = {
           label: b.staticText ? '📌 Прочитать объявление о стройке' : '📌 Доска объявлений',
@@ -240,7 +242,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
         )}
         {/* Board panel overlay (DOM — must live outside <Stage>, like ShopPopup) */}
         {worldId && (() => {
-          const def = allBoardDef(boardId ?? 'board:0');
+          const def = allBoardDef(boardId ?? 'board:0', isTownHallCompleted(game.world.constructions));
           return (
             <BoardPanel
               worldId={worldId}

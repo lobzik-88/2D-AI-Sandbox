@@ -7,6 +7,7 @@ import {
 } from './construction';
 import { councilStateValidator, emptyCouncil, type CouncilState } from './council';
 import { votingStateValidator, emptyVoting, type VotingState } from './voting';
+import { newsItemValidator, type NewsItem } from './news';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -120,6 +121,8 @@ export const serializedWorld = {
   voting: v.optional(votingStateValidator),
   /** Название города, выбранное голосованием (пока не выбрано — поля нет). */
   cityName: v.optional(v.string()),
+  /** Городские новости у ратуши (новые в конце; старые миры получают []). */
+  news: v.optional(v.array(newsItemValidator)),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -141,6 +144,7 @@ export class World {
   council: CouncilState;
   voting: VotingState;
   cityName?: string;
+  news: NewsItem[];
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -162,6 +166,7 @@ export class World {
     this.council = serialized.council ?? emptyCouncil();
     this.voting = serialized.voting ?? emptyVoting();
     this.cityName = serialized.cityName;
+    this.news = serialized.news ?? [];
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -199,6 +204,7 @@ export class World {
       council: this.council,
       voting: this.voting,
       ...(this.cityName !== undefined ? { cityName: this.cityName } : {}),
+      news: this.news,
     };
   }
 }

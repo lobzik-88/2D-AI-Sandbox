@@ -10,6 +10,7 @@ import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccoun
 import { HUNGER_MAX } from './constants';
 import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTown/voting';
 import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
+import { appendNews, createNewsItem } from './aiTown/news';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -478,7 +479,7 @@ async function pausedWorld(ctx: any) {
   if (!ws) throw new Error('No world');
   const engine = await ctx.db.get(ws.engineId);
   if (engine?.running || ws.status === 'running') {
-    throw new Error('Сначала поставь мир на паузу — иначе движок перезапишет голосование');
+    throw new Error('Сначала поставь мир на паузу — иначе движок перезапишет изменения мира');
   }
   const world = await ctx.db.get(ws.worldId);
   if (!world) throw new Error('World not found');
@@ -565,6 +566,23 @@ export const startCityNameVote = mutation({
       ballotId: ballot.id,
       options: ballot.options,
     };
+  },
+});
+
+/** Опубликовать новость у ратуши. Только на паузе (иначе движок перезапишет мир). */
+export const postNews = mutation({
+  args: {
+    text: v.string(),
+    author: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const now = Date.now();
+    const res = createNewsItem({ text: args.text, authorName: args.author, now });
+    if (!res.ok) throw new Error(res.error);
+    const news = appendNews(((world as any).news ?? []) as any[], res.item);
+    await ctx.db.patch(world._id, { news } as any);
+    return { ok: true, item: res.item, count: news.length };
   },
 });
 

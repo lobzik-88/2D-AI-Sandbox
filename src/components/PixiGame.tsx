@@ -25,7 +25,7 @@ import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
-import { boardAtOrActiveTile, isOnBoardActiveTile } from '../../convex/aiTown/board';
+import { boardAtOrActiveTile, isOnBoardActiveTile, isTownHallCompleted } from '../../convex/aiTown/board';
 import { isOnConstructionInteraction, constructionPercent } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
 import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
@@ -101,7 +101,8 @@ export const PixiGame = (props: {
     };
     // Boards: click on the board tile or one of its 5 active tiles. The board opens when the
     // character stands on one of those active tiles (same check as the server-side note actions).
-    const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y);
+    const townHallDone = isTownHallCompleted(props.game.world.constructions);
+    const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y, townHallDone);
     if (boardHit) {
       const me = props.game.world.players.get(humanPlayerId);
       const inReach = me ? isOnBoardActiveTile(me.position, boardHit.board) : false;
@@ -177,7 +178,7 @@ export const PixiGame = (props: {
     const hitBoard = (wp: { x: number; y: number }) => {
       const tx = Math.floor(wp.x / t);
       const ty = Math.floor(wp.y / t);
-      return boardAtOrActiveTile(tx, ty);
+      return boardAtOrActiveTile(tx, ty, isTownHallCompleted(props.game.world.constructions));
     };
     const hitSign = (wp: { x: number; y: number }) =>
       props.game.worldMap.animatedSprites.find(

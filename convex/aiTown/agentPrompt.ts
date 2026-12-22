@@ -52,6 +52,27 @@ export function buildSystemPrompt(perception: AgentPerception): string {
   const votingRule = openBallot
     ? `\n- voting (есть в снимке, пока идёт голосование): voting.ballot {id, kind, question, round, options[{id,label}], counts[{optionId,votes}], votesTotal, myVoteOptionId, status, winnerOptionId}. round=1 — первый тур, round=2 — второй тур (в бюллетене только финалисты). Один игрок — один голос; повторный vote заменяет свой голос, пока status=open; после status=closed голоса не принимаются. Голосовать действием vote {ballotId, optionId}; NPC сам подходит к ратуше.`
     : '';
+  const newsRule =
+    (perception.news?.length ?? 0) > 0
+      ? `\n- news (есть в снимке): городские новости у ратуши, сначала самые свежие: {id, text, authorName, createdAt}; это публичные объявления города.`
+      : '';
+  const hasActiveConstruction = (perception.constructions ?? []).some((s) => s.status === 'building');
+  const constructionAction = hasActiveConstruction
+    ? `\n{"type":"build_deposit","siteId":"<id из constructions[]>","sticks":N,"stones":N,"gold":N} — внести вклад в стройку из constructions[] (палки/камни/золото из кармана/кошелька; siteId укажи, если строек несколько, иначе можно опустить; можно только один-два поля; лишнее вернётся; inReach:false не мешает — NPC сам подойдёт к свободному тайлу кольца вокруг стройки — юг/запад/восток — и выполнит)`
+    : '';
+  const constructionNav = hasActiveConstruction
+    ? 'для стройки НЕ используй move к центру/кольцу — сразу выбирай build_deposit с непустыми sticks/stones/gold: подход к свободному тайлу кольца (закрытая доской клетка не подходит) выполнится сам.'
+    : 'Все постройки завершены — вклады не принимаются, действие build_deposit недоступно.';
+  const constructionRule = hasActiveConstruction
+    ? `\n- Стройка (constructions[]): progressPct, status, storage (что уже лежит на складе), accepted (всего принято по типам), contributions — **публичный журнал вкладов**: name, rank (1 = лидер), value (ценность в золотом эквиваленте: палка/камень = 10, золото = 1), sticks/stones/gold, isSelf; отсортирован по убыванию вклада. need {sticks, stones, gold} (сколько ещё можно внести), canContribute, inReach. Вносить — действием build_deposit; стоять нужно на одном из тайлов вокруг стройки (юг/запад/восток), NPC подходит к ним сам. Если ты уже рядом, но inReach=false (например, center занят другим) — всё равно выбирай build_deposit: подход к свободному тайлу кольца выполнится сам, сначала идти на center не нужно. Можно внести часть; если в activity написано «Возвращено…» — лишнее осталось у тебя. Общественная стройка (ратуша) — может любой, частная — только владелец. Стройка идёт сама, пока на складе есть материалы/деньги; после 100% status=completed, вносить больше нельзя.`
+    : (perception.constructions?.length ?? 0) > 0
+      ? `\n- constructions[]: все постройки завершены (status=completed), need нулевой, canContribute=false; вклады не принимаются, действие build_deposit недоступно. Публичный журнал вкладов и итог стройки остаются в снимке.`
+      : '';
+  const activeSites = (perception.constructions ?? []).filter((s) => s.status === 'building');
+  const multipleActiveSitesHint =
+    activeSites.length > 1
+      ? `\n- Активных строек несколько (${activeSites.map((s) => `${s.id}:${s.name}`).join(', ')}): в build_deposit указывай siteId из constructions[].`
+      : '';
 
   return `You are a character in a small 2D world. Return only JSON: {"actions":[...]}, at most 4 actions, no prose.
 ${recipeHint}
@@ -82,13 +103,11 @@ Actions:
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов; это доска объявлений для любых коротких сообщений другим: наблюдение, просьба, новость, совет, рецепт, объявление; максимум 12 активных; живёт 24 ч; автор и время видны другим)
 {"type":"read_note","noteId":"<id записки из boards[].notes>"} — прочитать записку у доски (NPC сам дойдёт до ближайшей доски; запись в память/activity; после read_note isNew сбрасывается)
 {"type":"remove_note","noteId":"<id своей записки из boards[].notes>"} — снять ТОЛЬКО свою записку (NPC сам дойдёт до доски)
-{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно${votingAction}
-{"type":"build_deposit","sticks":N,"stones":N,"gold":N} — внести вклад в стройку из constructions[] (палки/камни/золото из кармана/кошелька; можно только один-два поля; лишнее вернётся; inReach:false не мешает — NPC сам подойдёт к свободному тайлу кольца вокруг стройки — юг/запад/восток — и выполнит)
+{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно${votingAction}${constructionAction}
 
 Rules:
 - A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.
-- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); для стройки НЕ используй move к центру/кольцу — сразу выбирай build_deposit с непустыми sticks/stones/gold: подход к свободному тайлу кольца (закрытая доской клетка не подходит) выполнится сам. trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).
-- Стройка (constructions[]): progressPct, status, storage (что уже лежит на складе), accepted (всего принято по типам), contributions — **публичный журнал вкладов**: name, rank (1 = лидер), value (ценность в золотом эквиваленте: палка/камень = 10, золото = 1), sticks/stones/gold, isSelf; отсортирован по убыванию вклада. need {sticks, stones, gold} (сколько ещё можно внести), canContribute, inReach. Вносить — действием build_deposit; стоять нужно на одном из тайлов вокруг стройки (юг/запад/восток), NPC подходит к ним сам. Если ты уже рядом, но inReach=false (например, center занят другим) — всё равно выбирай build_deposit: подход к свободному тайлу кольца выполнится сам, сначала идти на center не нужно. Можно внести часть; если в activity написано «Возвращено…» — лишнее осталось у тебя. Общественная стройка (ратуша) — может любой, частная — только владелец. Стройка идёт сама, пока на складе есть материалы/деньги; после 100% status=completed, вносить больше нельзя.${votingRule}
+- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}
 - Инструмент помогает только надетым в руку (equip); пока предмет лежит в кармане, он не работает (кроме ингредиентов). Надевай инструмент перед работой.
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - pick_up is only for visible.items; nodes (trees/rocks in visible.nodes, ids node:*) are collected ONLY with gather_node {nodeId}.

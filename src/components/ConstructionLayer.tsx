@@ -35,8 +35,8 @@ function getBellTexture(): PIXI.Texture {
 function drawConstruction(container: PIXI.Container, sites: ConstructionSite[]) {
   container.removeChildren();
   for (const site of sites) {
-    if (site.kind === 'town_hall') {
-      // Доска объявлений 844 перед стройкой — рисуем динамически, чтобы она была и в старых мирах.
+    if (site.kind === 'town_hall' && site.status === 'building') {
+      // Доска объявлений 844 перед стройкой — рисуем только пока ратуша строится.
       const board = new PIXI.Sprite(getTileTexture(BOARD_TILE_ID));
       board.x = TOWN_HALL_BOARD_POS.x * TILE;
       board.y = TOWN_HALL_BOARD_POS.y * TILE;

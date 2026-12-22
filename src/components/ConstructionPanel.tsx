@@ -71,9 +71,11 @@ export default function ConstructionPanel({
 
   const site = (game.world.constructions ?? []).find((s) => s.id === siteId);
   if (!site) return null;
+  const isTownHall = site.kind === 'town_hall';
   const treasuryGold = game.world.council?.gold ?? 0;
   const cityName = game.world.cityName;
   const voting = game.world.voting;
+  const news = game.world.news ?? [];
 
   const token = getPlayerToken();
   const human = [...game.world.players.values()].find((p) => p.human === token);
@@ -168,7 +170,11 @@ export default function ConstructionPanel({
         <ExpandFromCenter open={open} className="w-[560px] max-w-[95vw]">
           <div className={PANEL_CLASS}>
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-2xl tracking-wider">🏗 Стройка: {site.name}</h2>
+              <h2 className="font-display text-2xl tracking-wider">
+                {completed
+                  ? `${isTownHall ? '🏛' : '🏠'} ${site.name}`
+                  : `🏗 Стройка: ${site.name}`}
+              </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
                 onClick={onClose}
@@ -177,7 +183,8 @@ export default function ConstructionPanel({
               </button>
             </div>
 
-            {/* «О городе»: казна и название видны только при взаимодействии с ратушей */}
+            {/* «О городе»: только в ратуше (казна, название, новости, голосование) */}
+            {isTownHall && (
             <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3">
               <div className="mb-2">
                 <div className="text-xs uppercase tracking-wider text-brown-300">🏛 О городе</div>
@@ -190,9 +197,37 @@ export default function ConstructionPanel({
                 <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
               </div>
             </div>
+            )}
 
-            {/* Голосование: показывается только когда включено владельцем */}
-            {voting?.enabled && voting.ballot && (() => {
+            {/* Городские новости у ратуши (постятся владельцем через Hermes) */}
+            {isTownHall && news.length > 0 && (
+              <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
+                <div className="font-display text-base mb-2">📰 Новости города</div>
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {[...news]
+                    .sort((a, b) => b.createdAt - a.createdAt)
+                    .map((n) => (
+                      <div key={n.id} className="rounded border border-brown-800 bg-brown-800 p-2">
+                        <div className="text-sm whitespace-pre-wrap">{n.text}</div>
+                        <div className="mt-1 text-[11px] text-brown-300">
+                          {n.authorName} ·{' '}
+                          {new Date(n.createdAt).toLocaleString('ru-RU', {
+                            timeZone: 'Europe/Moscow',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {/* Голосование: только в ратуше и когда включено владельцем */}
+            {isTownHall && voting?.enabled && voting.ballot && (() => {
               const ballot = voting.ballot;
               const counts = tallyBallot(ballot as any);
               const previous = voting.previous;

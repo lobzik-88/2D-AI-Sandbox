@@ -6,7 +6,7 @@ import { WorldMap } from './worldMap';
 import { parseAgentActions, validateAgentActions } from './agentActions';
 import { buildSystemPrompt } from './agentPrompt';
 import { approachForAction } from './agentApproach';
-import { ALL_BOARDS, STATIC_BOARDS, boardActiveTiles, boardAtOrActiveTile, isOnBoardActiveTile, isStaticBoardTileBlocked, CONSTRUCTION_BOARD_TEXT } from './board';
+import { ALL_BOARDS, STATIC_BOARDS, boardActiveTiles, boardAtOrActiveTile, boardsFor, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, CONSTRUCTION_BOARD_TEXT } from './board';
 
 const buildDeposit = (itemInputs as any).buildDeposit;
 
@@ -142,6 +142,12 @@ describe('boards: 5 active tiles + static town hall board', () => {
     expect(boardAtOrActiveTile(53, 19)).toEqual({ board: b, kind: 'board' });
     expect(isStaticBoardTileBlocked(53, 19)).toBe(true);
     expect(isStaticBoardTileBlocked(52, 19)).toBe(false);
+    // После постройки ратуши доска у стройки исчезает: клетка свободна, кликов/досок нет.
+    expect(isTownHallCompleted([{ id: 'town_hall', status: 'completed' }])).toBe(true);
+    expect(boardsFor(true).map((x) => x.id)).toEqual(['board:0', 'board:1']);
+    expect(boardAtOrActiveTile(53, 19, true)).toBeUndefined();
+    expect(boardAtOrActiveTile(53, 20, true)).toBeUndefined();
+    expect(isStaticBoardTileBlocked(53, 19, true)).toBe(false);
     expect(b.staticText).toContain('городской ратуши');
     expect(b.staticText).toContain('купить земельный участок');
   });
@@ -182,7 +188,50 @@ describe('perception + AI: construction site data and build_deposit', () => {
     ]);
   });
 
-  it('parses and validates build_deposit actions', () => {
+  it('завершённая стройка закрыта для вкладов: need=0, canContribute=false, в промпте нет build_deposit', () => {
+    const site = createTownHallSite();
+    site.status = 'completed';
+    site.progressMs = site.durationMs;
+    const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
+    const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
+    expect(r.constructions![0].status).toBe('completed');
+    expect(r.constructions![0].need).toEqual({ sticks: 0, stones: 0, gold: 0 });
+    expect(r.constructions![0].canContribute).toBe(false);
+    const prompt = buildSystemPrompt(r);
+    expect(prompt).not.toContain('"type":"build_deposit"');
+    expect(prompt).not.toContain('сразу выбирай build_deposit');
+    expect(prompt).toContain('вклады не принимаются');
+    const lm = r.landmarks.find((l) => l.kind === 'construction');
+    expect(lm?.description).toContain('Вклады больше не принимаются.');
+    expect(lm?.description).toContain('В ратуше — городская доска новостей');
+    expect(validateAgentActions([{ type: 'build_deposit', stones: 1 }] as any, r).valid).toHaveLength(0);
+
+    // Будущий частный дом: ратуша уже завершена, но активная стройка дома выбирается по siteId/статусу.
+    const house: any = {
+      ...createTownHallSite(),
+      id: 'house_p1',
+      kind: 'house',
+      name: 'Дом Гриши',
+      ownerId: 'p:1',
+      x: 10,
+      y: 10,
+    };
+    self.inventory[0] = { itemType: 'stone', count: 1 };
+    const r2 = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site, house] });
+    expect(r2.constructions).toHaveLength(2);
+    expect(r2.constructions![1]).toMatchObject({ id: 'house_p1', status: 'building', canContribute: true });
+    const prompt2 = buildSystemPrompt(r2);
+    expect(prompt2).toContain('"type":"build_deposit"');
+    expect(prompt2).toContain('siteId');
+    expect(validateAgentActions([{ type: 'build_deposit', siteId: 'house_p1', stones: 1 }] as any, r2).valid).toHaveLength(1);
+    expect(validateAgentActions([{ type: 'build_deposit', siteId: 'town_hall', stones: 1 }] as any, r2).valid).toHaveLength(0);
+    // Без siteId действие должно само выбрать активный дом, а не завершённую ратушу.
+    const auto = validateAgentActions([{ type: 'build_deposit', stones: 1 }] as any, r2);
+    expect(auto.valid).toHaveLength(1);
+    expect(auto.rejected).toHaveLength(0);
+  });
+
+  it('парсер и валидатор build_deposit (активная стройка)', () => {
     const parsed = parseAgentActions(JSON.stringify({ actions: [{ type: 'build_deposit', sticks: 1, gold: 10 }] }));
     expect(parsed.errors).toEqual([]);
     expect(parsed.actions).toEqual([{ type: 'build_deposit', sticks: 1, gold: 10 }]);

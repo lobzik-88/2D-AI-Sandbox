@@ -159,6 +159,7 @@ export function isConstructionCompleted(site: ConstructionSite): boolean {
 
 /** Частная стройка — только владелец; общественная (`ownerId` не задан) — любой игрок. */
 export function canContributeToConstruction(site: ConstructionSite, playerId: string): boolean {
+  if (isConstructionCompleted(site)) return false;
   return site.ownerId === undefined || site.ownerId === playerId;
 }
 

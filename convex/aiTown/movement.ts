@@ -8,7 +8,7 @@ import { GameId } from './ids';
 import { Player } from './player';
 import { WorldMap } from './worldMap';
 import { isConstructionTileBlocked } from './construction';
-import { isStaticBoardTileBlocked } from './board';
+import { isStaticBoardTileBlocked, isTownHallCompleted } from './board';
 
 type PathCandidate = {
   position: Point;
@@ -172,7 +172,7 @@ export function blocked(game: Game, now: number, pos: Point, playerId?: GameId<'
   if (isConstructionTileBlocked(game.world.constructions, Math.floor(pos.x), Math.floor(pos.y))) {
     return 'world blocked';
   }
-  if (isStaticBoardTileBlocked(Math.floor(pos.x), Math.floor(pos.y))) {
+  if (isStaticBoardTileBlocked(Math.floor(pos.x), Math.floor(pos.y), isTownHallCompleted(game.world.constructions))) {
     return 'world blocked';
   }
   return blockedWithPositions(pos, otherPositions, game.worldMap, solidPoints);

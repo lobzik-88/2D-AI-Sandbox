@@ -101,7 +101,7 @@ export type AgentAction =
   | { type: 'read_note'; noteId: string }
   | { type: 'eat'; itemType: string }
   | { type: 'vote'; ballotId: string; optionId: string }
-  | { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number };
+  | { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number };
 
 export const AGENT_ACTION_TYPES = [
   'wait',
@@ -444,9 +444,15 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
     }
 
     case 'build_deposit': {
-      const out: { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number } = {
+      const out: { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number } = {
         type: 'build_deposit',
       };
+      if (obj.siteId !== undefined) {
+        if (typeof obj.siteId !== 'string' || obj.siteId.length === 0) {
+          return { ok: false, error: 'build_deposit.siteId must be a non-empty string' };
+        }
+        out.siteId = obj.siteId;
+      }
       for (const key of ['sticks', 'stones', 'gold'] as const) {
         const raw = obj[key];
         if (raw === undefined) continue;
@@ -773,9 +779,13 @@ export function validateAgentAction(
       if (takeSticks + takeStones + takeGold <= 0) {
         return `build_deposit: нечего вносить — в наличии палок ${haveSticks}, камней ${haveStones}, золота ${haveGold}`;
       }
-      const site =
-        (perception.constructions ?? []).find((s) => s.id === 'town_hall') ??
-        (perception.constructions ?? [])[0];
+      const sites = perception.constructions ?? [];
+      let site = action.siteId ? sites.find((s) => s.id === action.siteId) : undefined;
+      if (!site && !action.siteId) {
+        // Без siteId выбираем активную стройку, куда этот игрок может вносить (не завершённую).
+        const building = sites.filter((s) => s.status === 'building');
+        site = building.find((s) => s.canContribute !== false) ?? building[0] ?? sites[0];
+      }
       if (!site) return 'build_deposit: стройка не найдена';
       if (site.status === 'completed') return 'build_deposit: стройка уже завершена';
       if (site.canContribute === false) return 'build_deposit: в частную стройку может вносить только владелец';

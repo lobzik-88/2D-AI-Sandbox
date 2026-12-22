@@ -80,6 +80,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     constructions: [createTownHallSite()],
     council: emptyCouncil(),
     voting: emptyVoting(),
+    news: [],
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,

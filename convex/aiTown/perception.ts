@@ -8,10 +8,11 @@ import { buyPrice, canSellToShop, sellPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
-import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, type BoardNote } from './board';
+import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
 import { tallyBallot, type VotingState } from './voting';
+import type { NewsItem } from './news';
 import {
   canContributeToConstruction,
   constructionAcceptedTotals,
@@ -196,6 +197,8 @@ export interface AgentPerception {
     }[];
   }[];
   constructions?: PerceptionConstruction[];
+  // Городские новости у ратуши (сначала самые свежие); только если они есть.
+  news?: NewsItem[];
   // Городское голосование: появляется в снимке только когда voting.enabled=true.
   voting?: PerceptionVoting;
   // Public stall info: what is sold, at what price and how much is left.
@@ -241,6 +244,7 @@ type PerceptionParams = {
   conversationInvite?: { playerId: string; name?: string };
   notes?: BoardNote[];
   constructions?: ConstructionSite[];
+  news?: NewsItem[];
   voting?: VotingState;
   lastBoardReadAt?: number;
   approach?: { label: string; action: string; x: number; y: number };
@@ -400,6 +404,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         rank: index + 1,
         isSelf: c.playerId === self!.id,
       }));
+    const completed = site.status === 'completed';
     return {
       id: site.id,
       name: site.name,
@@ -409,21 +414,24 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       storage: { ...site.storage },
       accepted,
       contributions,
-      need: {
-        sticks: Math.max(0, quotas.sticks - accepted.sticks),
-        stones: Math.max(0, quotas.stones - accepted.stones),
-        gold: constructionCapacityLeft(site),
-      },
-      canContribute: canContributeToConstruction(site, self!.id),
+      need: completed
+        ? { sticks: 0, stones: 0, gold: 0 }
+        : {
+            sticks: Math.max(0, quotas.sticks - accepted.sticks),
+            stones: Math.max(0, quotas.stones - accepted.stones),
+            gold: constructionCapacityLeft(site),
+          },
+      canContribute: !completed && canContributeToConstruction(site, self!.id),
       inReach: isOnConstructionInteraction(self!.position, site),
     };
   });
+  const townHallDone = isTownHallCompleted(params.constructions);
   const constructionLandmarks: AgentPerception['landmarks'] = (params.constructions ?? []).map((site) => {
     const ring = constructionInteractionTiles(site);
     let center: { x: number; y: number } | undefined;
     let bestD = Infinity;
     for (const t of ring) {
-      if (isStaticBoardTileBlocked(t.x, t.y) || !walkableTile(t.x, t.y)) continue;
+      if (isStaticBoardTileBlocked(t.x, t.y, townHallDone) || !walkableTile(t.x, t.y)) continue;
       const d = Math.hypot(t.x + 0.5 - (site.x + site.width / 2), t.y + 0.5 - (site.y + site.height / 2));
       if (d < bestD) { bestD = d; center = t; }
     }
@@ -433,7 +441,10 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       id: `construction_${site.id}`,
       name: site.name,
       kind: 'construction',
-      description: `Стройка «${site.name}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); вклад публичный, лишнее вернётся.`,
+      description:
+        site.status === 'completed'
+          ? `${site.name}: строительство завершено. Вклады больше не принимаются.${site.kind === 'town_hall' ? ' В ратуше — городская доска новостей (news в снимке).' : ''}`
+          : `Стройка «${site.name}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); вклад публичный, лишнее вернётся.`,
       bounds: { x: site.x, y: site.y, width: site.width, height: site.height },
       ...(center ? { center } : {}),
     };
@@ -717,6 +728,10 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  const newsData = [...(params.news ?? [])]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 30);
+
   return {
     self: {
       id: self.id,
@@ -751,6 +766,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     ...(params.conversationInvite ? { conversationInvite: params.conversationInvite } : {}),
     boards,
     constructions: constructionsData,
+    ...(newsData.length > 0 ? { news: newsData } : {}),
     ...(votingData ? { voting: votingData } : {}),
     shops,
   };
