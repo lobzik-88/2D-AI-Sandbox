@@ -224,6 +224,8 @@ export const PixiGame = (props: {
         onpointerdown={onMapPointerDown}
       />
       {/* Campfire warm glow — between ground and items, below characters. */}
+      {/* eventMode="none" is required: interactive={false} in Pixi v7 becomes eventMode="auto",
+          which is still hit-tested inside the interactive viewport and swallows board/tavern clicks. */}
       <Graphics
         draw={(g: PixiGraphics) => {
           const cx = CAMPFIRE.x * tileDim + tileDim / 2;
@@ -237,7 +239,7 @@ export const PixiGame = (props: {
           g.drawCircle(cx, cy, radius * 0.5);
           g.endFill();
         }}
-        interactive={false}
+        eventMode="none"
       />
       {/* Ground items render under the characters: they lie on the floor. */}
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
