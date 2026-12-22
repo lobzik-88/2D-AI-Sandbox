@@ -7,6 +7,7 @@ import {
   advanceConstructions,
   canContributeToConstruction,
   constructionAcceptedTotals,
+  constructionApproachTile,
   constructionCapacityLeft,
   constructionInteractionTiles,
   constructionPercent,
@@ -303,5 +304,20 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
     if (!res.ok) expect(res.error).toContain('завершено');
     tickConstruction(site, NOW + 40 * MIN);
     expect(site.completedAt).toBe(NOW + 30 * MIN);
+  });
+});
+
+describe('constructionApproachTile', () => {
+  it('ведёт к ближайшему свободному тайлу кольца и обходит доску, пока она есть', () => {
+    const site = createTownHallSite();
+    // Пока стройка идёт, доска (53,19) занята — даже если она ближе всего.
+    const nearBoard = constructionApproachTile(site, { x: 53, y: 20 }, false);
+    expect(nearBoard).not.toEqual({ x: 53, y: 19 });
+    expect(constructionInteractionTiles(site)).toContainEqual(nearBoard);
+    // После завершения доски нет — (53,19) свободен и выбирается как ближайший.
+    expect(constructionApproachTile(site, { x: 53, y: 20 }, true)).toEqual({ x: 53, y: 19 });
+    // Дом в другом месте: доска ратуши не влияет.
+    const house = { ...site, x: 10, y: 10, width: 2, height: 2 };
+    expect(constructionApproachTile(house, { x: 10, y: 13 })).toEqual({ x: 10, y: 12 });
   });
 });

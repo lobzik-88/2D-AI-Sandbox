@@ -10,6 +10,7 @@ import {
   constructionAcceptedTotals,
   constructionCapacityLeft,
   constructionPercent,
+  isOnConstructionInteraction,
   resourceQuotasForCost,
   CONSTRUCTION_STICK_VALUE,
   CONSTRUCTION_STONE_VALUE,
@@ -38,15 +39,19 @@ export default function ConstructionPanel({
   siteId,
   open,
   onClose,
+  onWalkingToConstruction,
 }: {
   worldId: Id<'worlds'>;
   game: ServerGame;
   siteId: string | null;
   open: boolean;
   onClose: () => void;
+  onWalkingToConstruction?: (siteId: string) => void;
 }) {
   const deposit = useMutation(api.world.humanBuildDeposit);
   const castVote = useMutation(api.world.humanVote);
+  const approachConstruction = useMutation(api.world.humanApproachConstruction);
+  const [approachBusy, setApproachBusy] = useState(false);
   const [sticks, setSticks] = useState('');
   const [stones, setStones] = useState('');
   const [gold, setGold] = useState('');
@@ -89,6 +94,75 @@ export default function ConstructionPanel({
 
   const token = getPlayerToken();
   const human = [...game.world.players.values()].find((p) => p.human === token);
+  const inReach = human ? isOnConstructionInteraction(human.position, site) : false;
+  const completed = site.status === 'completed';
+  const isBuilding = site.status === 'building';
+
+  // Предпросмотр как у лавки: издалека — пустое меню и кнопка, которая ведёт персонажа к зданию.
+  if (!inReach) {
+    const title = completed
+      ? `${isTownHall ? '🏛' : '🏠'} ${site.name}`
+      : `🏗 Стройка: ${site.name}`;
+    const actionLabel =
+      isTownHall && completed ? 'Узнать новости' : isBuilding ? 'Внести вклад' : 'Подойти';
+    const hint =
+      isTownHall && completed
+        ? 'Подойди к ратуше и нажми «Узнать новости»'
+        : isBuilding
+          ? 'Подойди к стройплощадке и нажми «Внести вклад»'
+          : 'Подойди к зданию и нажми «Подойти»';
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        onClick={onClose}
+      >
+        <div onClick={(e) => e.stopPropagation()}>
+          <ExpandFromCenter open={open} className="w-[420px] max-w-[95vw]">
+            <div className={PANEL_CLASS}>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-display text-2xl tracking-wider">{title}</h2>
+                <button
+                  className="text-brown-300 hover:text-brown-100 cursor-pointer"
+                  onClick={onClose}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="text-center text-brown-300 py-4">{hint}</div>
+              <div className="flex justify-center">
+                <button
+                  className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white ${approachBusy ? 'opacity-60' : ''}`}
+                  disabled={approachBusy}
+                  onClick={async () => {
+                    setError(null);
+                    setApproachBusy(true);
+                    try {
+                      await approachConstruction({
+                        worldId,
+                        token: getPlayerToken(),
+                        siteId: site.id,
+                      });
+                      onWalkingToConstruction?.(site.id);
+                    } catch (err: unknown) {
+                      setError(err instanceof Error ? err.message : 'Не получается подойти');
+                    } finally {
+                      setApproachBusy(false);
+                    }
+                  }}
+                >
+                  {approachBusy ? 'Иду…' : actionLabel}
+                </button>
+              </div>
+              {error && (
+                <div className="mt-2 text-sm text-amber-400 text-center">{error}</div>
+              )}
+            </div>
+          </ExpandFromCenter>
+        </div>
+      </div>
+    );
+  }
+
   const countItem = (itemType: string): number => {
     let n = 0;
     for (const cell of ((human as any)?.inventory ?? []) as any[]) {
@@ -100,7 +174,6 @@ export default function ConstructionPanel({
   const haveStones = countItem('stone');
   const haveGold = human?.gold ?? 0;
 
-  const completed = site.status === 'completed';
   const canContribute = human ? canContributeToConstruction(site, human.id) : false;
   const pct = completed ? 100 : Math.min(99, constructionPercent(site));
   const accepted = constructionAcceptedTotals(site);

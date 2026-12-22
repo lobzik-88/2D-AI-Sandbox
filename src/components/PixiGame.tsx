@@ -26,7 +26,7 @@ import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
 import { boardAtOrActiveTile, isOnBoardActiveTile, isTownHallCompleted } from '../../convex/aiTown/board';
-import { isOnConstructionInteraction, constructionPercent } from '../../convex/aiTown/construction';
+import { constructionPercent } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
 import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 type HoverTip = { x: number; y: number; text: string };
@@ -120,8 +120,8 @@ export const PixiGame = (props: {
         return;
       }
     }
-    // Construction site footprint: open the contribution panel only from the interaction ring
-    // (south / west / east tiles). Clicks on the footprint from afar don't send a walk command.
+    // Construction site footprint: клик открывает панель-предпросмотр (как у лавки) из любого места.
+    // В самой панели — кнопка «Узнать новости» / «Внести вклад», она ведёт персонажа к кольцу стройки.
     const site = (props.game.world.constructions ?? []).find(
       (s) =>
         roundedTiles.x >= s.x &&
@@ -130,12 +130,7 @@ export const PixiGame = (props: {
         roundedTiles.y < s.y + s.height,
     );
     if (site) {
-      const me = props.game.world.players.get(humanPlayerId);
-      if (me && isOnConstructionInteraction(me.position, site)) {
-        props.onConstructionClick?.(site.id);
-      } else {
-        toast.error('Подойди к стройплощадке');
-      }
+      props.onConstructionClick?.(site.id);
       return;
     }
     setLastDestination({ t: Date.now(), ...gameSpaceTiles });

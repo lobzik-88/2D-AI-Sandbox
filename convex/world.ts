@@ -6,7 +6,7 @@ import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsule
 import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { boardDef } from './aiTown/board';
-import { depositConstruction, isOnConstructionInteraction, createTownHallSite, type ConstructionSite } from './aiTown/construction';
+import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
 import { applyVote, type VotingState } from './aiTown/voting';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
@@ -336,6 +336,38 @@ export const humanCollectWater = mutation({
       playerId: human.id,
       tasks: [{ kind: 'collect_water' }],
     });
+  },
+});
+
+/** Подойти к стройке/ратуше: как у лавки — ставит walk_to к ближайшему свободному тайлу кольца. */
+export const humanApproachConstruction = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    siteId: v.optional(v.string()),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const sites = ((world as any).constructions ?? [createTownHallSite()]) as ConstructionSite[];
+    const site = args.siteId
+      ? sites.find((s) => s.id === args.siteId)
+      : sites.find((s) => s.id === 'town_hall') ?? sites[0];
+    if (!site) throw new ConvexError('Стройка не найдена');
+    const pos = (human as any).position;
+    if (isOnConstructionInteraction(pos, site)) {
+      return { ok: true, alreadyThere: true, tile: null };
+    }
+    const tile = constructionApproachTile(site, pos, site.status === 'completed');
+    await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [{ kind: 'walk_to', x: tile.x, y: tile.y }],
+    });
+    return { ok: true, alreadyThere: false, tile };
   },
 });
 

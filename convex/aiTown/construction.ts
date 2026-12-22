@@ -1,4 +1,5 @@
 import { Infer, v } from 'convex/values';
+import { isStaticBoardTileBlocked } from './board';
 
 /**
  * Строительство общественных и частных зданий: чистые правила без привязки к движку/UI.
@@ -196,6 +197,22 @@ export function constructionInteractionTiles(
     tiles.push({ x, y: site.y + site.height });
   }
   return tiles;
+}
+
+/** Ближайший к игроку свободный тайл кольца стройки (не занятый доской, пока она есть). */
+export function constructionApproachTile(
+  site: Pick<ConstructionSite, 'x' | 'y' | 'width' | 'height'>,
+  from: { x: number; y: number },
+  townHallCompleted = false,
+): { x: number; y: number } {
+  const ring = constructionInteractionTiles(site);
+  const free = ring.filter((t) => !isStaticBoardTileBlocked(t.x, t.y, townHallCompleted));
+  const tiles = free.length > 0 ? free : ring;
+  return tiles.reduce((best, t) => {
+    const d = (t.x - from.x) ** 2 + (t.y - from.y) ** 2;
+    const bestD = (best.x - from.x) ** 2 + (best.y - from.y) ** 2;
+    return d < bestD ? t : best;
+  });
 }
 
 /** Стоит ли игрок на одном из тайлов взаимодействия со стройкой (юг/запад/восток). */

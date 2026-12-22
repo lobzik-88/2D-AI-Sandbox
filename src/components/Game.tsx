@@ -41,6 +41,7 @@ export default function Game() {
   const [boardId, setBoardId] = useState<string | null>(null);
   const boardOpen = boardId !== null;
   const [constructionSiteId, setConstructionSiteId] = useState<string | null>(null);
+  const [pendingConstructionSiteId, setPendingConstructionSiteId] = useState<string | null>(null);
   const constructionOpen = constructionSiteId !== null;
   const [gameWrapperRef, { width, height }] = useElementSize();
 
@@ -81,6 +82,21 @@ export default function Game() {
       setPendingShopId(null);
     }
   }, [pendingShopId, game, humanToken]);
+
+  // Reopen the construction panel once the human reaches the ring tile they walked to.
+  useEffect(() => {
+    if (!pendingConstructionSiteId || !game) return;
+    const h = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
+    if (!h) {
+      setPendingConstructionSiteId(null);
+      return;
+    }
+    const site = (game.world.constructions ?? []).find((s) => s.id === pendingConstructionSiteId);
+    if (site && isOnConstructionInteraction(h.position, site)) {
+      setConstructionSiteId(pendingConstructionSiteId);
+      setPendingConstructionSiteId(null);
+    }
+  }, [pendingConstructionSiteId, game, humanToken]);
 
   const handleShopClick = (id: string) => {
     setShopId(id);
@@ -263,6 +279,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             siteId={constructionSiteId}
             open={constructionOpen}
             onClose={() => setConstructionSiteId(null)}
+            onWalkingToConstruction={setPendingConstructionSiteId}
           />
         )}
         <div
