@@ -16,14 +16,15 @@ import { toast } from 'react-toastify';
 import { DebugPath } from './DebugPath.tsx';
 import { PositionIndicator } from './PositionIndicator.tsx';
 import { SHOW_DEBUG_UI } from './Game.tsx';
-import { Container } from '@pixi/react';
-import { Text } from '@pixi/react';
+import { Container, Text, Graphics } from '@pixi/react';
+import { Graphics as PixiGraphics } from 'pixi.js';
 import { TextStyle } from 'pixi.js';
 import { ServerGame } from '../hooks/serverGame.ts';
 import { getPlayerToken } from '../playerToken';
 import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
+import { CAMPFIRE } from '../../convex/constants.ts';
 import { BOARD_POSITIONS, BOARD_REACH } from '../../convex/aiTown/board';
 import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 type HoverTip = { x: number; y: number; text: string };
@@ -221,6 +222,22 @@ export const PixiGame = (props: {
         map={props.game.worldMap}
         onpointerup={onMapPointerUp}
         onpointerdown={onMapPointerDown}
+      />
+      {/* Campfire warm glow — between ground and items, below characters. */}
+      <Graphics
+        draw={(g: PixiGraphics) => {
+          const cx = CAMPFIRE.x * tileDim + tileDim / 2;
+          const cy = CAMPFIRE.y * tileDim + tileDim / 2;
+          const radius = CAMPFIRE.warmRadius * tileDim;
+          g.clear();
+          g.beginFill(0xffb347, 0.15);
+          g.drawCircle(cx, cy, radius);
+          g.endFill();
+          g.beginFill(0xffc76a, 0.25);
+          g.drawCircle(cx, cy, radius * 0.5);
+          g.endFill();
+        }}
+        interactive={false}
       />
       {/* Ground items render under the characters: they lie on the floor. */}
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
