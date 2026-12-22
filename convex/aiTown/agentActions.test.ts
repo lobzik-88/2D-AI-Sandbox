@@ -15,7 +15,7 @@ import { ACTIVITIES } from '../constants';
 // ---------------------------------------------------------------------------
 
 function makePerception(
-  overrides: { self?: Partial<AgentPerception['self']>; visible?: Partial<AgentPerception['visible']>; map?: Partial<AgentPerception['map']>; myTrades?: AgentPerception['myTrades']; tradeInvites?: AgentPerception['tradeInvites']; shops?: AgentPerception['shops'] } = {},
+  overrides: { self?: Partial<AgentPerception['self']>; visible?: Partial<AgentPerception['visible']>; map?: Partial<AgentPerception['map']>; myTrades?: AgentPerception['myTrades']; tradeInvites?: AgentPerception['tradeInvites']; shops?: AgentPerception['shops']; lands?: AgentPerception['lands'] } = {},
 ): AgentPerception {
   const baseSelf: AgentPerception['self'] = {
     id: 'p:1',
@@ -47,6 +47,7 @@ function makePerception(
     myTrades: overrides.myTrades ?? [],
     tradeInvites: overrides.tradeInvites ?? [],
     shops: overrides.shops ?? [],
+    lands: overrides.lands,
   } as AgentPerception;
 }
 
@@ -1326,5 +1327,92 @@ describe('parseAgentActions — plant_seed / water_plot / harvest_plot / gather_
       },
     });
     expect(validateAgentAction({ type: 'talk', playerId: 'p:3' }, p)).toBeUndefined();
+  });
+});
+
+// ===========================================================================
+// parseAgentActions — buy_land
+// ===========================================================================
+
+describe('parseAgentActions — buy_land', () => {
+  it('parses {"type":"buy_land","landId":"p1"}', () => {
+    const raw = JSON.stringify([{ type: 'buy_land', landId: 'p1' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'buy_land', landId: 'p1' }]);
+  });
+
+  it('empty landId → error', () => {
+    const raw = JSON.stringify([{ type: 'buy_land', landId: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('landId must be a non-empty string');
+  });
+
+  it('missing landId → error', () => {
+    const raw = JSON.stringify([{ type: 'buy_land' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('landId must be a non-empty string');
+  });
+
+  it('landId not a string → error', () => {
+    const raw = JSON.stringify([{ type: 'buy_land', landId: 42 }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ===========================================================================
+// validateAgentAction — buy_land
+// ===========================================================================
+
+describe('validateAgentAction — buy_land', () => {
+  it('buy_land valid land → ok', () => {
+    const p = makePerception({
+      self: { ...makePerception().self, gold: 2000 },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 1, height: 1, price: 1500, ownerId: undefined, isOwn: false, canBuy: true }],
+    });
+    expect(validateAgentAction({ type: 'buy_land', landId: 'p1' }, p)).toBeUndefined();
+  });
+
+  it('buy_land unknown id → rejected', () => {
+    const p = makePerception({
+      self: { ...makePerception().self, gold: 2000 },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 1, height: 1, price: 1500, ownerId: undefined, isOwn: false, canBuy: true }],
+    });
+    const reason = validateAgentAction({ type: 'buy_land', landId: 'p999' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('участок не найден');
+  });
+
+  it('buy_land owned land → rejected', () => {
+    const p = makePerception({
+      self: { ...makePerception().self, gold: 2000 },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 1, height: 1, price: 1500, ownerId: 'p:2', isOwn: false, canBuy: true }],
+    });
+    const reason = validateAgentAction({ type: 'buy_land', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('уже куплен');
+  });
+
+  it('buy_land canBuy false → rejected', () => {
+    const p = makePerception({
+      self: { ...makePerception().self, gold: 500 },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 1, height: 1, price: 1500, ownerId: undefined, isOwn: false, canBuy: false }],
+    });
+    const reason = validateAgentAction({ type: 'buy_land', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('не хватает золота');
+  });
+
+  it('buy_land no lands → rejected', () => {
+    const p = makePerception({ self: { ...makePerception().self, gold: 2000 } });
+    const reason = validateAgentAction({ type: 'buy_land', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('участок не найден');
   });
 });

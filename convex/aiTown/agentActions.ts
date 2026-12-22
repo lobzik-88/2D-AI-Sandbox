@@ -101,7 +101,8 @@ export type AgentAction =
   | { type: 'read_note'; noteId: string }
   | { type: 'eat'; itemType: string }
   | { type: 'vote'; ballotId: string; optionId: string }
-  | { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number };
+  | { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number }
+  | { type: 'buy_land'; landId: string };
 
 export const AGENT_ACTION_TYPES = [
   'wait',
@@ -136,6 +137,7 @@ export const AGENT_ACTION_TYPES = [
   'eat',
   'vote',
   'build_deposit',
+  'buy_land',
 ] as const;
 
 const KNOWN_TYPES: Set<string> = new Set<string>(AGENT_ACTION_TYPES);
@@ -467,6 +469,14 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: out };
     }
 
+    case 'buy_land': {
+      const landId = obj.landId;
+      if (typeof landId !== 'string' || landId.length === 0) {
+        return { ok: false, error: 'buy_land.landId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'buy_land', landId } };
+    }
+
     case 'experiment': {
       const items = obj.items;
       if (!Array.isArray(items)) {
@@ -789,6 +799,14 @@ export function validateAgentAction(
       if (!site) return 'build_deposit: стройка не найдена';
       if (site.status === 'completed') return 'build_deposit: стройка уже завершена';
       if (site.canContribute === false) return 'build_deposit: в частную стройку может вносить только владелец';
+      return undefined;
+    }
+
+    case 'buy_land': {
+      const land = (perception.lands ?? []).find(l => l.id === action.landId);
+      if (!land) return 'buy_land: участок не найден';
+      if (land.ownerId) return 'buy_land: участок уже куплен';
+      if (!land.canBuy) return `buy_land: не хватает золота — нужно ${land.price}, есть ${perception.self.gold}`;
       return undefined;
     }
 
