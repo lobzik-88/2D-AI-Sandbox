@@ -54,20 +54,35 @@ describe('hunger model (das-118)', () => {
   });
 
   it('hunger decreases by 1 every HUNGER_STEP_MS ms and floors at 0', () => {
-    const p = player({ hunger: 8, hungerAcc: 0, lastNeedsAt: 0 });
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      hunger: 8, hungerAcc: 0, lastNeedsAt: 0,
+    } as any);
+    // lastNeedsAt=0, now=HUNGER_STEP_MS-1 => needsDt=239999 < step, no drop
     p.tick({} as any, HUNGER_STEP_MS - 1);
     expect(p.hunger).toBe(8);
+    // now=HUNGER_STEP_MS => needsDt=1 < step, no drop
     p.tick({} as any, HUNGER_STEP_MS);
+    expect(p.hunger).toBe(8);
+    // now=2*HUNGER_STEP_MS => needsDt=240000 >= step, drop to 7
+    p.tick({} as any, 2 * HUNGER_STEP_MS);
     expect(p.hunger).toBe(7);
-    p.tick({} as any, HUNGER_STEP_MS);
+    // now=3*HUNGER_STEP_MS => needsDt=240000, drop to 6
+    p.tick({} as any, 3 * HUNGER_STEP_MS);
     expect(p.hunger).toBe(6);
-    p.tick({} as any, HUNGER_STEP_MS);
+    // now=4*HUNGER_STEP_MS => needsDt=240000, drop to 5
+    p.tick({} as any, 4 * HUNGER_STEP_MS);
     expect(p.hunger).toBe(5);
-    p.tick({} as any, HUNGER_STEP_MS);
+    // now=5*HUNGER_STEP_MS => needsDt=240000, drop to 4
+    p.tick({} as any, 5 * HUNGER_STEP_MS);
     expect(p.hunger).toBe(4);
+    // now=large => drops to 0
     p.tick({} as any, 10_000_000);
     expect(p.hunger).toBe(0);
-    const p2 = player({ hunger: 8, hungerAcc: 5_000, lastNeedsAt: 0 });
+    const p2 = new Player({
+      id: 'p:2', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      hunger: 8, hungerAcc: 5_000, lastNeedsAt: 0,
+    } as any);
     p2.tick({} as any, HUNGER_STEP_MS);
     expect(p2.hunger).toBe(7);
     expect(p2.hungerAcc).toBe(5_000);
@@ -208,11 +223,12 @@ describe('inCampfireWarmth (das-114)', () => {
 describe('Player.tick — warmth and stamina (das-114)', () => {
   it('hunger depletes slower in warmth: effective step = HUNGER_STEP_MS / warmMult', () => {
     const p = new Player({
-      id: 'test-p1',
+      id: 'p:3',
       hunger: 8,
       hungerAcc: 0,
       position: { x: CAMPFIRE.x, y: CAMPFIRE.y },
       lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
+      lastNeedsAt: 0,
     } as any);
     const warmTime = HUNGER_STEP_MS / CAMPFIRE.warmMult; // 240_000 / 0.8 = 300_000
     const coolTime = HUNGER_STEP_MS; // 240_000
@@ -223,11 +239,12 @@ describe('Player.tick — warmth and stamina (das-114)', () => {
 
     // Tick in cool — hunger drops 1 after coolTime
     const p2 = new Player({
-      id: 'test-p2',
+      id: 'p:4',
       hunger: 8,
       hungerAcc: 0,
       position: { x: 0, y: 0 },
       lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
+      lastNeedsAt: 0,
     } as any);
     p2.tick({} as any, coolTime);
     expect(p2.hunger).toBe(7);
@@ -235,11 +252,12 @@ describe('Player.tick — warmth and stamina (das-114)', () => {
 
   it('stamina depletes slower in warmth: effective step = STAMINA_STEP_MS / warmMult', () => {
     const p = new Player({
-      id: 'test-s1',
+      id: 'p:5',
       stamina: 50,
       staminaAcc: 0,
       position: { x: CAMPFIRE.x, y: CAMPFIRE.y },
       lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
+      lastNeedsAt: 0,
     } as any);
     const warmTime = STAMINA_STEP_MS / CAMPFIRE.warmMult; // 180_000 / 0.8 = 225_000
 
@@ -250,11 +268,12 @@ describe('Player.tick — warmth and stamina (das-114)', () => {
   it('rest + warmth: hunger step = HUNGER_STEP_MS * REST_HUNGER_MULT / warmMult', () => {
     // Expected: 240_000 * 4 / 0.8 = 1_200_000
     const p = new Player({
-      id: 'test-r1',
+      id: 'p:6',
       hunger: 8,
       hungerAcc: 0,
       position: { x: CAMPFIRE.x, y: CAMPFIRE.y },
       lastInput: 0, facing: { dx: 1, dy: 0 }, speed: 0,
+      lastNeedsAt: 0,
     } as any);
     p.isResting = true;
     const restWarmStep = (HUNGER_STEP_MS * REST_HUNGER_MULT) / CAMPFIRE.warmMult;
@@ -264,18 +283,18 @@ describe('Player.tick — warmth and stamina (das-114)', () => {
   });
 
   it('stamina starts at 100', () => {
-    const p = new Player({ id: 'test-st', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
+    const p = new Player({ id: 'p:7', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
     expect(p.stamina).toBe(100);
   });
 
   it('stamina depletes at STAMINA_STEP_MS outside warmth', () => {
-    const p = new Player({ id: 'test-st2', stamina: 100, staminaAcc: 0, lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
+    const p = new Player({ id: 'p:8', stamina: 100, staminaAcc: 0, lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
     p.tick({} as any, STAMINA_STEP_MS);
     expect(p.stamina).toBe(99);
   });
 
   it('stamina does not accumulate when at 0', () => {
-    const p = new Player({ id: 'test-st3', stamina: 0, staminaAcc: 500_000, lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
+    const p = new Player({ id: 'p:9', stamina: 0, staminaAcc: 500_000, lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0 });
     p.tick({} as any, 1_000);
     expect(p.stamina).toBe(0);
     expect(p.staminaAcc).toBe(0);
