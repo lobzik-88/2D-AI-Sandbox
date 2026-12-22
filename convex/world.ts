@@ -7,6 +7,13 @@ import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted } from './aiTown/board';
 import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
+import {
+  defaultLands,
+  findLand,
+  validateLandPurchase,
+  validateHouseBuild,
+  type Land,
+} from './aiTown/lands';
 import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voting';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
@@ -432,6 +439,76 @@ export const humanBuildDeposit = mutation({
       gold: offered.gold,
     });
     return { ok: true, accepted: res.accepted, returned: res.returned, message: res.message };
+  },
+});
+
+export const humanBuyLand = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    landId: v.string(),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError('Invalid world ID: ' + args.worldId);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const sites = ((world as any).constructions ??
+      [createTownHallSite()]) as ConstructionSite[];
+    const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
+    if (!site || !isOnConstructionInteraction((human as any).position, site)) {
+      throw new ConvexError('Подойди к ратуше');
+    }
+    if (site.status !== 'completed') {
+      throw new ConvexError('Ратуша ещё не построена');
+    }
+    const lands = ((world as any).lands ?? defaultLands()) as Land[];
+    const land = findLand(lands, args.landId);
+    const chk = validateLandPurchase(land, args.landId, (human as any).gold ?? 0);
+    if (!chk.ok) throw new ConvexError(chk.error);
+    await insertInput(ctx, args.worldId, 'buyLand', {
+      playerId: human.id,
+      landId: args.landId,
+    });
+    return { ok: true, price: chk.price };
+  },
+});
+
+export const humanBuildHouse = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    landId: v.string(),
+    model: v.optional(v.string()),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError('Invalid world ID: ' + args.worldId);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const sites = ((world as any).constructions ??
+      [createTownHallSite()]) as ConstructionSite[];
+    const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
+    if (!site || !isOnConstructionInteraction((human as any).position, site)) {
+      throw new ConvexError('Подойди к ратуше');
+    }
+    if (site.status !== 'completed') {
+      throw new ConvexError('Ратуша ещё не построена');
+    }
+    const lands = ((world as any).lands ?? defaultLands()) as Land[];
+    const land = findLand(lands, args.landId);
+    const chk = validateHouseBuild(land, args.landId, human.id, args.model);
+    if (!chk.ok) throw new ConvexError(chk.error);
+    await insertInput(ctx, args.worldId, 'buildHouse', {
+      playerId: human.id,
+      landId: args.landId,
+      model: chk.model,
+    });
+    return { ok: true, model: chk.model, price: chk.price };
   },
 });
 
