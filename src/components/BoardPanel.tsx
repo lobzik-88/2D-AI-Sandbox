@@ -25,12 +25,17 @@ export default function BoardPanel({
   notes,
   open,
   onClose,
+  staticText,
+  title,
 }: {
   worldId: Id<'worlds'>;
   boardId: string;
   notes: BoardNote[];
   open: boolean;
   onClose: () => void;
+  /** Если задан — статичная доска (только чтение, без записок). */
+  staticText?: string;
+  title?: string;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +66,7 @@ export default function BoardPanel({
 
   if (!open) return null;
 
+  const readOnly = staticText != null;
   const handlePost = async () => {
     setError(null);
     await toastOnError(
@@ -95,7 +101,9 @@ export default function BoardPanel({
           <div className={PANEL_CLASS}>
             {/* Header */}
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-2xl tracking-wider">📌 Объявления</h2>
+              <h2 className="font-display text-2xl tracking-wider">
+                {readOnly ? title ?? '📌 Объявление' : '📌 Объявления'}
+              </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
                 onClick={onClose}
@@ -104,6 +112,12 @@ export default function BoardPanel({
               </button>
             </div>
 
+            {readOnly ? (
+              <p className="text-sm whitespace-pre-wrap break-words leading-relaxed py-2">
+                {staticText}
+              </p>
+            ) : (
+              <>
             {/* Notes list */}
             <div className="mb-3 max-h-[300px] overflow-y-auto">
               {notes.length === 0 && (
@@ -160,6 +174,8 @@ export default function BoardPanel({
               </div>
               {error && <p className="text-xs text-amber-400">{error}</p>}
             </div>
+              </>
+            )}
           </div>
         </ExpandFromCenter>
       </div>

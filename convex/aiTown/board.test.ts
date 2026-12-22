@@ -48,9 +48,15 @@ describe('BOARD_POSITIONS vs map tiles', () => {
     }
   });
 
-  test('nearBoard: at board centre true, at random far tile false', () => {
-    expect(nearBoard({ x: 8.5, y: 12.5 })).toBe(true);
-    expect(nearBoard({ x: 43.5, y: 13.5 })).toBe(true);
+  test('nearBoard: active tiles true, board centre itself false (blocked), far tile false', () => {
+    // 5 активных тайлов: слева/справа и три снизу
+    for (const b of BOARD_POSITIONS) {
+      for (const [dx, dy] of [[-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+        expect(nearBoard({ x: b.x + dx + 0.5, y: b.y + dy + 0.5 })).toBe(true);
+      }
+      expect(nearBoard({ x: b.x + 0.5, y: b.y + 0.5 })).toBe(false);
+      expect(nearBoard({ x: b.x + 0.5, y: b.y - 0.5 })).toBe(false);
+    }
     expect(nearBoard({ x: 0.5, y: 0.5 })).toBe(false);
   });
 });

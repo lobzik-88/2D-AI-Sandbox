@@ -25,7 +25,9 @@ import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
-import { BOARD_POSITIONS, BOARD_REACH } from '../../convex/aiTown/board';
+import { boardAtOrActiveTile, isOnBoardActiveTile } from '../../convex/aiTown/board';
+import { isOnConstructionInteraction, constructionPercent } from '../../convex/aiTown/construction';
+import { ConstructionLayer } from './ConstructionLayer.tsx';
 import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
 type HoverTip = { x: number; y: number; text: string };
 
@@ -40,6 +42,7 @@ export const PixiGame = (props: {
   onGroundItemClick?: (item: { id: string; type: string; position: { x: number; y: number } }) => void;
   onShopClick?: (shopId: string) => void;
   onBoardClick?: (boardId: string) => void;
+  onConstructionClick?: (siteId: string) => void;
 }) => {
   // PIXI setup.
   const pixiApp = useApp();
@@ -96,18 +99,42 @@ export const PixiGame = (props: {
       x: Math.floor(gameSpaceTiles.x),
       y: Math.floor(gameSpaceTiles.y),
     };
-    // Boards are baked map sprites: a click on the board tile is not a walk command. The board opens
-    // only when the character stands next to it (same reach as the server-side postNote/removeNote check).
-    const board = BOARD_POSITIONS.find((b) => b.x === roundedTiles.x && b.y === roundedTiles.y);
-    if (board) {
+    // Boards: click on the board tile or one of its 5 active tiles. The board opens when the
+    // character stands on one of those active tiles (same check as the server-side note actions).
+    const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y);
+    if (boardHit) {
       const me = props.game.world.players.get(humanPlayerId);
-      const dist = me ? Math.hypot(me.position.x - (board.x + 0.5), me.position.y - (board.y + 0.5)) : Infinity;
-      if (dist > BOARD_REACH) {
-        toast.error('Слишком далеко — подойди к доске');
+      const inReach = me ? isOnBoardActiveTile(me.position, boardHit.board) : false;
+      if (boardHit.kind === 'board') {
+        if (!inReach) {
+          toast.error('Слишком далеко — подойди к доске');
+          return;
+        }
+        props.onBoardClick?.(boardHit.board.id);
         return;
       }
-      // BoardPanel lives in Game.tsx (DOM tree): a DOM component cannot be rendered inside <Stage>.
-      props.onBoardClick?.(board.id);
+      // Active tile: if already standing on one of them, open; otherwise walk there.
+      if (inReach) {
+        props.onBoardClick?.(boardHit.board.id);
+        return;
+      }
+    }
+    // Construction site footprint: open the contribution panel only from the interaction ring
+    // (south / west / east tiles). Clicks on the footprint from afar don't send a walk command.
+    const site = (props.game.world.constructions ?? []).find(
+      (s) =>
+        roundedTiles.x >= s.x &&
+        roundedTiles.x < s.x + s.width &&
+        roundedTiles.y >= s.y &&
+        roundedTiles.y < s.y + s.height,
+    );
+    if (site) {
+      const me = props.game.world.players.get(humanPlayerId);
+      if (me && isOnConstructionInteraction(me.position, site)) {
+        props.onConstructionClick?.(site.id);
+      } else {
+        toast.error('Подойди к стройплощадке');
+      }
       return;
     }
     setLastDestination({ t: Date.now(), ...gameSpaceTiles });
@@ -147,10 +174,11 @@ export const PixiGame = (props: {
       SHOP_DEFS.find(
         (d) => wp.x >= d.hitRect.x1 && wp.x <= d.hitRect.x2 && wp.y >= d.hitRect.y1 && wp.y <= d.hitRect.y2,
       );
-    const hitBoard = (wp: { x: number; y: number }) =>
-      BOARD_POSITIONS.find(
-        (b) => wp.x >= b.x * t && wp.x <= (b.x + 1) * t && wp.y >= b.y * t && wp.y <= (b.y + 1) * t,
-      );
+    const hitBoard = (wp: { x: number; y: number }) => {
+      const tx = Math.floor(wp.x / t);
+      const ty = Math.floor(wp.y / t);
+      return boardAtOrActiveTile(tx, ty);
+    };
     const hitSign = (wp: { x: number; y: number }) =>
       props.game.worldMap.animatedSprites.find(
         (sp) =>
@@ -166,7 +194,23 @@ export const PixiGame = (props: {
         const def = ALL_SIGNS.find((s) => Math.abs(s.x * t + 8 - sp.x) < 1 && Math.abs(s.y * t - sp.y) < 1);
         return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text: def?.text ?? PLOT_SIGN_TEXT } };
       }
-      if (hitShop(wp) || hitBoard(wp)) return { pointer: true, tip: null };
+      if (hitShop(wp)) return { pointer: true, tip: null };
+      if (hitBoard(wp)) return { pointer: true, tip: null };
+      const hoverSite = (props.game.world.constructions ?? []).find((s) => {
+        const tx = wp.x / t;
+        const ty = wp.y / t;
+        return tx >= s.x && tx < s.x + s.width && ty >= s.y && ty < s.y + s.height;
+      });
+      if (hoverSite) {
+        return {
+          pointer: true,
+          tip: {
+            x: (hoverSite.x + hoverSite.width / 2) * t,
+            y: hoverSite.y * t - 6,
+            text: `🏗 ${hoverSite.name}: ${hoverSite.status === 'completed' ? 100 : Math.min(99, constructionPercent(hoverSite))}%`,
+          },
+        };
+      }
       return { pointer: false, tip: null };
     };
 
@@ -223,6 +267,8 @@ export const PixiGame = (props: {
         onpointerup={onMapPointerUp}
         onpointerdown={onMapPointerDown}
       />
+      {/* Construction site/props/belltower and the static board in front of it. */}
+      <ConstructionLayer sites={props.game.world.constructions ?? []} />
       {/* Campfire warm glow — between ground and items, below characters. */}
       {/* eventMode="none" is required: interactive={false} in Pixi v7 becomes eventMode="auto",
           which is still hit-tested inside the interactive viewport and swallows board/tavern clicks. */}
@@ -245,6 +291,37 @@ export const PixiGame = (props: {
       {[...(props.game.world.items ?? [])].map((item: SerializedWorldItem) => (
         <WorldItem key={item.id} item={item} tileDim={tileDim} onClick={props.onGroundItemClick} />
       ))}
+      {/* Construction progress bars over the 3×2 site. */}
+      {(props.game.world.constructions ?? []).map((s) =>
+        s.status === 'building' ? (
+          <Container key={`build-${s.id}`} eventMode="none">
+            <Graphics
+              draw={(g: PixiGraphics) => {
+                const bw = s.width * tileDim - 12;
+                const bx = s.x * tileDim + 6;
+                const by = s.y * tileDim - 10;
+                const pct = Math.max(0, Math.min(0.99, constructionPercent(s) / 100));
+                g.clear();
+                g.beginFill(0x1a1205, 0.85);
+                g.drawRect(bx, by, bw, 7);
+                g.endFill();
+                g.beginFill(0xf0b429, 1);
+                g.drawRect(bx + 1, by + 1, Math.max(0, (bw - 2) * pct), 5);
+                g.endFill();
+              }}
+              eventMode="none"
+            />
+            <Text
+              text={`🏗 ${s.name}: ${Math.min(99, constructionPercent(s))}%`}
+              x={(s.x + s.width / 2) * tileDim}
+              y={s.y * tileDim - 14}
+              anchor={[0.5, 1]}
+              eventMode="none"
+              style={new TextStyle({ fontSize: 10, fill: 0xffffff, stroke: 0x1a1205, strokeThickness: 3, fontFamily: 'sans-serif' })}
+            />
+          </Container>
+        ) : null,
+      )}
       {/* Garden plots & forage nodes markers (emoji + progress bars); clicks are resolved natively in world px. */}
       <ForageLayer
         game={props.game}

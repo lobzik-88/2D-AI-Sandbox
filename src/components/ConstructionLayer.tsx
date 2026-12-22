@@ -1,0 +1,81 @@
+import { PixiComponent, applyDefaultProps } from '@pixi/react';
+import * as PIXI from 'pixi.js';
+import type { ConstructionSite } from '../../convex/aiTown/construction.ts';
+import {
+  TOWN_HALL_BOARD_POS,
+  TOWN_HALL_SITE_TILES,
+} from '../../convex/aiTown/construction.ts';
+
+const TILESET_URL = '/ai-town/assets/gentle-obj.png';
+const BELLTOWER_URL = '/ai-town/assets/belltower.png';
+const TILE = 32;
+const TILESET_COLS = 45; // gentle-obj.png 1440 px / 32
+const BOARD_TILE_ID = 844;
+
+let tilesetBase: PIXI.BaseTexture | undefined;
+let bellBase: PIXI.BaseTexture | undefined;
+const tileCache = new Map<number, PIXI.Texture>();
+
+function getTileTexture(id: number): PIXI.Texture {
+  let tex = tileCache.get(id);
+  if (tex) return tex;
+  tilesetBase ??= PIXI.BaseTexture.from(TILESET_URL, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+  const col = id % TILESET_COLS;
+  const row = Math.floor(id / TILESET_COLS);
+  tex = new PIXI.Texture(tilesetBase, new PIXI.Rectangle(col * TILE, row * TILE, TILE, TILE));
+  tileCache.set(id, tex);
+  return tex;
+}
+
+function getBellTexture(): PIXI.Texture {
+  bellBase ??= PIXI.BaseTexture.from(BELLTOWER_URL, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+  return new PIXI.Texture(bellBase);
+}
+
+function drawConstruction(container: PIXI.Container, sites: ConstructionSite[]) {
+  container.removeChildren();
+  for (const site of sites) {
+    if (site.kind === 'town_hall') {
+      // Доска объявлений 844 перед стройкой — рисуем динамически, чтобы она была и в старых мирах.
+      const board = new PIXI.Sprite(getTileTexture(BOARD_TILE_ID));
+      board.x = TOWN_HALL_BOARD_POS.x * TILE;
+      board.y = TOWN_HALL_BOARD_POS.y * TILE;
+      container.addChild(board);
+    }
+    if (site.status === 'building') {
+      for (let row = 0; row < site.height; row++) {
+        for (let col = 0; col < site.width; col++) {
+          const tileId = TOWN_HALL_SITE_TILES?.[row]?.[col] ?? TOWN_HALL_SITE_TILES[0]?.[0] ?? 759;
+          const sprite = new PIXI.Sprite(getTileTexture(tileId));
+          sprite.x = (site.x + col) * TILE;
+          sprite.y = (site.y + row) * TILE;
+          container.addChild(sprite);
+        }
+      }
+    } else if (site.kind === 'town_hall') {
+      const bell = new PIXI.Sprite(getBellTexture());
+      bell.anchor.set(0.5, 1);
+      bell.x = (site.x + site.width / 2) * TILE;
+      bell.y = (site.y + site.height) * TILE;
+      container.addChild(bell);
+    }
+  }
+  container.eventMode = 'none';
+  container.interactiveChildren = false;
+}
+
+export const ConstructionLayer = PixiComponent('ConstructionLayer', {
+  create: (props: { sites: ConstructionSite[]; [k: string]: any }) => {
+    const container = new PIXI.Container();
+    drawConstruction(container, props.sites ?? []);
+    return container;
+  },
+  applyProps: (instance, oldProps, newProps) => {
+    applyDefaultProps(instance, oldProps, newProps);
+    const oldKey = (oldProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
+    const newKey = (newProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
+    if (oldKey !== newKey) {
+      drawConstruction(instance as PIXI.Container, newProps.sites ?? []);
+    }
+  },
+});

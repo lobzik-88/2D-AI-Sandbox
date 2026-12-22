@@ -67,7 +67,10 @@ describe('World constructions integration', () => {
     }
     expect(blocked(game, 1000, { x: 51.5, y: 17.5 })).toBeNull();
     expect(blocked(game, 1000, { x: 55.5, y: 18.5 })).toBeNull();
-    expect(blocked(game, 1000, { x: 53.5, y: 19.5 })).toBeNull();
+    // Статичная доска 844 на (53,19) непроходима, соседние тайлы кольца — проходимы.
+    expect(blocked(game, 1000, { x: 53.5, y: 19.5 })).toBe('world blocked');
+    expect(blocked(game, 1000, { x: 52.5, y: 19.5 })).toBeNull();
+    expect(blocked(game, 1000, { x: 53.5, y: 20.5 })).toBeNull();
   });
 
   it('createTownHallSite is independent per call (no shared mutable state)', () => {

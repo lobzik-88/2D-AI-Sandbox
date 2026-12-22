@@ -14,7 +14,9 @@ import { GameId } from '../../convex/aiTown/ids.ts';
 import { useServerGame } from '../hooks/serverGame.ts';
 import ShopPopup from './ShopPopup.tsx';
 import BoardPanel from './BoardPanel.tsx';
-import { NOTE_TTL_MS, type BoardNote } from '../../convex/aiTown/board';
+import ConstructionPanel from './ConstructionPanel.tsx';
+import { NOTE_TTL_MS, ALL_BOARDS, allBoardDef, isOnBoardActiveTile, type BoardNote } from '../../convex/aiTown/board';
+import { constructionPercent, isOnConstructionInteraction } from '../../convex/aiTown/construction';
 import TradeWindow from './TradeWindow.tsx';
 import { getPlayerToken } from '../playerToken.ts';
 import { toastOnError } from '../toasts.ts';
@@ -38,6 +40,8 @@ export default function Game() {
   const shopOpen = shopId !== null;
   const [boardId, setBoardId] = useState<string | null>(null);
   const boardOpen = boardId !== null;
+  const [constructionSiteId, setConstructionSiteId] = useState<string | null>(null);
+  const constructionOpen = constructionSiteId !== null;
   const [gameWrapperRef, { width, height }] = useElementSize();
 
   const worldStatus = useQuery(api.world.defaultWorldStatus);
@@ -134,7 +138,32 @@ export default function Game() {
       }
       if (best) interaction = { label: best.label, run: best.run };
     }
-    // 3) Water at the bank: collect water (any shore tile next to water, even outside the water zone bounds).
+    // 3) Construction site: can contribute from the ring tiles (south/west/east).
+    if (!interaction) {
+      for (const site of game.world.constructions ?? []) {
+        if (site.status !== 'building' || !isOnConstructionInteraction(human.position, site)) continue;
+        interaction = {
+          label: `🏗 Внести вклад: ${site.name} (${Math.min(99, constructionPercent(site))}%)`,
+          run: async () => {
+            setConstructionSiteId(site.id);
+          },
+        };
+        break;
+      }
+    }
+    // 4) Static / interactive board active tiles: read-only board opens here too.
+    if (!interaction) {
+      const b = ALL_BOARDS.find((board) => isOnBoardActiveTile(human.position, board));
+      if (b) {
+        interaction = {
+          label: b.staticText ? '📌 Прочитать объявление о стройке' : '📌 Доска объявлений',
+          run: async () => {
+            setBoardId(b.id);
+          },
+        };
+      }
+    }
+    // 5) Water at the bank: collect water (any shore tile next to water, even outside the water zone bounds).
     if (!interaction && wm.isWaterNear(px, py)) {
       interaction = { label: '🤝 Взаимодействовать: набрать воды', run: () => mCollectWater({ worldId }) };
     }
@@ -162,6 +191,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                     onGroundItemClick={setSelectedGroundItem}
                     onShopClick={handleShopClick}
                     onBoardClick={handleBoardClick}
+                    onConstructionClick={(id) => setConstructionSiteId(id)}
                   />
                 </ConvexProvider>
               </Stage>
@@ -200,13 +230,28 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
           />
         )}
         {/* Board panel overlay (DOM — must live outside <Stage>, like ShopPopup) */}
+        {worldId && (() => {
+          const def = allBoardDef(boardId ?? 'board:0');
+          return (
+            <BoardPanel
+              worldId={worldId}
+              boardId={def.id}
+              notes={((game.world.notes ?? []) as BoardNote[]).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS)}
+              open={boardOpen}
+              onClose={() => setBoardId(null)}
+              staticText={def.staticText}
+              title={def.staticText ? '📌 Стройка ратуши' : undefined}
+            />
+          );
+        })()}
+        {/* Construction contribution panel (DOM overlay) */}
         {worldId && (
-          <BoardPanel
+          <ConstructionPanel
             worldId={worldId}
-            boardId={boardId ?? 'board:0'}
-            notes={((game.world.notes ?? []) as BoardNote[]).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS)}
-            open={boardOpen}
-            onClose={() => setBoardId(null)}
+            game={game}
+            siteId={constructionSiteId}
+            open={constructionOpen}
+            onClose={() => setConstructionSiteId(null)}
           />
         )}
         <div

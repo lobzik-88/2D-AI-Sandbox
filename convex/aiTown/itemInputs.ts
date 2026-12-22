@@ -13,6 +13,7 @@ import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setT
 import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
 import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START } from '../constants';
+import { depositConstruction, isOnConstructionInteraction, type ConstructionSite } from './construction';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -52,6 +53,7 @@ interface ItemInputsGame {
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
     notes?: BoardNote[];
+    constructions?: ConstructionSite[];
   };
   playerDescriptions?: { get(id: any): { name?: string } | undefined };
   worldMap: {
@@ -1393,6 +1395,80 @@ export const itemInputs = {
       game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);
       if ((game as any).logEvent) {
         (game as any).logEvent(now, player.id, 'note_removed', { noteId: args.noteId });
+      }
+      return null;
+    },
+  },
+
+  buildDeposit: {
+    args: {
+      playerId,
+      siteId: v.string(),
+      sticks: v.optional(v.number()),
+      stones: v.optional(v.number()),
+      gold: v.optional(v.number()),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; siteId: string; sticks?: number; stones?: number; gold?: number }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player: any = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const sites = (game.world as any).constructions ?? [];
+      const site = sites.find((s: any) => s.id === args.siteId);
+      if (!site) {
+        throw new Error('Стройка не найдена');
+      }
+      if (!isOnConstructionInteraction(player.position, site)) {
+        throw new Error('Подойди к стройплощадке');
+      }
+      const sticks = args.sticks ?? 0;
+      const stones = args.stones ?? 0;
+      const gold = args.gold ?? 0;
+      for (const [label, n] of [['палок', sticks], ['камней', stones], ['золота', gold]] as const) {
+        if (!Number.isInteger(n) || n < 0) {
+          throw new Error(`Некорректное количество ${label}`);
+        }
+      }
+      if (sticks + stones + gold <= 0) {
+        throw new Error('Нечего вносить');
+      }
+      if (totalItemCount(player.inventory, 'stick') < sticks) {
+        throw new Error('Не хватает палок');
+      }
+      if (totalItemCount(player.inventory, 'stone') < stones) {
+        throw new Error('Не хватает камней');
+      }
+      if ((player.gold ?? 0) < gold) {
+        throw new Error('Не хватает золота');
+      }
+      const name = game.playerDescriptions?.get(pId)?.name ?? player.id;
+      const res = depositConstruction(site, { id: player.id, name }, { sticks, stones, gold }, now);
+      if (!res.ok) {
+        throw new Error(res.error);
+      }
+      if (res.accepted.sticks > 0) {
+        player.inventory = removeItemsFromInventory(player.inventory, 'stick', res.accepted.sticks).inventory;
+      }
+      if (res.accepted.stones > 0) {
+        player.inventory = removeItemsFromInventory(player.inventory, 'stone', res.accepted.stones).inventory;
+      }
+      if (res.accepted.gold > 0) {
+        player.gold = (player.gold ?? 0) - res.accepted.gold;
+      }
+      player.activity = {
+        description: res.message,
+        emoji: '🏗',
+        until: now + 6000,
+      };
+      if ((game as any).logEvent) {
+        (game as any).logEvent(now, player.id, 'build_deposit', {
+          siteId: site.id,
+          accepted: res.accepted,
+          returned: res.returned,
+          progressMs: site.progressMs,
+        });
       }
       return null;
     },

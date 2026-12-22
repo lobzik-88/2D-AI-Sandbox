@@ -3,6 +3,8 @@ import { SHOP_DEFS, shopByZone, canSellToShop, type ShopDef } from './shop';
 import { nodeApproach } from './forage';
 import { FISHING_APPROACH } from '../../data/zones';
 import { distance } from '../util/geometry';
+import { isOnConstructionInteraction, constructionInteractionTiles } from './construction';
+import { isStaticBoardTileBlocked } from './board';
 import type { Player } from './player';
 import type { AgentAction } from './agentActions';
 
@@ -112,6 +114,35 @@ export function approachForAction(
         }
       }
       return best;
+    }
+    case 'build_deposit': {
+      const site = (game?.world?.constructions ?? [])[0];
+      if (!site) return undefined;
+      if (isOnConstructionInteraction(player.position, site)) return undefined;
+      const blocked = (tx: number, ty: number): boolean => {
+        if (isStaticBoardTileBlocked(tx, ty)) return true;
+        if (tx === 53 && ty === 19) return true; // доска у стройки (на случай, если STATIC_BOARDS ещё не загружен)
+        const map = game?.worldMap;
+        for (const layer of map?.objectTiles ?? []) {
+          if (layer?.[tx]?.[ty] !== undefined && layer[tx][ty] !== -1) return true;
+        }
+        for (const o of game?.world?.objects ?? []) {
+          if (Math.floor(o.position.x) === tx && Math.floor(o.position.y) === ty) return true;
+        }
+        for (const p of game?.world?.players?.values?.() ?? []) {
+          if (p.id === player.id) continue;
+          if (Math.floor(p.position.x) === tx && Math.floor(p.position.y) === ty) return true;
+        }
+        return false;
+      };
+      const candidates = constructionInteractionTiles(site).filter((t) => !blocked(t.x, t.y));
+      if (candidates.length === 0) return undefined;
+      candidates.sort(
+        (a, b) =>
+          distance(player.position, { x: a.x + 0.5, y: a.y + 0.5 }) -
+          distance(player.position, { x: b.x + 0.5, y: b.y + 0.5 }),
+      );
+      return candidates[0];
     }
     default:
       return undefined;

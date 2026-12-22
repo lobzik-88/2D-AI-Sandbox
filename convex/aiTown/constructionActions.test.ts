@@ -1,0 +1,208 @@
+import { Player } from './player';
+import { itemInputs } from './itemInputs';
+import { createTownHallSite, depositConstruction, tickConstruction, constructionPercent, type ConstructionSite } from './construction';
+import { buildPerception } from './perception';
+import { WorldMap } from './worldMap';
+import { parseAgentActions, validateAgentActions } from './agentActions';
+import { buildSystemPrompt } from './agentPrompt';
+import { approachForAction } from './agentApproach';
+import { ALL_BOARDS, STATIC_BOARDS, boardActiveTiles, boardAtOrActiveTile, isOnBoardActiveTile, isStaticBoardTileBlocked, CONSTRUCTION_BOARD_TEXT } from './board';
+
+const buildDeposit = (itemInputs as any).buildDeposit;
+
+function makeGame(playerPos = { x: 52.5, y: 19.5 }, site?: ConstructionSite) {
+  const player = new Player({
+    id: 'p:1',
+    lastInput: 0,
+    position: playerPos,
+    facing: { dx: 1, dy: 0 },
+    speed: 0,
+    gold: 100,
+  });
+  player.inventory[0] = { itemType: 'stick', count: 3 };
+  player.inventory[1] = { itemType: 'stone', count: 2 };
+  const s = site ?? createTownHallSite();
+  const players = new Map([[player.id, player]]);
+  const logEvents: any[] = [];
+  return {
+    world: {
+      players,
+      items: [],
+      objects: [],
+      shops: [],
+      trades: [],
+      plots: [],
+      nodes: [],
+      notes: [],
+      constructions: [s],
+    },
+    worldMap: { getZoneAt: () => undefined },
+    allocId: () => 'i:99',
+    playerDescriptions: new Map([['p:1', { name: 'Гриша' }]]),
+    logEvent: (t: number, actor: string, kind: string, payload: any) => logEvents.push({ t, actor, kind, payload }),
+    logEvents,
+    _site: s,
+    _player: player,
+  };
+}
+
+describe('itemInputs.buildDeposit', () => {
+  it('accepts a contribution from a ring tile, deducts only accepted items and logs the event', () => {
+    const game = makeGame();
+    const site = game._site;
+    const res = buildDeposit.handler(game, 10000, { playerId: 'p:1', siteId: 'town_hall', sticks: 3, stones: 2, gold: 100 });
+    expect(res).toBeNull();
+    expect(site.storage).toEqual({ sticks: 3, stones: 2, gold: 100 });
+    expect(game._player.inventory.filter((c: any) => c?.itemType === 'stick')).toHaveLength(0);
+    expect(game._player.inventory.filter((c: any) => c?.itemType === 'stone')).toHaveLength(0);
+    expect(game._player.gold).toBe(0);
+    expect(site.contributions[0]).toMatchObject({ playerId: 'p:1', name: 'Гриша', sticks: 3, stones: 2, gold: 100 });
+    expect(game._player.activity?.emoji).toBe('🏗');
+    expect(game.logEvents[0].kind).toBe('build_deposit');
+  });
+
+  it('returns excess instead of deducting it: fills to quota and keeps the rest in the pocket', () => {
+    const game = makeGame();
+    const site = game._site;
+    // Заполняем склад так, чтобы до конца осталось 10 золота (палки и камни уже внесены).
+    depositConstruction(site, { id: 'p:2' }, { sticks: 125, stones: 125, gold: 2490 }, 1000);
+    expect(site.storage.gold).toBe(2490);
+    game._player.gold = 12;
+    const res = buildDeposit.handler(game, 2000, { playerId: 'p:1', siteId: 'town_hall', sticks: 3, stones: 2, gold: 12 });
+    expect(res).toBeNull();
+    // Принято только 10 золота, 2 остались в кошельке; палки/камни не приняты (квоты уже полны) и остались в кармане.
+    expect(game._player.gold).toBe(2);
+    expect(game._player.inventory.filter((c: any) => c?.itemType === 'stick')[0]?.count).toBe(3);
+    expect(game._player.inventory.filter((c: any) => c?.itemType === 'stone')[0]?.count).toBe(2);
+    expect(site.storage.gold).toBe(2500);
+    expect(game._player.activity?.description).toContain('Принято: золота 10');
+    expect(game._player.activity?.description).toContain('Возвращено: палок 3, камней 2, золота 2');
+  });
+
+  it('throws when player is not on the ring, lacks items, or offers nothing', () => {
+    const gameFar = makeGame({ x: 5.5, y: 5.5 });
+    expect(() => buildDeposit.handler(gameFar, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 1 }))
+      .toThrow('Подойди к стройплощадке');
+    const game = makeGame();
+    expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall' }))
+      .toThrow('Нечего вносить');
+    expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 5 }))
+      .toThrow('Не хватает палок');
+    expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall', gold: 101 }))
+      .toThrow('Не хватает золота');
+  });
+
+  it('rejects private site for non-owner and forbids completed sites', () => {
+    const site = createTownHallSite();
+    site.ownerId = 'p:2';
+    const game = makeGame({ x: 52.5, y: 19.5 }, site);
+    expect(() => buildDeposit.handler(game, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 1 }))
+      .toThrow('владелец');
+
+    const done = createTownHallSite();
+    done.status = 'completed';
+    done.progressMs = done.durationMs;
+    const g2 = makeGame({ x: 52.5, y: 19.5 }, done);
+    expect(() => buildDeposit.handler(g2, 1000, { playerId: 'p:1', siteId: 'town_hall', sticks: 1 }))
+      .toThrow('завершено');
+  });
+});
+
+describe('boards: 5 active tiles + static town hall board', () => {
+  it('every board has exactly the 5 active tiles: left, right and three below', () => {
+    for (const b of ALL_BOARDS) {
+      const tiles = boardActiveTiles(b);
+      expect(tiles).toHaveLength(5);
+      expect(tiles).toEqual([
+        { x: b.x - 1, y: b.y }, { x: b.x + 1, y: b.y },
+        { x: b.x - 1, y: b.y + 1 }, { x: b.x, y: b.y + 1 }, { x: b.x + 1, y: b.y + 1 },
+      ]);
+      for (const t of tiles) {
+        expect(boardAtOrActiveTile(t.x, t.y)?.board.id).toBe(b.id);
+        expect(boardAtOrActiveTile(t.x, t.y)?.kind).toBe('active');
+      }
+      expect(isOnBoardActiveTile({ x: b.x + 0.5, y: b.y + 0.5 }, b)).toBe(false);
+      expect(isOnBoardActiveTile({ x: b.x + 0.5, y: b.y + 1.5 }, b)).toBe(true);
+    }
+  });
+
+  it('static board is at (53,19) in front of the site, read-only, not in interactive BOARD_POSITIONS', () => {
+    expect(STATIC_BOARDS).toHaveLength(1);
+    const b = STATIC_BOARDS[0];
+    expect(b.x).toBe(53);
+    expect(b.y).toBe(19);
+    expect(b.staticText).toBe(CONSTRUCTION_BOARD_TEXT);
+    expect(boardAtOrActiveTile(53, 19)).toEqual({ board: b, kind: 'board' });
+    expect(isStaticBoardTileBlocked(53, 19)).toBe(true);
+    expect(isStaticBoardTileBlocked(52, 19)).toBe(false);
+    expect(b.staticText).toContain('городской ратуши');
+    expect(b.staticText).toContain('купить земельный участок');
+  });
+});
+
+describe('perception + AI: construction site data and build_deposit', () => {
+  const map = new WorldMap({
+    width: 64, height: 48, tileSetUrl: 't.png', tileSetDimX: 1440, tileSetDimY: 1024, tileDim: 32,
+    bgTiles: [], objectTiles: [], animatedSprites: [], zones: [],
+  });
+
+  it('exposes constructions[] and a construction landmark with a walkable center', () => {
+    const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
+    const site = createTownHallSite();
+    const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
+    expect(r.constructions).toHaveLength(1);
+    expect(r.constructions![0]).toMatchObject({ id: 'town_hall', status: 'building', progressPct: 0, canContribute: true, inReach: true });
+    expect(r.constructions![0].need).toEqual({ sticks: 125, stones: 125, gold: 5000 });
+    const lm = r.landmarks.find((l) => l.kind === 'construction');
+    expect(lm?.id).toBe('construction_town_hall');
+    expect(lm?.bounds).toEqual({ x: 52, y: 17, width: 3, height: 2 });
+    expect(lm?.center).toEqual({ x: 52, y: 19 });
+    expect(lm?.description).toContain('build_deposit');
+  });
+
+  it('parses and validates build_deposit actions', () => {
+    const parsed = parseAgentActions(JSON.stringify({ actions: [{ type: 'build_deposit', sticks: 1, gold: 10 }] }));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'build_deposit', sticks: 1, gold: 10 }]);
+    const bad = parseAgentActions(JSON.stringify({ actions: [{ type: 'build_deposit' }] }));
+    expect(bad.actions).toHaveLength(0);
+
+    const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 100 });
+    self.inventory[0] = { itemType: 'stick', count: 2 };
+    const site = createTownHallSite();
+    const perception = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
+    const ok = validateAgentActions([{ type: 'build_deposit', sticks: 2, gold: 1000 }] as any, perception);
+    expect(ok.valid).toHaveLength(0); // золота 100 < 1000
+    const ok2 = validateAgentActions([{ type: 'build_deposit', sticks: 2, gold: 50 }] as any, perception);
+    expect(ok2.valid).toHaveLength(1);
+    const noSticks = validateAgentActions([{ type: 'build_deposit', sticks: 3 }] as any, perception);
+    expect(noSticks.valid).toHaveLength(0);
+
+    const prompt = buildSystemPrompt(perception);
+    expect(prompt).toContain('"type":"build_deposit"');
+    expect(prompt).toContain('Стройка (constructions[])');
+  });
+
+  it('approachForAction walks to a walkable ring tile, not to the board tile', () => {
+    const player = new Player({ id: 'p:1', lastInput: 0, position: { x: 60.5, y: 20.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
+    const site = createTownHallSite();
+    const game: any = { world: { constructions: [site], players: new Map([['p:1', player]]), objects: [] }, worldMap: map };
+    const ap = approachForAction(game, player, { type: 'build_deposit', sticks: 1 } as any);
+    expect(ap).toBeDefined();
+    expect(`${ap!.x},${ap!.y}`).not.toBe('53,19');
+    expect(ap!.x === 55 || ap!.x === 54 || ap!.x === 52 || ap!.x === 53).toBe(true);
+    // Стоя на кольце — подход не нужен.
+    player.position = { x: 52.5, y: 19.5 };
+    expect(approachForAction(game, player, { type: 'build_deposit', sticks: 1 } as any)).toBeUndefined();
+  });
+
+  it('progress displayed in perception matches core after deposits/ticks', () => {
+    const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
+    const site = createTownHallSite();
+    depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, 1000);
+    tickConstruction(site, 1000 + 15 * 60 * 1000);
+    const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
+    expect(r.constructions![0].progressPct).toBe(50);
+    expect(constructionPercent(site)).toBe(50);
+  });
+});

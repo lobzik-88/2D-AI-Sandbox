@@ -197,6 +197,16 @@ export function constructionInteractionTiles(
   return tiles;
 }
 
+/** Стоит ли игрок на одном из тайлов взаимодействия со стройкой (юг/запад/восток). */
+export function isOnConstructionInteraction(
+  pos: { x: number; y: number },
+  site: Pick<ConstructionSite, 'x' | 'y' | 'width' | 'height'>,
+): boolean {
+  const tx = Math.floor(pos.x);
+  const ty = Math.floor(pos.y);
+  return constructionInteractionTiles(site).some((t) => t.x === tx && t.y === ty);
+}
+
 /** Работа в мс прогресса за один предмет/монету (без множителя скорости). */
 export function workMsPerUnit(site: ConstructionSite, value: number): number {
   if (site.cost <= 0) return 0;

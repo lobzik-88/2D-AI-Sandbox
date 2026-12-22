@@ -1,0 +1,291 @@
+import { useEffect, useState } from 'react';
+import { useMutation } from 'convex/react';
+import { api } from '../../convex/_generated/api';
+import { Id } from '../../convex/_generated/dataModel';
+import { getPlayerToken } from '../playerToken';
+import ExpandFromCenter from './ExpandFromCenter.tsx';
+import type { ServerGame } from '../hooks/serverGame.ts';
+import {
+  canContributeToConstruction,
+  constructionAcceptedTotals,
+  constructionCapacityLeft,
+  constructionPercent,
+  resourceQuotasForCost,
+} from '../../convex/aiTown/construction.ts';
+
+const PANEL_CLASS =
+  'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body';
+const BTN_CLASS =
+  'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
+  + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
+
+export default function ConstructionPanel({
+  worldId,
+  game,
+  siteId,
+  open,
+  onClose,
+}: {
+  worldId: Id<'worlds'>;
+  game: ServerGame;
+  siteId: string | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const deposit = useMutation(api.world.humanBuildDeposit);
+  const [sticks, setSticks] = useState('');
+  const [stones, setStones] = useState('');
+  const [gold, setGold] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setMessage(null);
+    setError(null);
+  }, [open, siteId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const site = (game.world.constructions ?? []).find((s) => s.id === siteId);
+  if (!site) return null;
+
+  const token = getPlayerToken();
+  const human = [...game.world.players.values()].find((p) => p.human === token);
+  const countItem = (itemType: string): number => {
+    let n = 0;
+    for (const cell of ((human as any)?.inventory ?? []) as any[]) {
+      if (cell && cell.itemType === itemType) n += cell.count ?? 0;
+    }
+    return n;
+  };
+  const haveSticks = countItem('stick');
+  const haveStones = countItem('stone');
+  const haveGold = human?.gold ?? 0;
+
+  const completed = site.status === 'completed';
+  const canContribute = human ? canContributeToConstruction(site, human.id) : false;
+  const pct = completed ? 100 : Math.min(99, constructionPercent(site));
+  const accepted = constructionAcceptedTotals(site);
+  const quotas = resourceQuotasForCost(site.cost);
+  const needSticks = Math.max(0, quotas.sticks - accepted.sticks);
+  const needStones = Math.max(0, quotas.stones - accepted.stones);
+  const needGold = constructionCapacityLeft(site);
+  const totals = site.contributions.reduce(
+    (acc, c) => ({
+      sticks: acc.sticks + c.sticks,
+      stones: acc.stones + c.stones,
+      gold: acc.gold + c.gold,
+    }),
+    { sticks: 0, stones: 0, gold: 0 },
+  );
+
+  const submit = async () => {
+    setError(null);
+    setMessage(null);
+    const nSticks = Number(sticks || 0);
+    const nStones = Number(stones || 0);
+    const nGold = Number(gold || 0);
+    if (![nSticks, nStones, nGold].every((n) => Number.isInteger(n) && n >= 0)) {
+      setError('Введите целые неотрицательные числа');
+      return;
+    }
+    if (nSticks + nStones + nGold <= 0) {
+      setError('Внесите хотя бы один предмет или монеты');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res: any = await deposit({
+        worldId,
+        siteId: site.id,
+        sticks: nSticks,
+        stones: nStones,
+        gold: nGold,
+        token,
+      });
+      if (res?.message) {
+        setMessage(res.message);
+      }
+      setSticks('');
+      setStones('');
+      setGold('');
+    } catch (e: any) {
+      setError(e?.data ?? e?.message ?? 'Не удалось внести вклад');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div onClick={(e) => e.stopPropagation()}>
+        <ExpandFromCenter open={open} className="w-[560px] max-w-[95vw]">
+          <div className={PANEL_CLASS}>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-2xl tracking-wider">🏗 Стройка: {site.name}</h2>
+              <button
+                className="text-brown-300 hover:text-brown-100 cursor-pointer"
+                onClick={onClose}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Progress */}
+            <div className="mb-3">
+              <div className="flex items-center justify-between text-sm mb-1">
+                <span>{completed ? 'Строительство завершено' : 'Идёт строительство'}</span>
+                <span className="font-semibold">{pct}%</span>
+              </div>
+              <div className="h-3 w-full bg-brown-900 border border-brown-700 rounded overflow-hidden">
+                <div
+                  className="h-full bg-amber-500 transition-all duration-500"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              {!completed && (
+                <p className="text-xs text-brown-300 mt-1">
+                  Стройка идёт сама, пока на складе есть материалы или деньги. Сначала расходуются
+                  палки и камни, затем золото. С ресурсами быстрее до 25%.
+                </p>
+              )}
+            </div>
+
+            {/* Need */}
+            <div className="grid grid-cols-3 gap-2 mb-3 text-xs">
+              <div className="rounded border border-brown-700 bg-brown-700 p-2">
+                <div className="text-brown-300">Нужно палок</div>
+                <div className="text-base font-semibold">🪵 {needSticks}</div>
+              </div>
+              <div className="rounded border border-brown-700 bg-brown-700 p-2">
+                <div className="text-brown-300">Нужно камней</div>
+                <div className="text-base font-semibold">🪨 {needStones}</div>
+              </div>
+              <div className="rounded border border-brown-700 bg-brown-700 p-2">
+                <div className="text-brown-300">Осталось золота</div>
+                <div className="text-base font-semibold">🪙 {needGold}</div>
+              </div>
+            </div>
+
+            {/* Storage */}
+            <div className="text-xs mb-3 text-brown-300">
+              На складе: палок {site.storage.sticks} · камней {site.storage.stones} · золота{' '}
+              {site.storage.gold} (всего внесено: палок {totals.sticks} · камней {totals.stones} ·
+              золота {totals.gold})
+            </div>
+
+            {/* Contribution form */}
+            {!completed && (
+              <div className="mb-3 border-t border-brown-700 pt-3">
+                {!canContribute && (
+                  <p className="text-xs text-amber-400">
+                    В частную стройку может вносить только владелец.
+                  </p>
+                )}
+                {canContribute && (
+                  <>
+                    <div className="grid grid-cols-3 gap-2 mb-2">
+                      <label className="text-xs">
+                        <span className="block mb-1">Палки (в кармане: {haveSticks})</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, Math.min(haveSticks, needSticks))}
+                          value={sticks}
+                          onChange={(e) => setSticks(e.target.value)}
+                          placeholder="0"
+                          className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 rounded outline-none"
+                        />
+                      </label>
+                      <label className="text-xs">
+                        <span className="block mb-1">Камни (в кармане: {haveStones})</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, Math.min(haveStones, needStones))}
+                          value={stones}
+                          onChange={(e) => setStones(e.target.value)}
+                          placeholder="0"
+                          className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 rounded outline-none"
+                        />
+                      </label>
+                      <label className="text-xs">
+                        <span className="block mb-1">Золото (в кошельке: {haveGold})</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, Math.min(haveGold, needGold))}
+                          value={gold}
+                          onChange={(e) => setGold(e.target.value)}
+                          placeholder="0"
+                          className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 rounded outline-none"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-brown-300">
+                        Вклад публичный. Лишнее вернётся в карман с сообщением.
+                      </span>
+                      <button
+                        className={`${BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        disabled={busy || needSticks + needStones + needGold <= 0}
+                        onClick={submit}
+                      >
+                        Внести вклад
+                      </button>
+                    </div>
+                  </>
+                )}
+                {message && <p className="text-xs text-emerald-400 mt-2">{message}</p>}
+                {error && <p className="text-xs text-amber-400 mt-2">{error}</p>}
+              </div>
+            )}
+
+            {/* Public ledger */}
+            <div className="border-t border-brown-700 pt-3">
+              <div className="text-sm font-semibold mb-2">Публичный журнал вкладов</div>
+              <div className="max-h-[180px] overflow-y-auto">
+                {site.contributions.length === 0 && (
+                  <p className="text-xs text-brown-300">Пока никто не вносил вклад.</p>
+                )}
+                {site.contributions.map((c) => (
+                  <div
+                    key={c.playerId}
+                    className="flex items-center justify-between text-xs py-1 border-b border-brown-700 last:border-0"
+                  >
+                    <span className="font-semibold">{c.name}</span>
+                    <span className="text-brown-300">
+                      {c.sticks > 0 && <>палки {c.sticks} </>}
+                      {c.stones > 0 && <>камни {c.stones} </>}
+                      {c.gold > 0 && <>золото {c.gold}</>}
+                      {c.sticks === 0 && c.stones === 0 && c.gold === 0 && '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </ExpandFromCenter>
+      </div>
+    </div>
+  );
+}

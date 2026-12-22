@@ -6,6 +6,7 @@ import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsule
 import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { boardDef } from './aiTown/board';
+import { depositConstruction, isOnConstructionInteraction, createTownHallSite, type ConstructionSite } from './aiTown/construction';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
@@ -317,6 +318,67 @@ export const humanCollectWater = mutation({
       playerId: human.id,
       tasks: [{ kind: 'collect_water' }],
     });
+  },
+});
+
+export const humanBuildDeposit = mutation({
+  args: {
+    worldId: v.id('worlds'),
+    siteId: v.optional(v.string()),
+    sticks: v.optional(v.number()),
+    stones: v.optional(v.number()),
+    gold: v.optional(v.number()),
+    token: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const sites = ((world as any).constructions ??
+      [createTownHallSite()]) as ConstructionSite[];
+    const site = args.siteId
+      ? sites.find((s) => s.id === args.siteId)
+      : sites.find((s) => s.id === 'town_hall') ?? sites[0];
+    if (!site) throw new ConvexError('Стройка не найдена');
+    if (!isOnConstructionInteraction((human as any).position, site)) {
+      throw new ConvexError('Подойди к стройплощадке');
+    }
+    const offered = {
+      sticks: args.sticks ?? 0,
+      stones: args.stones ?? 0,
+      gold: args.gold ?? 0,
+    };
+    const countItem = (itemType: string): number => {
+      let n = 0;
+      for (const cell of ((human as any).inventory ?? []) as any[]) {
+        if (cell && cell.itemType === itemType) n += cell.count ?? 0;
+      }
+      return n;
+    };
+    if (offered.sticks > countItem('stick')) throw new ConvexError('Не хватает палок');
+    if (offered.stones > countItem('stone')) throw new ConvexError('Не хватает камней');
+    if (offered.gold > ((human as any).gold ?? 0)) throw new ConvexError('Не хватает золота');
+
+    // Проверяем на копии: реальное состояние меняет движок через input buildDeposit.
+    const clone = JSON.parse(JSON.stringify(site)) as ConstructionSite;
+    const res = depositConstruction(
+      clone,
+      { id: human.id, name: 'Игрок' },
+      offered,
+      Date.now(),
+    );
+    if (!res.ok) throw new ConvexError(res.error);
+    await insertInput(ctx, args.worldId, 'buildDeposit', {
+      playerId: human.id,
+      siteId: site.id,
+      sticks: offered.sticks,
+      stones: offered.stones,
+      gold: offered.gold,
+    });
+    return { ok: true, accepted: res.accepted, returned: res.returned, message: res.message };
   },
 });
 

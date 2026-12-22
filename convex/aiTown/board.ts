@@ -7,15 +7,85 @@ export interface BoardDef {
   x: number;
   y: number;
   approach: { x: number; y: number };
+  /** Статичный текст (доска у стройки): только чтение, без записок. */
+  staticText?: string;
 }
 export const BOARD_POSITIONS: BoardDef[] = [
   { id: 'board:0', x: 8, y: 12, approach: { x: 8, y: 13 } },
   { id: 'board:1', x: 43, y: 13, approach: { x: 43, y: 14 } },
 ];
-// Радиус, в котором игрок может повесить/убрать объявление (от центра тайла доски).
+
+export const CONSTRUCTION_BOARD_TEXT =
+  'Строительство городской ратуши на пожертвования горожан. После завершения строительства ' +
+  'в ратуше можно будет купить земельный участок, почитать новости и проголосовать за законы ' +
+  'и решения города.';
+
+/** Статичная доска 844 перед стройкой ратуши: середина южной стороны (53,19). */
+export const STATIC_BOARDS: BoardDef[] = [
+  {
+    id: 'board:town_hall',
+    x: 53,
+    y: 19,
+    approach: { x: 53, y: 20 },
+    staticText: CONSTRUCTION_BOARD_TEXT,
+  },
+];
+
+export const ALL_BOARDS: BoardDef[] = [...BOARD_POSITIONS, ...STATIC_BOARDS];
+
+/**
+ * Пять активных тайлов доски (владелец, 22.12):
+ *   222  — задняя сторона (стройка/стена)
+ *   010  — 1 сама доска
+ *   000  — 5 активных: слева, справа и три снизу
+ * С этих тайлов можно читать/писать (и открывать доску человеку).
+ */
+export function boardActiveTiles(board: Pick<BoardDef, 'x' | 'y'>): { x: number; y: number }[] {
+  return [
+    { x: board.x - 1, y: board.y },
+    { x: board.x + 1, y: board.y },
+    { x: board.x - 1, y: board.y + 1 },
+    { x: board.x, y: board.y + 1 },
+    { x: board.x + 1, y: board.y + 1 },
+  ];
+}
+
+export function isOnBoardActiveTile(
+  pos: { x: number; y: number },
+  board: Pick<BoardDef, 'x' | 'y'>,
+): boolean {
+  const tx = Math.floor(pos.x);
+  const ty = Math.floor(pos.y);
+  return boardActiveTiles(board).some((t) => t.x === tx && t.y === ty);
+}
+
+/** Найти доску по кликнутой клетке: сама доска (kind='board') или активный тайл (kind='active'). */
+export function boardAtOrActiveTile(
+  tileX: number,
+  tileY: number,
+): { board: BoardDef; kind: 'board' | 'active' } | undefined {
+  for (const board of ALL_BOARDS) {
+    if (board.x === tileX && board.y === tileY) return { board, kind: 'board' };
+    if (boardActiveTiles(board).some((t) => t.x === tileX && t.y === tileY)) {
+      return { board, kind: 'active' };
+    }
+  }
+  return undefined;
+}
+
+export function allBoardDef(boardId: string | undefined): BoardDef {
+  return ALL_BOARDS.find((b) => b.id === boardId) ?? ALL_BOARDS[0];
+}
+
+/** Статичная доска у стройки непроходима (как и обычные доски с коллайдером 367). */
+export function isStaticBoardTileBlocked(tileX: number, tileY: number): boolean {
+  return STATIC_BOARDS.some((b) => b.x === tileX && b.y === tileY);
+}
+// Радиус оставлен для совместимости со старыми вызовами; взаимодействие теперь по активным тайлам.
 export const BOARD_REACH = 1.5;
-export function nearBoard(pos: { x: number; y: number }): boolean {
-  return BOARD_POSITIONS.some((b) => Math.hypot(pos.x - (b.x + 0.5), pos.y - (b.y + 0.5)) <= BOARD_REACH);
+export function nearBoard(pos: { x: number; y: number }, boardId?: string): boolean {
+  const boards = boardId ? BOARD_POSITIONS.filter((b) => b.id === boardId) : BOARD_POSITIONS;
+  return boards.some((b) => isOnBoardActiveTile(pos, b));
 }
 export function boardDef(boardId: string | undefined): BoardDef {
   return BOARD_POSITIONS.find((b) => b.id === boardId) ?? BOARD_POSITIONS[0];

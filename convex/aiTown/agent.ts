@@ -65,6 +65,20 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
     } else if (action.type === 'shop') {
       const shops = game?.world?.shops ?? [];
       target = shops.length > 0 ? shops.map((s: any) => ({ id: s.id, stock: s.stock ?? [] })) : null;
+    } else if (action.type === 'build_deposit') {
+      const site = (game?.world?.constructions ?? [])[0];
+      target = site
+        ? {
+            id: site.id,
+            status: site.status,
+            contributions: (site.contributions ?? []).map((c: any) => ({
+              playerId: c.playerId,
+              sticks: c.sticks,
+              stones: c.stones,
+              gold: c.gold,
+            })),
+          }
+        : null;
     }
     return JSON.stringify({
       x: Math.floor(player.position?.x ?? 0),
@@ -88,6 +102,7 @@ function approachLabelFor(action: AgentAction): string {
     case 'harvest_plot': return 'грядка';
     case 'gather_node': return 'узел';
     case 'fish': return 'рыбное место';
+    case 'build_deposit': return 'стройплощадка';
     case 'post_note':
     case 'remove_note':
     case 'read_note': return 'доска объявлений';
@@ -249,6 +264,7 @@ export class Agent {
       plots: game.world.plots ?? [],
       nodes: game.world.nodes ?? [],
       notes: (game.world as any).notes ?? [],
+      constructions: game.world.constructions ?? [],
       lastBoardReadAt: this.lastBoardReadAt ?? 0,
       ...(invitedNow && invitedOtherId
         ? (() => {
@@ -569,6 +585,19 @@ export class Agent {
           case 'eat':
             try { game.handleInput(now, 'eat', { playerId: player.id, itemType: action.itemType }); } catch { /* нет еды/занят */ }
             break;
+          case 'build_deposit': {
+            const site = (game.world as any).constructions?.[0];
+            try {
+              game.handleInput(now, 'buildDeposit', {
+                playerId: player.id,
+                siteId: site?.id ?? 'town_hall',
+                ...(action.sticks != null ? { sticks: action.sticks } : {}),
+                ...(action.stones != null ? { stones: action.stones } : {}),
+                ...(action.gold != null ? { gold: action.gold } : {}),
+              });
+            } catch { /* далеко/нет ресурсов/занят */ }
+            break;
+          }
         } } finally {
           (game as any).handleInput = origHandleInput;
         }

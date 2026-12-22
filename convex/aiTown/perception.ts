@@ -8,9 +8,19 @@ import { buyPrice, canSellToShop, sellPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
-import { BOARD_POSITIONS, BOARD_REACH, activeNotes, type BoardNote } from './board';
+import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
+import {
+  canContributeToConstruction,
+  constructionAcceptedTotals,
+  constructionCapacityLeft,
+  constructionInteractionTiles,
+  constructionProgressRatio,
+  isOnConstructionInteraction,
+  resourceQuotasForCost,
+  type ConstructionSite,
+} from './construction';
 
 export const AGENT_VISION_RADIUS = 12;
 
@@ -73,6 +83,19 @@ export interface PerceptionNode {
   backInSec?: number;
   canGather?: boolean;
   neededTool?: string;
+}
+
+export interface PerceptionConstruction {
+  id: string;
+  name: string;
+  kind: string;
+  status: 'building' | 'completed';
+  progressPct: number;
+  storage: { sticks: number; stones: number; gold: number };
+  accepted: { sticks: number; stones: number; gold: number };
+  need: { sticks: number; stones: number; gold: number };
+  canContribute: boolean;
+  inReach: boolean;
 }
 
 export interface AgentPerception {
@@ -139,6 +162,7 @@ export interface AgentPerception {
       isNew: boolean;
     }[];
   }[];
+  constructions?: PerceptionConstruction[];
   // Public stall info: what is sold, at what price and how much is left.
   shops: {
     id: string;
@@ -181,6 +205,7 @@ type PerceptionParams = {
   lastActionError?: string;
   conversationInvite?: { playerId: string; name?: string };
   notes?: BoardNote[];
+  constructions?: ConstructionSite[];
   lastBoardReadAt?: number;
   approach?: { label: string; action: string; x: number; y: number };
   shops?: Array<{
@@ -320,6 +345,47 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
     return best ? { x: best.x, y: best.y } : undefined;
   };
+  const constructionsData: PerceptionConstruction[] = (params.constructions ?? []).map((site) => {
+    const accepted = constructionAcceptedTotals(site);
+    const quotas = resourceQuotasForCost(site.cost);
+    return {
+      id: site.id,
+      name: site.name,
+      kind: site.kind,
+      status: site.status,
+      progressPct: Math.floor(constructionProgressRatio(site) * 100),
+      storage: { ...site.storage },
+      accepted,
+      need: {
+        sticks: Math.max(0, quotas.sticks - accepted.sticks),
+        stones: Math.max(0, quotas.stones - accepted.stones),
+        gold: constructionCapacityLeft(site),
+      },
+      canContribute: canContributeToConstruction(site, self!.id),
+      inReach: isOnConstructionInteraction(self!.position, site),
+    };
+  });
+  const constructionLandmarks: AgentPerception['landmarks'] = (params.constructions ?? []).map((site) => {
+    const ring = constructionInteractionTiles(site);
+    let center: { x: number; y: number } | undefined;
+    let bestD = Infinity;
+    for (const t of ring) {
+      if (isStaticBoardTileBlocked(t.x, t.y) || !walkableTile(t.x, t.y)) continue;
+      const d = Math.hypot(t.x + 0.5 - (site.x + site.width / 2), t.y + 0.5 - (site.y + site.height / 2));
+      if (d < bestD) { bestD = d; center = t; }
+    }
+    const data = constructionsData.find((c) => c.id === site.id);
+    const pct = data?.progressPct ?? 0;
+    return {
+      id: `construction_${site.id}`,
+      name: site.name,
+      kind: 'construction',
+      description: `Стройка «${site.name}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); вклад публичный, лишнее вернётся.`,
+      bounds: { x: site.x, y: site.y, width: site.width, height: site.height },
+      ...(center ? { center } : {}),
+    };
+  });
+
   const landmarks: AgentPerception['landmarks'] = [
     ...map.zones.map((z) => ({
       id: z.id,
@@ -339,6 +405,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       bounds: { x: CAMPFIRE.x, y: CAMPFIRE.y, width: 1, height: 1 },
       center: campfireCenter,
     },
+    ...constructionLandmarks,
   ];
 
   // Visible items: within radius, sorted by distance asc
@@ -552,7 +619,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const active = activeNotes(params.notes ?? [], tNow);
   const boards: NonNullable<AgentPerception['boards']> = BOARD_POSITIONS.map((b) => {
     const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
-    const inReach = d <= BOARD_REACH;
+    const inReach = isOnBoardActiveTile(self!.position, b);
     const mapped = active.map((n) => ({
       id: n.id,
       authorId: n.authorId,
@@ -607,6 +674,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     tradeInvites,
     ...(params.conversationInvite ? { conversationInvite: params.conversationInvite } : {}),
     boards,
+    constructions: constructionsData,
     shops,
   };
 }

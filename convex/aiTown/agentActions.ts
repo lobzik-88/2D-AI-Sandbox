@@ -99,7 +99,8 @@ export type AgentAction =
   | { type: 'post_note'; text: string }
   | { type: 'remove_note'; noteId: string }
   | { type: 'read_note'; noteId: string }
-  | { type: 'eat'; itemType: string };
+  | { type: 'eat'; itemType: string }
+  | { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number };
 
 const KNOWN_TYPES: Set<string> = new Set([
   'wait',
@@ -132,6 +133,7 @@ const KNOWN_TYPES: Set<string> = new Set([
   'remove_note',
   'read_note',
   'eat',
+  'build_deposit',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -425,6 +427,24 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'eat', itemType } };
     }
 
+    case 'build_deposit': {
+      const out: { type: 'build_deposit'; sticks?: number; stones?: number; gold?: number } = {
+        type: 'build_deposit',
+      };
+      for (const key of ['sticks', 'stones', 'gold'] as const) {
+        const raw = obj[key];
+        if (raw === undefined) continue;
+        if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) {
+          return { ok: false, error: `build_deposit.${key} must be a non-negative integer` };
+        }
+        if (raw > 0) out[key] = raw;
+      }
+      if ((out.sticks ?? 0) + (out.stones ?? 0) + (out.gold ?? 0) <= 0) {
+        return { ok: false, error: 'build_deposit needs at least one of sticks/stones/gold > 0' };
+      }
+      return { ok: true, action: out };
+    }
+
     case 'experiment': {
       const items = obj.items;
       if (!Array.isArray(items)) {
@@ -697,6 +717,26 @@ export function validateAgentAction(
       if (!it || (it.hungerRestore ?? 0) <= 0) {
         return `eat: в карманах нет «${action.itemType}» (или это несъедобно)`;
       }
+      return undefined;
+    }
+
+    case 'build_deposit': {
+      const sticks = action.sticks ?? 0;
+      const stones = action.stones ?? 0;
+      const gold = action.gold ?? 0;
+      if (sticks + stones + gold <= 0) {
+        return 'build_deposit: нечего вносить';
+      }
+      const inv = perception.self.inventory ?? {};
+      if (sticks > (inv.stick ?? 0)) return 'build_deposit: нет столько палок в кармане';
+      if (stones > (inv.stone ?? 0)) return 'build_deposit: нет столько камней в кармане';
+      if (gold > (perception.self.gold ?? 0)) return 'build_deposit: не хватает золота';
+      const site =
+        (perception.constructions ?? []).find((s) => s.id === 'town_hall') ??
+        (perception.constructions ?? [])[0];
+      if (!site) return 'build_deposit: стройка не найдена';
+      if (site.status === 'completed') return 'build_deposit: стройка уже завершена';
+      if (site.canContribute === false) return 'build_deposit: в частную стройку может вносить только владелец';
       return undefined;
     }
 
