@@ -10,7 +10,7 @@ import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccoun
 import { HUNGER_MAX } from './constants';
 import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTown/voting';
 import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
-import { appendNews, createNewsItem } from './aiTown/news';
+import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
 
@@ -656,16 +656,33 @@ export const closeVote = mutation({
     const eligible = Math.max(1, ((world.players as any[]) ?? []).length);
     const res = closeBallot(voting, Date.now(), eligible);
     if (!res.ok) throw new Error(res.error);
+    const now = Date.now();
+    const previousUnlocked = ((world as any).unlockedMechanics ?? []) as any[];
     const unlocked = mergeMechanics(
-      ((world as any).unlockedMechanics ?? []) as any,
+      previousUnlocked as any,
       mechanicsFromVoting(res.voting),
     );
+    const newlyUnlocked = unlocked.filter((m) => !previousUnlocked.includes(m));
     const patch: Record<string, unknown> = {
       voting: res.voting,
       unlockedMechanics: unlocked,
     };
     if (unlocked.includes('lands') && !(((world as any).lands ?? []) as any[]).length) {
       patch.lands = defaultLands();
+    }
+    if (!res.runoff && newlyUnlocked.length > 0) {
+      let news = ((world as any).news ?? []) as any[];
+      for (const mech of newlyUnlocked) {
+        const text = mechanicUnlockedNewsText(
+          mech,
+          now,
+          res.voting.ballot?.kind === 'project' ? res.winner?.label : undefined,
+        );
+        if (!text) continue;
+        const created = createNewsItem({ text, now, id: `news:mechanic:${mech}:${now}` });
+        if (created.ok) news = appendNews(news, created.item);
+      }
+      patch.news = news;
     }
     if (res.runoff) {
       // Автоматический второй тур уже открыт в res.voting.ballot; город ещё не назван.

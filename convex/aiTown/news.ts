@@ -47,6 +47,35 @@ export function formatMoscowDateTime(now: number): string {
   return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} в ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} (МСК)`;
 }
 
+const MECHANIC_UNLOCK_NEWS: Record<string, string> = {
+  lands: 'Участки под частные дома',
+  boards: 'Доски объявлений',
+  mill: 'Восстановить мельницу',
+  public_house: 'Публичный дом',
+};
+
+const MECHANIC_UNLOCK_ACTION: Record<string, string> = {
+  lands: 'теперь участки можно покупать в ратуше и строить частные дома',
+  boards: 'теперь в городе доступны новые доски объявлений',
+  mill: 'теперь открыто восстановление мельницы',
+  public_house: 'теперь открыт публичный дом',
+};
+
+/** Новость о победе голосования за механику: что открылось и когда (МСК). */
+export function mechanicUnlockedNewsText(
+  mechanic: string,
+  now: number,
+  optionLabel?: string,
+): string | null {
+  const when = formatMoscowDateTime(now);
+  const label = (optionLabel ?? '').trim() || MECHANIC_UNLOCK_NEWS[mechanic] || '';
+  const action = MECHANIC_UNLOCK_ACTION[mechanic];
+  if (!action) {
+    return label ? `Голосование завершено: открыта механика «${label}» (${when}).` : null;
+  }
+  return `Жители проголосовали за «${label}»: ${action} (${when}).`;
+}
+
 /** Текст первой новости ратуши: кто пожертвовал и когда она возведена (МСК). */
 export function townHallCompletedNewsText(
   contributions: ReadonlyArray<{ name?: string; sticks?: number; stones?: number; gold?: number }>,

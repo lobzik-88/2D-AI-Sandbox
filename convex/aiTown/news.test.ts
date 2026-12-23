@@ -1,4 +1,4 @@
-import { appendNews, createNewsItem, formatMoscowDateTime, townHallCompletedNewsText, type NewsItem } from './news';
+import { appendNews, createNewsItem, formatMoscowDateTime, mechanicUnlockedNewsText, townHallCompletedNewsText, type NewsItem } from './news';
 import { World } from './world';
 import { buildSystemPrompt } from './agentPrompt';
 
@@ -74,5 +74,22 @@ describe('news', () => {
     expect(townHallCompletedNewsText([], now)).toBe(
       'Ратуша была возведена на пожертвования горожан (22.12.2026 в 21:37 (МСК)).',
     );
+  });
+});
+
+
+describe('mechanicUnlockedNewsText', () => {
+  const now = Date.UTC(2026, 11, 23, 5, 20);
+  it('lands: новость об открытии покупки участков с датой МСК', () => {
+    expect(mechanicUnlockedNewsText('lands', now, 'Участки под частные дома')).toBe(
+      'Жители проголосовали за «Участки под частные дома»: теперь участки можно покупать в ратуше и строить частные дома (23.12.2026 в 08:20 (МСК)).',
+    );
+  });
+  it('подставляет стандартную метку, если вариант не передан; неизвестная механика — fallback/null', () => {
+    expect(mechanicUnlockedNewsText('mill', now)).toContain('«Восстановить мельницу»');
+    expect(mechanicUnlockedNewsText('unknown_mech', now, 'Новая возможность')).toContain(
+      'Голосование завершено: открыта механика «Новая возможность»',
+    );
+    expect(mechanicUnlockedNewsText('unknown_mech', now)).toBeNull();
   });
 });

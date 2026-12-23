@@ -21,7 +21,7 @@ import { autoAdvanceVoting } from './voting';
 import { mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
 import { ensurePrivateGardenPlots } from './house';
-import { appendNews, createNewsItem, townHallCompletedNewsText } from './news';
+import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
@@ -244,11 +244,36 @@ export class Game extends AbstractGame {
         mechanicsFromVoting(this.world.voting),
       );
       if (unlocked.length !== this.world.unlockedMechanics.length) {
+        const newlyUnlocked = unlocked.filter((m) => !this.world.unlockedMechanics.includes(m));
         this.world.unlockedMechanics = unlocked;
         if (unlocked.includes('lands') && this.world.lands.length === 0) {
           this.world.lands = defaultLands();
         }
         this.logEvent(now, 'system', 'mechanic_unlock', { unlockedMechanics: unlocked });
+        // Победившее голосование за механику автоматически публикует новость в ратуше.
+        let news = this.world.news ?? [];
+        for (const mech of newlyUnlocked) {
+          const text = mechanicUnlockedNewsText(
+            mech,
+            now,
+            this.world.voting.ballot?.kind === 'project' ? voteAdvance.winner?.label : undefined,
+          );
+          if (!text) continue;
+          const created = createNewsItem({
+            text,
+            now,
+            id: `news:mechanic:${mech}:${now}`,
+          });
+          if (created.ok) {
+            news = appendNews(news, created.item);
+            this.logEvent(now, 'system', 'mechanic_news', {
+              newsId: created.item.id,
+              mechanic: mech,
+              text: created.item.text,
+            });
+          }
+        }
+        this.world.news = news;
       }
       this.logEvent(now, 'system', 'vote_update', {
         reason: voteAdvance.reason,

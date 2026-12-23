@@ -19,7 +19,7 @@ import { tallyBallot } from '../../convex/aiTown/voting.ts';
 import { HOUSE_PRICES, HOUSE_MODEL_IDS } from '../../convex/aiTown/lands.ts';
 
 const PANEL_CLASS =
-  'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body';
+  'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body max-h-[90vh] overflow-y-auto';
 const BTN_CLASS =
   'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
   + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
