@@ -485,7 +485,7 @@ describe('bestHandTool / bestGatherTool — инструмент из любой
 describe('betterToolHint — подсказка про лучший инструмент', () => {
   it('камень: работал палкой, в кармане молоток → про молоток; молоток 2 лучше молотка 1', () => {
     expect(betterToolHint('gather', 'stick', ['hammer_1'], 'rock')).toContain('с молотком в руках');
-    expect(betterToolHint('gather', 'hammer_1', ['hammer_2'], 'rock')).toContain('с молотком получше');
+    expect(betterToolHint('gather', 'hammer_1', ['hammer_2'], 'rock')).toContain('инструмент получше');
     expect(betterToolHint('gather', 'hammer_2', ['hammer_1'], 'rock')).toBeUndefined();
   });
   it('дерево: работал молотком/руками, в кармане палка или нож → подсказка; палка и нож равны', () => {
@@ -496,12 +496,12 @@ describe('betterToolHint — подсказка про лучший инстру
   it('рыбалка: пустые руки + удочка → про удочку; палка + заострённая → про заострённую', () => {
     expect(betterToolHint('fish', undefined, ['fishing_rod_1'])).toContain('с удочкой в руках');
     expect(betterToolHint('fish', 'stick', ['sharpened_stick'])).toContain('с заострённой палкой в руках');
-    expect(betterToolHint('fish', 'fishing_rod_1', ['fishing_rod_2'])).toContain('с удочкой получше');
+    expect(betterToolHint('fish', 'fishing_rod_1', ['fishing_rod_2'])).toContain('инструмент получше');
     expect(betterToolHint('fish', 'fishing_rod_2', ['fishing_rod_1'])).toBeUndefined();
   });
   it('посадка: молотком + мотыга → про мотыгу; мотыга 2 лучше мотыги 1', () => {
     expect(betterToolHint('plant', 'hammer_1', ['hoe_2'])).toContain('с мотыгой в руках');
-    expect(betterToolHint('plant', 'hoe_1', ['hoe_2'])).toContain('с мотыгой получше');
+    expect(betterToolHint('plant', 'hoe_1', ['hoe_2'])).toContain('инструмент получше');
     expect(betterToolHint('plant', 'hoe_2', ['hoe_1'])).toBeUndefined();
   });
   it('нет лучшего инструмента → undefined', () => {

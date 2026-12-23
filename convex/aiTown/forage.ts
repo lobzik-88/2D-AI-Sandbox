@@ -261,7 +261,7 @@ export function betterToolHint(
     toolFamily(choice) !== 'stick' &&
     toolFamily(choice) !== 'sharpened_stick';
   return sameFamily
-    ? `💡 Кажется, с ${label} получше в руках получилось бы лучше.`
+    ? '💡 Неплохо, но кажется, у Вас в рюкзаке есть инструмент получше.'
     : `💡 Кажется, с ${label} в руках получилось бы лучше.`;
 }
 
