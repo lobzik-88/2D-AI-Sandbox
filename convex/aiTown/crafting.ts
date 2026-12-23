@@ -31,13 +31,20 @@ function normalizeItems(raw: { itemType: string; count: number }[]): Array<{ ite
     .map(([itemType, count]) => ({ itemType, count }));
 }
 
-/** Match *items* against RECIPES as multisets; return ALL matching recipes in RECIPES order. */
+/** Match *items* against RECIPES as multisets; return ALL matching recipes in RECIPES order.
+ * Для upgrade-рецептов эксперимент принимает и «только материал» (baseItem подхватывается из
+ * инвентаря), и «инструмент + материал» (например, hammer_1 + rope). */
 export function findRecipesByInputs(items: { itemType: string; count: number }[]): CraftRecipe[] {
-  const norm = normalizeItems(items);
-  const key = norm.map(i => `${i.itemType}:${i.count}`).join(',');
-  return RECIPES.filter(
-    (recipe) => normalizeItems(recipe.inputs).map(i => `${i.itemType}:${i.count}`).join(',') === key,
-  );
+  const normKey = (raw: { itemType: string; count: number }[]) =>
+    normalizeItems(raw).map((i) => `${i.itemType}:${i.count}`).join(',');
+  const key = normKey(items);
+  return RECIPES.filter((recipe) => {
+    if (normKey(recipe.inputs) === key) return true;
+    if (recipe.method === 'upgrade' && recipe.baseItem) {
+      return normKey([...recipe.inputs, { itemType: recipe.baseItem, count: 1 }]) === key;
+    }
+    return false;
+  });
 }
 
 /** Match *items* against RECIPES as multisets; return first match or undefined. */

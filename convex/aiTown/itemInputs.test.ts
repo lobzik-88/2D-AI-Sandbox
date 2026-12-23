@@ -1186,21 +1186,21 @@ describe('experiment', () => {
       .toThrow('Из этого ничего не выходит');
   });
 
-  it('experiment молоток + верёвка → «Из этого ничего не выходит», предметы не тратятся', () => {
+  it('experiment hammer_1 + rope (молоток в левой руке) → апгрейд upgrade_hammer, расходует hammer_1 и rope', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;
     fillCell(player, 0, 'hammer_1', 1);
     fillCell(player, 1, 'rope', 1);
-    player.equipment = { rightHand: 'hammer_1' };
-    expect(() =>
-      experiment.handler(game, 0, {
-        playerId: 'p:1',
-        items: [{ itemType: 'hammer_1', count: 1 }, { itemType: 'rope', count: 1 }],
-      }),
-    ).toThrow('Из этого ничего не выходит');
-    expect(player.inventory.filter((c) => c?.itemType === 'hammer_1')).toHaveLength(1);
-    expect(player.inventory.filter((c) => c?.itemType === 'rope')).toHaveLength(1);
-    expect(player.pendingCraft).toBeUndefined();
+    player.equipment = { leftHand: 'hammer_1', rightHand: 'hoe_1' };
+    experiment.handler(game, 0, {
+      playerId: 'p:1',
+      items: [{ itemType: 'hammer_1', count: 1 }, { itemType: 'rope', count: 1 }],
+    });
+    expect(player.pendingCraft?.recipeId).toBe('upgrade_hammer');
+    expect(player.inventory.find((c) => c?.itemType === 'hammer_1')).toBeUndefined();
+    expect(player.inventory.find((c) => c?.itemType === 'rope')).toBeUndefined();
+    expect(player.inventory.some((c) => c?.capsule?.recipeId === 'upgrade_hammer')).toBe(true);
+    expect(player.knownRecipes).toContain('upgrade_hammer');
   });
 
   it('throws "Не хватает материалов" when player does not have enough items', () => {

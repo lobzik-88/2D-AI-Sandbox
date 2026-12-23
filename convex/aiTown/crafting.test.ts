@@ -1021,15 +1021,20 @@ describe('Рецепт hammer_2 не пересекается с fishing_rod_2',
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.recipe.id).toBe('hammer_2');
   });
-  it('эксперимент молоток + верёвка → no_recipe «Из этого ничего не выходит» (апгрейд не входит в inputs)', () => {
+  it('эксперимент hammer_1 + rope → upgrade_hammer; только rope тоже срабатывает (молоток в руке)', () => {
     const items = [
       { itemType: 'hammer_1', count: 1 }, { itemType: 'rope', count: 1 },
     ];
-    const res = planExperiment(items, fill(items), { rightHand: 'hammer_1' });
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.kind).toBe('no_recipe');
-      expect(res.message).toBe('Из этого ничего не выходит');
-    }
+    const res = planExperiment(items, fill(items), { leftHand: 'hammer_1' });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.recipe.id).toBe('upgrade_hammer');
+    const onlyRope = planExperiment(
+      [{ itemType: 'rope', count: 1 }],
+      fill([{ itemType: 'hammer_1', count: 1 }, { itemType: 'rope', count: 1 }]),
+      { leftHand: 'hammer_1' },
+    );
+    expect(onlyRope.ok).toBe(true);
+    if (onlyRope.ok) expect(onlyRope.recipe.id).toBe('upgrade_hammer');
+    expect(findRecipesByInputs(items).map((r) => r.id)).toEqual(['upgrade_hammer']);
   });
 });
