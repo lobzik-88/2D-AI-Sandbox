@@ -1416,3 +1416,169 @@ describe('validateAgentAction — buy_land', () => {
     expect(reason).toContain('участок не найден');
   });
 });
+
+// ===========================================================================
+// parseAgentActions — build_house
+// ===========================================================================
+
+describe('parseAgentActions — build_house', () => {
+  it('parses {"type":"build_house","landId":"p1"}', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p1' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'build_house', landId: 'p1' }]);
+  });
+
+  it('parses with model cottage', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p1', model: 'cottage' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'build_house', landId: 'p1', model: 'cottage' }]);
+  });
+
+  it('parses with model cottage_1', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p2', model: 'cottage_1' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'build_house', landId: 'p2', model: 'cottage_1' }]);
+  });
+
+  it('parses with model cottage_2', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p3', model: 'cottage_2' }]);
+    const result = parseAgentActions(raw);
+    expect(result.errors).toEqual([]);
+    expect(result.actions).toEqual([{ type: 'build_house', landId: 'p3', model: 'cottage_2' }]);
+  });
+
+  it('empty landId → error', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('build_house.landId must be a non-empty string');
+  });
+
+  it('missing landId → error', () => {
+    const raw = JSON.stringify([{ type: 'build_house' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('build_house.landId must be a non-empty string');
+  });
+
+  it('landId not a string → error', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 42 }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('build_house.landId must be a non-empty string');
+  });
+
+  it('invalid model → error', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p1', model: 'villa' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('build_house.model must be one of cottage, cottage_1, cottage_2');
+  });
+
+  it('empty model → error', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p1', model: '' }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+    expect(result.errors.join(' ')).toContain('build_house.model must be a non-empty string');
+  });
+
+  it('model not a string → error', () => {
+    const raw = JSON.stringify([{ type: 'build_house', landId: 'p1', model: 123 }]);
+    const result = parseAgentActions(raw);
+    expect(result.actions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ===========================================================================
+// validateAgentAction — build_house
+// ===========================================================================
+
+describe('validateAgentAction — build_house', () => {
+  it('valid own land, no house, default model → ok', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:1', isOwn: true, canBuy: false, house: undefined }],
+    });
+    expect(validateAgentAction({ type: 'build_house', landId: 'p1' }, p)).toBeUndefined();
+  });
+
+  it('valid own land with explicit model cottage → ok', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:1', isOwn: true, canBuy: false, house: undefined }],
+    });
+    expect(validateAgentAction({ type: 'build_house', landId: 'p1', model: 'cottage' }, p)).toBeUndefined();
+  });
+
+  it('valid own land with explicit model cottage_1 → ok', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:1', isOwn: true, canBuy: false, house: undefined }],
+    });
+    expect(validateAgentAction({ type: 'build_house', landId: 'p1', model: 'cottage_1' }, p)).toBeUndefined();
+  });
+
+  it('valid own land with explicit model cottage_2 → ok', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:1', isOwn: true, canBuy: false, house: undefined }],
+    });
+    expect(validateAgentAction({ type: 'build_house', landId: 'p1', model: 'cottage_2' }, p)).toBeUndefined();
+  });
+
+  it('unknown landId → rejected', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:1', isOwn: true, canBuy: false, house: undefined }],
+    });
+    const reason = validateAgentAction({ type: 'build_house', landId: 'p999' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('участок не найден');
+  });
+
+  it('unowned land → rejected', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: undefined, isOwn: false, canBuy: true, house: undefined }],
+    });
+    const reason = validateAgentAction({ type: 'build_house', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('ещё не куплен');
+  });
+
+  it('alien land (owned by someone else) → rejected', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:2', isOwn: false, canBuy: false, house: undefined }],
+    });
+    const reason = validateAgentAction({ type: 'build_house', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('чужой участок');
+  });
+
+  it('land with existing house → rejected', () => {
+    const p = makePerception({
+      self: { id: 'p:1' },
+      lands: [{ id: 'p1', x: 10, y: 10, width: 4, height: 4, price: 1500, ownerId: 'p:1', isOwn: true, canBuy: false, house: { model: 'cottage', price: 2000, siteId: 'house_p1' } }],
+    });
+    const reason = validateAgentAction({ type: 'build_house', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('дом уже строится или построен');
+  });
+
+  it('no lands array → rejected', () => {
+    const p = makePerception({ self: { id: 'p:1' } });
+    const reason = validateAgentAction({ type: 'build_house', landId: 'p1' }, p);
+    expect(reason).toBeDefined();
+    expect(reason).toContain('участок не найден');
+  });
+});

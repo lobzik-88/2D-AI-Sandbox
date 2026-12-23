@@ -5,6 +5,7 @@ import { canGather } from './forage';
 import { validateNoteText, BOARD_MAX_NOTES } from './board';
 import { shopByZone, canSellToShop, shopDef, buyPrice } from './shop';
 import { chooseTargetShop } from './agentApproach';
+import { HOUSE_MODEL_IDS, HOUSE_PRICES } from './lands';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
 
@@ -102,7 +103,8 @@ export type AgentAction =
   | { type: 'eat'; itemType: string }
   | { type: 'vote'; ballotId: string; optionId: string }
   | { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number }
-  | { type: 'buy_land'; landId: string };
+  | { type: 'buy_land'; landId: string }
+  | { type: 'build_house'; landId: string; model?: string };
 
 export const AGENT_ACTION_TYPES = [
   'wait',
@@ -138,6 +140,7 @@ export const AGENT_ACTION_TYPES = [
   'vote',
   'build_deposit',
   'buy_land',
+  'build_house',
 ] as const;
 
 const KNOWN_TYPES: Set<string> = new Set<string>(AGENT_ACTION_TYPES);
@@ -477,6 +480,27 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       return { ok: true, action: { type: 'buy_land', landId } };
     }
 
+    case 'build_house': {
+      const landId = obj.landId;
+      if (typeof landId !== 'string' || landId.length === 0) {
+        return { ok: false, error: 'build_house.landId must be a non-empty string' };
+      }
+      const out: { type: 'build_house'; landId: string; model?: string } = {
+        type: 'build_house',
+        landId,
+      };
+      if (obj.model !== undefined) {
+        if (typeof obj.model !== 'string' || obj.model.length === 0) {
+          return { ok: false, error: 'build_house.model must be a non-empty string' };
+        }
+        if (!(HOUSE_MODEL_IDS as readonly string[]).includes(obj.model)) {
+          return { ok: false, error: 'build_house.model must be one of cottage, cottage_1, cottage_2' };
+        }
+        out.model = obj.model;
+      }
+      return { ok: true, action: out };
+    }
+
     case 'experiment': {
       const items = obj.items;
       if (!Array.isArray(items)) {
@@ -807,6 +831,17 @@ export function validateAgentAction(
       if (!land) return 'buy_land: участок не найден';
       if (land.ownerId) return 'buy_land: участок уже куплен';
       if (!land.canBuy) return `buy_land: не хватает золота — нужно ${land.price}, есть ${perception.self.gold}`;
+      return undefined;
+    }
+
+    case 'build_house': {
+      const land = (perception.lands ?? []).find(l => l.id === action.landId);
+      if (!land) return 'build_house: участок не найден';
+      if (!land.ownerId) return 'build_house: участок ещё не куплен';
+      if (land.ownerId !== perception.self.id) return 'build_house: это чужой участок';
+      if (land.house) return 'build_house: дом уже строится или построен';
+      const model = action.model ?? 'cottage';
+      if (!(model in HOUSE_PRICES)) return 'build_house: неизвестная модель дома';
       return undefined;
     }
 
