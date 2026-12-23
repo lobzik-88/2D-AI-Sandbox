@@ -108,6 +108,8 @@ export default function ConstructionPanel({
   const site = (game.world.constructions ?? []).find((s) => s.id === siteId);
   if (!site) return null;
   const isTownHall = site.kind === 'town_hall';
+  const isHouse = site.kind === 'house';
+  const houseBuildLabel = isHouse ? 'Строить свой дом' : 'Внести вклад';
   const treasuryGold = game.world.council?.gold ?? 0;
   const cityName = game.world.cityName;
   const voting = game.world.voting;
@@ -126,12 +128,12 @@ export default function ConstructionPanel({
       ? `${isTownHall ? '🏛' : '🏠'} ${site.name}`
       : `🏗 Стройка: ${site.name}`;
     const actionLabel =
-      isTownHall && completed ? 'Узнать новости' : isBuilding ? 'Внести вклад' : 'Подойти';
+      isTownHall && completed ? 'Узнать новости' : isBuilding ? houseBuildLabel : 'Подойти';
     const hint =
       isTownHall && completed
         ? 'Подойди к ратуше и нажми «Узнать новости»'
         : isBuilding
-          ? 'Подойди к стройплощадке и нажми «Внести вклад»'
+          ? `Подойди к стройплощадке и нажми «${houseBuildLabel}»`
           : 'Подойди к зданию и нажми «Подойти»';
     return (
       <div
@@ -203,6 +205,11 @@ export default function ConstructionPanel({
   const needSticks = Math.max(0, quotas.sticks - accepted.sticks);
   const needStones = Math.max(0, quotas.stones - accepted.stones);
   const needGold = constructionCapacityLeft(site);
+  const goldQuota = Math.max(
+    0,
+    site.cost - quotas.sticks * CONSTRUCTION_STICK_VALUE - quotas.stones * CONSTRUCTION_STONE_VALUE,
+  );
+  const paidValue = Math.max(0, site.cost - needGold);
   const totals = site.contributions.reduce(
     (acc, c) => ({
       sticks: acc.sticks + c.sticks,
@@ -702,18 +709,37 @@ export default function ConstructionPanel({
               )}
             </div>
 
-            {/* Need */}
+            {/* Всего нужно для стройки (особенно важно для дома) */}
+            {!completed && (
+              <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3 text-xs">
+                <div className="font-semibold text-sm mb-1">
+                  {isHouse ? '🏠 Чтобы построить дом' : '🏗 Чтобы завершить стройку'}
+                </div>
+                <div>
+                  Цена: <span className="font-semibold">{site.cost} 🪙</span>. Нужно всего:{' '}
+                  <span className="font-semibold">🪵 {quotas.sticks} палок</span> +{' '}
+                  <span className="font-semibold">🪨 {quotas.stones} камней</span> +{' '}
+                  <span className="font-semibold">🪙 {goldQuota} золота</span>.
+                </div>
+                <div className="text-brown-300 mt-1">
+                  Можно оплатить полностью золотом — {site.cost} 🪙. Внесено по стоимости:{' '}
+                  {paidValue} / {site.cost} 🪙; осталось {needGold} 🪙 (золотом или ресурсами).
+                </div>
+              </div>
+            )}
+
+            {/* Need / remaining */}
             <div className="grid grid-cols-3 gap-2 mb-3 text-xs">
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Нужно палок</div>
+                <div className="text-brown-300">Осталось палок</div>
                 <div className="text-base font-semibold">🪵 {needSticks}</div>
               </div>
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Нужно камней</div>
+                <div className="text-brown-300">Осталось камней</div>
                 <div className="text-base font-semibold">🪨 {needStones}</div>
               </div>
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Осталось золота</div>
+                <div className="text-brown-300">Осталось по стоимости</div>
                 <div className="text-base font-semibold">🪙 {needGold}</div>
               </div>
             </div>
@@ -737,7 +763,9 @@ export default function ConstructionPanel({
                   <>
                     <div className="grid grid-cols-3 gap-2 mb-2">
                       <label className="text-xs">
-                        <span className="block mb-1">Палки (в кармане: {haveSticks})</span>
+                        <span className="block mb-1">
+                          Палки (всего нужно {quotas.sticks}, в кармане: {haveSticks})
+                        </span>
                         <input
                           type="number"
                           min={0}
@@ -749,7 +777,9 @@ export default function ConstructionPanel({
                         />
                       </label>
                       <label className="text-xs">
-                        <span className="block mb-1">Камни (в кармане: {haveStones})</span>
+                        <span className="block mb-1">
+                          Камни (всего нужно {quotas.stones}, в кармане: {haveStones})
+                        </span>
                         <input
                           type="number"
                           min={0}
@@ -761,7 +791,9 @@ export default function ConstructionPanel({
                         />
                       </label>
                       <label className="text-xs">
-                        <span className="block mb-1">Золото (в кошельке: {haveGold})</span>
+                        <span className="block mb-1">
+                          Золото (осталось {needGold}, в кошельке: {haveGold})
+                        </span>
                         <input
                           type="number"
                           min={0}
@@ -775,14 +807,18 @@ export default function ConstructionPanel({
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-brown-300">
-                        {site.ownerId ? 'Вклад вносит только владелец дома. Лишнее вернётся в карман с сообщением.' : 'Вклад публичный. Лишнее вернётся в карман с сообщением.'}
+                        {site.ownerId
+                          ? isHouse
+                            ? 'Вы строите свой дом: вносите палки, камни или золото. Лишнее вернётся в карман с сообщением.'
+                            : 'Вклад вносит только владелец дома. Лишнее вернётся в карман с сообщением.'
+                          : 'Вклад публичный. Лишнее вернётся в карман с сообщением.'}
                       </span>
                       <button
                         className={`${BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
                         disabled={busy || needSticks + needStones + needGold <= 0}
                         onClick={submit}
                       >
-                        Внести вклад
+                        {houseBuildLabel}
                       </button>
                     </div>
                   </>

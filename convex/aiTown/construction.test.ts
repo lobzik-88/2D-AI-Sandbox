@@ -1,6 +1,6 @@
 import {
   CONSTRUCTION_BASE_DURATION_MS,
-  HOUSE_SITE_TILES,
+  houseSiteOrigin,
   TOWN_HALL_BOARD_POS,
   TOWN_HALL_COST,
   TOWN_HALL_RECT,
@@ -28,10 +28,8 @@ describe('town hall constants and placement', () => {
     expect(TOWN_HALL_RECT).toEqual({ x: 52, y: 17, width: 3, height: 2 });
     expect(TOWN_HALL_SITE_TILES.flat()).toEqual([759, 760, 761, 805, 927, 929]);
     expect(TOWN_HALL_BOARD_POS).toEqual({ x: 53, y: 19 });
-    expect(HOUSE_SITE_TILES).toHaveLength(4);
-    for (const row of HOUSE_SITE_TILES) expect(row).toHaveLength(4);
-    const allowed = new Set(TOWN_HALL_SITE_TILES.flat());
-    for (const tile of HOUSE_SITE_TILES.flat()) expect(allowed.has(tile)).toBe(true);
+    // Один набор стройплощадки 3×2 по центру участка дома 4×4.
+    expect(houseSiteOrigin({ x: 40, y: 44, width: 4, height: 4 })).toEqual({ x: 40.5, y: 45 });
   });
 
   it('quotas are 125 sticks and 125 stones (25% + 25%)', () => {

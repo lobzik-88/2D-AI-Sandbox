@@ -2,7 +2,7 @@ import { PixiComponent, applyDefaultProps } from '@pixi/react';
 import * as PIXI from 'pixi.js';
 import type { ConstructionSite } from '../../convex/aiTown/construction.ts';
 import {
-  HOUSE_SITE_TILES,
+  houseSiteOrigin,
   TOWN_HALL_BOARD_POS,
   TOWN_HALL_SITE_TILES,
 } from '../../convex/aiTown/construction.ts';
@@ -53,16 +53,14 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], 
   container.removeChildren();
   for (const site of sites) {
     if (site.kind === 'house' && site.status === 'building') {
-      // Стройплощадка дома 4×4 — те же тайлы, что у ратуши, пока дом строится.
-      for (let row = 0; row < site.height; row++) {
-        for (let col = 0; col < site.width; col++) {
-          const tileId =
-            HOUSE_SITE_TILES?.[row]?.[col] ??
-            TOWN_HALL_SITE_TILES?.[row % 2]?.[col % 3] ??
-            759;
+      // Стройплощадка дома — один набор тайлов 3×2 (как у ратуши), по центру участка 4×4.
+      const origin = houseSiteOrigin(site);
+      for (let row = 0; row < TOWN_HALL_SITE_TILES.length; row++) {
+        for (let col = 0; col < TOWN_HALL_SITE_TILES[row].length; col++) {
+          const tileId = TOWN_HALL_SITE_TILES[row][col];
           const sprite = new PIXI.Sprite(getTileTexture(tileId));
-          sprite.x = (site.x + col) * TILE;
-          sprite.y = (site.y + row) * TILE;
+          sprite.x = Math.round((origin.x + col) * TILE);
+          sprite.y = Math.round((origin.y + row) * TILE);
           container.addChild(sprite);
         }
       }

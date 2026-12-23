@@ -186,7 +186,7 @@ export default function Game() {
         if (!isOnConstructionInteraction(human.position, site)) continue;
         if (site.status === 'building') {
           interaction = {
-            label: `🏗 Внести вклад: ${site.name} (${Math.min(99, constructionPercent(site))}%)`,
+            label: `🏗 ${site.kind === 'house' ? 'Строить свой дом' : 'Внести вклад'}: ${site.name} (${Math.min(99, constructionPercent(site))}%)`,
             run: async () => {
               setConstructionSiteId(site.id);
             },

@@ -37,13 +37,18 @@ export const TOWN_HALL_SITE_TILES: readonly (readonly number[])[] = [
   [759, 760, 761],
   [805, 927, 929],
 ] as const;
-/** Стройплощадка частного дома 4×4: те же тайлы, повторённые на поле участка. */
-export const HOUSE_SITE_TILES: readonly (readonly number[])[] = [
-  [759, 760, 761, 760],
-  [805, 927, 929, 927],
-  [759, 760, 761, 760],
-  [805, 927, 929, 927],
-] as const;
+/** Стройплощадка частного дома — один набор тайлов 3×2 (как у ратуши), по центру участка 4×4. */
+export function houseSiteOrigin(site: { x: number; y: number; width: number; height: number }): {
+  x: number;
+  y: number;
+} {
+  const cols = TOWN_HALL_SITE_TILES[0].length;
+  const rows = TOWN_HALL_SITE_TILES.length;
+  return {
+    x: site.x + (site.width - cols) / 2,
+    y: site.y + (site.height - rows) / 2,
+  };
+}
 /** Статичная доска объявлений перед стройкой (по центру южной стороны, 3 тайла шириной). */
 export const TOWN_HALL_BOARD_POS = { x: 53, y: 19 } as const;
 
