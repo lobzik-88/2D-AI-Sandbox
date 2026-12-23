@@ -1186,6 +1186,23 @@ describe('experiment', () => {
       .toThrow('Из этого ничего не выходит');
   });
 
+  it('experiment молоток + верёвка → «Из этого ничего не выходит», предметы не тратятся', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'hammer_1', 1);
+    fillCell(player, 1, 'rope', 1);
+    player.equipment = { rightHand: 'hammer_1' };
+    expect(() =>
+      experiment.handler(game, 0, {
+        playerId: 'p:1',
+        items: [{ itemType: 'hammer_1', count: 1 }, { itemType: 'rope', count: 1 }],
+      }),
+    ).toThrow('Из этого ничего не выходит');
+    expect(player.inventory.filter((c) => c?.itemType === 'hammer_1')).toHaveLength(1);
+    expect(player.inventory.filter((c) => c?.itemType === 'rope')).toHaveLength(1);
+    expect(player.pendingCraft).toBeUndefined();
+  });
+
   it('throws "Не хватает материалов" when player does not have enough items', () => {
     const game = makeExperimentGame();
     const player = game.world.players.get('p:1')!;

@@ -996,3 +996,40 @@ describe('planExperiment — requirements & hints', () => {
     expect(findRecipesByInputs([{ itemType: 'gem', count: 1 }])).toEqual([]);
   });
 });
+
+
+describe('Рецепт hammer_2 не пересекается с fishing_rod_2', () => {
+  const fill = (cells: any[]): Inventory => [...cells, ...Array(INVENTORY_SIZE - cells.length).fill(null)];
+  it('1 камень + 1 палка + 1 верёвка → только fishing_rod_2; 2 камня + палка + верёвка → только hammer_2', () => {
+    const rodInputs = [
+      { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+    ];
+    const hammerInputs = [
+      { itemType: 'stone', count: 2 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+    ];
+    expect(findRecipesByInputs(rodInputs).map((r) => r.id)).toEqual(['fishing_rod_2']);
+    expect(findRecipesByInputs(hammerInputs).map((r) => r.id)).toEqual(['hammer_2']);
+    expect(getRecipe('hammer_2')!.inputs).toEqual([
+      { itemType: 'stone', count: 2 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+    ]);
+  });
+  it('эксперимент 2 камня + палка + верёвка с молотком в руке → hammer_2 (не удочка)', () => {
+    const items = [
+      { itemType: 'stone', count: 2 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+    ];
+    const res = planExperiment(items, fill(items), { rightHand: 'hammer_1' });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.recipe.id).toBe('hammer_2');
+  });
+  it('эксперимент молоток + верёвка → no_recipe «Из этого ничего не выходит» (апгрейд не входит в inputs)', () => {
+    const items = [
+      { itemType: 'hammer_1', count: 1 }, { itemType: 'rope', count: 1 },
+    ];
+    const res = planExperiment(items, fill(items), { rightHand: 'hammer_1' });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('no_recipe');
+      expect(res.message).toBe('Из этого ничего не выходит');
+    }
+  });
+});

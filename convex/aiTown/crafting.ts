@@ -157,7 +157,7 @@ export const RECIPES: CraftRecipe[] = [
     { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 1 }, { itemType: 'stone', count: 1 },
   ], needsHammer: true },
   { id: 'hammer_2', output: 'hammer_2', method: 'full', inputs: [
-    { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
+    { itemType: 'stone', count: 2 }, { itemType: 'stick', count: 1 }, { itemType: 'rope', count: 1 },
   ], needsHammer: true },
   { id: 'stone_knife_2', output: 'stone_knife_2', method: 'full', inputs: [
     { itemType: 'stone', count: 2 }, { itemType: 'rope', count: 1 },
