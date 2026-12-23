@@ -77,6 +77,22 @@ describe('house zone — завершённый дом + кольцо в 1 та�
     ).toEqual([]);
   });
 
+  it('зона привязана к участку, а не к смещённому дому (p5: land 16,4 → zone 15,3)', () => {
+    const p5land = { ...LAND, id: 'p5', x: 16, y: 4 };
+    const p5site = { ...SITE, id: 'house_p5', x: 15, y: 3 };
+    const z = houseZonesFromWorld({ lands: [p5land], constructions: [p5site] })[0];
+    expect(z).toMatchObject({ x: 15, y: 3, width: 6, height: 6 });
+  });
+
+  it('p4: зона расширена до x25–32 (width 8), y-1..4', () => {
+    const p4land = { ...LAND, id: 'p4', x: 26, y: 0, house: { ...LAND.house, siteId: 'house_p4' } };
+    const p4site = { ...SITE, id: 'house_p4', x: 26, y: 0 };
+    const z = houseZonesFromWorld({ lands: [p4land], constructions: [p4site] })[0];
+    expect(z).toMatchObject({ x: 25, y: -1, width: 8, height: 6 });
+    expect(isInHouseZone(z, { x: 32.5, y: 4.5 })).toBe(true);
+    expect(isInHouseZone(z, { x: 33.0, y: 4.5 })).toBe(false);
+  });
+
   it('готовить можно только владельцу и только с признаком kitchen', () => {
     const zone = houseZonesFromWorld({ lands: [LAND], constructions: [SITE] })[0];
     expect(canCookInHouseZone(zone, 'p:0')).toBe(true);
@@ -119,20 +135,22 @@ describe('домашняя готовка', () => {
 });
 
 describe('личный огород дома — 3 грядки', () => {
-  it('слоты: p1 — запад, p4 — восточный оверрайд x=32 y=0..2', () => {
+  it('слоты: плановая раскладка p1 и p4 (23.12.2026), fallback запад для неизвестного участка', () => {
     expect(PRIVATE_GARDEN_BEDS).toBe(3);
     const slots = privateGardenSlots({ id: 'p1', x: 40, y: 44 });
     expect(slots).toEqual([
-      { id: 'garden_p1_1', x: 39, y: 44 },
-      { id: 'garden_p1_2', x: 39, y: 45 },
-      { id: 'garden_p1_3', x: 39, y: 46 },
+      { id: 'garden_p1_1', x: 44, y: 47 },
+      { id: 'garden_p1_2', x: 44, y: 45 },
+      { id: 'garden_p1_3', x: 44, y: 43 },
     ]);
     const p4 = privateGardenSlots({ id: 'p4', x: 26, y: 0 });
     expect(p4).toEqual([
-      { id: 'garden_p4_1', x: 32, y: 0 },
-      { id: 'garden_p4_2', x: 32, y: 1 },
-      { id: 'garden_p4_3', x: 32, y: 2 },
+      { id: 'garden_p4_1', x: 32, y: 1 },
+      { id: 'garden_p4_2', x: 32, y: 3 },
+      { id: 'garden_p4_3', x: 30, y: 4 },
     ]);
+    const unknown = privateGardenSlots({ id: 'p99', x: 10, y: 20 });
+    expect(unknown[0]).toMatchObject({ x: 9, y: 20 });
   });
 
   it('ensurePrivateGardenPlots добавляет 3 грядки владельцу после завершения дома и идемпотентна', () => {
@@ -141,8 +159,8 @@ describe('личный огород дома — 3 грядки', () => {
     expect(world.plots).toHaveLength(3);
     expect(world.plots[0]).toMatchObject({
       id: 'garden_p1_1',
-      x: 39,
-      y: 44,
+      x: 44,
+      y: 47,
       ownerId: 'p:0',
       landId: 'p1',
     });

@@ -185,6 +185,33 @@ export const refreshMap = mutation({
   },
 });
 
+// One-off helper (23.12.2026): apply the owner's planned house/garden layout to live world data.
+// House footprints/zones are code-driven (HOUSE_FOOTPRINT_POS / houseZoneRect / PRIVATE_GARDEN_LAYOUT);
+// this only moves existing p4 garden plots (with their crops) to the planned cells.
+// Run with engine stopped: admin:applyPlannedLayout.
+export const applyPlannedLayout = mutation({
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    if (ws.status !== 'stoppedByDeveloper') {
+      throw new Error('Stop the world first: convex run testing:stop');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const target: Record<string, { x: number; y: number }> = {
+      garden_p4_1: { x: 32, y: 1 },
+      garden_p4_2: { x: 32, y: 3 },
+      garden_p4_3: { x: 30, y: 4 },
+    };
+    const plots = ((world.plots ?? []) as any[]).map((p) => {
+      const t = target[p.id];
+      return t ? { ...p, x: t.x, y: t.y } : p;
+    });
+    await ctx.db.patch(world._id, { plots });
+    return `planned layout applied: p4 gardens ${JSON.stringify(target)}`;
+  },
+});
+
 // One-off helper (23.12.2026): move p4 «Северный исток» 2 tiles left (x28→26) closer
 // to the water and move its personal garden beds to x=32, y0..2 (right of the house).
 // Run with engine stopped: testing:stop → admin:relocateP4House → admin:refreshMap → testing:resume.

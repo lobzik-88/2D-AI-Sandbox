@@ -92,6 +92,23 @@ export type Land = Infer<typeof landValidator>;
 
 export const LAND_SIZE = 4;
 
+/** Плановые footprint домов (верхний левый тайл, 4×4) — дом стоит внутри зоны своего
+ *  участка и может быть смещён относительно land (владелец, 23.12.2026):
+ *  p1 x−1, p5 x−1/y−1, p6 x−1, p7 x−1/y+1; p2/p3/p4 без сдвига. */
+export const HOUSE_FOOTPRINT_POS: Record<string, { x: number; y: number }> = {
+  p1: { x: 39, y: 44 },
+  p2: { x: 48, y: 44 },
+  p3: { x: 56, y: 40 },
+  p4: { x: 26, y: 0 },
+  p5: { x: 15, y: 3 },
+  p6: { x: 27, y: 20 },
+  p7: { x: 3, y: 13 },
+};
+
+export function houseFootprintForLand(land: { id: string; x: number; y: number }): { x: number; y: number } {
+  return HOUSE_FOOTPRINT_POS[land.id] ?? { x: land.x, y: land.y };
+}
+
 export const LAND_DEFS: {
   id: string;
   x: number;
@@ -240,13 +257,14 @@ export function createHouseSite(
   model: HouseModel,
   ownerId: string,
 ): ConstructionSite {
+  const pos = houseFootprintForLand(land);
   return {
     id: `house_${land.id}`,
     kind: 'house',
     name: houseSiteDisplayName({ id: `house_${land.id}`, kind: 'house' }),
     ownerId,
-    x: land.x,
-    y: land.y,
+    x: pos.x,
+    y: pos.y,
     width: land.width,
     height: land.height,
     status: 'building',

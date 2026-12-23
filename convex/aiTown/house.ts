@@ -21,8 +21,30 @@ export const houseFeatureValidator = v.union(
 /** Базовые признаки нового дома (кухня + огород). bed/chest — будущие апгрейды. */
 export const DEFAULT_HOUSE_FEATURES: readonly HouseFeatureId[] = ['kitchen', 'garden'];
 
-/** Дом — зона на 1 тайл шире участка (кольцо вокруг дома, где стоит игрок). */
+/** Дом — зона на 1 тайл шире участка (кольцо вокруг участка, где стоит игрок);
+ *  зона привязана к участку, а не к смещённому footprint дома. */
 export const HOUSE_ZONE_MARGIN = 1;
+
+/** Исключения по зоне (владелец, 23.12.2026): у p4 зона расширена вправо до x32. */
+export const HOUSE_ZONE_OVERRIDES: Record<string, { x: number; y: number; width: number; height: number }> = {
+  p4: { x: 25, y: -1, width: 8, height: 6 }, // x25..32, y-1..4
+};
+
+export function houseZoneRect(land: { id: string; x: number; y: number; width: number; height: number }): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const override = HOUSE_ZONE_OVERRIDES[land.id];
+  if (override) return override;
+  return {
+    x: land.x - HOUSE_ZONE_MARGIN,
+    y: land.y - HOUSE_ZONE_MARGIN,
+    width: land.width + HOUSE_ZONE_MARGIN * 2,
+    height: land.height + HOUSE_ZONE_MARGIN * 2,
+  };
+}
 
 /** Готовка дома быстрее костра: длительность ×0.7 (на 30% быстрее). */
 export const HOUSE_COOK_DURATION_MULT = 0.7;
@@ -94,7 +116,8 @@ interface ZoneLandLike {
   house?: { model?: string; siteId?: string; features?: readonly string[] };
 }
 
-/** Зоны всех завершённых частных домов: участок с домом + признаки + кольцо вокруг. */
+/** Зоны всех завершённых частных домов: участок + признаки + кольцо вокруг участка.
+ *  Геометрия зоны берётся от land (не от site): дом может стоять со смещением внутри зоны. */
 export function houseZonesFromWorld(params: {
   lands?: readonly ZoneLandLike[];
   constructions?: readonly ZoneSiteLike[];
@@ -105,24 +128,17 @@ export function houseZonesFromWorld(params: {
     if (!land.ownerId || !land.house) continue;
     const site =
       sites.find((s) => s.id === land.house!.siteId) ??
-      sites.find(
-        (s) =>
-          s.kind === 'house' &&
-          s.ownerId === land.ownerId &&
-          s.x === land.x &&
-          s.y === land.y,
-      );
+      sites.find((s) => s.kind === 'house' && s.id === `house_${land.id}`) ??
+      sites.find((s) => s.kind === 'house' && s.ownerId === land.ownerId);
     if (!site || site.status !== 'completed') continue;
+    const rect = houseZoneRect(land);
     zones.push({
       landId: land.id,
       siteId: site.id,
       ownerId: land.ownerId,
       ...(land.house.model ? { model: land.house.model } : {}),
       features: houseFeaturesOrDefault(land.house.features),
-      x: site.x - HOUSE_ZONE_MARGIN,
-      y: site.y - HOUSE_ZONE_MARGIN,
-      width: site.width + HOUSE_ZONE_MARGIN * 2,
-      height: site.height + HOUSE_ZONE_MARGIN * 2,
+      ...rect,
     });
   }
   return zones;
@@ -164,16 +180,18 @@ export function isHomeCookingAvailable(
 }
 
 /**
- * Личные грядки дома: 3 штуки. Обычно с западной стороны участка (x = land.x - 1),
- * но у p4 («Северный исток», дом сдвинут к воде) — справа от дома: x=32, y=0..2,
- * чтобы грядки были на доступной траве, а не в отрезанном водой/домом кармане.
+ * Личные грядки дома: 3 штуки. Раскладка владельца (23.12.2026) — проверена:
+ * все 21 клетка лежат в зоне своего дома и на свободных тайлах карты.
+ * Для неизвестных участков — fallback: западная сторона (x = land.x - 1, y = land.y + i).
  */
-export const PRIVATE_GARDEN_OVERRIDES: Record<string, Array<{ x: number; y: number }>> = {
-  p4: [
-    { x: 32, y: 0 },
-    { x: 32, y: 1 },
-    { x: 32, y: 2 },
-  ],
+export const PRIVATE_GARDEN_LAYOUT: Record<string, Array<{ x: number; y: number }>> = {
+  p1: [{ x: 44, y: 47 }, { x: 44, y: 45 }, { x: 44, y: 43 }],
+  p2: [{ x: 47, y: 47 }, { x: 47, y: 45 }, { x: 47, y: 43 }],
+  p3: [{ x: 55, y: 39 }, { x: 55, y: 41 }, { x: 55, y: 43 }],
+  p4: [{ x: 32, y: 1 }, { x: 32, y: 3 }, { x: 30, y: 4 }],
+  p5: [{ x: 15, y: 8 }, { x: 17, y: 8 }, { x: 19, y: 8 }],
+  p6: [{ x: 32, y: 19 }, { x: 32, y: 21 }, { x: 32, y: 23 }],
+  p7: [{ x: 8, y: 16 }, { x: 8, y: 14 }, { x: 8, y: 12 }],
 };
 
 export function privateGardenSlots(land: { id: string; x: number; y: number }): Array<{
@@ -181,9 +199,9 @@ export function privateGardenSlots(land: { id: string; x: number; y: number }): 
   x: number;
   y: number;
 }> {
-  const override = PRIVATE_GARDEN_OVERRIDES[land.id];
+  const layout = PRIVATE_GARDEN_LAYOUT[land.id];
   return Array.from({ length: PRIVATE_GARDEN_BEDS }, (_, i) => {
-    const slot = override?.[i];
+    const slot = layout?.[i];
     return {
       id: `garden_${land.id}_${i + 1}`,
       x: slot?.x ?? land.x - 1,

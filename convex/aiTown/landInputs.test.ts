@@ -150,7 +150,7 @@ describe('landInputs', () => {
     expect(site.kind).toBe('house');
     expect(site.ownerId).toBe('p:1');
     expect(site.cost).toBe(850);
-    expect(site.x).toBe(40);
+    expect(site.x).toBe(39);
     expect(site.y).toBe(44);
     expect(site.width).toBe(4);
     expect(site.height).toBe(4);

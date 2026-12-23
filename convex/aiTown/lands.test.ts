@@ -279,10 +279,21 @@ describe('createHouseSite', () => {
     expect(site.id).toBe('house_p1');
     expect(site.kind).toBe('house');
     expect(site.ownerId).toBe('p:1');
-    expect(site.x).toBe(40);
+    expect(site.x).toBe(39);
     expect(site.y).toBe(44);
     expect(site.width).toBe(4);
     expect(site.height).toBe(4);
+  });
+
+  it('footprint домов по плану владельца: p1 x39, p5 (15,3), p6 (27,20), p7 (3,13); p2/p3/p4 без сдвига', () => {
+    const mk = (id: string, x: number, y: number) => ({ id, x, y, width: 4, height: 4, price: 700, ownerId: 'p:1' });
+    expect(createHouseSite(mk('p1', 40, 44), 'cottage', 'p:1')).toMatchObject({ x: 39, y: 44 });
+    expect(createHouseSite(mk('p2', 48, 44), 'cottage', 'p:1')).toMatchObject({ x: 48, y: 44 });
+    expect(createHouseSite(mk('p3', 56, 40), 'cottage', 'p:1')).toMatchObject({ x: 56, y: 40 });
+    expect(createHouseSite(mk('p4', 26, 0), 'cottage', 'p:1')).toMatchObject({ x: 26, y: 0 });
+    expect(createHouseSite(mk('p5', 16, 4), 'cottage', 'p:1')).toMatchObject({ x: 15, y: 3 });
+    expect(createHouseSite(mk('p6', 28, 20), 'cottage', 'p:1')).toMatchObject({ x: 27, y: 20 });
+    expect(createHouseSite(mk('p7', 4, 12), 'cottage', 'p:1')).toMatchObject({ x: 3, y: 13 });
   });
 
   it('has status building, cost from HOUSE_PRICES, duration for 10 min at full storage', () => {

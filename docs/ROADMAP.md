@@ -98,3 +98,5 @@
 - **botfarm** (GPLv3 — только идеи): словарь действий NPC + валидация по снимку, fog-of-war/радиус наблюдения, activity stream → авто-память наблюдений, планирование пачкой; цепочка крафта.
 - **HumanoidAgents** (Apache 2.0): модель потребностей (fullness/energy и др.), эмоции, closeness; «relevant context» без утечки чужой памяти.
 - **Паттерны «рецепты как знания»**: Bestia (discovery-driven crafting: пробовать всё, discovery → крафт), Recipe Discovery, Intium (рецептов нет в меню), Project Zomboid (профессии/журналы дают рецепты), RimWorld (исследователь открывает технологии), Kenshi (practice-based умения — ориентир RPG-слоя).
+
+- **Плановая раскладка домов/зон/грядок в продакшене (23.12.2026):** `HOUSE_FOOTPRINT_POS` (p1 x39, p5 15/3, p6 27/20, p7 3/13), зоны от land±1 + p4 x25–32, `PRIVATE_GARDEN_LAYOUT` на все 7 участков; живые грядки p4 перенесены с посадками (`admin:applyPlannedLayout`).
