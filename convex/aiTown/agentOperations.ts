@@ -1,3 +1,4 @@
+import { safeSlice } from '../util/text';
 import { v } from 'convex/values';
 import { internalAction, internalMutation, internalQuery } from '../_generated/server';
 import { WorldMap, serializedWorldMap } from './worldMap';
@@ -104,7 +105,7 @@ export const agentGenerateMessage = internalAction({
       try {
         await ctx.runMutation(internal.aiTown.llmHealth.recordLlmFailure, {
           worldId: args.worldId,
-          error: String(err).slice(0, 300),
+          error: safeSlice(String(err), 300),
         });
       } catch { /* здоровье LLM не должно маскировать ошибку */ }
       throw err;
@@ -305,7 +306,7 @@ export const agentDoSomething = internalAction({
             if (parsed && typeof parsed.message === 'string' && parsed.message.trim()) {
               const act = parsed.action ?? 'action';
               const base = parsed.message.startsWith(`${act}:`) ? parsed.message : `${act}: ${parsed.message}`;
-              const desc = `🎯 ${base}`.slice(0, 240);
+              const desc = safeSlice(`🎯 ${base}`, 240);
               if (!existingDescriptions.includes(desc) && !deduped.has(desc)) {
                 deduped.add(desc);
                 await rememberObservation(ctx, {
@@ -361,7 +362,7 @@ export const agentDoSomething = internalAction({
           try {
             await ctx.runMutation(internal.aiTown.llmHealth.recordLlmFailure, {
               worldId: args.worldId,
-              error: String(err).slice(0, 300),
+              error: safeSlice(String(err), 300),
             });
           } catch { /* здоровье LLM не должно маскировать ошибку */ }
           throw err;
@@ -379,8 +380,8 @@ export const agentDoSomething = internalAction({
               model: getLLMConfig().chat.model,
               promptChars: JSON.stringify(messagesForLlm).length,
               latencyMs,
-              rawReply: String(content ?? '').slice(0, 2000),
-              notice: args.notice ? String(args.notice).slice(0, 240) : undefined,
+              rawReply: safeSlice(String(content ?? ''), 2000),
+              notice: args.notice ? safeSlice(String(args.notice), 240) : undefined,
               valid: valid.map((a) => a.type),
               rejected: (rejected ?? []).map((r: any) => ({
                 type: r.action?.type ?? r.type ?? '?',

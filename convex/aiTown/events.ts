@@ -1,10 +1,11 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, type MutationCtx } from '../_generated/server';
 import type { Id } from '../_generated/dataModel';
+import { safeSlice, stripLoneSurrogates } from '../util/text';
 
 export function eventJson(value: unknown, max = 4000): string {
   try {
-    return JSON.stringify(value).slice(0, max);
+    return stripLoneSurrogates(safeSlice(JSON.stringify(value), max));
   } catch {
     return '{"_unserializable":true}';
   }

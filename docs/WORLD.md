@@ -557,3 +557,8 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - `convex run init`: свежий мир, 6 NPC с новым кастом (Амели p:0/f3, Уве p:2/f4, Скарлетт p:4/f8, М. Купер p:6/f6, отец Кэлл p:8/f5, Джерри Бойл p:10/f7).
 - Состояние свежего мира: `status=running`, `constructions=[town_hall building]` (progress 0, storage 0), `lands=[]`, `unlockedMechanics=[]`, `council.gold=0`, `cityName=None`, `voting.enabled=false`. NPC начинают с пустыми карманами и собирают ресурсы сами.
 - Фронт: `systemctl --user start ai-town-web.service` (Vite :5173, LAN 200); аккаунт `lbzk` после вайпа при необходимости создаётся заново.
+
+
+## Инцидент 23.12.2026: движок вставал после решения — обрезанный emoji
+
+Симптом: мир `running`, но `engines.currentTime`/`processedInputNumber` стояли, новые решения не шли; в `convex logs` — `Uncaught Error: Received invalid json: unexpected end of hex escape at line 1 column ...` из `aiTown/main:runStep` → `saveStep`. Причина: `.slice(0, N)` по UTF-16 резал суррогатную пару emoji (например, `🪨`) в `shortThought`/`activity.description` или `rawReply`/`eventJson`; одиночный суррогат в строке ломал JSON-транспорт Convex при `ctx.runMutation(saveWorld)`. Лечение: `convex/util/text.ts` (`safeSlice`, `stripLoneSurrogates`), применено в `agentPlan.ts:shortThought`, `agentOperations.ts` (desc/error/rawReply/notice), `events.ts:eventJson`, `itemInputs.ts` (excerpt), `agent/memory.ts`; тесты `convex/util/text.test.ts`. После фикса движок `running`, лаг ~1 с; 61 suites / 1341 tests passed. Модель тут ни при чём: Qwen отвечает ~10–12 с/решение, 6 NPC на одном слоте дают цикл ~60–70 с.

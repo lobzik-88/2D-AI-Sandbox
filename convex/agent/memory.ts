@@ -1,3 +1,4 @@
+import { safeSlice } from '../util/text';
 import { v } from 'convex/values';
 import { ActionCtx, DatabaseReader, internalMutation, internalQuery } from '../_generated/server';
 import { Doc, Id } from '../_generated/dataModel';
@@ -30,7 +31,7 @@ export async function rememberObservation(
     kind?: 'sighting' | 'thought' | 'outcome';
   },
 ): Promise<void> {
-  const description = args.description.trim().slice(0, 300);
+  const description = safeSlice(args.description.trim(), 300);
   if (!description) return;
   const kind = args.kind ?? 'thought';
   const importance = kind === 'outcome' ? 1 : kind === 'sighting' ? 1 : 3;

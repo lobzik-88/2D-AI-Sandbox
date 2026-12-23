@@ -1,5 +1,6 @@
 import type { AgentAction } from './agentActions';
 import { AGENT_ACTION_TYPES, MAX_ACTIONS_PER_PLAN } from './agentActions';
+import { safeSlice } from '../util/text';
 
 // ---------------------------------------------------------------------------
 // Known action types for runtime validation
@@ -101,7 +102,7 @@ export function shortThought(text: string, max: number = 60): string {
   if (collapsed.length <= max) {
     return collapsed;
   }
-  const truncated = collapsed.slice(0, max);
+  const truncated = safeSlice(collapsed, max);
   const lastSpace = truncated.lastIndexOf(' ');
   if (lastSpace > 0) {
     return truncated.slice(0, lastSpace) + '…';

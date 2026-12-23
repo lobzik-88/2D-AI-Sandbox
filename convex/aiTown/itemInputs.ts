@@ -1,3 +1,4 @@
+import { safeSlice } from '../util/text';
 import { v } from 'convex/values';
 import { getItemType } from './itemTypes';
 import { playerId, parseGameId } from './ids';
@@ -1357,7 +1358,7 @@ export const itemInputs = {
       if (!note) {
         throw new Error('Записка не найдена или уже истекла');
       }
-      const excerpt = note.text.length > 80 ? note.text.slice(0, 80) + '…' : note.text;
+      const excerpt = note.text.length > 80 ? safeSlice(note.text, 80) + '…' : note.text;
       player.activity = {
         description: `читает записку (${note.authorName}): ${excerpt}`,
         emoji: '📖',
