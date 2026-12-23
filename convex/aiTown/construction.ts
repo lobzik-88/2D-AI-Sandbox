@@ -25,6 +25,9 @@ export const CONSTRUCTION_RESOURCE_SPEED = 2;
 export const CONSTRUCTION_STICK_VALUE = 10;
 export const CONSTRUCTION_STONE_VALUE = 10;
 
+export const CONSTRUCTION_COST_VALUE = 1;
+/** 10% золота, внесённого в стройку, возвращается в городскую казну (палки/камни не облагаются). */
+export const CONSTRUCTION_GOLD_TAX_RATE = 0.1;
 export const TOWN_HALL_ID = 'town_hall';
 export const TOWN_HALL_NAME = 'Ратуша';
 export const TOWN_HALL_COST = 5000;
@@ -68,6 +71,8 @@ export const constructionSiteValidator = v.object({
   storage: constructionStorageValidator,
   contributions: v.array(constructionContributionValidator),
   progressMs: v.number(),
+  /** Сколько золота уже перечислено в казну с этой стройки (10% от принятого золота). */
+  treasuryTaxGold: v.optional(v.number()),
   lastTickAt: v.optional(v.number()),
   startedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
@@ -91,6 +96,8 @@ export interface ConstructionDepositSuccess {
   accepted: ConstructionStorage;
   returned: ConstructionStorage;
   message: string;
+  /** 10% от принятого золота, причитающиеся в казну (начисление по накопительному итогу). */
+  tax: number;
 }
 
 export interface ConstructionDepositFailure {
@@ -112,6 +119,7 @@ export function createTownHallSite(): ConstructionSite {
     status: 'building',
     cost: TOWN_HALL_COST,
     durationMs: CONSTRUCTION_BASE_DURATION_MS,
+    treasuryTaxGold: 0,
     storage: { sticks: 0, stones: 0, gold: 0 },
     contributions: [],
     progressMs: 0,
@@ -479,6 +487,13 @@ export function depositConstruction(
   site.storage.stones += accepted.stones;
   site.storage.gold += accepted.gold;
 
+  const totalGoldAfter = acceptedTotals.gold + accepted.gold;
+  const taxDue = Math.floor(totalGoldAfter * CONSTRUCTION_GOLD_TAX_RATE);
+  const baselineTax = Math.floor(acceptedTotals.gold * CONSTRUCTION_GOLD_TAX_RATE);
+  const taxPaid = site.treasuryTaxGold ?? baselineTax;
+  const tax = Math.max(0, taxDue - taxPaid);
+  if (tax > 0) site.treasuryTaxGold = taxPaid + tax;
+
   const existing = site.contributions.find((c) => c.playerId === player.id);
   if (existing) {
     existing.sticks += accepted.sticks;
@@ -497,5 +512,5 @@ export function depositConstruction(
   if (site.startedAt === undefined) site.startedAt = now;
 
   const shortfall = available ? shortfallMessage(requested, have, accepted) : '';
-  return { ok: true, accepted, returned, message: depositMessage(accepted, returned, shortfall) };
+  return { ok: true, accepted, returned, message: depositMessage(accepted, returned, shortfall), tax };
 }

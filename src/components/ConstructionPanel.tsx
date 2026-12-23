@@ -333,7 +333,7 @@ export default function ConstructionPanel({
               </div>
               <div className="flex items-center justify-between">
                 <div className="text-xs text-brown-300">
-                  Казна города <span className="opacity-80">(10% с покупок в лавках · деньги за участки)</span>
+                  Казна города <span className="opacity-80">(10% с покупок и золота строек · деньги за участки)</span>
                 </div>
                 <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
               </div>

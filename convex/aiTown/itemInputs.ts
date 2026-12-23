@@ -1481,7 +1481,24 @@ export const itemInputs = {
           accepted: res.accepted,
           returned: res.returned,
           progressMs: site.progressMs,
+          tax: res.tax,
         });
+      }
+      // 10% принятого в стройку золота возвращается в городскую казну (палки/камни не облагаются).
+      if (res.tax > 0) {
+        const w = game.world as any;
+        w.council = w.council ?? { gold: 0 };
+        w.council.gold = (w.council.gold ?? 0) + res.tax;
+        if ((game as any).logEvent) {
+          (game as any).logEvent(now, 'system', 'treasury', {
+            source: 'construction_gold_tax',
+            siteId: site.id,
+            playerId: player.id,
+            goldAccepted: res.accepted.gold,
+            amount: res.tax,
+            treasuryGold: w.council.gold,
+          });
+        }
       }
       return null;
     },

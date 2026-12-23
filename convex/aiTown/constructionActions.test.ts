@@ -59,6 +59,26 @@ describe('itemInputs.buildDeposit', () => {
     expect(site.contributions[0]).toMatchObject({ playerId: 'p:1', name: 'Гриша', sticks: 3, stones: 2, gold: 100 });
     expect(game._player.activity?.emoji).toBe('🏗');
     expect(game.logEvents[0].kind).toBe('build_deposit');
+    // 10% золота вклада уходит в казну (100 золота → 10).
+    expect((game.world as any).council.gold).toBe(10);
+    expect(game.logEvents[1].kind).toBe('treasury');
+    expect(game.logEvents[1].payload.source).toBe('construction_gold_tax');
+    expect(game.logEvents[1].payload.amount).toBe(10);
+  });
+
+  it('10% только с золота, накопительно; палки/камни не облагаются', () => {
+    const game = makeGame();
+    const site = game._site;
+    game._player.gold = 1000;
+    // 100 золота → 10 в казну
+    buildDeposit.handler(game, 10000, { playerId: 'p:1', siteId: 'town_hall', gold: 100 });
+    expect((game.world as any).council.gold).toBe(10);
+    // ещё 50 → всего 150, 10% = 15, доплата 5
+    buildDeposit.handler(game, 11000, { playerId: 'p:1', siteId: 'town_hall', gold: 50 });
+    expect((game.world as any).council.gold).toBe(15);
+    // только палки/камни — казна не растёт
+    buildDeposit.handler(game, 12000, { playerId: 'p:1', siteId: 'town_hall', sticks: 3, stones: 2 });
+    expect((game.world as any).council.gold).toBe(15);
   });
 
   it('returns excess instead of deducting it: fills to quota and keeps the rest in the pocket', () => {

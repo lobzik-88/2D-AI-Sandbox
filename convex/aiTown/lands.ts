@@ -1,5 +1,12 @@
 import { Infer, v } from 'convex/values';
-import { CONSTRUCTION_BASE_DURATION_MS, type ConstructionSite } from './construction';
+import {
+  CONSTRUCTION_BASE_DURATION_MS,
+  CONSTRUCTION_RESOURCE_SPEED,
+  CONSTRUCTION_STICK_VALUE,
+  CONSTRUCTION_STONE_VALUE,
+  resourceQuotasForCost,
+  type ConstructionSite,
+} from './construction';
 
 // Re-export for tests that import from lands
 export { CONSTRUCTION_BASE_DURATION_MS };
@@ -12,10 +19,25 @@ export const HOUSE_MODEL_IDS = ['cottage', 'cottage_1', 'cottage_2'] as const;
 export type HouseModel = (typeof HOUSE_MODEL_IDS)[number];
 
 export const HOUSE_PRICES: Record<HouseModel, number> = {
-  cottage: 2000,
-  'cottage_1': 3500,
-  'cottage_2': 5000,
+  cottage: 850,
+  'cottage_1': 1500,
+  'cottage_2': 2100,
 };
+
+/** Дом при полном складе (25/25/50) строится 10 минут; базовая длительность пересчитывается под это. */
+export const HOUSE_FULL_STORAGE_DURATION_MS = 10 * 60 * 1000;
+
+export function houseConstructionDurationMs(cost: number): number {
+  if (cost <= 0) return HOUSE_FULL_STORAGE_DURATION_MS;
+  const quotas = resourceQuotasForCost(cost);
+  const resourceValue = quotas.sticks * CONSTRUCTION_STICK_VALUE + quotas.stones * CONSTRUCTION_STONE_VALUE;
+  const goldValue = Math.max(0, cost - resourceValue);
+  const fullStorageRatio =
+    resourceValue / cost / CONSTRUCTION_RESOURCE_SPEED + goldValue / cost;
+  return Math.round(HOUSE_FULL_STORAGE_DURATION_MS / fullStorageRatio);
+}
+
+export const HOUSE_CONSTRUCTION_DURATION_MS = houseConstructionDurationMs(HOUSE_PRICES.cottage);
 
 // ---------------------------------------------------------------------------
 // Validators
@@ -62,13 +84,13 @@ export type Land = Infer<typeof landValidator>;
 export const LAND_SIZE = 4;
 
 export const LAND_DEFS: { id: string; x: number; y: number; price: number }[] = [
-  { id: 'p1', x: 40, y: 44, price: 1500 },
-  { id: 'p2', x: 48, y: 44, price: 1500 },
-  { id: 'p3', x: 56, y: 40, price: 1600 },
-  { id: 'p4', x: 28, y: 0,  price: 2500 },
-  { id: 'p5', x: 16, y: 4,  price: 2500 },
-  { id: 'p6', x: 28, y: 20, price: 2100 },
-  { id: 'p7', x: 4,  y: 12, price: 2300 },
+  { id: 'p1', x: 40, y: 44, price: 700 },
+  { id: 'p2', x: 48, y: 44, price: 700 },
+  { id: 'p3', x: 56, y: 40, price: 750 },
+  { id: 'p4', x: 28, y: 0,  price: 1000 },
+  { id: 'p5', x: 16, y: 4,  price: 1000 },
+  { id: 'p6', x: 28, y: 20, price: 850 },
+  { id: 'p7', x: 4,  y: 12, price: 900 },
 ];
 
 export function defaultLands(): Land[] {
@@ -159,7 +181,8 @@ export function createHouseSite(
     height: land.height,
     status: 'building',
     cost: HOUSE_PRICES[model],
-    durationMs: CONSTRUCTION_BASE_DURATION_MS,
+    durationMs: houseConstructionDurationMs(HOUSE_PRICES[model]),
+    treasuryTaxGold: 0,
     storage: { sticks: 0, stones: 0, gold: 0 },
     contributions: [],
     progressMs: 0,

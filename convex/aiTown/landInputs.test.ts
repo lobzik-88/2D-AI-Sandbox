@@ -33,8 +33,8 @@ describe('landInputs', () => {
     const result = landInputs.buyLand.handler(game, now, { playerId: 'p:1', landId: 'p1' });
     expect(result).toBeNull();
 
-    expect(player.gold).toBe(500);
-    expect(game.world.council.gold).toBe(1500);
+    expect(player.gold).toBe(1300);
+    expect(game.world.council.gold).toBe(700);
     expect(p1.ownerId).toBe('p:1');
     expect(player.activity).toMatchObject({
       description: 'Куплен участок P1',
@@ -65,8 +65,8 @@ describe('landInputs', () => {
     expect(e.payload.source).toBe('land_sale');
     expect(e.payload.landId).toBe('p1');
     expect(e.payload.playerId).toBe('p:1');
-    expect(e.payload.amount).toBe(1500);
-    expect(e.payload.treasuryGold).toBe(1500);
+    expect(e.payload.amount).toBe(700);
+    expect(e.payload.treasuryGold).toBe(700);
   });
 
   test('buyLand отклоняет: недостаточно золота', () => {
@@ -149,7 +149,7 @@ describe('landInputs', () => {
     expect(site.id).toBe('house_p1');
     expect(site.kind).toBe('house');
     expect(site.ownerId).toBe('p:1');
-    expect(site.cost).toBe(2000);
+    expect(site.cost).toBe(850);
     expect(site.x).toBe(40);
     expect(site.y).toBe(44);
     expect(site.width).toBe(4);
@@ -157,7 +157,7 @@ describe('landInputs', () => {
 
     expect(p1.house).toMatchObject({
       model: 'cottage',
-      price: 2000,
+      price: 850,
       siteId: 'house_p1',
     });
 
@@ -231,10 +231,10 @@ describe('landInputs', () => {
 
     expect(game.world.constructions).toHaveLength(1);
     const site = game.world.constructions[0];
-    expect(site.cost).toBe(5000);
+    expect(site.cost).toBe(2100);
     expect(p2.house).toMatchObject({
       model: 'cottage_2',
-      price: 5000,
+      price: 2100,
       siteId: 'house_p2',
     });
   });

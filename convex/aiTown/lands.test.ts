@@ -10,9 +10,11 @@ import {
   validateHouseBuild,
   createHouseSite,
   CONSTRUCTION_BASE_DURATION_MS,
+  houseConstructionDurationMs,
   type HouseModel,
 } from './lands';
-import type { ConstructionSite } from './construction';
+import { advanceConstructions, depositConstruction, resourceQuotasForCost, type ConstructionSite } from './construction';
+import { HOUSE_FULL_STORAGE_DURATION_MS } from './lands';
 
 // ===========================================================================
 // Constants and definitions
@@ -23,36 +25,36 @@ describe('LAND_DEFS', () => {
     expect(LAND_DEFS).toHaveLength(7);
   });
 
-  it('p1 coords (40,44) price 1500', () => {
+  it('p1 coords (40,44) price 700', () => {
     const p = LAND_DEFS[0];
     expect(p.id).toBe('p1');
     expect(p.x).toBe(40);
     expect(p.y).toBe(44);
-    expect(p.price).toBe(1500);
+    expect(p.price).toBe(700);
   });
 
-  it('p2 coords (48,44) price 1500', () => {
-    expect(LAND_DEFS[1]).toEqual({ id: 'p2', x: 48, y: 44, price: 1500 });
+  it('p2 coords (48,44) price 700', () => {
+    expect(LAND_DEFS[1]).toEqual({ id: 'p2', x: 48, y: 44, price: 700 });
   });
 
-  it('p3 coords (56,40) price 1600', () => {
-    expect(LAND_DEFS[2]).toEqual({ id: 'p3', x: 56, y: 40, price: 1600 });
+  it('p3 coords (56,40) price 750', () => {
+    expect(LAND_DEFS[2]).toEqual({ id: 'p3', x: 56, y: 40, price: 750 });
   });
 
-  it('p4 coords (28,0) price 2500', () => {
-    expect(LAND_DEFS[3]).toEqual({ id: 'p4', x: 28, y: 0, price: 2500 });
+  it('p4 coords (28,0) price 1000', () => {
+    expect(LAND_DEFS[3]).toEqual({ id: 'p4', x: 28, y: 0, price: 1000 });
   });
 
-  it('p5 coords (16,4) price 2500', () => {
-    expect(LAND_DEFS[4]).toEqual({ id: 'p5', x: 16, y: 4, price: 2500 });
+  it('p5 coords (16,4) price 1000', () => {
+    expect(LAND_DEFS[4]).toEqual({ id: 'p5', x: 16, y: 4, price: 1000 });
   });
 
-  it('p6 coords (28,20) price 2100', () => {
-    expect(LAND_DEFS[5]).toEqual({ id: 'p6', x: 28, y: 20, price: 2100 });
+  it('p6 coords (28,20) price 850', () => {
+    expect(LAND_DEFS[5]).toEqual({ id: 'p6', x: 28, y: 20, price: 850 });
   });
 
-  it('p7 coords (4,12) price 2300', () => {
-    expect(LAND_DEFS[6]).toEqual({ id: 'p7', x: 4, y: 12, price: 2300 });
+  it('p7 coords (4,12) price 900', () => {
+    expect(LAND_DEFS[6]).toEqual({ id: 'p7', x: 4, y: 12, price: 900 });
   });
 
   it('LAND_SIZE is 4', () => {
@@ -64,10 +66,10 @@ describe('LAND_DEFS', () => {
     expect(HOUSE_MODEL_IDS).toEqual(['cottage', 'cottage_1', 'cottage_2']);
   });
 
-  it('HOUSE_PRICES cottage=2000 cottage_1=3500 cottage_2=5000', () => {
-    expect(HOUSE_PRICES.cottage).toBe(2000);
-    expect(HOUSE_PRICES['cottage_1']).toBe(3500);
-    expect(HOUSE_PRICES['cottage_2']).toBe(5000);
+  it('HOUSE_PRICES cottage=850 cottage_1=1500 cottage_2=2100', () => {
+    expect(HOUSE_PRICES.cottage).toBe(850);
+    expect(HOUSE_PRICES['cottage_1']).toBe(1500);
+    expect(HOUSE_PRICES['cottage_2']).toBe(2100);
   });
 });
 
@@ -101,7 +103,7 @@ describe('defaultLands', () => {
   it('finds plots by id', () => {
     const lands = defaultLands();
     expect(findLand(lands, 'p1')).toBeDefined();
-    expect(findLand(lands, 'p3')?.price).toBe(1600);
+    expect(findLand(lands, 'p3')?.price).toBe(750);
     expect(findLand(lands, 'p9')).toBeUndefined();
   });
 });
@@ -115,15 +117,15 @@ describe('validateLandPurchase', () => {
     const land = findLand(defaultLands(), 'p1')!;
     expect(validateLandPurchase(land, 'p1', 2000)).toEqual({
       ok: true,
-      price: 1500,
+      price: 700,
     });
   });
 
   it('ok when gold equals exact price', () => {
     const land = findLand(defaultLands(), 'p1')!;
-    expect(validateLandPurchase(land, 'p1', 1500)).toEqual({
+    expect(validateLandPurchase(land, 'p1', 700)).toEqual({
       ok: true,
-      price: 1500,
+      price: 700,
     });
   });
 
@@ -152,9 +154,9 @@ describe('validateLandPurchase', () => {
 
   it('error when player gold is insufficient', () => {
     const land = findLand(defaultLands(), 'p1')!;
-    expect(validateLandPurchase(land, 'p1', 1000)).toEqual({
+    expect(validateLandPurchase(land, 'p1', 500)).toEqual({
       ok: false,
-      error: 'Не хватает золота: нужно 1500, есть 1000',
+      error: 'Не хватает золота: нужно 700, есть 500',
     });
   });
 });
@@ -178,7 +180,7 @@ describe('validateHouseBuild', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.model).toBe('cottage');
-      expect(result.price).toBe(2000);
+      expect(result.price).toBe(850);
     }
   });
 
@@ -196,7 +198,7 @@ describe('validateHouseBuild', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.model).toBe('cottage_2');
-      expect(result.price).toBe(5000);
+      expect(result.price).toBe(2100);
     }
   });
 
@@ -280,11 +282,13 @@ describe('createHouseSite', () => {
     expect(site.height).toBe(4);
   });
 
-  it('has status building, cost from HOUSE_PRICES, duration from base', () => {
+  it('has status building, cost from HOUSE_PRICES, duration for 10 min at full storage', () => {
     const site = createHouseSite(land, 'cottage', 'p:1');
     expect(site.status).toBe('building');
-    expect(site.cost).toBe(2000);
-    expect(site.durationMs).toBe(CONSTRUCTION_BASE_DURATION_MS);
+    expect(site.cost).toBe(850);
+    expect(site.durationMs).toBe(houseConstructionDurationMs(850));
+    expect(site.durationMs).toBeGreaterThanOrEqual(790_000);
+    expect(site.durationMs).toBeLessThanOrEqual(800_000);
   });
 
   it('storage sticks=0 stones=0 gold=0; contributions=[]; carry=0', () => {
@@ -305,9 +309,26 @@ describe('createHouseSite', () => {
     const siteCottage = createHouseSite(land, 'cottage', 'p:1');
     const siteCottage1 = createHouseSite(land, 'cottage_1', 'p:1');
     const siteCottage2 = createHouseSite(land, 'cottage_2', 'p:1');
-    expect(siteCottage.cost).toBe(2000);
-    expect(siteCottage1.cost).toBe(3500);
-    expect(siteCottage2.cost).toBe(5000);
+    expect(siteCottage.cost).toBe(850);
+    expect(siteCottage1.cost).toBe(1500);
+    expect(siteCottage2.cost).toBe(2100);
+  });
+
+  it('full storage builds house in ~10 minutes (rules 25/25/50 + resource speed untouched)', () => {
+    const site = createHouseSite(land, 'cottage', 'p:1');
+    const quotas = resourceQuotasForCost(site.cost);
+    const res = depositConstruction(
+      site,
+      { id: 'p:1', name: 'Гриша' },
+      { sticks: quotas.sticks, stones: quotas.stones, gold: site.cost - quotas.sticks * 10 - quotas.stones * 10 },
+      1000,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.tax).toBe(Math.floor(res.accepted.gold * 0.1));
+    advanceConstructions([site], 1000 + HOUSE_FULL_STORAGE_DURATION_MS + 10);
+    expect(site.status).toBe('completed');
+    expect(site.completedAt).toBeGreaterThan(1000);
   });
 });
 
