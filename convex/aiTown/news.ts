@@ -39,3 +39,29 @@ export function createNewsItem(args: {
 export function appendNews(news: readonly NewsItem[], item: NewsItem): NewsItem[] {
   return [...news, item];
 }
+
+/** Дата/время в МСК (UTC+3) без зависимости от локальной таймзоны сервера. */
+export function formatMoscowDateTime(now: number): string {
+  const d = new Date(now + 3 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} в ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} (МСК)`;
+}
+
+/** Текст первой новости ратуши: кто пожертвовал и когда она возведена (МСК). */
+export function townHallCompletedNewsText(
+  contributions: ReadonlyArray<{ name?: string; sticks?: number; stones?: number; gold?: number }>,
+  now: number,
+): string {
+  const names: string[] = [];
+  for (const c of contributions) {
+    const name = (c.name ?? '').trim();
+    if (!name) continue;
+    const total = (c.sticks ?? 0) + (c.stones ?? 0) + (c.gold ?? 0);
+    if (total > 0 && !names.includes(name)) names.push(name);
+  }
+  const when = formatMoscowDateTime(now);
+  if (names.length === 0) {
+    return `Ратуша была возведена на пожертвования горожан (${when}).`;
+  }
+  return `Ратуша была возведена на пожертвования горожан: ${names.join(', ')} (${when}).`;
+}

@@ -15,6 +15,7 @@ import {
   type Land,
 } from './aiTown/lands';
 import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voting';
+import { isLandsUnlocked, mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
@@ -464,7 +465,15 @@ export const humanBuyLand = mutation({
     if (site.status !== 'completed') {
       throw new ConvexError('Ратуша ещё не построена');
     }
-    const lands = ((world as any).lands ?? defaultLands()) as Land[];
+    const unlocked = mergeMechanics(
+      ((world as any).unlockedMechanics ?? []) as any,
+      mechanicsFromVoting((world as any).voting),
+    );
+    if (!isLandsUnlocked(unlocked)) {
+      throw new ConvexError('Участки и частные дома ещё не открыты голосованием');
+    }
+    const storedLands = (world as any).lands;
+    const lands = (Array.isArray(storedLands) && storedLands.length > 0 ? storedLands : defaultLands()) as Land[];
     const land = findLand(lands, args.landId);
     const chk = validateLandPurchase(land, args.landId, (human as any).gold ?? 0);
     if (!chk.ok) throw new ConvexError(chk.error);
@@ -499,7 +508,15 @@ export const humanBuildHouse = mutation({
     if (site.status !== 'completed') {
       throw new ConvexError('Ратуша ещё не построена');
     }
-    const lands = ((world as any).lands ?? defaultLands()) as Land[];
+    const unlocked = mergeMechanics(
+      ((world as any).unlockedMechanics ?? []) as any,
+      mechanicsFromVoting((world as any).voting),
+    );
+    if (!isLandsUnlocked(unlocked)) {
+      throw new ConvexError('Участки и частные дома ещё не открыты голосованием');
+    }
+    const storedLands = (world as any).lands;
+    const lands = (Array.isArray(storedLands) && storedLands.length > 0 ? storedLands : defaultLands()) as Land[];
     const land = findLand(lands, args.landId);
     const chk = validateHouseBuild(land, args.landId, human.id, args.model);
     if (!chk.ok) throw new ConvexError(chk.error);

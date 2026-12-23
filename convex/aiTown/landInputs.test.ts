@@ -8,6 +8,7 @@ describe('landInputs', () => {
       lands,
       constructions,
       council,
+      unlockedMechanics: ['lands'],
     } as any;
   }
 
@@ -111,6 +112,20 @@ describe('landInputs', () => {
     expect(() =>
       landInputs.buyLand.handler(game, 10000, { playerId: 'p:2', landId: 'p1' }),
     ).toThrow('не найден');
+  });
+
+  test('buyLand и buildHouse отклоняют, пока lands не открыт голосованием', () => {
+    const lands = defaultLands();
+    const player = { id: 'p:1', inventory: [], gold: 5000, activity: undefined } as any;
+    const game = fakeGame(player, lands);
+    game.world.unlockedMechanics = [];
+    expect(() =>
+      landInputs.buyLand.handler(game, 10000, { playerId: 'p:1', landId: 'p1' }),
+    ).toThrow('не открыты голосованием');
+    expect(() =>
+      landInputs.buildHouse.handler(game, 10000, { playerId: 'p:1', landId: 'p1' }),
+    ).toThrow('не открыты голосованием');
+    expect(player.gold).toBe(5000);
   });
 
   // ---------- buildHouse ----------

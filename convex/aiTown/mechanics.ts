@@ -56,13 +56,13 @@ export function mechanicForOption(option: MechanicOptionLike): MechanicId | unde
 }
 
 /** Внутренний тип для опций бюллетеня (с id). */
-type BallotOption = { id: string; label: string; mechanic?: string };
+type BallotOption = { id: string; label: string; mechanic?: MechanicId };
 
 /** Извлечь механику из закрытого проектного бюллетеня с победителем. */
 export function mechanicsFromBallot(
   ballot: { kind: string; status: string; winnerOptionId?: string; options: readonly BallotOption[] } | undefined | null,
 ): MechanicId[] {
-  if (!ballot || ballot.status !== 'closed' || !ballot.winnerOptionId) return [];
+  if (!ballot || ballot.kind !== 'project' || ballot.status !== 'closed' || !ballot.winnerOptionId) return [];
   const opt = ballot.options.find((o) => o.id === ballot.winnerOptionId);
   if (!opt) return [];
   const m = mechanicForOption(opt);
@@ -109,7 +109,7 @@ export function isMechanicUnlocked(
   return (list ?? []).includes(id);
 }
 
-/** Паблиц alias для lands. */
+/** Публичный alias для lands. */
 export function isLandsUnlocked(list: readonly string[] | undefined): boolean {
   return isMechanicUnlocked(list, 'lands');
 }

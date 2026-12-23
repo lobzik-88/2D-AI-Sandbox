@@ -2,7 +2,6 @@ import { Infer, v } from 'convex/values';
 import { inputHandler } from './inputHandler';
 import { parseGameId, playerId } from './ids';
 import {
-  defaultLands,
   findLand,
   validateLandPurchase,
   validateHouseBuild,
@@ -12,6 +11,7 @@ import {
   type HouseModel,
   type Land,
 } from './lands';
+import { isLandsUnlocked } from './mechanics';
 import type { Game } from './game';
 
 /**
@@ -35,8 +35,11 @@ export const landInputs = {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
       if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!isLandsUnlocked(game.world.unlockedMechanics)) {
+        throw new Error('Участки и частные дома ещё не открыты голосованием');
+      }
 
-      const lands = game.world.lands ?? defaultLands();
+      const lands = game.world.lands ?? [];
       game.world.lands = lands;
       const land = findLand(lands, args.landId);
 
@@ -82,8 +85,11 @@ export const landInputs = {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
       if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!isLandsUnlocked(game.world.unlockedMechanics)) {
+        throw new Error('Участки и частные дома ещё не открыты голосованием');
+      }
 
-      const lands = game.world.lands ?? defaultLands();
+      const lands = game.world.lands ?? [];
       game.world.lands = lands;
       const land = findLand(lands, args.landId);
 

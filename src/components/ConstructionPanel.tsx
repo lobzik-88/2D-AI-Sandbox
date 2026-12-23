@@ -340,8 +340,8 @@ export default function ConstructionPanel({
             </div>
             )}
 
-            {/* Участки: только в построенной ратуше */}
-            {isTownHall && completed && (
+            {/* Участки: только в построенной ратуше и после открытия голосованием */}
+            {isTownHall && completed && lands.length > 0 && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
                 <div className="font-display text-base mb-2">🏞 Участки</div>
                 {lands.length === 0 ? (

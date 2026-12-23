@@ -11,6 +11,8 @@ import { HUNGER_MAX } from './constants';
 import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTown/voting';
 import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
 import { appendNews, createNewsItem } from './aiTown/news';
+import { defaultLands } from './aiTown/lands';
+import { mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -615,7 +617,17 @@ export const closeVote = mutation({
     const eligible = Math.max(1, ((world.players as any[]) ?? []).length);
     const res = closeBallot(voting, Date.now(), eligible);
     if (!res.ok) throw new Error(res.error);
-    const patch: Record<string, unknown> = { voting: res.voting };
+    const unlocked = mergeMechanics(
+      ((world as any).unlockedMechanics ?? []) as any,
+      mechanicsFromVoting(res.voting),
+    );
+    const patch: Record<string, unknown> = {
+      voting: res.voting,
+      unlockedMechanics: unlocked,
+    };
+    if (unlocked.includes('lands') && !(((world as any).lands ?? []) as any[]).length) {
+      patch.lands = defaultLands();
+    }
     if (res.runoff) {
       // Автоматический второй тур уже открыт в res.voting.ballot; город ещё не назван.
       await ctx.db.patch(world._id, patch as any);
@@ -626,6 +638,7 @@ export const closeVote = mutation({
         cityName: world.cityName ?? null,
         ballot: res.voting.ballot ?? null,
         previous: res.voting.previous ?? null,
+        unlockedMechanics: unlocked,
       };
     }
     let cityName: string | undefined;
@@ -642,6 +655,7 @@ export const closeVote = mutation({
       cityName: cityName ?? world.cityName ?? null,
       ballot: res.voting.ballot ?? null,
       previous: res.voting.previous ?? null,
+      unlockedMechanics: unlocked,
     };
   },
 });

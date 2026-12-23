@@ -1,4 +1,4 @@
-import { appendNews, createNewsItem, type NewsItem } from './news';
+import { appendNews, createNewsItem, formatMoscowDateTime, townHallCompletedNewsText, type NewsItem } from './news';
 import { World } from './world';
 import { buildSystemPrompt } from './agentPrompt';
 
@@ -47,5 +47,32 @@ describe('news', () => {
     });
     expect(withNews).toContain('- news (есть в снимке)');
     expect(withNews).toContain('публичные объявления города');
+  });
+
+  test('formatMoscowDateTime: UTC+3, фиксированная дата', () => {
+    const now = Date.UTC(2026, 11, 22, 18, 37);
+    expect(formatMoscowDateTime(now)).toBe('22.12.2026 в 21:37 (МСК)');
+    const midnight = Date.UTC(2026, 11, 22, 21, 5);
+    expect(formatMoscowDateTime(midnight)).toBe('23.12.2026 в 00:05 (МСК)');
+  });
+
+  test('townHallCompletedNewsText: уникальные имена вкладчиков, без нулевых взносов, fallback', () => {
+    const now = Date.UTC(2026, 11, 22, 18, 37);
+    const text = townHallCompletedNewsText(
+      [
+        { name: 'Лаки', sticks: 10, stones: 0, gold: 0 },
+        { name: 'Боб', sticks: 0, stones: 0, gold: 500 },
+        { name: 'Лаки', sticks: 0, stones: 5, gold: 0 },
+        { name: 'Пит', sticks: 0, stones: 0, gold: 0 },
+        { name: '  Стелла ', sticks: 0, stones: 2, gold: 0 },
+      ],
+      now,
+    );
+    expect(text).toBe(
+      'Ратуша была возведена на пожертвования горожан: Лаки, Боб, Стелла (22.12.2026 в 21:37 (МСК)).',
+    );
+    expect(townHallCompletedNewsText([], now)).toBe(
+      'Ратуша была возведена на пожертвования горожан (22.12.2026 в 21:37 (МСК)).',
+    );
   });
 });

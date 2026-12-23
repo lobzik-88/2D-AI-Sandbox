@@ -9,6 +9,7 @@ import { councilStateValidator, emptyCouncil, type CouncilState } from './counci
 import { votingStateValidator, emptyVoting, type VotingState } from './voting';
 import { newsItemValidator, type NewsItem } from './news';
 import { landValidator, defaultLands, type Land } from './lands';
+import { mechanicIdValidator, mechanicsFromVoting, mergeMechanics, type MechanicId } from './mechanics';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -124,8 +125,10 @@ export const serializedWorld = {
   cityName: v.optional(v.string()),
   /** Городские новости у ратуши (новые в конце; старые миры получают []). */
   news: v.optional(v.array(newsItemValidator)),
-  /** Участки земли с домами (новые миры получают дефолтный сет; старые — undefined → defaultLands). */
+  /** Участки земли с домами. Пустой массив, пока механика lands не открыта голосованием. */
   lands: v.optional(v.array(landValidator)),
+  /** Механики, открытые победившими проектными голосованиями (старые миры выводят из voting). */
+  unlockedMechanics: v.optional(v.array(mechanicIdValidator)),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -149,6 +152,7 @@ export class World {
   cityName?: string;
   news: NewsItem[];
   lands: Land[];
+  unlockedMechanics: MechanicId[];
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -171,7 +175,17 @@ export class World {
     this.voting = serialized.voting ?? emptyVoting();
     this.cityName = serialized.cityName;
     this.news = serialized.news ?? [];
-    this.lands = serialized.lands ?? defaultLands();
+    this.unlockedMechanics = mergeMechanics(
+      serialized.unlockedMechanics ?? [],
+      mechanicsFromVoting(this.voting),
+    );
+    const storedLands = serialized.lands ?? [];
+    this.lands =
+      storedLands.length > 0
+        ? storedLands
+        : this.unlockedMechanics.includes('lands')
+          ? defaultLands()
+          : [];
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -211,6 +225,7 @@ export class World {
       ...(this.cityName !== undefined ? { cityName: this.cityName } : {}),
       news: this.news,
       lands: this.lands,
+      unlockedMechanics: this.unlockedMechanics,
     };
   }
 }

@@ -16,7 +16,11 @@ import { GameId, IdTypes, allocGameId, parseGameId } from './ids';
 import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades, pruneInvites, TRADE_DISTANCE, TRADE_EXPIRE_MS, emptyOffer } from './trading';
 import { advanceConstructions } from './construction';
+import { isTownHallCompleted } from './board';
 import { autoAdvanceVoting } from './voting';
+import { mechanicsFromVoting, mergeMechanics } from './mechanics';
+import { defaultLands } from './lands';
+import { appendNews, createNewsItem, townHallCompletedNewsText } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
@@ -206,7 +210,25 @@ export class Game extends AbstractGame {
   }
 
   tick(now: number) {
+    const townHallWasCompleted = isTownHallCompleted(this.world.constructions);
     advanceConstructions(this.world.constructions, now);
+    if (!townHallWasCompleted && isTownHallCompleted(this.world.constructions)) {
+      const hall = this.world.constructions.find((s) => s.id === 'town_hall');
+      if (hall) {
+        const created = createNewsItem({
+          text: townHallCompletedNewsText(hall.contributions, now),
+          now,
+          id: `news:town_hall:${now}`,
+        });
+        if (created.ok) {
+          this.world.news = appendNews(this.world.news ?? [], created.item);
+          this.logEvent(now, 'system', 'town_hall_news', {
+            newsId: created.item.id,
+            text: created.item.text,
+          });
+        }
+      }
+    }
     // Голосование: авто-закрытие по явке всех жителей или по таймеру.
     const voteAdvance = autoAdvanceVoting(this.world.voting, now, this.world.players.size);
     if (voteAdvance.changed) {
@@ -214,12 +236,24 @@ export class Game extends AbstractGame {
       if (voteAdvance.winner && voteAdvance.voting.ballot?.kind === 'city_name') {
         this.world.cityName = voteAdvance.winner.label;
       }
+      const unlocked = mergeMechanics(
+        this.world.unlockedMechanics,
+        mechanicsFromVoting(this.world.voting),
+      );
+      if (unlocked.length !== this.world.unlockedMechanics.length) {
+        this.world.unlockedMechanics = unlocked;
+        if (unlocked.includes('lands') && this.world.lands.length === 0) {
+          this.world.lands = defaultLands();
+        }
+        this.logEvent(now, 'system', 'mechanic_unlock', { unlockedMechanics: unlocked });
+      }
       this.logEvent(now, 'system', 'vote_update', {
         reason: voteAdvance.reason,
         round: voteAdvance.voting.ballot?.round ?? 1,
         runoff: voteAdvance.runoff ?? false,
         winner: voteAdvance.winner ?? null,
         cityName: this.world.cityName ?? null,
+        unlockedMechanics: this.world.unlockedMechanics,
       });
     }
     const positions = new Map<string, { x: number; y: number }>();

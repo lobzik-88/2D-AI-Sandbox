@@ -319,15 +319,78 @@ import { World } from './world';
 import { type Land } from './lands';
 
 describe('World lands', () => {
-  it('new World gets 7 default lands', () => {
+  it('new World without unlocked lands has no lands (fresh world)', () => {
     const world = new World({ nextId: 0, conversations: [], players: [], agents: [] } as any);
-    expect(world.lands).toHaveLength(7);
+    expect(world.unlockedMechanics).toEqual([]);
+    expect(world.lands).toEqual([]);
+    expect(world.cityName).toBeUndefined();
   });
 
-  it('serialize().lands has 7 entries', () => {
+  it('serialize().lands is empty until lands unlocked', () => {
     const world = new World({ nextId: 0, conversations: [], players: [], agents: [] } as any);
     const ser = world.serialize();
-    expect(ser.lands).toHaveLength(7);
+    expect(ser.lands).toEqual([]);
+    expect(ser.unlockedMechanics).toEqual([]);
+  });
+
+  it('lands unlocked by closed project vote: old world without lands field gets 7 plots', () => {
+    const oldSer = {
+      nextId: 0,
+      conversations: [],
+      players: [],
+      agents: [],
+      voting: {
+        enabled: true,
+        ballot: {
+          id: 'ballot_1797968332975_r2',
+          kind: 'project',
+          question: 'Что стоит строить дальше',
+          options: [
+            { id: 'o1', label: 'Доски объявлений' },
+            { id: 'o2', label: 'Восстановить мельницу' },
+            { id: 'o3', label: 'Участки под частные дома' },
+            { id: 'o4', label: 'Публичный дом' },
+          ],
+          votes: [],
+          status: 'closed',
+          round: 2,
+          createdAt: 1,
+          closedAt: 2,
+          winnerOptionId: 'o3',
+        },
+      },
+    } as any;
+    const world = new World(oldSer);
+    expect(world.unlockedMechanics).toContain('lands');
+    expect(world.lands).toHaveLength(7);
+    expect(world.lands[0].id).toBe('p1');
+  });
+
+  it('open project vote does not unlock lands yet', () => {
+    const openSer = {
+      nextId: 0,
+      conversations: [],
+      players: [],
+      agents: [],
+      voting: {
+        enabled: true,
+        ballot: {
+          id: 'b_open',
+          kind: 'project',
+          question: 'Что строить?',
+          options: [
+            { id: 'o1', label: 'Доски объявлений' },
+            { id: 'o3', label: 'Участки под частные дома' },
+          ],
+          votes: [{ playerId: 'p:0', optionId: 'o3', at: 1 }],
+          status: 'open',
+          createdAt: 1,
+        },
+      },
+    } as any;
+    const world = new World(openSer);
+    expect(world.unlockedMechanics).toEqual([]);
+    expect(world.lands).toEqual([]);
   });
 
   it('owned land + house survives serialize -> new World', () => {
@@ -359,12 +422,5 @@ describe('World lands', () => {
     const roundTrip = new World(ser2 as any);
     expect(roundTrip.lands).toHaveLength(7);
     expect(roundTrip.lands[0]).toEqual(ownedLand);
-  });
-
-  it('old world without lands field gets defaultLands()', () => {
-    const oldSer = { nextId: 0, conversations: [], players: [], agents: [] } as any;
-    const world = new World(oldSer);
-    expect(world.lands).toHaveLength(7);
-    expect(world.lands[0].id).toBe('p1');
   });
 });
