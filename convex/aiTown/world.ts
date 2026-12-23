@@ -10,6 +10,12 @@ import { votingStateValidator, emptyVoting, type VotingState } from './voting';
 import { newsItemValidator, type NewsItem } from './news';
 import { landValidator, defaultLands, type Land } from './lands';
 import { mechanicIdValidator, mechanicsFromVoting, mergeMechanics, type MechanicId } from './mechanics';
+import {
+  mechanicCycleValidator,
+  emptyMechanicCycle,
+  type MechanicCycleState,
+  MECHANIC_STAGE_POOL,
+} from './mechanicCycle';
 import { ensurePrivateGardenPlots } from './house';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
@@ -133,6 +139,8 @@ export const serializedWorld = {
   lands: v.optional(v.array(landValidator)),
   /** Механики, открытые победившими проектными голосованиями (старые миры выводят из voting). */
   unlockedMechanics: v.optional(v.array(mechanicIdValidator)),
+  /** Цикл механик (этапы: доски → мельница → участки). Старые миры мигрируют на active. */
+  mechanicCycle: v.optional(mechanicCycleValidator),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -157,6 +165,7 @@ export class World {
   news: NewsItem[];
   lands: Land[];
   unlockedMechanics: MechanicId[];
+  mechanicCycle: MechanicCycleState;
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -192,6 +201,11 @@ export class World {
           : [];
     // Завершённые дома получают 3 личные грядки (если их ещё нет).
     ensurePrivateGardenPlots(this);
+
+    // --- mechanicCycle: мигрируй из unlockedMechanics, если поля нет ---
+    this.mechanicCycle = serialized.mechanicCycle
+      ? { ...serialized.mechanicCycle }
+      : initialMechanicCycle(this.unlockedMechanics);
 
     if (historicalLocations) {
       this.historicalLocations = new Map();
@@ -232,6 +246,25 @@ export class World {
       news: this.news,
       lands: this.lands,
       unlockedMechanics: this.unlockedMechanics,
+      mechanicCycle: this.mechanicCycle,
     };
   }
+}
+
+/**
+ * Вычислить начальное состояние mechanicCycle по unlockedMechanics.
+ *
+ * Если unlockedMechanics содержит механику из MECHANIC_STAGE_POOL,
+ * делаем её активной (миграция старых миров). Иначе — пустой цикл.
+ */
+export function initialMechanicCycle(
+  unlockedMechanics: readonly string[] | undefined,
+): MechanicCycleState {
+  const done = new Set<string>(unlockedMechanics ?? []);
+  for (const id of MECHANIC_STAGE_POOL) {
+    if (done.has(id)) {
+      return { active: id as MechanicCycleState['active'], completed: [] };
+    }
+  }
+  return emptyMechanicCycle();
 }

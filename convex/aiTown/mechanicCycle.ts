@@ -1,5 +1,18 @@
+import { v } from 'convex/values';
 import type { MechanicId } from './mechanics';
+import { mechanicIdValidator } from './mechanics';
 import type { VotingState } from './voting';
+
+// ---------------------------------------------------------------------------
+// Validator
+// ---------------------------------------------------------------------------
+
+/** Валидатор состояния цикла механик. */
+export const mechanicCycleValidator = v.object({
+  active: v.optional(mechanicIdValidator),
+  completed: v.array(mechanicIdValidator),
+  boardsBuiltAt: v.optional(v.number()),
+});
 
 // ---------------------------------------------------------------------------
 // Constants
