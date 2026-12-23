@@ -266,8 +266,13 @@ export class Agent {
       }
     }
 
+    const agentDesc = (game as any).agentDescriptions?.get?.(this.id) as
+      | { identity?: string; plan?: string }
+      | undefined;
     const decisionArgs = () => ({
       worldId: game.worldId,
+      ...(agentDesc?.identity ? { identity: agentDesc.identity } : {}),
+      ...(agentDesc?.plan ? { plan: agentDesc.plan } : {}),
       player: player.serialize(),
       otherFreePlayers: [...game.world.players.values()]
         .filter((p) => p.id !== player.id)

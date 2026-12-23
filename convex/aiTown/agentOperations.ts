@@ -126,6 +126,8 @@ export const agentGenerateMessage = internalAction({
 export const agentDoSomething = internalAction({
   args: {
     worldId: v.id('worlds'),
+    identity: v.optional(v.string()),
+    plan: v.optional(v.string()),
     player: v.object(serializedPlayer),
     agent: v.object(serializedAgent),
     map: v.object(serializedWorldMap),
@@ -341,6 +343,8 @@ export const agentDoSomething = internalAction({
         const messagesForLlm = buildDecisionMessages(perception, {
           memories: recentObs,
           notice: args.notice,
+          identity: args.identity,
+          plan: args.plan,
         });
         const t0 = Date.now();
         let content: string;

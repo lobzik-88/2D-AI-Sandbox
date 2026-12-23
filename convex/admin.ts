@@ -13,6 +13,7 @@ import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
+import { Descriptions } from '../data/characters';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -802,5 +803,106 @@ export const syncAccountSessions = mutation({
       await ctx.db.patch(world._id, { players } as any);
     }
     return { ok: true, changed };
+  },
+});
+
+
+// Одноразовая миграция каста v2 (23.12.2026): меняет души/имена/спрайты 5 NPC
+// на утверждённый состав и ставит в очередь создание 6-го — Джерри Бойла.
+// Требует остановленного движка; старые воспоминания заменённых NPC стираются,
+// чтобы новый характер не тащил память прошлой души.
+export const migrateCharacterCastV2 = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const ws = await ctx.db
+      .query('worldStatus')
+      .filter((q: any) => q.eq(q.field('isDefault'), true))
+      .unique();
+    if (!ws) throw new Error('нет мира по умолчанию');
+    if (ws.status !== 'stoppedByDeveloper') {
+      throw new Error('Останови движок (testing:stop) перед migrateCharacterCastV2');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('мир не найден');
+    const pds = await ctx.db.query('playerDescriptions').collect();
+    const ads = await ctx.db.query('agentDescriptions').collect();
+    const NPC_INDEX_BY_ID: Record<string, number> = {
+      'p:0': 0, // Амели
+      'p:2': 1, // Уве
+      'p:4': 2, // Скарлетт
+      'p:6': 3, // М. Купер
+      'p:8': 4, // отец Кэлл
+    };
+    const OLD_NAME_INDEX: Record<string, number> = {
+      'Лаки': 0, 'Боб': 1, 'Стелла': 2, 'Алиса': 3, 'Пит': 4,
+    };
+    const updated: Array<{ playerId: string; name: string }> = [];
+    const replacedIds = new Set<string>();
+    let memoriesCleared = 0;
+    for (const pd of pds) {
+      let idx = NPC_INDEX_BY_ID[pd.playerId as string];
+      if (idx === undefined) idx = OLD_NAME_INDEX[pd.name as string];
+      if (idx === undefined) continue;
+      const desc = Descriptions[idx];
+      await ctx.db.patch(pd._id, {
+        name: desc.name,
+        description: desc.identity,
+        character: desc.character,
+      });
+      const player = (world.players as any[]).find((p) => p.id === pd.playerId);
+      const agent = player && (world.agents as any[]).find((a) => a.playerId === pd.playerId);
+      const ad = agent && ads.find((a) => a.agentId === agent.id);
+      if (ad) {
+        await ctx.db.patch(ad._id, { identity: desc.identity, plan: desc.plan });
+      }
+      replacedIds.add(pd.playerId as string);
+      updated.push({ playerId: pd.playerId as string, name: desc.name });
+    }
+    // Имена авторов в старых записках на доске.
+    let notesChanged = false;
+    const notes = ((world.notes ?? []) as any[]).map((n) => {
+      const idx = NPC_INDEX_BY_ID[n.authorId as string];
+      if (idx === undefined) return n;
+      const next = { ...n, authorName: Descriptions[idx].name };
+      if (next.authorName !== n.authorName) notesChanged = true;
+      return next;
+    });
+    if (notesChanged) {
+      await ctx.db.patch(world._id, { notes } as any);
+    }
+    // Чистим память заменённых NPC (и векторы), чтобы новый характер не тащил старое.
+    for (const pid of replacedIds) {
+      const mems = await (ctx.db as any)
+        .query('memories')
+        .withIndex('playerId', (q: any) => q.eq('playerId', pid))
+        .collect();
+      for (const m of mems) {
+        if (m.embeddingId) {
+          const emb = await ctx.db.get(m.embeddingId);
+          if (emb) await ctx.db.delete(emb._id);
+        }
+        await ctx.db.delete(m._id);
+      }
+      memoriesCleared += mems.length;
+    }
+    // Шестой NPC — Джерри Бойл (Descriptions[5]); создаём через обычный input createAgent.
+    const boyleName = Descriptions[5].name;
+    const hasBoyle = pds.some((p) => p.name === boyleName);
+    let queuedBoyle = false;
+    if (!hasBoyle) {
+      const pending = await ctx.db
+        .query('inputs')
+        .withIndex('byInputNumber', (q: any) => q.eq('engineId', ws.engineId))
+        .filter((q: any) =>
+          q.and(q.eq(q.field('name'), 'createAgent'), q.eq(q.field('returnValue'), undefined)),
+        )
+        .collect();
+      const alreadyQueued = pending.some((i: any) => i.args?.descriptionIndex === 5);
+      if (!alreadyQueued) {
+        await insertInput(ctx, ws.worldId, 'createAgent', { descriptionIndex: 5 });
+        queuedBoyle = true;
+      }
+    }
+    return { updated, queuedBoyle, memoriesCleared };
   },
 });

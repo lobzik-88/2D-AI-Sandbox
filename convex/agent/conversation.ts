@@ -233,9 +233,12 @@ export function agentPrompts(
 ): string[] {
   const prompt = [];
   if (agent) {
-    // One-sentence persona only; the old separate plan line and scripted
-    // "reply only as your character ... no polite recaps" rules are gone.
+    // Core persona + active goal. The full character card lives in seed notes/cards;
+    // only this compact block goes into every conversation prompt.
     prompt.push(`Ты играешь персонажа: ${agent.identity}`);
+    if (agent.plan && agent.plan.trim()) {
+      prompt.push(`Твоя цель: ${agent.plan.trim()}`);
+    }
   }
   if (otherAgent) {
     prompt.push(`Собеседник: ${otherAgent.identity}`);

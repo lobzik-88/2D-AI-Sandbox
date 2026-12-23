@@ -58,18 +58,18 @@ describe('talk prompt: one-sentence persona + grounded context', () => {
     expect(expired).not.toContain('Занятие');
   });
 
-  test('persona is one sentence and the old goal/one-line script are gone', () => {
+  test('core persona and active goal are included for both speakers', () => {
     const prompt = agentPrompts(
       player,
-      { name: 'Стелла' },
-      { identity: 'Пит — глубоко верующий, во всём видит волю Бога и хочет обратить всех в свою веру.', plan: 'СТАРАЯ ЦЕЛЬ' },
-      { identity: 'Стелла — обаятельная и лживая, ищет выгоду.', plan: 'ЕЩЁ ЦЕЛЬ' },
+      { name: 'Скарлетт' },
+      { identity: 'Отец Кэлл — тихий священник с кризисом веры.', plan: 'ИСКАТЬ НАДЕЖДУ' },
+      { identity: 'Скарлетт — обаятельная и расчётливая искательница выгоды.', plan: 'КУПИТЬ ДОМ' },
       notes,
     ).join('\n');
-    expect(prompt).toContain('Пит — глубоко верующий');
-    expect(prompt).toContain('Стелла — обаятельная и лживая');
-    expect(prompt).not.toContain('СТАРАЯ ЦЕЛЬ');
-    expect(prompt).not.toContain('ЕЩЁ ЦЕЛЬ');
+    expect(prompt).toContain('Отец Кэлл — тихий священник');
+    expect(prompt).toContain('Скарлетт — обаятельная и расчётливая');
+    expect(prompt).toContain('Твоя цель: ИСКАТЬ НАДЕЖДУ');
+    expect(prompt).not.toContain('Твоя цель: КУПИТЬ ДОМ');
     expect(prompt).not.toContain('Your goal');
     expect(prompt).not.toContain('one short line');
     expect(prompt).toContain('1–3 предложениями');

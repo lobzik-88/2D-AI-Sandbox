@@ -61,6 +61,16 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('record_thought');
   });
 
+  it('includes the agent core persona and active goal when provided', () => {
+    const p = buildSystemPrompt(makePerception(), {
+      identity: 'Джерри Бойл — циничный шериф.',
+      plan: 'Следить за порядком.',
+    });
+    expect(p).toContain('Ты играешь персонажа:');
+    expect(p).toContain('Джерри Бойл — циничный шериф.');
+    expect(p).toContain('Твоя цель: Следить за порядком.');
+  });
+
   it('explains shop selling via shops[].buys with sellPrice/canSell', () => {
     expect(prompt).toContain('shops[].buys');
     expect(prompt).toContain('sellPrice');

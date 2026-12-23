@@ -529,3 +529,22 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - **Почему казалось, что тикает:** клиент рисовал стадию/прогресс грядок и узлов, полосы `pendingWork/pendingCraft` и кнопку «собрать/украсть» по `Date.now()` — системные часы шли на паузе, и полоса роста ползла, хотя сервер отклонил бы сбор.
 - **Фикс:** `worldStatus.pausedAt?` — `stopEngine` пишет `engine.currentTime` (момент остановки в шкале движка), `startEngine` очищает; `resume.ts:effectiveGameNow(status, pausedAt, wallNow)` возвращает системное время только при `running`, а на `stoppedByDeveloper`/`inactive` — `pausedAt`. `Game.tsx` считает `gameNow` и передаёт его в `PixiGame` → `ForageLayer` (`now`), а также использует для `plotStage`/`nodeReady` кнопки взаимодействия и TTL записок досок. `ForageLayer` больше не берёт `Date.now()` для растений/узлов/прогресса персонажа — на паузе рост замирает визуально и продолжается с того же места после resume.
 - **Тесты:** `resume.test.ts` — «сдвиг на паузу сохраняет стадию и остаток роста» (без сдвига грядка на паузе стала бы ripe) и `effectiveGameNow` (running → wall, paused/inactive → pausedAt).
+
+
+## Каст персонажей v2 — в продакшене (23.12.2026)
+
+Утверждённый состав и визуалы:
+- **Амели** — f3 (бывший p:0 Лаки)
+- **Уве** — f4 (бывший p:2 Боб)
+- **Скарлетт** — f8 (бывшая p:4 Стелла)
+- **М. Купер** — f6 (бывшая p:6 Алиса)
+- **отец Кэлл** — f5 (бывший p:8 Пит)
+- **Джерри Бойл** — f7 (новый, p:6712 / a:6713)
+
+Что сделано:
+- `data/characters.ts`: 6 `Descriptions` в порядке, совпадающем с индексами старых NPC (0–4) и новым Бойлом (5); в `identity` — ядро персонажа (~600–800 знаков), в `plan` — цель/текущая доступная задача.
+- **Промпт решений:** `decisionArgs()` в `agent.ts` передаёт `identity`/`plan`; `agentOperations.ts` принимает их (optional) и передаёт в `buildDecisionMessages`; `buildSystemPrompt` добавляет блок «Ты играешь персонажа: … / Твоя цель: …» (если переданы). Полная карточка в system prompt не льётся — только ядро.
+- **Промпт разговора:** `agentPrompts` в `convex/agent/conversation.ts` добавляет `Твоя цель: …` после identity.
+- **Миграция живого мира:** `admin:migrateCharacterCastV2` (требует остановленного движка): обновляет `playerDescriptions` (имя, identity, спрайт), `agentDescriptions` (identity, plan), имена авторов в `world.notes`, чистит память/эмбеддинги старых NPC (новый характер не тащит старую душу), ставит в очередь `createAgent` для Бойла (Descriptions[5]). После `testing:resume` Бойл создан как `p:6712`/`a:6713`.
+- Тесты: 60 suites / 1338 tests passed; `tsc --noEmit` clean; `npm run build` OK; Convex functions deployed 18:27.
+- Живой мир переведён на новый каст; `worldStatus.status = running`, `pausedAt = None`. После завершения работ игра ставится на паузу до отмашки на вайп мира.

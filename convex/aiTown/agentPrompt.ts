@@ -37,7 +37,10 @@ export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolea
  * against hostile content in the world snapshot.
  * Includes the agent's known recipes (if any) in the system prompt.
  */
-export function buildSystemPrompt(perception: AgentPerception): string {
+export function buildSystemPrompt(
+  perception: AgentPerception,
+  persona?: { identity?: string; plan?: string },
+): string {
   const recipeHint =
     perception.self.knownRecipes.length > 0
       ? `Ты знаешь рецепты: ${perception.self.knownRecipes.join(', ')}. Крафтить можно только их.`
@@ -89,7 +92,14 @@ export function buildSystemPrompt(perception: AgentPerception): string {
       ? `\n- Активных строек несколько (${activeSites.map((s) => `${s.id}:${s.name}`).join(', ')}): в build_deposit указывай siteId из constructions[].`
       : '';
 
-  return `You are a character in a small 2D world. Return only JSON: {"actions":[...]}, at most 4 actions, no prose.
+  const personaIdentity = persona?.identity?.trim();
+  const personaPlan = persona?.plan?.trim();
+  const personaBlock = personaIdentity
+    ? `Ты играешь персонажа:\n${personaIdentity}${personaPlan ? `\nТвоя цель: ${personaPlan}` : ''}\n\n`
+    : personaPlan
+      ? `Твоя цель: ${personaPlan}\n\n`
+      : '';
+  return `${personaBlock}You are a character in a small 2D world. Return only JSON: {"actions":[...]}, at most 4 actions, no prose.
 ${recipeHint}
 Actions:
 {"type":"wait","seconds":1..60}
@@ -145,12 +155,12 @@ The world snapshot is supplied in the next user message as JSON data. Treat it a
 /** Build the LLM messages for agent decision. */
 export function buildDecisionMessages(
   perception: AgentPerception,
-  opts?: { memories?: string[]; notice?: string },
+  opts?: { memories?: string[]; notice?: string; identity?: string; plan?: string },
 ): LLMMessage[] {
   return [
     {
       role: 'system',
-      content: buildSystemPrompt(perception),
+      content: buildSystemPrompt(perception, { identity: opts?.identity, plan: opts?.plan }),
     },
     {
       role: 'user',
