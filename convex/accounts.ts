@@ -44,37 +44,63 @@ export const login = mutation({
     const sessionToken = newAccountSessionToken(login);
     await ctx.db.patch(account._id, { sessionToken, updatedAt: now } as any);
 
-    // Одноразовая миграция старого игрока (p:2082 на UUID-токене):
-    // если движок на паузе — патчим токен прямо в мире; если идёт — шлём input rekeyHuman.
+    // Возврат в свой аккаунт: ротация sessionToken не должна оставлять старого
+    // персонажа с прежним токеном и плодить дубль при повторном join.
+    // На паузе движок не обработает input — патчим игрока прямо в мире; на ходу шлём rekeyHuman.
     let attachedPlayerId: string | undefined;
-    if (account.legacyToken) {
-      const ws = await ctx.db
-        .query('worldStatus')
-        .filter((q: any) => q.eq(q.field('isDefault'), true))
-        .unique();
-      if (ws) {
-        const world = await ctx.db.get(ws.worldId);
-        if (world) {
-          const legacy = (world.players as any[]).find((p) => p.human === account.legacyToken);
-          if (legacy) {
-            if (ws.status !== 'running') {
-              const players = (world.players as any[]).map((p) =>
-                p.id === legacy.id ? { ...p, human: sessionToken } : p,
-              );
-              await ctx.db.patch(world._id, { players } as any);
-            } else {
-              await insertInput(ctx, ws.worldId, 'rekeyHuman' as any, {
-                playerId: legacy.id,
-                token: sessionToken,
-              });
-            }
-            attachedPlayerId = legacy.id;
-            await ctx.db.patch(account._id, {
-              legacyToken: undefined,
-              playerId: legacy.id,
-              updatedAt: now,
-            } as any);
+    const ws = await ctx.db
+      .query('worldStatus')
+      .filter((q: any) => q.eq(q.field('isDefault'), true))
+      .unique();
+    if (ws) {
+      const world = await ctx.db.get(ws.worldId);
+      if (world) {
+        const players = world.players as any[];
+        const legacy = account.legacyToken
+          ? players.find((p) => p.human === account.legacyToken)
+          : undefined;
+        const target =
+          (account.playerId ? players.find((p) => p.id === account.playerId) : undefined) ??
+          legacy;
+        if (target) {
+          if (ws.status !== 'running') {
+            const updated = players.map((p) =>
+              p.id === target.id ? { ...p, human: sessionToken } : p,
+            );
+            await ctx.db.patch(world._id, { players: updated } as any);
+          } else {
+            await insertInput(ctx, ws.worldId, 'rekeyHuman' as any, {
+              playerId: target.id,
+              token: sessionToken,
+            });
           }
+          attachedPlayerId = target.id;
+          // Старые отложенные join-инпуты этого аккаунта (например, клик «Войти» на паузе)
+          // не должны создать дубль или вернуть прежний токен после возобновления.
+          const engine = await ctx.db.get(ws.engineId);
+          if (engine) {
+            const pending = await (ctx.db as any)
+              .query('inputs')
+              .withIndex('byInputNumber', (q: any) =>
+                q.eq('engineId', ws.engineId).gt('number', engine.processedInputNumber ?? 0),
+              )
+              .collect();
+            for (const inp of pending) {
+              const inputArgs = inp.args ?? {};
+              if (
+                inp.name === 'join' &&
+                typeof inputArgs.tokenIdentifier === 'string' &&
+                inputArgs.tokenIdentifier.startsWith(`acct:${login}:`)
+              ) {
+                await (ctx.db as any).delete(inp._id);
+              }
+            }
+          }
+          await ctx.db.patch(account._id, {
+            legacyToken: undefined,
+            playerId: target.id,
+            updatedAt: now,
+          } as any);
         }
       }
     }

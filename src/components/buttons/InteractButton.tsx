@@ -9,7 +9,7 @@ import { Id } from '../../../convex/_generated/dataModel';
 import { useCallback } from 'react';
 import { waitForInput } from '../../hooks/sendInput';
 import { useServerGame } from '../../hooks/serverGame';
-import { getPlayerToken, isLoggedIn } from '../../playerToken';
+import { clearPlayerToken, getPlayerToken, isLoggedIn } from '../../playerToken';
 
 export default function InteractButton() {
   // const { isAuthenticated } = useConvexAuth();
@@ -31,6 +31,15 @@ export default function InteractButton() {
         inputId = await join({ worldId, token: getPlayerToken() });
       } catch (e: any) {
         if (e instanceof ConvexError) {
+          const msg = typeof e.data === 'string' ? e.data : String(e.data ?? '');
+          if (msg.includes('Сессия устарела') || msg.includes('Аккаунт не найден')) {
+            // Токен в localStorage устарел (например, после входа в другой вкладке).
+            // Сбрасываем его и открываем окно входа, иначе isLoggedIn() блокирует повторный вход.
+            clearPlayerToken();
+            toast.error(msg);
+            window.dispatchEvent(new Event('ai-town-open-login'));
+            return;
+          }
           toast.error(e.data);
           return;
         }

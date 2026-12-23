@@ -1,6 +1,7 @@
 import { Player, serializedPlayer } from './player';
 import { INVENTORY_SIZE, CAPSULE_ITEM_TYPE } from './inventory';
 import { Game } from './game';
+import { characters } from '../../data/characters';
 import { World } from './world';
 import {
   GROW_MS,
@@ -752,5 +753,50 @@ describe('Player completeWork — steal', () => {
     p.tick(game, now);
     expect(plot.readyAt).toBe(800);
     expect(p.inventory.some((c) => c?.itemType === 'wheat_seeds')).toBe(false);
+  });
+});
+
+// ── Player.join — возврат в своего персонажа после перелогина ────────────────
+
+describe('Player.join — preferredPlayerId и ротация токена', () => {
+  function makeJoinGame() {
+    const players = new Map<any, any>();
+    const world: any = { players, objects: [], constructions: [], conversations: new Map(), nextId: 5000 };
+    const game: any = {
+      world,
+      worldMap: { width: 60, height: 40, objectTiles: [] },
+      playerDescriptions: new Map(),
+      agentDescriptions: new Map(),
+      descriptionsModified: false,
+      allocId: (t: string) => `${t}:${world.nextId++}`,
+    };
+    return { game, players };
+  }
+  const chName = characters[0].name;
+
+  it('существующий p:2082 с прежним токеном перепривязывается, дубль не создаётся', () => {
+    const { game, players } = makeJoinGame();
+    const existing = new Player({ id: 'p:2082', human: 'acct:lbzk:old', lastInput: 0, position: { x: 5, y: 5 }, facing: { dx: 1, dy: 0 }, speed: 0 });
+    players.set('p:2082', existing);
+    const id = Player.join(game, 1000, 'Гриша', chName, 'Гриша — живой игрок', 'acct:lbzk:new', undefined, 'p:2082');
+    expect(id).toBe('p:2082');
+    expect(players.size).toBe(1);
+    expect(players.get('p:2082').human).toBe('acct:lbzk:new');
+  });
+
+  it('повторный join тем же токеном и preferredPlayerId идемпотентен', () => {
+    const { game, players } = makeJoinGame();
+    const existing = new Player({ id: 'p:2082', human: 'acct:lbzk:same', lastInput: 0, position: { x: 5, y: 5 }, facing: { dx: 1, dy: 0 }, speed: 0 });
+    players.set('p:2082', existing);
+    const id = Player.join(game, 1000, 'Гриша', chName, 'Гриша — живой игрок', 'acct:lbzk:same', undefined, 'p:2082');
+    expect(id).toBe('p:2082');
+    expect(players.size).toBe(1);
+  });
+
+  it('если preferredPlayerId свободен — создаётся с этим id', () => {
+    const { game, players } = makeJoinGame();
+    const id = Player.join(game, 1000, 'Гриша', chName, 'Гриша — живой игрок', 'acct:lbzk:new', undefined, 'p:2082');
+    expect(id).toBe('p:2082');
+    expect(players.has('p:2082')).toBe(true);
   });
 });

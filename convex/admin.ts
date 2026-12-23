@@ -698,3 +698,35 @@ export const closeVote = mutation({
     };
   },
 });
+
+// Синхронизировать human-токены игроков с актуальными сессиями аккаунтов (только на паузе).
+// Помогает после ротации sessionToken у acc. login: старый персонаж возвращается владельцу.
+export const syncAccountSessions = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const ws = await ctx.db
+      .query('worldStatus')
+      .filter((q: any) => q.eq(q.field('isDefault'), true))
+      .unique();
+    if (!ws) return { ok: false, error: 'нет мира по умолчанию' };
+    if (ws.status === 'running') {
+      throw new Error('Останови движок (testing:stop) перед syncAccountSessions');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) return { ok: false, error: 'мир не найден' };
+    const accounts = await ctx.db.query('playerAccounts').collect();
+    let changed = 0;
+    const players = (world.players as any[]).map((p) => {
+      const acct = accounts.find((a: any) => a.playerId === p.id && a.sessionToken);
+      if (acct && p.human !== acct.sessionToken) {
+        changed += 1;
+        return { ...p, human: acct.sessionToken };
+      }
+      return p;
+    });
+    if (changed > 0) {
+      await ctx.db.patch(world._id, { players } as any);
+    }
+    return { ok: true, changed };
+  },
+});

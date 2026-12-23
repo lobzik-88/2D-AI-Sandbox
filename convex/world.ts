@@ -164,6 +164,24 @@ export const joinWorld = mutation({
       profile = account.profile ?? undefined;
       if (typeof account.name === 'string' && account.name.trim()) name = account.name;
       preferredPlayerId = typeof account.playerId === 'string' ? account.playerId : undefined;
+      // На паузе движок не обработает join input: если аккаунт уже владеет персонажем,
+      // перепривязываем его human-токен к текущей сессии сразу, чтобы вход работал без resume.
+      if (preferredPlayerId) {
+        const ws = await ctx.db
+          .query('worldStatus')
+          .withIndex('worldId', (q: any) => q.eq('worldId', world._id))
+          .unique();
+        if (ws && ws.status !== 'running') {
+          const players = world.players as any[];
+          const existing = players.find((p) => p.id === preferredPlayerId);
+          if (existing && existing.human !== identity) {
+            const updated = players.map((p) =>
+              p.id === existing.id ? { ...p, human: identity } : p,
+            );
+            await ctx.db.patch(world._id, { players: updated } as any);
+          }
+        }
+      }
     }
     return await insertInput(ctx, world._id, 'join', {
       name,

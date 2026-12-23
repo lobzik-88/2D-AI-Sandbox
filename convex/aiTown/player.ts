@@ -552,6 +552,11 @@ export class Player {
           numHumans++;
         }
         if (player.human === tokenIdentifier) {
+          // Повторный join тем же аккаунтом (например, отложенный input после входа).
+          // Если это тот же preferred-персонаж — вход идемпотентен, дубль не создаём.
+          if (preferredPlayerId && player.id === preferredPlayerId) {
+            return player.id;
+          }
           throw new Error(`You are already in this game!`);
         }
       }
@@ -588,7 +593,18 @@ export class Player {
     if (preferredPlayerId) {
       try {
         const pid = parseGameId('players', preferredPlayerId);
-        if (!game.world.players.has(pid)) playerId = pid;
+        const existing = game.world.players.get(pid);
+        if (!existing) {
+          playerId = pid;
+        } else if (existing.human) {
+          // Возврат в своего персонажа после перелогина: ротация sessionToken
+          // не должна плодить нового p:id и оставлять старого с прежним токеном.
+          if (tokenIdentifier && existing.human !== tokenIdentifier) {
+            existing.human = tokenIdentifier;
+            return pid;
+          }
+          if (tokenIdentifier && existing.human === tokenIdentifier) return pid;
+        }
       } catch { /* invalid saved id -> allocate new */ }
     }
     playerId ??= game.allocId('players');
