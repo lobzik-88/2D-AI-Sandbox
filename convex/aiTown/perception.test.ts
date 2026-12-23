@@ -744,3 +744,32 @@ describe('perception — текст табличек участков после
     expect(sign?.description).toBe('Табличка: Участок «Солнечный юг» уже куплен');
   });
 });
+
+
+describe('perception — имя владельца участка (ратуша и ИИ)', () => {
+  const makeLand = (id: string, extra: any = {}) => ({
+    id, x: 40, y: 44, width: 4, height: 4, price: 700, ...extra,
+  });
+  it('ownerName из land попадает в lands[] и в текст таблички', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 48, 46);
+    const res = buildPerception({
+      map, players: [self], items: [], selfId: 'p:1', names: {},
+      lands: [makeLand('p2', { ownerId: 'p:2', ownerName: 'Боб' })] as any,
+    });
+    expect(res.lands?.[0].ownerName).toBe('Боб');
+    const sign = res.landmarks.find((l) => l.id === 'plot_sign_p2');
+    expect(sign?.description).toBe('Табличка: Участок «Солнечный юг» уже куплен: Боб');
+  });
+  it('если ownerName нет — берётся из names по ownerId', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 48, 46);
+    const res = buildPerception({
+      map, players: [self], items: [], selfId: 'p:1', names: { 'p:2': 'Боб' },
+      lands: [makeLand('p2', { ownerId: 'p:2' })] as any,
+    });
+    expect(res.lands?.[0].ownerName).toBe('Боб');
+    const sign = res.landmarks.find((l) => l.id === 'plot_sign_p2');
+    expect(sign?.description).toBe('Табличка: Участок «Солнечный юг» уже куплен: Боб');
+  });
+});

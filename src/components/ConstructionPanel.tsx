@@ -147,6 +147,8 @@ export default function ConstructionPanel({
 
   const token = getPlayerToken();
   const human = [...game.world.players.values()].find((p) => p.human === token);
+  const playerName = (id?: string): string =>
+    id ? (game.playerDescriptions.get(id as any)?.name ?? id) : '';
   const inReach = human ? isOnConstructionInteraction(human.position, site) : false;
   const completed = site.status === 'completed';
   const isBuilding = site.status === 'building';
@@ -413,7 +415,9 @@ export default function ConstructionPanel({
                                   )}
                                 </span>
                               ) : l.ownerId ? (
-                                <span className="text-amber-400">занят</span>
+                                <span className="text-amber-400">
+                                  куплен: {(l as any).ownerName ?? playerName(l.ownerId)}
+                                </span>
                               ) : (
                                 <span className="text-brown-300">свободен</span>
                               )}

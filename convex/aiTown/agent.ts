@@ -286,7 +286,11 @@ export class Agent {
       nodes: game.world.nodes ?? [],
       notes: (game.world as any).notes ?? [],
       constructions: game.world.constructions ?? [],
-      lands: game.world.lands ?? [],
+      lands: (game.world.lands ?? []).map((l: any) => {
+        if (!l.ownerId) return l;
+        const ownerName = (game as any).playerDescriptions?.get?.(l.ownerId as any)?.name;
+        return ownerName ? { ...l, ownerName } : l;
+      }),
       voting: game.world.voting,
       news: game.world.news ?? [],
       lastBoardReadAt: this.lastBoardReadAt ?? 0,

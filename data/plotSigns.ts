@@ -18,10 +18,15 @@ export const MILL_SIGN_TEXT = 'Заброшенная мельница, скор
  * - после открытия: свободный — «Участок «Имя» продаётся, купить можно в ратуше»;
  * - купленный без стройки — «Участок «Имя» уже куплен» (при начале стройки табличку убираем).
  */
-export function plotSignText(landName: string, unlocked: boolean, owned: boolean): string {
+export function plotSignText(
+  landName: string,
+  unlocked: boolean,
+  owned: boolean,
+  ownerName?: string,
+): string {
   if (!unlocked) return PLOT_SIGN_TEXT;
   return owned
-    ? `Участок «${landName}» ${PLOT_SIGN_OWNED_TEXT}`
+    ? `Участок «${landName}» ${PLOT_SIGN_OWNED_TEXT}${ownerName ? `: ${ownerName}` : ''}`
     : `Участок «${landName}» ${PLOT_SIGN_FOR_SALE_TEXT}`;
 }
 

@@ -79,6 +79,8 @@ export const landValidator = v.object({
   /** Описание участка для панели ратуши, таблички и восприятия ИИ. */
   description: v.optional(v.string()),
   ownerId: v.optional(v.string()),
+  /** Имя владельца участка (для ратуши и восприятия ИИ); в старых land может отсутствовать. */
+  ownerName: v.optional(v.string()),
   house: v.optional(houseSiteValidator),
 });
 

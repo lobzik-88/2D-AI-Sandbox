@@ -138,6 +138,7 @@ export interface PerceptionLand {
   height: number;
   price: number;
   ownerId?: string;
+  ownerName?: string;
   isOwn: boolean;
   canBuy: boolean;
   house?: { model: string; price: number; siteId: string; status?: 'building' | 'completed' };
@@ -399,7 +400,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const isPlot = s.id !== 'mill';
     const land = landById.get(s.id);
     const label = isPlot ? landDisplayName(land ?? s.id) : '';
-    const signText = isPlot ? plotSignText(label, landsOpen, !!land?.ownerId) : s.text;
+    const ownerName = land?.ownerId ? (land.ownerName ?? names?.[land.ownerId]) : undefined;
+    const signText = isPlot ? plotSignText(label, landsOpen, !!land?.ownerId, ownerName) : s.text;
     const dist = distance(selfPosition, { x: s.x + 0.5, y: s.y + 0.5 });
     return {
       id: `plot_sign_${s.id}`,
@@ -504,6 +506,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
           ...(matchingSite ? { status: matchingSite.status } : {}),
         }
       : undefined;
+    const ownerName = land.ownerId
+      ? (land.ownerName ?? names?.[land.ownerId] ?? land.ownerId)
+      : undefined;
     return {
       id: land.id,
       name: landDisplayName(land),
@@ -513,7 +518,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       width: land.width,
       height: land.height,
       price: land.price,
-      ...(land.ownerId ? { ownerId: land.ownerId } : {}),
+      ...(land.ownerId ? { ownerId: land.ownerId, ownerName: ownerName! } : {}),
       isOwn: !!land.ownerId && land.ownerId === self!.id,
       canBuy: !land.ownerId && (self!.gold ?? 0) >= land.price,
       ...(houseInfo ? { house: houseInfo } : {}),

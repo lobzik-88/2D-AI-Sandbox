@@ -196,7 +196,11 @@ export const PixiGame = (props: {
         let text = def?.text ?? PLOT_SIGN_TEXT;
         if (def && def.id !== 'mill') {
           const land = landMap.get(def.id);
-          text = plotSignText(landDisplayName(land ?? def.id), landsOpen, !!land?.ownerId);
+          const ownerName = land?.ownerId
+            ? ((land as any).ownerName ??
+              props.game.playerDescriptions.get(land.ownerId as any)?.name)
+            : undefined;
+          text = plotSignText(landDisplayName(land ?? def.id), landsOpen, !!land?.ownerId, ownerName);
         }
         return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text } };
       }
