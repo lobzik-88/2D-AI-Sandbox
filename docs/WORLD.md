@@ -548,3 +548,12 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - **Миграция живого мира:** `admin:migrateCharacterCastV2` (требует остановленного движка): обновляет `playerDescriptions` (имя, identity, спрайт), `agentDescriptions` (identity, plan), имена авторов в `world.notes`, чистит память/эмбеддинги старых NPC (новый характер не тащит старую душу), ставит в очередь `createAgent` для Бойла (Descriptions[5]). После `testing:resume` Бойл создан как `p:6712`/`a:6713`.
 - Тесты: 60 suites / 1338 tests passed; `tsc --noEmit` clean; `npm run build` OK; Convex functions deployed 18:27.
 - Живой мир переведён на новый каст; `worldStatus.status = running`, `pausedAt = None`. После завершения работ игра ставится на паузу до отмашки на вайп мира.
+
+
+## Вайп мира под каст v2 (23.12.2026)
+
+По команде владельца после утверждения каста v2 выполнен полный сброс:
+- `admin:resetWorld` → `testing.wipeAllTables` (все таблицы, кроме `embeddingsCache`; аккаунты/сессии тоже очищаются — при входе логин создаётся заново).
+- `convex run init`: свежий мир, 6 NPC с новым кастом (Амели p:0/f3, Уве p:2/f4, Скарлетт p:4/f8, М. Купер p:6/f6, отец Кэлл p:8/f5, Джерри Бойл p:10/f7).
+- Состояние свежего мира: `status=running`, `constructions=[town_hall building]` (progress 0, storage 0), `lands=[]`, `unlockedMechanics=[]`, `council.gold=0`, `cityName=None`, `voting.enabled=false`. NPC начинают с пустыми карманами и собирают ресурсы сами.
+- Фронт: `systemctl --user start ai-town-web.service` (Vite :5173, LAN 200); аккаунт `lbzk` после вайпа при необходимости создаётся заново.
