@@ -1,5 +1,6 @@
 import { effectiveGameNow, shiftWorldTimestampsOnResume } from './resume';
 import { GROW_MS, plotStage } from './forage';
+import { emptyMillState, advanceMill, MILL_FLOUR_DURATION_MS } from './mill';
 
 describe('shiftWorldTimestampsOnResume', () => {
   it('returns null for zero/negative gap or missing world', () => {
@@ -115,5 +116,80 @@ describe('пауза и рост растений', () => {
     expect(effectiveGameNow('stoppedByDeveloper', 1000, 5000)).toBe(1000);
     expect(effectiveGameNow('inactive', 1000, 5000)).toBe(1000);
     expect(effectiveGameNow('stoppedByDeveloper', undefined, 5000)).toBe(5000);
+  });
+});
+
+describe('mill resume pause', () => {
+  it('fresh world has empty mill', () => {
+    const state = emptyMillState();
+    expect(state.cells).toEqual({});
+    expect(state.totalFlourMilled).toBe(0);
+  });
+
+  it('mill cell with seeds + startedAt shifts by gap and produces no flour across a long pause', () => {
+    // Ячейка с 4 семенами (2 муки), startedAt=0, progressMs=0.
+    // Пауза 1 час. Сдвиг: startedAt=3600000, progressMs=0.
+    // Теперь = pausedAt + gap = 0 + 3600000 = 3600000.
+    // advanceMill: elapsed = 3600000 - 3600000 = 0, progressMs=0 — не тикает.
+    const GAP = 3_600_000; // 1 час
+    const pausedAt = 0;
+
+    const world: any = {
+      players: [{ id: 'p:1' }],
+      mill: {
+        cells: {
+          'p:1': { seeds: 4, flour: 0, progressMs: 0, startedAt: 0 },
+        },
+        totalFlourMilled: 0,
+      },
+    };
+
+    const patch: any = shiftWorldTimestampsOnResume(world, GAP);
+    expect(patch).not.toBeNull();
+    expect(patch.mill.cells['p:1'].startedAt).toBe(0 + GAP);
+    expect(patch.mill.cells['p:1'].progressMs).toBe(0);
+    expect(patch.mill.totalFlourMilled).toBe(0);
+    expect(patch.mill.restoredAt).toBeUndefined();
+
+    // Проверка: advanceMill на resume не производит муку.
+    const now = pausedAt + GAP;
+    const result = advanceMill(patch.mill, now);
+    expect(result.cells['p:1'].flour).toBe(0);
+    expect(result.totalFlourMilled).toBe(0);
+    expect(result.cells['p:1'].seeds).toBe(4);
+  });
+
+  it('does not shift flour/seeds/restoredAt in mill patch', () => {
+    const world: any = {
+      players: [{ id: 'p:1' }],
+      mill: {
+        cells: {
+          'p:1': { seeds: 10, flour: 3, progressMs: 2000, startedAt: 5000 },
+        },
+        totalFlourMilled: 42,
+        restoredAt: 1000,
+      },
+    };
+    const GAP = 7200000; // 2 часа
+    const patch: any = shiftWorldTimestampsOnResume(world, GAP);
+
+    expect(patch.mill.cells['p:1'].seeds).toBe(10);
+    expect(patch.mill.cells['p:1'].flour).toBe(3);
+    expect(patch.mill.cells['p:1'].progressMs).toBe(2000);
+    expect(patch.mill.cells['p:1'].startedAt).toBe(5000 + GAP);
+    expect(patch.mill.totalFlourMilled).toBe(42);
+    expect(patch.mill.restoredAt).toBe(1000);
+  });
+
+  it('mill absent in world → patch has no mill key', () => {
+    const world: any = { players: [{ id: 'p:1' }] };
+    const patch: any = shiftWorldTimestampsOnResume(world, 100);
+    expect(patch.mill).toBeUndefined();
+  });
+
+  it('mill with empty cells → patch has no mill key', () => {
+    const world: any = { players: [{ id: 'p:1' }], mill: { cells: {}, totalFlourMilled: 5 } };
+    const patch: any = shiftWorldTimestampsOnResume(world, 100);
+    expect(patch.mill).toBeUndefined();
   });
 });

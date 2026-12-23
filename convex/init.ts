@@ -13,6 +13,7 @@ import { createTownHallSite } from './aiTown/construction';
 import { emptyCouncil } from './aiTown/council';
 import { emptyVoting } from './aiTown/voting';
 import { emptyMechanicCycle } from './aiTown/mechanicCycle';
+import { emptyMillState } from './aiTown/mill';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
 
@@ -85,6 +86,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     lands: [],
     unlockedMechanics: [],
     mechanicCycle: emptyMechanicCycle(),
+    mill: emptyMillState(),
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,

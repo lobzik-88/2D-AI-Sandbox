@@ -7,6 +7,8 @@
  * 20 муки. Хозяин забирает муку, другой игрок может «украсть».
  */
 
+import { v } from 'convex/values';
+
 // ── Constants ──────────────────────────────────────────────────────────
 
 export const MILL_SEEDS_PER_FLOUR = 2;
@@ -28,6 +30,21 @@ export interface MillState {
   totalFlourMilled: number;
   restoredAt?: number;
 }
+
+// ── Validators (для сериализации мира) ─────────────────────────────────
+
+export const millCellValidator = v.object({
+  seeds: v.number(),
+  flour: v.number(),
+  progressMs: v.number(),
+  startedAt: v.optional(v.number()),
+});
+
+export const millStateValidator = v.object({
+  cells: v.record(v.string(), millCellValidator),
+  totalFlourMilled: v.number(),
+  restoredAt: v.optional(v.number()),
+});
 
 // ── Factory ────────────────────────────────────────────────────────────
 

@@ -16,6 +16,7 @@ import {
   type MechanicCycleState,
   MECHANIC_STAGE_POOL,
 } from './mechanicCycle';
+import { millStateValidator, emptyMillState, type MillState } from './mill';
 import { ensurePrivateGardenPlots } from './house';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
@@ -141,6 +142,8 @@ export const serializedWorld = {
   unlockedMechanics: v.optional(v.array(mechanicIdValidator)),
   /** Цикл механик (этапы: доски → мельница → участки). Старые миры мигрируют на active. */
   mechanicCycle: v.optional(mechanicCycleValidator),
+  /** Состояние мельницы. Если поля нет (старый мир) — пустая мельница. */
+  mill: v.optional(millStateValidator),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -166,6 +169,7 @@ export class World {
   lands: Land[];
   unlockedMechanics: MechanicId[];
   mechanicCycle: MechanicCycleState;
+  mill: MillState;
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -207,6 +211,9 @@ export class World {
       ? { ...serialized.mechanicCycle }
       : initialMechanicCycle(this.unlockedMechanics);
 
+    // --- mill: lazy-init из serialized или пустое состояние ---
+    this.mill = serialized.mill ?? emptyMillState();
+
     if (historicalLocations) {
       this.historicalLocations = new Map();
       for (const { playerId, location } of historicalLocations) {
@@ -247,6 +254,7 @@ export class World {
       lands: this.lands,
       unlockedMechanics: this.unlockedMechanics,
       mechanicCycle: this.mechanicCycle,
+      mill: this.mill,
     };
   }
 }
