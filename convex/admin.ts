@@ -12,7 +12,7 @@ import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTo
 import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
 import { appendNews, createNewsItem } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
-import { mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
+import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -601,6 +601,45 @@ export const setVotingEnabled = mutation({
     const nextVoting: VotingState = { ...voting, enabled: args.enabled };
     await ctx.db.patch(world._id, { voting: nextVoting } as any);
     return { ok: true, enabled: nextVoting.enabled, ballot: nextVoting.ballot ?? null };
+  },
+});
+
+/** Убрать вариант из открытого бюллетеня (и опционально из предыдущего закрытого) на паузе.
+ * Заодно проставляет mechanic по названию вариантам, чтобы механика была привязана явно. */
+export const removeBallotOption = mutation({
+  args: { label: v.string(), alsoPrevious: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    const target = args.label.trim().toLowerCase();
+    if (!target) throw new Error('Пустая метка варианта');
+    const clean = (b: any): { ballot: any; removedOptions: number; removedVotes: number } => {
+      if (!b) return { ballot: b, removedOptions: 0, removedVotes: 0 };
+      const removed = (b.options ?? []).filter((o: any) => String(o.label ?? '').trim().toLowerCase() === target);
+      const kept = (b.options ?? []).filter((o: any) => !removed.some((r: any) => r.id === o.id));
+      const removedIds = new Set(removed.map((r: any) => r.id));
+      const votes = (b.votes ?? []).filter((vote: any) => !removedIds.has(vote.optionId));
+      const options = kept.map((o: any) => {
+        const mechanic = inferMechanicFromLabel(o.label);
+        return mechanic ? { ...o, mechanic } : o;
+      });
+      return { ballot: { ...b, options, votes }, removedOptions: removed.length, removedVotes: (b.votes ?? []).length - votes.length };
+    };
+    const cur = clean(voting.ballot);
+    const prev = args.alsoPrevious ? clean(voting.previous) : { ballot: voting.previous, removedOptions: 0, removedVotes: 0 };
+    const nextBallot = cur.ballot;
+    if (nextBallot && nextBallot.status === 'open' && nextBallot.options.length < 2) {
+      throw new Error('В бюллетене должно остаться хотя бы 2 варианта');
+    }
+    const nextVoting: VotingState = { ...voting, ...(nextBallot ? { ballot: nextBallot } : {}), ...(prev.ballot ? { previous: prev.ballot } : {}) };
+    await ctx.db.patch(world._id, { voting: nextVoting } as any);
+    return {
+      ok: true,
+      removedCurrent: cur,
+      removedPrevious: prev,
+      ballot: nextVoting.ballot ?? null,
+      previous: nextVoting.previous ?? null,
+    };
   },
 });
 
