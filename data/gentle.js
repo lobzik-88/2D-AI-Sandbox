@@ -344,3 +344,11 @@ export const animatedsprites = [
 
 export const mapwidth = bgtiles[0].length;
 export const mapheight = bgtiles[0][0].length;
+
+// 23.12.2026 (владелец): у любимого рыбного места NPC толпились в узком проходе.
+// Тайлы x19..20, y3 были невидимо заблокированы коллизией 458 (почти прозрачный объект,
+// визуально трава) — открываем их, чтобы проход у берега стал шире (4 тайла вместо 2).
+for (const layer of objmap) {
+  layer[19][3] = -1;
+  layer[20][3] = -1;
+}

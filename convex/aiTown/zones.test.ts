@@ -284,3 +284,13 @@ describe('ZONES vs map tiles', () => {
     ]);
   });
 });
+
+
+describe('Проход у рыбного места (x19-20, y3)', () => {
+  test('расширен: x19..22,y3 все проходимы (не вода и не заблокированы)', () => {
+    for (const x of [19, 20, 21, 22]) {
+      expect(isWater(x, 3)).toBe(false);
+      expect(isBlocked(x, 3)).toBe(false);
+    }
+  });
+});
