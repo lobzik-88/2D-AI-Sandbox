@@ -100,3 +100,5 @@
 - **Паттерны «рецепты как знания»**: Bestia (discovery-driven crafting: пробовать всё, discovery → крафт), Recipe Discovery, Intium (рецептов нет в меню), Project Zomboid (профессии/журналы дают рецепты), RimWorld (исследователь открывает технологии), Kenshi (practice-based умения — ориентир RPG-слоя).
 
 - **Плановая раскладка домов/зон/грядок в продакшене (23.12.2026):** `HOUSE_FOOTPRINT_POS` (p1 x39, p5 15/3, p6 27/20, p7 3/13), зоны от land±1 + p4 x25–32, `PRIVATE_GARDEN_LAYOUT` на все 7 участков; живые грядки p4 перенесены с посадками (`admin:applyPlannedLayout`).
+
+- **Пауза и рост растений (23.12.2026):** сервер уже сдвигает `plantedAt/readyAt` на паузу; добавлен `worldStatus.pausedAt` + `effectiveGameNow` — клиентский UI (грядки/узлы/прогресс/кнопка взаимодействия) замирает на паузе, не тикает; тесты `resume.test.ts`.

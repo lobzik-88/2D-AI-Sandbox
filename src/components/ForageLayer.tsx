@@ -38,6 +38,7 @@ export function ForageLayer({
   game,
   tileDim,
   viewport,
+  now: gameNowProp,
   player,
   onPlotClick,
   onNodeClick,
@@ -45,13 +46,15 @@ export function ForageLayer({
   game: ServerGame;
   tileDim: number;
   viewport?: { x: number; y: number; width: number; height: number };
+  /** Игровые часы (на паузе замирают на pausedAt); без пропа — системное время. */
+  now?: number;
   player: Player | undefined;
   onPlotClick?: (plotId: string, screenX: number, screenY: number) => void;
   onNodeClick?: (nodeId: string, screenX: number, screenY: number) => void;
 }): JSX.Element | null {
   const plots = game.world.plots ?? [];
   const nodes = game.world.nodes ?? [];
-  const now = Date.now();
+  const now = gameNowProp ?? Date.now();
 
   // Viewport center in world space (optional: without it all plots/nodes are rendered — there are few of them).
   const halfTiles = VIEWPORT_RADIUS;

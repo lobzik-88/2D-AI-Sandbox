@@ -55,12 +55,14 @@ export async function startEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
   if (
     worldStatus.llmFailures !== undefined ||
     worldStatus.llmFailuresWindowStart !== undefined ||
-    worldStatus.pauseReason !== undefined
+    worldStatus.pauseReason !== undefined ||
+    worldStatus.pausedAt !== undefined
   ) {
     await ctx.db.patch(worldStatus._id, {
       llmFailures: undefined,
       llmFailuresWindowStart: undefined,
       pauseReason: undefined,
+      pausedAt: undefined,
     });
   }
   const generationNumber = engine.generationNumber + 1;
@@ -100,7 +102,8 @@ export async function kickEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
 }
 
 export async function stopEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
-  const { engineId } = await loadWorldStatus(ctx.db, worldId);
+  const worldStatus = await loadWorldStatus(ctx.db, worldId);
+  const { engineId } = worldStatus;
   const engine = await ctx.db.get(engineId);
   if (!engine) {
     throw new Error(`Invalid engine ID: ${engineId}`);
@@ -109,6 +112,10 @@ export async function stopEngine(ctx: MutationCtx, worldId: Id<'worlds'>) {
     throw new Error(`Engine ${engineId} isn't currently running`);
   }
   await ctx.db.patch(engineId, { running: false });
+  // Фиксируем момент остановки в шкале движка: клиентские таймеры (рост растений,
+  // полосы прогресса) замирают на pausedAt, а startEngine сдвигает readyAt/plantedAt
+  // на ту же величину паузы — визуально и по серверу рост не идёт.
+  await ctx.db.patch(worldStatus._id, { pausedAt: engine.currentTime ?? Date.now() });
 }
 
 export const runStep = internalAction({

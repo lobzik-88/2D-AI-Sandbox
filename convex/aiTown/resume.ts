@@ -8,6 +8,21 @@ function shiftNumber(v: any, gap: number): any {
   return typeof v === 'number' ? v + gap : v;
 }
 
+/**
+ * Единые «игровые часы» для клиентских таймеров: пока мир идёт — обычное время,
+ * на паузе (`stoppedByDeveloper`/`inactive`) — pausedAt (последний тик движка).
+ * Сервер при resume сдвигает readyAt/plantedAt/... на ту же паузу, поэтому рост
+ * растений и полосы прогресса на паузе не тикают и после resume продолжаются с того же места.
+ */
+export function effectiveGameNow(
+  status: string | undefined,
+  pausedAt: number | undefined,
+  wallNow: number,
+): number {
+  if (status === 'running') return wallNow;
+  return typeof pausedAt === 'number' ? pausedAt : wallNow;
+}
+
 export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<string, any> | null {
   if (!world || !Number.isFinite(gapMs) || gapMs <= 0) return null;
   const patch: Record<string, any> = {};

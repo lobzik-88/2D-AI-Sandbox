@@ -24,6 +24,7 @@ import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
 import { ZONES, findZoneAt } from '../../data/zones.ts';
 import { shopByZone } from '../../convex/aiTown/shop.ts';
 import { houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
+import { effectiveGameNow } from '../../convex/aiTown/resume.ts';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -52,6 +53,9 @@ export default function Game() {
   const engineId = worldStatus?.engineId;
 
   const game = useServerGame(worldId);
+  // Единые игровые часы: на паузе замирают на последнем тике движка (pausedAt),
+  // чтобы рост растений/прогресс-бары не тикали во время паузы.
+  const gameNow = effectiveGameNow(worldStatus?.status, worldStatus?.pausedAt, Date.now());
 
   // Context action for the human ("🤝 Взаимодействовать"): what can be done right where the character stands.
   const humanToken = useQuery(api.world.userStatus, worldId ? { worldId, token: getPlayerToken() } : 'skip');
@@ -134,7 +138,7 @@ export default function Game() {
   if (human) {
     const px = human.position.x;
     const py = human.position.y;
-    const now = Date.now();
+    const now = gameNow;
     const wm = game.worldMap;
     // 1) Fishing spot in reach (same Chebyshev margin 2 as the server's fish input).
     let fishSpot: { id: string; d: number } | undefined;
@@ -241,6 +245,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                     width={width}
                     height={height}
                     historicalTime={historicalTime}
+                    now={gameNow}
                     setSelectedElement={setSelectedElement}
                     onGroundItemClick={setSelectedGroundItem}
                     onShopClick={handleShopClick}
@@ -292,7 +297,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             <BoardPanel
               worldId={worldId}
               boardId={def.id}
-              notes={((game.world.notes ?? []) as BoardNote[]).filter((n) => Date.now() - n.createdAt < NOTE_TTL_MS)}
+              notes={((game.world.notes ?? []) as BoardNote[]).filter((n) => gameNow - n.createdAt < NOTE_TTL_MS)}
               open={boardOpen}
               onClose={() => setBoardId(null)}
               staticText={def.staticText}

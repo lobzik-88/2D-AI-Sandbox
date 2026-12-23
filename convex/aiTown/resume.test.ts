@@ -1,4 +1,5 @@
-import { shiftWorldTimestampsOnResume } from './resume';
+import { effectiveGameNow, shiftWorldTimestampsOnResume } from './resume';
+import { GROW_MS, plotStage } from './forage';
 
 describe('shiftWorldTimestampsOnResume', () => {
   it('returns null for zero/negative gap or missing world', () => {
@@ -83,5 +84,36 @@ describe('shiftWorldTimestampsOnResume', () => {
     const patch: any = shiftWorldTimestampsOnResume(world, GAP);
     const now = 1000 + GAP;
     expect(now - patch.players[0].lastNeedsAt).toBe(0);
+  });
+});
+
+
+describe('пауза и рост растений', () => {
+  it('сдвиг таймстампов на паузу сохраняет стадию и остаток роста (нет тиков на паузе)', () => {
+    const plantedAt = 1_000;
+    const readyAt = plantedAt + GROW_MS;
+    const pauseAt = plantedAt + 120_000; // 2 минуты роста к моменту паузы
+    const gap = 3_600_000; // час паузы
+    const before = plotStage({ plantedAt, readyAt }, pauseAt);
+    const patch: any = shiftWorldTimestampsOnResume(
+      { plots: [{ id: 'garden_p4_1', plantedAt, readyAt }] },
+      gap,
+    );
+    const shifted = patch.plots[0];
+    const after = plotStage({ plantedAt: shifted.plantedAt, readyAt: shifted.readyAt }, pauseAt + gap);
+    expect(before).toBe('growing');
+    expect(after).toBe('growing');
+    expect(shifted.plantedAt).toBe(plantedAt + gap);
+    expect(shifted.readyAt).toBe(readyAt + gap);
+    expect(shifted.readyAt - (pauseAt + gap)).toBe(readyAt - pauseAt);
+    // Без сдвига (старое поведение) та же грядка на паузе стала бы ripe — это и было бы абьюзом.
+    expect(plotStage({ plantedAt, readyAt }, pauseAt + gap)).toBe('ripe');
+  });
+
+  it('effectiveGameNow: running → системное время; paused/inactive → pausedAt (заморозка UI)', () => {
+    expect(effectiveGameNow('running', 1000, 5000)).toBe(5000);
+    expect(effectiveGameNow('stoppedByDeveloper', 1000, 5000)).toBe(1000);
+    expect(effectiveGameNow('inactive', 1000, 5000)).toBe(1000);
+    expect(effectiveGameNow('stoppedByDeveloper', undefined, 5000)).toBe(5000);
   });
 });

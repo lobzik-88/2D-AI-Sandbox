@@ -37,6 +37,8 @@ export const aiTownTables = {
     engineId: v.id('engines'),
     lastViewed: v.number(),
     status: v.union(v.literal('running'), v.literal('stoppedByDeveloper'), v.literal('inactive')),
+    /** Время последнего тика движка на момент паузы: клиентские таймеры (рост растений и т.п.) замирают на нём. */
+    pausedAt: v.optional(v.number()),
     // Причина мягкой паузы (например, авто-пауза после серии отказов LLM).
     pauseReason: v.optional(v.string()),
     // Серия ошибок LLM для авто-паузы; сбрасывается при успешном ответе и запуске движка.

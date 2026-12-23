@@ -37,6 +37,8 @@ export const PixiGame = (props: {
   engineId: Id<'engines'>;
   game: ServerGame;
   historicalTime: number | undefined;
+  /** Игровые часы клиента: на паузе = pausedAt, чтобы таймеры не тикали. */
+  now?: number;
   width: number;
   height: number;
   setSelectedElement: SelectElement;
@@ -333,6 +335,7 @@ export const PixiGame = (props: {
       <ForageLayer
         game={props.game}
         tileDim={tileDim}
+        now={props.now}
         player={humanPlayerId ? props.game.world.players.get(humanPlayerId) : undefined}
       />
       {/* Fishing spots: a small fish marker over every 1-tile fishing zone (ripples animation stays on the water). */}
