@@ -51,8 +51,9 @@ function getHouseTexture(model: string): PIXI.BaseTexture {
 function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], lands: Array<{ id: string; house?: { model: string; siteId: string } }> = []) {
   container.removeChildren();
   for (const site of sites) {
-    if (site.kind === 'house' && site.status === 'completed') {
-      // Private house: render its sprite from the land's model.
+    if (site.kind === 'house') {
+      // Частный дом: выбранная модель видна сразу — на стройке полупрозрачным макетом,
+      // после завершения в полном цвете. Прогресс и подпись 🏗 рисует PixiGame поверх.
       const land = lands.find(l => l.house?.siteId === site.id);
       const model = land?.house?.model ?? 'cottage';
       const base = getHouseTexture(model);
@@ -60,6 +61,9 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], 
       sprite.anchor.set(0.5, 1);
       sprite.x = (site.x + site.width / 2) * TILE;
       sprite.y = (site.y + site.height) * TILE;
+      if (site.status === 'building') {
+        sprite.alpha = 0.45;
+      }
       container.addChild(sprite);
       continue;
     }
