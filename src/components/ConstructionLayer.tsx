@@ -15,6 +15,7 @@ const BOARD_TILE_ID = 844;
 let tilesetBase: PIXI.BaseTexture | undefined;
 let bellBase: PIXI.BaseTexture | undefined;
 const tileCache = new Map<number, PIXI.Texture>();
+const houseTextureCache = new Map<string, PIXI.BaseTexture>();
 
 function getTileTexture(id: number): PIXI.Texture {
   let tex = tileCache.get(id);
@@ -32,17 +33,43 @@ function getBellTexture(): PIXI.Texture {
   return new PIXI.Texture(bellBase);
 }
 
-function drawConstruction(container: PIXI.Container, sites: ConstructionSite[]) {
+function getHouseTexture(model: string): PIXI.BaseTexture {
+  let base = houseTextureCache.get(model);
+  if (base) return base;
+  const url = `/ai-town/assets/spritesheets/${model}.png`;
+  base = PIXI.BaseTexture.from(url, { scaleMode: PIXI.SCALE_MODES.NEAREST });
+  // Defensive: fall back to 'cottage' if the model's texture fails to load.
+  base.on('error', (_tex, err) => {
+    console.warn(`ConstructionLayer: house texture "${url}" failed (${err}), falling back to "cottage"`);
+    const fallback = houseTextureCache.get('cottage');
+    if (fallback) houseTextureCache.set(model, fallback);
+  });
+  houseTextureCache.set(model, base);
+  return base;
+}
+
+function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], lands: Array<{ id: string; house?: { model: string; siteId: string } }> = []) {
   container.removeChildren();
   for (const site of sites) {
+    if (site.kind === 'house' && site.status === 'completed') {
+      // Private house: render its sprite from the land's model.
+      const land = lands.find(l => l.house?.siteId === site.id);
+      const model = land?.house?.model ?? 'cottage';
+      const base = getHouseTexture(model);
+      const sprite = new PIXI.Sprite(new PIXI.Texture(base));
+      sprite.anchor.set(0.5, 1);
+      sprite.x = (site.x + site.width / 2) * TILE;
+      sprite.y = (site.y + site.height) * TILE;
+      container.addChild(sprite);
+      continue;
+    }
     if (site.kind === 'town_hall' && site.status === 'building') {
       // Доска объявлений 844 перед стройкой — рисуем только пока ратуша строится.
       const board = new PIXI.Sprite(getTileTexture(BOARD_TILE_ID));
       board.x = TOWN_HALL_BOARD_POS.x * TILE;
       board.y = TOWN_HALL_BOARD_POS.y * TILE;
       container.addChild(board);
-    }
-    if (site.status === 'building') {
+      // Стройка: тайлы ратуши поверх доски.
       for (let row = 0; row < site.height; row++) {
         for (let col = 0; col < site.width; col++) {
           const tileId = TOWN_HALL_SITE_TILES?.[row]?.[col] ?? TOWN_HALL_SITE_TILES[0]?.[0] ?? 759;
@@ -53,6 +80,7 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[]) 
         }
       }
     } else if (site.kind === 'town_hall') {
+      // Завершённая ратуша — колокольня.
       const bell = new PIXI.Sprite(getBellTexture());
       bell.anchor.set(0.5, 1);
       bell.x = (site.x + site.width / 2) * TILE;
@@ -65,17 +93,19 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[]) 
 }
 
 export const ConstructionLayer = PixiComponent('ConstructionLayer', {
-  create: (props: { sites: ConstructionSite[]; [k: string]: any }) => {
+  create: (props: { sites: ConstructionSite[]; lands?: Array<{ id: string; house?: { model: string; siteId: string } }>; [k: string]: any }) => {
     const container = new PIXI.Container();
-    drawConstruction(container, props.sites ?? []);
+    drawConstruction(container, props.sites ?? [], props.lands ?? []);
     return container;
   },
   applyProps: (instance, oldProps, newProps) => {
     applyDefaultProps(instance, oldProps, newProps);
-    const oldKey = (oldProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
-    const newKey = (newProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
-    if (oldKey !== newKey) {
-      drawConstruction(instance as PIXI.Container, newProps.sites ?? []);
+    const oldLandsKey = (oldProps.lands ?? []).map((l: any) => `${l.house?.siteId}:${l.house?.model ?? ''}`).join('|');
+    const newLandsKey = (newProps.lands ?? []).map((l: any) => `${l.house?.siteId}:${l.house?.model ?? ''}`).join('|');
+    const oldSitesKey = (oldProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
+    const newSitesKey = (newProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
+    if (oldSitesKey !== newSitesKey || oldLandsKey !== newLandsKey) {
+      drawConstruction(instance as PIXI.Container, newProps.sites ?? [], newProps.lands ?? []);
     }
   },
 });

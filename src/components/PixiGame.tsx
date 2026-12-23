@@ -248,7 +248,7 @@ export const PixiGame = (props: {
         onpointerdown={onMapPointerDown}
       />
       {/* Construction site/props/belltower and the static board in front of it. */}
-      <ConstructionLayer sites={props.game.world.constructions ?? []} />
+      <ConstructionLayer sites={props.game.world.constructions ?? []} lands={props.game.world.lands ?? []} />
       {/* Campfire warm glow — between ground and items, below characters. */}
       {/* eventMode="none" is required: interactive={false} in Pixi v7 becomes eventMode="auto",
           which is still hit-tested inside the interactive viewport and swallows board/tavern clicks. */}
