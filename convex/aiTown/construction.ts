@@ -37,6 +37,13 @@ export const TOWN_HALL_SITE_TILES: readonly (readonly number[])[] = [
   [759, 760, 761],
   [805, 927, 929],
 ] as const;
+/** Стройплощадка частного дома 4×4: те же тайлы, повторённые на поле участка. */
+export const HOUSE_SITE_TILES: readonly (readonly number[])[] = [
+  [759, 760, 761, 760],
+  [805, 927, 929, 927],
+  [759, 760, 761, 760],
+  [805, 927, 929, 927],
+] as const;
 /** Статичная доска объявлений перед стройкой (по центру южной стороны, 3 тайла шириной). */
 export const TOWN_HALL_BOARD_POS = { x: 53, y: 19 } as const;
 

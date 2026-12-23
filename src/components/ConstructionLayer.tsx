@@ -2,6 +2,7 @@ import { PixiComponent, applyDefaultProps } from '@pixi/react';
 import * as PIXI from 'pixi.js';
 import type { ConstructionSite } from '../../convex/aiTown/construction.ts';
 import {
+  HOUSE_SITE_TILES,
   TOWN_HALL_BOARD_POS,
   TOWN_HALL_SITE_TILES,
 } from '../../convex/aiTown/construction.ts';
@@ -51,9 +52,24 @@ function getHouseTexture(model: string): PIXI.BaseTexture {
 function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], lands: Array<{ id: string; house?: { model: string; siteId: string } }> = []) {
   container.removeChildren();
   for (const site of sites) {
+    if (site.kind === 'house' && site.status === 'building') {
+      // Стройплощадка дома 4×4 — те же тайлы, что у ратуши, пока дом строится.
+      for (let row = 0; row < site.height; row++) {
+        for (let col = 0; col < site.width; col++) {
+          const tileId =
+            HOUSE_SITE_TILES?.[row]?.[col] ??
+            TOWN_HALL_SITE_TILES?.[row % 2]?.[col % 3] ??
+            759;
+          const sprite = new PIXI.Sprite(getTileTexture(tileId));
+          sprite.x = (site.x + col) * TILE;
+          sprite.y = (site.y + row) * TILE;
+          container.addChild(sprite);
+        }
+      }
+      continue;
+    }
     if (site.kind === 'house') {
-      // Частный дом: выбранная модель видна сразу — на стройке полупрозрачным макетом,
-      // после завершения в полном цвете. Прогресс и подпись 🏗 рисует PixiGame поверх.
+      // Завершённый частный дом — выбранная модель в полном цвете.
       const land = lands.find(l => l.house?.siteId === site.id);
       const model = land?.house?.model ?? 'cottage';
       const base = getHouseTexture(model);
@@ -61,9 +77,6 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], 
       sprite.anchor.set(0.5, 1);
       sprite.x = (site.x + site.width / 2) * TILE;
       sprite.y = (site.y + site.height) * TILE;
-      if (site.status === 'building') {
-        sprite.alpha = 0.45;
-      }
       container.addChild(sprite);
       continue;
     }
