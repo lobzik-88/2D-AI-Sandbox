@@ -34,7 +34,7 @@ export const PLOT_SIGNS: PlotSign[] = [
   { id: 'p1', x: 40, y: 44, text: PLOT_SIGN_TEXT },
   { id: 'p2', x: 48, y: 44, text: PLOT_SIGN_TEXT },
   { id: 'p3', x: 56, y: 40, text: PLOT_SIGN_TEXT },
-  { id: 'p4', x: 28, y: 0, text: PLOT_SIGN_TEXT },
+  { id: 'p4', x: 26, y: 0, text: PLOT_SIGN_TEXT },
   { id: 'p5', x: 16, y: 4, text: PLOT_SIGN_TEXT },
   { id: 'p6', x: 28, y: 20, text: PLOT_SIGN_TEXT },
   { id: 'p7', x: 4, y: 12, text: PLOT_SIGN_TEXT },

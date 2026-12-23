@@ -119,13 +119,19 @@ describe('домашняя готовка', () => {
 });
 
 describe('личный огород дома — 3 грядки', () => {
-  it('слоты: 3 грядки с западной стороны участка', () => {
+  it('слоты: p1 — запад, p4 — восточный оверрайд x=32 y=0..2', () => {
     expect(PRIVATE_GARDEN_BEDS).toBe(3);
     const slots = privateGardenSlots({ id: 'p1', x: 40, y: 44 });
     expect(slots).toEqual([
       { id: 'garden_p1_1', x: 39, y: 44 },
       { id: 'garden_p1_2', x: 39, y: 45 },
       { id: 'garden_p1_3', x: 39, y: 46 },
+    ]);
+    const p4 = privateGardenSlots({ id: 'p4', x: 26, y: 0 });
+    expect(p4).toEqual([
+      { id: 'garden_p4_1', x: 32, y: 0 },
+      { id: 'garden_p4_2', x: 32, y: 1 },
+      { id: 'garden_p4_3', x: 32, y: 2 },
     ]);
   });
 

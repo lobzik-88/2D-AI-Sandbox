@@ -163,17 +163,33 @@ export function isHomeCookingAvailable(
   return !!zone && canCookInHouseZone(zone, playerId);
 }
 
-/** Слоты личных грядок дома (3 штуки, западная сторона участка). */
+/**
+ * Личные грядки дома: 3 штуки. Обычно с западной стороны участка (x = land.x - 1),
+ * но у p4 («Северный исток», дом сдвинут к воде) — справа от дома: x=32, y=0..2,
+ * чтобы грядки были на доступной траве, а не в отрезанном водой/домом кармане.
+ */
+export const PRIVATE_GARDEN_OVERRIDES: Record<string, Array<{ x: number; y: number }>> = {
+  p4: [
+    { x: 32, y: 0 },
+    { x: 32, y: 1 },
+    { x: 32, y: 2 },
+  ],
+};
+
 export function privateGardenSlots(land: { id: string; x: number; y: number }): Array<{
   id: string;
   x: number;
   y: number;
 }> {
-  return Array.from({ length: PRIVATE_GARDEN_BEDS }, (_, i) => ({
-    id: `garden_${land.id}_${i + 1}`,
-    x: land.x - 1,
-    y: land.y + i,
-  }));
+  const override = PRIVATE_GARDEN_OVERRIDES[land.id];
+  return Array.from({ length: PRIVATE_GARDEN_BEDS }, (_, i) => {
+    const slot = override?.[i];
+    return {
+      id: `garden_${land.id}_${i + 1}`,
+      x: slot?.x ?? land.x - 1,
+      y: slot?.y ?? land.y + i,
+    };
+  });
 }
 
 /**

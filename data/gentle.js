@@ -335,7 +335,7 @@ export const animatedsprites = [
 { x: 1288, y: 1408, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p1 [40,44]
 { x: 1544, y: 1408, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p2 [48,44]
 { x: 1800, y: 1280, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p3 [56,40]
-{ x: 904, y: 0, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p4 [28,0]
+{ x: 840, y: 0, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p4 [26,0]
 { x: 520, y: 128, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p5 [16,4]
 { x: 904, y: 640, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p6 [28,20]
 { x: 136, y: 384, w: 16, h: 32, layer: 1, sheet: "signpost.json", animation: "static" }, // signpost p7 [4,12]

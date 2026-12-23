@@ -222,7 +222,7 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 | p1 | 40, 44 | x40–43 × y44–47 | юг |
 | p2 | 48, 44 | x48–51 × y44–47 | юг |
 | p3 | 56, 40 | x56–59 × y40–43 | юго-восток |
-| p4 | 28, 0 | x28–31 × y0–3 | север (у истока реки; верхний ряд — вплотную к краю карты) |
+| p4 | 26, 0 | x26–29 × y0–3 | север, у воды (дом сдвинут на 2 тайла влево; footprint непроходим; грядки справа x32, y0..2) |
 | p5 | 16, 4 | x16–19 × y4–7 | север |
 | p6 | 28, 20 | x28–31 × y20–23 | центр (в bbox реки, но не на воде) |
 | p7 | 4, 12 | x4–7 × y12–15 | северо-запад |
@@ -266,7 +266,7 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   появилось `myHouse` (landId/siteId/model/features/x,y,w,h/inZone/canCookHere/cookDurationMult/restMultiplier/gardenBeds);
   в промпте — нейтральное правило про зону и признак kitchen.
 - **Личный огород:** после завершения дома `ensurePrivateGardenPlots` (в `World` и на тике `Game`) идемпотентно добавляет
-  **3 личные грядки** с западной стороны участка: `x = land.x - 1`, `y = land.y + 0..2`, id `garden_<landId>_1..3`,
+  **3 личные грядки**: обычно с западной стороны участка (`x = land.x - 1`, `y = land.y + 0..2`), но у p4 «Северный исток» — справа от дома: `x = 32`, `y = 0..2` (`PRIVATE_GARDEN_OVERRIDES`); id `garden_<landId>_1..3`,
   поля `ownerId`/`landId` в `world.plots` (публичные 4 грядки огорода без `ownerId` не меняются). Сажать/поливать/собирать
   на личной грядке может только владелец; чужим вводы возвращают ошибку «Чужая грядка…» / «Чужой урожай…».
   Если у дома нет признака `garden`, грядки не создаются.
@@ -506,3 +506,5 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - **Эксперимент-апгрейд hammer_1 + rope (23.12.2026, ~09:50):** `findRecipesByInputs` теперь матчит upgrade-рецепт и по `inputs+baseItem` (hammer_1+rope → upgrade_hammer), и по одним `inputs` (rope). Молоток для крафта принимается в любой руке (`hammerGradeInHand` проверяет left/right); в UI `InventoryPanel` добавлена подсказка выбирать инструмент из инвентаря + материал апгрейда. `hammer_2` full — 2 камня + палка + верёвка; `fishing_rod_2` — 1+1+1.
 
 - **Проход у рыбного места (23.12.2026):** тайлы x19..20, y3 у берега были невидимо заблокированы коллизией `objmap[0]=458` (почти прозрачный объект, визуально трава); в `data/gentle.js` блокер снят для x19..20,y3 — проход на север у любимого рыбного места расширен с 2 до 4 тайлов (x19..22, y3). Применено к живому миру: `testing:stop → admin:refreshMap → testing:resume` (F5 у клиента). Дешёвый вариант; логика разведения/очереди в узких местах (reservation/avoidance) — в бэклоге как дорогой вариант.
+
+- **Дом p4 сдвинут к воде + грядки вправо (23.12.2026):** p4 «Северный исток» перенесён на 2 тайла влево (land/site `x=26`, footprint x26..29×y0..3, окружение — река/трава, не вода), грядки `garden_p4_1..3` перенесены на `x=32, y=0..2` (доступная трава справа от дома, подойти можно с юга/востока). Дом по-прежнему непроходим: `blocked()`/`isConstructionTileBlocked` блокируют весь footprint стройки (в т.ч. completed house) — внутрь не залезть. `LAND_DEFS` p4 x=26, `PRIVATE_GARDEN_OVERRIDES.p4`; signpost p4 перенесён на (26,0); живой мир: `testing:stop → admin:relocateP4House → admin:refreshMap → testing:resume`. Тесты `house.test` (слоты p4), `lands.test` (p4 x=26).

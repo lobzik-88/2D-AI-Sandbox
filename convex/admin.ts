@@ -185,6 +185,36 @@ export const refreshMap = mutation({
   },
 });
 
+// One-off helper (23.12.2026): move p4 «Северный исток» 2 tiles left (x28→26) closer
+// to the water and move its personal garden beds to x=32, y0..2 (right of the house).
+// Run with engine stopped: testing:stop → admin:relocateP4House → admin:refreshMap → testing:resume.
+export const relocateP4House = mutation({
+  handler: async (ctx) => {
+    const ws = await ctx.db.query('worldStatus').first();
+    if (!ws) throw new Error('No default world');
+    if (ws.status !== 'stoppedByDeveloper') {
+      throw new Error('Stop the world first: convex run testing:stop');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('World not found');
+    const lands = [...((world.lands ?? []) as any[])];
+    const p4 = lands.find((l) => l.id === 'p4');
+    if (!p4) throw new Error('Land p4 not found');
+    p4.x = 26;
+    const constructions = [...((world.constructions ?? []) as any[])];
+    const site = constructions.find((c) => c.id === 'house_p4');
+    if (!site) throw new Error('Construction house_p4 not found');
+    site.x = 26;
+    const plots = ((world.plots ?? []) as any[]).map((p) => {
+      const m = /^garden_p4_([1-3])$/.exec(p.id);
+      if (!m) return p;
+      return { ...p, x: 32, y: Number(m[1]) - 1 };
+    });
+    await ctx.db.patch(world._id, { lands, constructions, plots });
+    return 'relocated p4: land x=26, house_p4 x=26, garden_p4_1..3 -> x=32 y=0..2';
+  },
+});
+
 // Local sandbox helper: make sure the default world has every shop from SHOP_DEFS
 // (objects + shops with per-shop assortment/zoneId/stock). Keeps existing stock counts.
 export const refreshShops = mutation({

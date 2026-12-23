@@ -45,7 +45,7 @@ describe('LAND_DEFS', () => {
   });
 
   it('p4 coords (28,0) price 1000', () => {
-    expect(LAND_DEFS[3]).toMatchObject({ id: 'p4', x: 28, y: 0, price: 1000 });
+    expect(LAND_DEFS[3]).toMatchObject({ id: 'p4', x: 26, y: 0, price: 1000 });
   });
 
   it('p5 coords (16,4) price 1000', () => {
