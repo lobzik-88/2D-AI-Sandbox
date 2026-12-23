@@ -1,5 +1,5 @@
 import { distance } from '../util/geometry';
-import { ALL_SIGNS } from '../../data/plotSigns';
+import { ALL_SIGNS, plotSignText } from '../../data/plotSigns';
 import type { WorldMap } from './worldMap';
 import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
@@ -11,7 +11,12 @@ import { plotStage, nodeReady, canGather } from './forage';
 import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
-import type { Land } from './lands';
+import {
+  landDisplayName,
+  landDisplayDescription,
+  houseSiteDisplayName,
+  type Land,
+} from './lands';
 import { tallyBallot, type VotingState } from './voting';
 import { houseZonesFromWorld, isInHouseZone, canCookInHouseZone, houseRestMultiplier, HOUSE_COOK_DURATION_MULT, type HouseFeatureId } from './house';
 import type { NewsItem } from './news';
@@ -125,6 +130,8 @@ export interface PerceptionConstruction {
 
 export interface PerceptionLand {
   id: string;
+  name?: string;
+  description?: string;
   x: number;
   y: number;
   width: number;
@@ -379,20 +386,27 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
 
   // Landmarks: all zones are public knowledge + plot signposts (указатели «участок скоро можно будет купить»).
   // На участках, где уже начата стройка дома, столбик и его подсказка убраны.
+  // После открытия продажи участков табличка меняется на «Участок «Имя» продаётся, купить можно в ратуше».
   const selfPosition = self.position;
   const builtLandIds = new Set(
     (params.lands ?? []).filter((l: any) => !!l.house).map((l: any) => l.id),
   );
+  const landsOpen = (params.lands ?? []).length > 0;
+  const landById = new Map((params.lands ?? []).map((l) => [l.id, l]));
   const plotSignLandmarks: AgentPerception['landmarks'] = ALL_SIGNS.filter(
     (s) => !builtLandIds.has(s.id),
   ).map((s) => {
+    const isPlot = s.id !== 'mill';
+    const land = landById.get(s.id);
+    const label = isPlot ? landDisplayName(land ?? s.id) : '';
+    const signText = isPlot ? plotSignText(label, landsOpen, !!land?.ownerId) : s.text;
     const dist = distance(selfPosition, { x: s.x + 0.5, y: s.y + 0.5 });
     return {
       id: `plot_sign_${s.id}`,
-      name: s.id === 'mill' ? 'Указатель у мельницы' : 'Указатель участка под дом',
+      name: isPlot ? `Указатель участка «${label}»` : 'Указатель у мельницы',
       kind: 'plot_sign',
       // Метаданные указателя — публичное знание карты; текст таблички — только в радиусе видимости.
-      ...(dist <= radius ? { description: `Табличка: ${s.text}` } : {}),
+      ...(dist <= radius ? { description: `Табличка: ${signText}` } : {}),
       bounds: { x: s.x, y: s.y, width: 1, height: 1 },
     };
   });
@@ -457,7 +471,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const completed = site.status === 'completed';
     return {
       id: site.id,
-      name: site.name,
+      name: houseSiteDisplayName(site),
       kind: site.kind,
       status: site.status,
       progressPct: Math.floor(constructionProgressRatio(site) * 100),
@@ -492,6 +506,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       : undefined;
     return {
       id: land.id,
+      name: landDisplayName(land),
+      description: landDisplayDescription(land),
       x: land.x,
       y: land.y,
       width: land.width,
@@ -515,14 +531,18 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
     const data = constructionsData.find((c) => c.id === site.id);
     const pct = data?.progressPct ?? 0;
+    const displayName = houseSiteDisplayName(site);
+    const contributionRule = site.ownerId
+      ? 'вклад вносит только владелец дома'
+      : 'вклад публичный, лишнее вернётся';
     return {
       id: `construction_${site.id}`,
-      name: site.name,
+      name: displayName,
       kind: 'construction',
       description:
         site.status === 'completed'
-          ? `${site.name}: строительство завершено. Вклады больше не принимаются.${site.kind === 'town_hall' ? ' В ратуше — городская доска новостей (news в снимке).' : ''}`
-          : `Стройка «${site.name}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); вклад публичный, лишнее вернётся.`,
+          ? `${displayName}: строительство завершено. Вклады больше не принимаются.${site.kind === 'town_hall' ? ' В ратуше — городская доска новостей (news в снимке).' : ''}`
+          : `Стройка «${displayName}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); ${contributionRule}.`,
       bounds: { x: site.x, y: site.y, width: site.width, height: site.height },
       ...(center ? { center } : {}),
     };

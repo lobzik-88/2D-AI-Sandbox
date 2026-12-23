@@ -173,3 +173,54 @@ describe('Agent plan consumption', () => {
     expect(agent.plan).toBeUndefined();
   });
 });
+
+
+describe('Agent — AI покупает участок и начинает стройку дома', () => {
+  function makeLandGame() {
+    const game = makeFakeGame();
+    (game.world as any).constructions = [{
+      id: 'town_hall', kind: 'town_hall', name: 'Ратуша', status: 'completed',
+      x: 52, y: 17, width: 3, height: 2, cost: 5000, durationMs: 1800000,
+      progressMs: 1800000, storage: { sticks: 0, stones: 0, gold: 0 },
+    }];
+    (game.world as any).lands = [{
+      id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 700,
+      name: 'Южный плёс', description: 'Тихий участок на юге',
+    }];
+    const player = new Player({
+      id: 'p:1', lastInput: 0,
+      position: { x: 51.5, y: 18.5 }, // кольцо взаимодействия ратуши
+      facing: { dx: 1, dy: 0 }, speed: 0,
+    });
+    (player as any).gold = 1000;
+    game.world.players.set(player.id, player);
+    const calls: Array<{ name: string; args: any }> = [];
+    (game as any).handleInput = (_now: number, name: string, args: any) => {
+      calls.push({ name, args });
+      return null as any;
+    };
+    return { game, calls };
+  }
+  function runPlan(game: any, plan: string) {
+    const agent = new Agent({
+      id: 'a:5' as any, playerId: 'p:1',
+      inProgressOperation: undefined, lastConversation: undefined,
+      lastInviteAttempt: undefined, plan,
+    });
+    agent.tick(game, 1000);
+  }
+  it('buy_land → input buyLand {playerId, landId}', () => {
+    const { game, calls } = makeLandGame();
+    runPlan(game, JSON.stringify([{ type: 'buy_land', landId: 'p1' }]));
+    expect(calls).toEqual([{ name: 'buyLand', args: { playerId: 'p:1', landId: 'p1' } }]);
+  });
+  it('build_house → input buildHouse с выбранной моделью cottage_2 (не теряется)', () => {
+    const { game, calls } = makeLandGame();
+    ((game.world as any).lands[0] as any).ownerId = 'p:1';
+    runPlan(game, JSON.stringify([{ type: 'build_house', landId: 'p1', model: 'cottage_2' }]));
+    expect(calls).toEqual([{
+      name: 'buildHouse',
+      args: { playerId: 'p:1', landId: 'p1', model: 'cottage_2' },
+    }]);
+  });
+});

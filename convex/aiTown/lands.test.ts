@@ -3,6 +3,9 @@ import {
   HOUSE_PRICES,
   LAND_SIZE,
   LAND_DEFS,
+  landDisplayName,
+  landDisplayDescription,
+  houseSiteDisplayName,
   houseModelValidatorFn,
   defaultLands,
   findLand,
@@ -34,27 +37,27 @@ describe('LAND_DEFS', () => {
   });
 
   it('p2 coords (48,44) price 700', () => {
-    expect(LAND_DEFS[1]).toEqual({ id: 'p2', x: 48, y: 44, price: 700 });
+    expect(LAND_DEFS[1]).toMatchObject({ id: 'p2', x: 48, y: 44, price: 700 });
   });
 
   it('p3 coords (56,40) price 750', () => {
-    expect(LAND_DEFS[2]).toEqual({ id: 'p3', x: 56, y: 40, price: 750 });
+    expect(LAND_DEFS[2]).toMatchObject({ id: 'p3', x: 56, y: 40, price: 750 });
   });
 
   it('p4 coords (28,0) price 1000', () => {
-    expect(LAND_DEFS[3]).toEqual({ id: 'p4', x: 28, y: 0, price: 1000 });
+    expect(LAND_DEFS[3]).toMatchObject({ id: 'p4', x: 28, y: 0, price: 1000 });
   });
 
   it('p5 coords (16,4) price 1000', () => {
-    expect(LAND_DEFS[4]).toEqual({ id: 'p5', x: 16, y: 4, price: 1000 });
+    expect(LAND_DEFS[4]).toMatchObject({ id: 'p5', x: 16, y: 4, price: 1000 });
   });
 
   it('p6 coords (28,20) price 850', () => {
-    expect(LAND_DEFS[5]).toEqual({ id: 'p6', x: 28, y: 20, price: 850 });
+    expect(LAND_DEFS[5]).toMatchObject({ id: 'p6', x: 28, y: 20, price: 850 });
   });
 
   it('p7 coords (4,12) price 900', () => {
-    expect(LAND_DEFS[6]).toEqual({ id: 'p7', x: 4, y: 12, price: 900 });
+    expect(LAND_DEFS[6]).toMatchObject({ id: 'p7', x: 4, y: 12, price: 900 });
   });
 
   it('LAND_SIZE is 4', () => {
@@ -302,7 +305,7 @@ describe('createHouseSite', () => {
 
   it('name is "Дом <id>"', () => {
     const site = createHouseSite(land, 'cottage', 'p:1');
-    expect(site.name).toBe('Дом p1');
+    expect(site.name).toBe('Дом «Южный плёс»');
   });
 
   it('cost reflects the model price', () => {
@@ -443,5 +446,20 @@ describe('World lands', () => {
     const roundTrip = new World(ser2 as any);
     expect(roundTrip.lands).toHaveLength(7);
     expect(roundTrip.lands[0]).toEqual(ownedLand);
+  });
+});
+
+
+describe('landDisplayName / landDisplayDescription / houseSiteDisplayName', () => {
+  it('красивые названия всех 7 участков и описания', () => {
+    for (const d of LAND_DEFS) {
+      expect(d.name.length).toBeGreaterThan(2);
+      expect(d.description.length).toBeGreaterThan(10);
+    }
+    expect(landDisplayName('p4')).toBe('Северный исток');
+    expect(landDisplayDescription('p4')).toContain('реки на севере');
+    expect(landDisplayName({ id: 'p1', name: 'Своё имя' })).toBe('Своё имя');
+    expect(houseSiteDisplayName({ id: 'house_p4', kind: 'house', name: 'Дом p4' })).toBe('Дом «Северный исток»');
+    expect(houseSiteDisplayName({ id: 'town_hall', kind: 'town_hall', name: 'Ратуша' })).toBe('Ратуша');
   });
 });

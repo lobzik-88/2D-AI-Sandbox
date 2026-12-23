@@ -73,7 +73,7 @@ export function buildSystemPrompt(perception: AgentPerception): string {
     ? `\n{"type":"buy_land","landId":"<id из lands[]>"} — купить свободный участок у ратуши (100% цены в казну города; NPC сам подойдёт к ратуше)\n{"type":"build_house","landId":"<id из lands[]>","model":"cottage"|"cottage_1"|"cottage_2"} — начать стройку дома на своём участке (частная стройка, вклад только владельца; siteId = "house_"+landId; модель по умолчанию cottage)`
     : '';
   const landsRule = hasLands
-    ? `\n- lands[]: id, x, y, width, height, price, ownerId?, isOwn (твой ли участок), canBuy (свободен и хватает золота), house?{model,price,siteId,status}. buy_land — только свободный участок с canBuy=true; build_house — только свой участок (isOwn) без house; дом становится частной стройкой (ownerId) в constructions[], вносить в неё может только владелец, contributions у частной стройки пустой (публичного журнала нет).`
+    ? `\n- lands[]: id, name, description, x, y, width, height, price, ownerId?, isOwn (твой ли участок), canBuy (свободен и хватает золота), house?{model,price,siteId,status}. buy_land — только свободный участок с canBuy=true; build_house — только свой участок (isOwn) без house; дом становится частной стройкой (ownerId) в constructions[], вносить в неё может только владелец, contributions у частной стройки пустой (публичного журнала нет). В названиях участков используй name (например, «Северный исток»), id — технический.`
     : '';
   const activeSites = (perception.constructions ?? []).filter((s) => s.status === 'building');
   const myHouse = perception.myHouse;

@@ -74,6 +74,10 @@ export const landValidator = v.object({
   width: v.number(),
   height: v.number(),
   price: v.number(),
+  /** Красивое название участка (например, «Северный исток»); в старых land может отсутствовать. */
+  name: v.optional(v.string()),
+  /** Описание участка для панели ратуши, таблички и восприятия ИИ. */
+  description: v.optional(v.string()),
   ownerId: v.optional(v.string()),
   house: v.optional(houseSiteValidator),
 });
@@ -86,14 +90,49 @@ export type Land = Infer<typeof landValidator>;
 
 export const LAND_SIZE = 4;
 
-export const LAND_DEFS: { id: string; x: number; y: number; price: number }[] = [
-  { id: 'p1', x: 40, y: 44, price: 700 },
-  { id: 'p2', x: 48, y: 44, price: 700 },
-  { id: 'p3', x: 56, y: 40, price: 750 },
-  { id: 'p4', x: 28, y: 0,  price: 1000 },
-  { id: 'p5', x: 16, y: 4,  price: 1000 },
-  { id: 'p6', x: 28, y: 20, price: 850 },
-  { id: 'p7', x: 4,  y: 12, price: 900 },
+export const LAND_DEFS: {
+  id: string;
+  x: number;
+  y: number;
+  price: number;
+  name: string;
+  description: string;
+}[] = [
+  {
+    id: 'p1', x: 40, y: 44, price: 700,
+    name: 'Южный плёс',
+    description: 'Тихий участок на юге, недалеко от пруда и рыбных мест: вода рядом, а до ратуши — прямая дорога.',
+  },
+  {
+    id: 'p2', x: 48, y: 44, price: 700,
+    name: 'Солнечный юг',
+    description: 'Открытая поляна на юго-востоке: много света и простора, хорошее место для большого семейного дома.',
+  },
+  {
+    id: 'p3', x: 56, y: 40, price: 750,
+    name: 'Восточный рассвет',
+    description: 'Крайний восточный участок на самом краю карты: первым встречает рассвет, соседей мало.',
+  },
+  {
+    id: 'p4', x: 28, y: 0, price: 1000,
+    name: 'Северный исток',
+    description: 'Домик у реки на севере: с крыльца видно исток и слышно, как журчит вода.',
+  },
+  {
+    id: 'p5', x: 16, y: 4, price: 1000,
+    name: 'Лесная лавка',
+    description: 'Поляна в северо-западном лесу, в двух шагах от торговой лавки: всё нужное под рукой.',
+  },
+  {
+    id: 'p6', x: 28, y: 20, price: 850,
+    name: 'Тихий брод',
+    description: 'Участок у середины реки, в стороне от городской суеты: вода рядом, до центра — короткая прогулка.',
+  },
+  {
+    id: 'p7', x: 4, y: 12, price: 900,
+    name: 'Западная опушка',
+    description: 'Уединённый уголок на западной опушке леса: тишина, деревья и место для спокойной жизни.',
+  },
 ];
 
 export function defaultLands(): Land[] {
@@ -104,7 +143,33 @@ export function defaultLands(): Land[] {
     width: LAND_SIZE,
     height: LAND_SIZE,
     price: def.price,
+    name: def.name,
+    description: def.description,
   }));
+}
+
+/** Название участка: из land.name, иначе из LAND_DEFS, иначе id. */
+export function landDisplayName(landOrId: { id: string; name?: string } | string): string {
+  const id = typeof landOrId === 'string' ? landOrId : landOrId.id;
+  if (typeof landOrId !== 'string' && landOrId.name) return landOrId.name;
+  return LAND_DEFS.find((d) => d.id === id)?.name ?? id;
+}
+
+/** Описание участка: из land.description, иначе из LAND_DEFS. */
+export function landDisplayDescription(
+  landOrId: { id: string; description?: string } | string,
+): string {
+  const id = typeof landOrId === 'string' ? landOrId : landOrId.id;
+  if (typeof landOrId !== 'string' && landOrId.description) return landOrId.description;
+  return LAND_DEFS.find((d) => d.id === id)?.description ?? '';
+}
+
+/** Название стройки для UI/ИИ: у дома — «Дом «<название участка>»», а не «Дом p4». */
+export function houseSiteDisplayName(site: { id: string; kind?: string; name?: string }): string {
+  if (site.kind === 'house' && site.id.startsWith('house_')) {
+    return `Дом «${landDisplayName(site.id.slice('house_'.length))}»`;
+  }
+  return site.name ?? site.id;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +241,7 @@ export function createHouseSite(
   return {
     id: `house_${land.id}`,
     kind: 'house',
-    name: `Дом ${land.id}`,
+    name: houseSiteDisplayName({ id: `house_${land.id}`, kind: 'house' }),
     ownerId,
     x: land.x,
     y: land.y,

@@ -23,6 +23,7 @@ import { toastOnError } from '../toasts.ts';
 import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
 import { ZONES, findZoneAt } from '../../data/zones.ts';
 import { shopByZone } from '../../convex/aiTown/shop.ts';
+import { houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -186,14 +187,14 @@ export default function Game() {
         if (!isOnConstructionInteraction(human.position, site)) continue;
         if (site.status === 'building') {
           interaction = {
-            label: `🏗 ${site.kind === 'house' ? 'Строить свой дом' : 'Внести вклад'}: ${site.name} (${Math.min(99, constructionPercent(site))}%)`,
+            label: `🏗 ${site.kind === 'house' ? 'Строить свой дом' : 'Внести вклад'}: ${houseSiteDisplayName(site)} (${Math.min(99, constructionPercent(site))}%)`,
             run: async () => {
               setConstructionSiteId(site.id);
             },
           };
         } else {
           interaction = {
-            label: site.kind === 'town_hall' ? `🏛 О городе · ${site.name}` : `🏛 ${site.name}`,
+            label: site.kind === 'town_hall' ? `🏛 О городе · ${houseSiteDisplayName(site)}` : `🏛 ${houseSiteDisplayName(site)}`,
             run: async () => {
               setConstructionSiteId(site.id);
             },

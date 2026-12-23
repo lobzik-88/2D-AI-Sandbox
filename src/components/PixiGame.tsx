@@ -28,7 +28,8 @@ import { CAMPFIRE } from '../../convex/constants.ts';
 import { boardAtOrActiveTile, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
-import { ALL_SIGNS, PLOT_SIGN_TEXT } from '../../data/plotSigns.ts';
+import { ALL_SIGNS, PLOT_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
+import { landDisplayName, houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
 type HoverTip = { x: number; y: number; text: string };
 
 export const PixiGame = (props: {
@@ -128,10 +129,12 @@ export const PixiGame = (props: {
   };
   const { width, height, tileDim } = props.game.worldMap;
   const players = [...props.game.world.players.values()];
-  const hiddenSignIds = (props.game.world.lands ?? [])
+  const worldLands = props.game.world.lands ?? [];
+  const hiddenSignIds = worldLands
     .filter((l: any) => !!l.house)
     .map((l: any) => l.id);
   const hiddenSignKey = hiddenSignIds.join(',');
+  const landsKey = worldLands.map((l: any) => `${l.id}:${l.ownerId ?? ''}`).join('|');
 
   // Zoom on the user's avatar when it is created (only once per human player: re-renders must not re-center the camera)
   const zoomedForHumanRef = useRef<string | null>(null);
@@ -169,6 +172,9 @@ export const PixiGame = (props: {
       return boardAtOrActiveTile(tx, ty, isTownHallCompleted(props.game.world.constructions));
     };
     const hiddenSigns = new Set(hiddenSignKey ? hiddenSignKey.split(',') : []);
+    const landsNow = props.game.world.lands ?? [];
+    const landsOpen = landsNow.length > 0;
+    const landMap = new Map(landsNow.map((l: any) => [l.id, l]));
     const hitSign = (wp: { x: number; y: number }) => {
       const sp = props.game.worldMap.animatedSprites.find(
         (sp) =>
@@ -187,7 +193,12 @@ export const PixiGame = (props: {
       const sp = hitSign(wp);
       if (sp) {
         const def = ALL_SIGNS.find((s) => Math.abs(s.x * t + 8 - sp.x) < 1 && Math.abs(s.y * t - sp.y) < 1);
-        return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text: def?.text ?? PLOT_SIGN_TEXT } };
+        let text = def?.text ?? PLOT_SIGN_TEXT;
+        if (def && def.id !== 'mill') {
+          const land = landMap.get(def.id);
+          text = plotSignText(landDisplayName(land ?? def.id), landsOpen, !!land?.ownerId);
+        }
+        return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text } };
       }
       if (hitShop(wp)) return { pointer: true, tip: null };
       if (hitBoard(wp)) return { pointer: true, tip: null };
@@ -240,7 +251,7 @@ export const PixiGame = (props: {
       view.removeEventListener('pointerleave', leaveHandler);
       view.style.cursor = '';
     };
-  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey]);
+  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey, landsKey]);
 
   return (
     <>
@@ -304,7 +315,7 @@ export const PixiGame = (props: {
               eventMode="none"
             />
             <Text
-              text={`🏗 ${s.name}: ${Math.min(99, constructionPercent(s))}%`}
+              text={`🏗 ${houseSiteDisplayName(s)}: ${Math.min(99, constructionPercent(s))}%`}
               x={(s.x + s.width / 2) * tileDim}
               y={s.y * tileDim - 14}
               anchor={[0.5, 1]}

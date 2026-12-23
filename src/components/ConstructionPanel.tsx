@@ -16,7 +16,13 @@ import {
   CONSTRUCTION_STONE_VALUE,
 } from '../../convex/aiTown/construction.ts';
 import { tallyBallot } from '../../convex/aiTown/voting.ts';
-import { HOUSE_PRICES, HOUSE_MODEL_IDS } from '../../convex/aiTown/lands.ts';
+import {
+  HOUSE_PRICES,
+  HOUSE_MODEL_IDS,
+  landDisplayName,
+  landDisplayDescription,
+  houseSiteDisplayName,
+} from '../../convex/aiTown/lands.ts';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body max-h-[90vh] overflow-y-auto';
@@ -125,8 +131,8 @@ export default function ConstructionPanel({
   // Предпросмотр как у лавки: издалека — пустое меню и кнопка, которая ведёт персонажа к зданию.
   if (!inReach) {
     const title = completed
-      ? `${isTownHall ? '🏛' : '🏠'} ${site.name}`
-      : `🏗 Стройка: ${site.name}`;
+      ? `${isTownHall ? '🏛' : '🏠'} ${houseSiteDisplayName(site)}`
+      : `🏗 Стройка: ${houseSiteDisplayName(site)}`;
     const actionLabel =
       isTownHall && completed ? 'Узнать новости' : isBuilding ? houseBuildLabel : 'Подойти';
     const hint =
@@ -320,8 +326,8 @@ export default function ConstructionPanel({
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-2xl tracking-wider">
                 {completed
-                  ? `${isTownHall ? '🏛' : '🏠'} ${site.name}`
-                  : `🏗 Стройка: ${site.name}`}
+                  ? `${isTownHall ? '🏛' : '🏠'} ${houseSiteDisplayName(site)}`
+                  : `🏗 Стройка: ${houseSiteDisplayName(site)}`}
               </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
@@ -362,24 +368,28 @@ export default function ConstructionPanel({
                       return (
                         <div key={l.id} className="flex items-center justify-between rounded border border-brown-800 bg-brown-800 p-2">
                           <div className="text-sm">
-                            <span className="font-semibold">{l.id.toUpperCase()}</span>
-                            {' · '}{l.x},{l.y}
-                            {' · '}{l.price} 🪙
-                            {' · '}
-                            {owned ? (
-                              <span>
-                                <span className="text-emerald-400">ваш</span>
-                                {l.house && (
-                                  <>
-                                    {' · '}🏠 {l.house.model}
-                                  </>
-                                )}
-                              </span>
-                            ) : l.ownerId ? (
-                              <span className="text-amber-400">занят</span>
-                            ) : (
-                              <span className="text-brown-300">свободен</span>
-                            )}
+                            <div>
+                              <span className="font-semibold">🏞 {landDisplayName(l)}</span>
+                              {' · '}{l.price} 🪙
+                              {' · '}
+                              {owned ? (
+                                <span>
+                                  <span className="text-emerald-400">ваш</span>
+                                  {l.house && (
+                                    <>
+                                      {' · '}🏠 {l.house.model}
+                                    </>
+                                  )}
+                                </span>
+                              ) : l.ownerId ? (
+                                <span className="text-amber-400">занят</span>
+                              ) : (
+                                <span className="text-brown-300">свободен</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-brown-300 mt-0.5">
+                              {landDisplayDescription(l)}
+                            </div>
                           </div>
                           {!l.ownerId && (
                             <button

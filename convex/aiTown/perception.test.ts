@@ -708,3 +708,39 @@ describe('perception — указатель участка убран при с�
     expect(signIds).toContain('plot_sign_mill');
   });
 });
+
+
+describe('perception — текст табличек участков после открытия продажи', () => {
+  const makeLand = (id: string, extra: any = {}) => ({
+    id, x: 40, y: 44, width: 4, height: 4, price: 700, ...extra,
+  });
+  it('свободный участок: «Участок «Имя» продаётся, купить можно в ратуше»', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 40, 46); // рядом с указателем p1
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:1',
+      names: {},
+      lands: [makeLand('p1')] as any,
+    });
+    const sign = res.landmarks.find((l) => l.id === 'plot_sign_p1');
+    expect(sign?.name).toBe('Указатель участка «Южный плёс»');
+    expect(sign?.description).toBe('Табличка: Участок «Южный плёс» продаётся, купить можно в ратуше');
+  });
+  it('купленный без дома: «Участок «Имя» уже куплен»', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 48, 46);
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:1',
+      names: {},
+      lands: [makeLand('p2', { ownerId: 'p:2' })] as any,
+    });
+    const sign = res.landmarks.find((l) => l.id === 'plot_sign_p2');
+    expect(sign?.description).toBe('Табличка: Участок «Солнечный юг» уже куплен');
+  });
+});

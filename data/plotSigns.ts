@@ -8,7 +8,22 @@ export interface PlotSign {
 }
 
 export const PLOT_SIGN_TEXT = 'Участок скоро можно будет купить';
+export const PLOT_SIGN_FOR_SALE_TEXT = 'продаётся, купить можно в ратуше';
+export const PLOT_SIGN_OWNED_TEXT = 'уже куплен';
 export const MILL_SIGN_TEXT = 'Заброшенная мельница, скоро в продаже';
+
+/**
+ * Текст таблички участка:
+ * - до открытия механики голосованием — старая нейтральная надпись;
+ * - после открытия: свободный — «Участок «Имя» продаётся, купить можно в ратуше»;
+ * - купленный без стройки — «Участок «Имя» уже куплен» (при начале стройки табличку убираем).
+ */
+export function plotSignText(landName: string, unlocked: boolean, owned: boolean): string {
+  if (!unlocked) return PLOT_SIGN_TEXT;
+  return owned
+    ? `Участок «${landName}» ${PLOT_SIGN_OWNED_TEXT}`
+    : `Участок «${landName}» ${PLOT_SIGN_FOR_SALE_TEXT}`;
+}
 
 export const PLOT_SIGNS: PlotSign[] = [
   { id: 'p1', x: 40, y: 44, text: PLOT_SIGN_TEXT },

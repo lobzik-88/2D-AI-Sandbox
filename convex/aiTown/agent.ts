@@ -29,6 +29,7 @@ import type { AgentAction } from './agentActions';
 import { approachForAction, chooseTargetShop } from './agentApproach';
 import { nearBoard, BOARD_POSITIONS, type BoardDef } from './board';
 import { shopByZone } from './shop';
+import { landDisplayName } from './lands';
 
 type LastActionErrorState = {
   signature: string;
@@ -88,12 +89,12 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
     } else if (action.type === 'buy_land') {
       const land = (game?.world?.lands ?? []).find((l: any) => l.id === action.landId);
       target = land
-        ? { id: land.id, ownerId: land.ownerId ?? null, price: land.price ?? 0 }
+        ? { id: land.id, name: landDisplayName(land), ownerId: land.ownerId ?? null, price: land.price ?? 0 }
         : null;
     } else if (action.type === 'build_house') {
       const land = (game?.world?.lands ?? []).find((l: any) => l.id === action.landId);
       target = land
-        ? { id: land.id, ownerId: land.ownerId ?? null, price: land.price ?? 0 }
+        ? { id: land.id, name: landDisplayName(land), ownerId: land.ownerId ?? null, price: land.price ?? 0 }
         : null;
     }
     return JSON.stringify({
@@ -645,7 +646,11 @@ export class Agent {
             break;
           case 'build_house':
             try {
-              game.handleInput(now, 'buildHouse', { playerId: player.id, landId: action.landId });
+              game.handleInput(now, 'buildHouse', {
+                playerId: player.id,
+                landId: action.landId,
+                ...(action.model ? { model: action.model } : {}),
+              });
             } catch { /* нет участка / закрыт / стройка */ }
             break;
         } } finally {
