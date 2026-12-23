@@ -68,6 +68,13 @@ export function buildSystemPrompt(perception: AgentPerception): string {
     : (perception.constructions?.length ?? 0) > 0
       ? `\n- constructions[]: все постройки завершены (status=completed), need нулевой, canContribute=false; вклады не принимаются, действие build_deposit недоступно. Публичный журнал вкладов и итог стройки остаются в снимке.`
       : '';
+  const hasLands = (perception.lands?.length ?? 0) > 0;
+  const landsAction = hasLands
+    ? `\n{"type":"buy_land","landId":"<id из lands[]>"} — купить свободный участок у ратуши (100% цены в казну города; NPC сам подойдёт к ратуше)\n{"type":"build_house","landId":"<id из lands[]>","model":"cottage"|"cottage_1"|"cottage_2"} — начать стройку дома на своём участке (частная стройка, вклад только владельца; siteId = "house_"+landId; модель по умолчанию cottage)`
+    : '';
+  const landsRule = hasLands
+    ? `\n- lands[]: id, x, y, width, height, price, ownerId?, isOwn (твой ли участок), canBuy (свободен и хватает золота), house?{model,price,siteId,status}. buy_land — только свободный участок с canBuy=true; build_house — только свой участок (isOwn) без house; дом становится частной стройкой (ownerId) в constructions[], вносить в неё может только владелец, contributions у частной стройки пустой (публичного журнала нет).`
+    : '';
   const activeSites = (perception.constructions ?? []).filter((s) => s.status === 'building');
   const multipleActiveSitesHint =
     activeSites.length > 1
@@ -103,11 +110,11 @@ Actions:
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов; это доска объявлений для любых коротких сообщений другим: наблюдение, просьба, новость, совет, рецепт, объявление; максимум 12 активных; живёт 24 ч; автор и время видны другим)
 {"type":"read_note","noteId":"<id записки из boards[].notes>"} — прочитать записку у доски (NPC сам дойдёт до ближайшей доски; запись в память/activity; после read_note isNew сбрасывается)
 {"type":"remove_note","noteId":"<id своей записки из boards[].notes>"} — снять ТОЛЬКО свою записку (NPC сам дойдёт до доски)
-{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно${votingAction}${constructionAction}
+{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно${votingAction}${constructionAction}${landsAction}
 
 Rules:
 - A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.
-- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}
+- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}${landsRule}
 - Инструмент помогает только надетым в руку (equip); пока предмет лежит в кармане, он не работает (кроме ингредиентов). Надевай инструмент перед работой.
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - pick_up is only for visible.items; nodes (trees/rocks in visible.nodes, ids node:*) are collected ONLY with gather_node {nodeId}.

@@ -207,6 +207,34 @@ describe('buildSystemPrompt', () => {
     const prompt = buildSystemPrompt(p);
     expect(prompt).toContain('не знаешь ни одного рецепта');
   });
+
+  it('with lands → includes buy_land, build_house, lands[] rule, and canBuy', () => {
+    const land = {
+      id: 'p1',
+      x: 10,
+      y: 20,
+      width: 3,
+      height: 2,
+      price: 50,
+      isOwn: true,
+      canBuy: false,
+    };
+    const p = makePerception({ lands: [land] });
+    const prompt = buildSystemPrompt(p);
+    expect(prompt).toContain('buy_land');
+    expect(prompt).toContain('build_house');
+    expect(prompt).toContain('lands[]');
+    expect(prompt).toContain('canBuy');
+    expect(prompt).toContain('isOwn');
+  });
+
+  it('without lands → does not include buy_land, build_house, lands[]', () => {
+    const p = makePerception();
+    const prompt = buildSystemPrompt(p);
+    expect(prompt).not.toContain('buy_land');
+    expect(prompt).not.toContain('build_house');
+    expect(prompt).not.toContain('- lands[]');
+  });
 });
 
 // ===========================================================================
