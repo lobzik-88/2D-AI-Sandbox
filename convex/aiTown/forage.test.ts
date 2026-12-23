@@ -18,6 +18,8 @@ import {
   fishChance,
   canGather,
   gatherYield,
+  bestHandTool,
+  bestGatherTool,
   plotStage,
   nodeReady,
   PlotState,
@@ -456,5 +458,24 @@ describe('rock respawn & bonus chances', () => {
     for (const t of ['stick', 'sharpened_stick', 'hoe_1', undefined]) {
       expect(rockBonusChances(t)).toEqual({ gem: 0, extraStone: 0 });
     }
+  });
+});
+
+
+describe('bestHandTool / bestGatherTool — инструмент из любой руки', () => {
+  it('камень: молоток в левой руке выбирается, даже если в правой мотыга', () => {
+    expect(bestGatherTool({ rightHand: 'hoe_1', leftHand: 'hammer_1' }, 'rock')).toBe('hammer_1');
+  });
+  it('камень: hammer_2 приоритетнее hammer_1 и stick', () => {
+    expect(bestGatherTool({ rightHand: 'stick', leftHand: 'hammer_2' }, 'rock')).toBe('hammer_2');
+    expect(bestGatherTool({ rightHand: 'hammer_1', leftHand: 'hammer_2' }, 'rock')).toBe('hammer_2');
+  });
+  it('дерево/куст: нож/палка из левой руки предпочтительнее молотка в правой', () => {
+    expect(bestGatherTool({ rightHand: 'hammer_1', leftHand: 'stick' }, 'tree')).toBe('stick');
+    expect(bestGatherTool({ rightHand: 'hammer_1', leftHand: 'stone_knife_2' }, 'bush')).toBe('stone_knife_2');
+  });
+  it('если подходящего инструмента нет — возвращает надетое (для ошибки) / undefined', () => {
+    expect(bestGatherTool({ rightHand: 'hoe_1', leftHand: 'fishing_rod_1' }, 'rock')).toBe('hoe_1');
+    expect(bestHandTool({}, ['stick'])).toBeUndefined();
   });
 });

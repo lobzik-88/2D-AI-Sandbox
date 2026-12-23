@@ -18,7 +18,7 @@ import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voti
 import { isLandsUnlocked, mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
 import { isHomeCookingAvailable } from './aiTown/house';
 import { FISHING_APPROACH } from '../data/zones';
-import { nodeApproach } from './aiTown/forage';
+import { bestGatherTool, canGather, nodeApproach, nodeReady } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
 import { SerializedPlayer } from './aiTown/player';
@@ -350,6 +350,17 @@ export const humanGatherNode = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const node = (world as any).nodes?.find((n: any) => n.id === args.nodeId);
     if (!node) throw new ConvexError('Здесь нечего добывать');
+    const tool = bestGatherTool((human as any).equipment, node.kind);
+    if (!canGather(node.kind, tool)) {
+      throw new ConvexError(
+        node.kind === 'rock'
+          ? 'Голыми руками камень не взять — нужна палка или молоток (в любой руке)'
+          : 'Нечем добывать',
+      );
+    }
+    if (!nodeReady(node, Date.now())) {
+      throw new ConvexError('Здесь всё уже собрано — подожди');
+    }
     const ap = nodeApproach(node.x, node.y);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,

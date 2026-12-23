@@ -13,6 +13,7 @@ import * as cottage from '../../data/animations/cottage.json';
 import * as cottage1 from '../../data/animations/cottage_1.json';
 import * as cottage2 from '../../data/animations/cottage_2.json';
 import * as signpost from '../../data/animations/signpost.json';
+import { ALL_SIGNS } from '../../data/plotSigns.ts';
 
 const animations = {
   'campfire.json': { spritesheet: campfire, url: '/ai-town/assets/spritesheets/campfire.png' },
@@ -83,7 +84,7 @@ for (const [sheet, sprites] of spritesBySheet.entries()) {
 }
 
 export const PixiStaticMap = PixiComponent('StaticMap', {
-  create: (props: { map: WorldMap; [k: string]: any }) => {
+  create: (props: { map: WorldMap; hiddenSignIds?: string[]; [k: string]: any }) => {
     const map = props.map;
     const numxtiles = Math.floor(map.tileSetDimX / map.tileDim);
     const numytiles = Math.floor(map.tileSetDimY / map.tileDim);
@@ -125,7 +126,20 @@ export const PixiStaticMap = PixiComponent('StaticMap', {
       }
     }
 
-    addAnimatedSprites(container, map.animatedSprites.filter((s) => s.layer < OVERHEAD_LAYER));
+    const hiddenSigns = new Set(props.hiddenSignIds ?? []);
+    const hiddenSignPos = new Set(
+      ALL_SIGNS.filter((s) => hiddenSigns.has(s.id)).map(
+        (s) => `${s.x * map.tileDim + 8},${s.y * map.tileDim}`,
+      ),
+    );
+    addAnimatedSprites(
+      container,
+      map.animatedSprites.filter(
+        (s) =>
+          s.layer < OVERHEAD_LAYER &&
+          !(s.sheet === 'signpost.json' && hiddenSignPos.has(`${s.x},${s.y}`)),
+      ),
+    );
 
     container.x = 0;
     container.y = 0;

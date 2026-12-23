@@ -152,6 +152,33 @@ export function canGather(
   return true;
 }
 
+/** Выбрать лучший инструмент для задачи из обеих рук (right/left), а не только правой. */
+export function bestHandTool(
+  equipment: { leftHand?: string | null; rightHand?: string | null } | undefined,
+  preferred: readonly string[],
+): string | undefined {
+  const hands = [equipment?.rightHand, equipment?.leftHand].filter(
+    (t): t is string => typeof t === 'string' && t.length > 0,
+  );
+  for (const id of preferred) {
+    if (hands.includes(id)) return id;
+  }
+  return equipment?.rightHand ?? equipment?.leftHand ?? undefined;
+}
+
+/** Инструмент для добычи узла из любой руки: для камня — молоток, затем палка. */
+export function bestGatherTool(
+  equipment: { leftHand?: string | null; rightHand?: string | null } | undefined,
+  nodeKind: NodeKind,
+): string | undefined {
+  return bestHandTool(
+    equipment,
+    nodeKind === 'rock'
+      ? ['hammer_2', 'hammer_1', 'stick']
+      : ['stick', 'stone_knife_1', 'stone_knife_2'],
+  );
+}
+
 export function gatherYield(
   nodeKind: NodeKind,
   handItemType: string | undefined,

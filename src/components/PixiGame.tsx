@@ -128,6 +128,10 @@ export const PixiGame = (props: {
   };
   const { width, height, tileDim } = props.game.worldMap;
   const players = [...props.game.world.players.values()];
+  const hiddenSignIds = (props.game.world.lands ?? [])
+    .filter((l: any) => !!l.house)
+    .map((l: any) => l.id);
+  const hiddenSignKey = hiddenSignIds.join(',');
 
   // Zoom on the user's avatar when it is created (only once per human player: re-renders must not re-center the camera)
   const zoomedForHumanRef = useRef<string | null>(null);
@@ -164,8 +168,9 @@ export const PixiGame = (props: {
       const ty = Math.floor(wp.y / t);
       return boardAtOrActiveTile(tx, ty, isTownHallCompleted(props.game.world.constructions));
     };
-    const hitSign = (wp: { x: number; y: number }) =>
-      props.game.worldMap.animatedSprites.find(
+    const hiddenSigns = new Set(hiddenSignKey ? hiddenSignKey.split(',') : []);
+    const hitSign = (wp: { x: number; y: number }) => {
+      const sp = props.game.worldMap.animatedSprites.find(
         (sp) =>
           sp.sheet === 'signpost.json' &&
           wp.x >= sp.x - 8 &&
@@ -173,6 +178,11 @@ export const PixiGame = (props: {
           wp.y >= sp.y &&
           wp.y <= sp.y + sp.h + 4,
       );
+      if (!sp) return undefined;
+      const def = ALL_SIGNS.find((s) => Math.abs(s.x * t + 8 - sp.x) < 1 && Math.abs(s.y * t - sp.y) < 1);
+      if (def && hiddenSigns.has(def.id)) return undefined;
+      return sp;
+    };
     const tipAt = (wp: { x: number; y: number }): { pointer: boolean; tip: HoverTip | null } => {
       const sp = hitSign(wp);
       if (sp) {
@@ -230,7 +240,7 @@ export const PixiGame = (props: {
       view.removeEventListener('pointerleave', leaveHandler);
       view.style.cursor = '';
     };
-  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim]);
+  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey]);
 
   return (
     <>
@@ -243,7 +253,9 @@ export const PixiGame = (props: {
         viewportRef={viewportRef}
       >
       <PixiStaticMap
+        key={`map:${hiddenSignKey}`}
         map={props.game.worldMap}
+        hiddenSignIds={hiddenSignIds}
         onpointerup={onMapPointerUp}
         onpointerdown={onMapPointerDown}
       />

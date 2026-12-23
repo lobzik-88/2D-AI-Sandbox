@@ -685,3 +685,26 @@ describe('perception — private garden and thief visibility', () => {
     expect(seen.activity).toBe('Крадёт урожай у Боб');
   });
 });
+
+
+describe('perception — указатель участка убран при стройке дома', () => {
+  it('plot_sign_p1 исчезает, если на p1 есть house (стройка/дом); остальные остаются', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 15, 30);
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:1',
+      names: {},
+      lands: [{
+        id: 'p1', x: 40, y: 44, width: 4, height: 4, price: 700, ownerId: 'p:1',
+        house: { model: 'cottage', price: 850, siteId: 'house_p1', features: ['kitchen', 'garden'] },
+      }] as any,
+    });
+    const signIds = res.landmarks.filter((l) => l.kind === 'plot_sign').map((l) => l.id);
+    expect(signIds).not.toContain('plot_sign_p1');
+    expect(signIds).toContain('plot_sign_p2');
+    expect(signIds).toContain('plot_sign_mill');
+  });
+});

@@ -10,7 +10,7 @@ import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
-import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from './forage';
+import { plotStage, workDurationMs, canGather, nodeReady, bestGatherTool, bestHandTool, type NodeKind } from './forage';
 import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START } from '../constants';
 import { depositConstruction, isOnConstructionInteraction, type ConstructionSite } from './construction';
@@ -1050,7 +1050,7 @@ export const itemInputs = {
         throw new Error('Нет семян пшеницы');
       }
       player.inventory = removeItemsFromInventory(player.inventory, 'wheat_seeds', 1).inventory;
-      const tool = handTool(player);
+      const tool = bestHandTool(player.equipment, ['hoe_2', 'hoe_1', 'stick']);
       const dur = workDurationMs('plant', tool);
       player.pendingWork = {
         kind: 'plant',
@@ -1272,7 +1272,7 @@ export const itemInputs = {
           throw new Error('Камень добывают только в каменоломне');
         }
       }
-      const tool = handTool(player);
+      const tool = bestGatherTool(player.equipment, node.kind as NodeKind);
       if (!canGather(node.kind as NodeKind, tool)) {
         throw new Error(
           node.kind === 'rock'
@@ -1325,7 +1325,7 @@ export const itemInputs = {
       if (!nearSpot) {
         throw new Error('Рыбачить можно только на рыбном месте');
       }
-      const tool = handTool(player);
+      const tool = bestHandTool(player.equipment, ['fishing_rod_2', 'fishing_rod_1', 'sharpened_stick', 'stick']);
       const dur = workDurationMs('fish', tool);
       player.pendingWork = {
         kind: 'fish',

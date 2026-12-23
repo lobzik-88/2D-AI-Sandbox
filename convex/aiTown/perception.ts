@@ -378,8 +378,14 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   }
 
   // Landmarks: all zones are public knowledge + plot signposts (указатели «участок скоро можно будет купить»).
+  // На участках, где уже начата стройка дома, столбик и его подсказка убраны.
   const selfPosition = self.position;
-  const plotSignLandmarks: AgentPerception['landmarks'] = ALL_SIGNS.map((s) => {
+  const builtLandIds = new Set(
+    (params.lands ?? []).filter((l: any) => !!l.house).map((l: any) => l.id),
+  );
+  const plotSignLandmarks: AgentPerception['landmarks'] = ALL_SIGNS.filter(
+    (s) => !builtLandIds.has(s.id),
+  ).map((s) => {
     const dist = distance(selfPosition, { x: s.x + 0.5, y: s.y + 0.5 });
     return {
       id: `plot_sign_${s.id}`,

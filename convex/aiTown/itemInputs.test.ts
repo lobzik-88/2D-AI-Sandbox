@@ -1901,3 +1901,28 @@ describe('готовка в зоне дома', () => {
       .toThrow(CAMPFIRE_STATION_ERROR);
   });
 });
+
+
+describe('gatherNode — молоток в левой руке работает', () => {
+  function makeRockGame() {
+    const game = makeGardenGame({ x: 1.5, y: 39.5 });
+    game.world.nodes = [{ id: 'node:3', kind: 'rock', x: 1, y: 39 }];
+    game.worldMap = { getZoneAt: () => ({ kind: 'mining' }) };
+    return game;
+  }
+  it('rightHand hoe_1 + leftHand hammer_1 → добыча камня молотком из левой руки', () => {
+    const game = makeRockGame();
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { rightHand: 'hoe_1', leftHand: 'hammer_1' };
+    gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:3' });
+    expect(player.pendingWork).toMatchObject({ kind: 'gather', targetId: 'node:3', tool: 'hammer_1' });
+    expect(player.activity?.emoji).toBe('🪨');
+  });
+  it('без палки/молотка в руках — ошибка', () => {
+    const game = makeRockGame();
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { rightHand: 'hoe_1', leftHand: 'fishing_rod_1' };
+    expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:3' }))
+      .toThrow('Голыми руками камень не взять');
+  });
+});
