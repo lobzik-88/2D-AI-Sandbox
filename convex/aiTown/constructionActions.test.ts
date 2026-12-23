@@ -231,6 +231,47 @@ describe('perception + AI: construction site data and build_deposit', () => {
     expect(auto.rejected).toHaveLength(0);
   });
 
+  it('private house hides contributions journal; public town hall keeps it', () => {
+    const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 100 });
+    self.inventory[0] = { itemType: 'stone', count: 1 };
+
+    const site = createTownHallSite();
+    // One contribution from p:1 to the public town hall.
+    depositConstruction(site, { id: 'p:1' }, { sticks: 3, stones: 2, gold: 10 }, 1000);
+
+    // Private house with its own contribution.
+    const house: any = {
+      ...createTownHallSite(),
+      id: 'house_p1',
+      kind: 'house',
+      name: 'Дом Гриши',
+      ownerId: 'p:1',
+      x: 10,
+      y: 10,
+    };
+    depositConstruction(house, { id: 'p:1' }, { sticks: 5, stones: 3, gold: 20 }, 1000);
+
+    const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site, house] });
+    expect(r.constructions).toHaveLength(2);
+
+    const [townHall, privateHouse] = r.constructions!;
+
+    // Public town hall: sorted journal is present.
+    expect(townHall.contributions).toHaveLength(1);
+    expect(townHall.contributions[0]).toMatchObject({ playerId: 'p:1', rank: 1 });
+    expect(townHall.contributions[0].value).toBeGreaterThan(0);
+    expect(townHall.contributions[0].isSelf).toBe(true);
+
+    // Private house: contributions journal is empty.
+    expect(privateHouse.contributions).toEqual([]);
+
+    // Private house still has storage and accepted totals intact.
+    expect(privateHouse.storage).toEqual({ sticks: 5, stones: 3, gold: 20 });
+    expect(privateHouse.accepted).toEqual({ sticks: 5, stones: 3, gold: 20 });
+    expect(privateHouse.status).toBe('building');
+    expect(privateHouse.canContribute).toBe(true);
+  });
+
   it('парсер и валидатор build_deposit (активная стройка)', () => {
     const parsed = parseAgentActions(JSON.stringify({ actions: [{ type: 'build_deposit', sticks: 1, gold: 10 }] }));
     expect(parsed.errors).toEqual([]);

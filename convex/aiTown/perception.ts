@@ -407,22 +407,25 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const constructionsData: PerceptionConstruction[] = (params.constructions ?? []).map((site) => {
     const accepted = constructionAcceptedTotals(site);
     const quotas = resourceQuotasForCost(site.cost);
-    const contributions = [...site.contributions]
-      .map((c) => ({
-        ...c,
-        value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
-      }))
-      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru') || a.playerId.localeCompare(b.playerId))
-      .map((c, index) => ({
-        playerId: c.playerId,
-        name: c.name,
-        sticks: c.sticks,
-        stones: c.stones,
-        gold: c.gold,
-        value: c.value,
-        rank: index + 1,
-        isSelf: c.playerId === self!.id,
-      }));
+    // Owner rule: private buildings hide the public contribution journal (das-140).
+    const contributions = site.ownerId !== undefined
+      ? []
+      : [...site.contributions]
+          .map((c) => ({
+            ...c,
+            value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
+          }))
+          .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru') || a.playerId.localeCompare(b.playerId))
+          .map((c, index) => ({
+            playerId: c.playerId,
+            name: c.name,
+            sticks: c.sticks,
+            stones: c.stones,
+            gold: c.gold,
+            value: c.value,
+            rank: index + 1,
+            isSelf: c.playerId === self!.id,
+          }));
     const completed = site.status === 'completed';
     return {
       id: site.id,
