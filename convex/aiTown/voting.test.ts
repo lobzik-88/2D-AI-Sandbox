@@ -10,7 +10,9 @@ import {
   winnerOptionId,
   VOTING_DEFAULT_DURATION_MS,
   type VotingState,
+  type VoteOption,
 } from './voting';
+import { type MechanicId } from './mechanics';
 import { validateAgentActions, parseAgentActions } from './agentActions';
 import { buildSystemPrompt } from './agentPrompt';
 import { World } from './world';
@@ -384,5 +386,95 @@ describe('voting', () => {
       },
     });
     expect(closed).not.toContain('"type":"vote"');
+  });
+
+  test('createBallot: string options produce no mechanic field', () => {
+    const b = createBallot({
+      id: 'b1',
+      kind: 'project',
+      question: 'Test',
+      options: ['Один', 'Два', 'Три'],
+      now: 1000,
+    });
+    expect(b.options).toHaveLength(3);
+    for (const opt of b.options) {
+      expect(opt.mechanic).toBeUndefined();
+    }
+    expect(b.options[0]).toEqual({ id: 'o1', label: 'Один' });
+  });
+
+  test('createBallot: object option with mechanic stores mechanic', () => {
+    const opt: { label: string; mechanic: MechanicId } = { label: 'Участки под частные дома', mechanic: 'lands' };
+    const b = createBallot({
+      id: 'b2',
+      kind: 'project',
+      question: 'Build what?',
+      options: ['Доски объявлений', opt],
+      now: 2000,
+    });
+    expect(b.options).toHaveLength(2);
+    expect(b.options[0]).toEqual({ id: 'o1', label: 'Доски объявлений' });
+    expect(b.options[1]).toEqual({ id: 'o2', label: 'Участки под частные дома', mechanic: 'lands' });
+  });
+
+  test('createBallot: mixed string and object options', () => {
+    const b = createBallot({
+      id: 'b3',
+      kind: 'project',
+      question: 'Q',
+      options: [
+        'Просто вариант',
+        { label: 'Участки под частные дома', mechanic: 'lands' },
+        'Ещё один',
+        { label: 'Восстановить мельницу', mechanic: 'mill' },
+      ],
+      now: 3000,
+    });
+    expect(b.options).toHaveLength(4);
+    expect(b.options[0].mechanic).toBeUndefined();
+    expect(b.options[1]).toEqual({ id: 'o2', label: 'Участки под частные дома', mechanic: 'lands' });
+    expect(b.options[2].mechanic).toBeUndefined();
+    expect(b.options[3]).toEqual({ id: 'o4', label: 'Восстановить мельницу', mechanic: 'mill' });
+  });
+
+  test('runoff preserves mechanic from round-1 ballot', () => {
+    // Round 1: 3 options, one with explicit mechanic, no majority → runoff.
+    const round1 = createBallot({
+      id: 'b1',
+      kind: 'project',
+      question: 'Что построить?',
+      options: [
+        'Доски объявлений',
+        { label: 'Участки под частные дома', mechanic: 'lands' },
+        'Публичный дом',
+      ],
+      now: 1000,
+    });
+    let state: VotingState = { enabled: true, ballot: round1 };
+
+    // 3 voters, split 1:1:1 → no majority, runoff.
+    for (const [who, optId] of [['p:1', 'o1'], ['p:2', 'o2'], ['p:3', 'o3']] as const) {
+      const r = applyVote(state, who, 'b1', optId, 1000);
+      expect(r.ok).toBe(true);
+      if (r.ok) state = r.voting;
+    }
+
+    // Close → runoff (tie at 1 each).
+    const closed = closeBallot(state, 5000, 3);
+    expect(closed.ok).toBe(true);
+    if (!closed.ok) return;
+    expect(closed.runoff).toBe(true);
+
+    // Round 2 ballot should preserve the mechanic on the lands option.
+    const round2 = closed.voting.ballot!;
+    expect(round2.round).toBe(2);
+    expect(round2.options).toHaveLength(3);
+    const landsOpt = round2.options.find((o) => o.label.includes('частные'));
+    expect(landsOpt).toBeDefined();
+    expect(landsOpt!.mechanic).toBe('lands');
+
+    // Other finalists should have no mechanic.
+    const boardsOpt = round2.options.find((o) => o.label.includes('Доски'));
+    expect(boardsOpt!.mechanic).toBeUndefined();
   });
 });

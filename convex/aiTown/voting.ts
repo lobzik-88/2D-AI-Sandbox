@@ -2,6 +2,7 @@ import { Infer, v } from 'convex/values';
 import { inputHandler } from './inputHandler';
 import { parseGameId, playerId } from './ids';
 import type { Game } from './game';
+import { mechanicIdValidator, type MechanicId } from './mechanics';
 
 /**
  * Городские голосования жителей (NPC и человек).
@@ -19,6 +20,7 @@ import type { Game } from './game';
 export const voteOptionValidator = v.object({
   id: v.string(),
   label: v.string(),
+  mechanic: v.optional(mechanicIdValidator),
 });
 
 export const ballotVoteValidator = v.object({
@@ -113,7 +115,7 @@ export function createBallot(args: {
   id: string;
   kind: 'city_name' | 'project';
   question: string;
-  options: string[];
+  options: Array<string | { label: string; mechanic?: MechanicId }>;
   now: number;
   round?: number;
   durationMs?: number;
@@ -123,7 +125,14 @@ export function createBallot(args: {
     id: args.id,
     kind: args.kind,
     question: args.question,
-    options: args.options.map((label, i) => ({ id: `o${i + 1}`, label })),
+    options: args.options.map((opt, i) => {
+      const label = typeof opt === 'string' ? opt : opt.label;
+      const entry: { id: string; label: string; mechanic?: MechanicId } = { id: `o${i + 1}`, label };
+      if (typeof opt !== 'string' && opt.mechanic) {
+        entry.mechanic = opt.mechanic;
+      }
+      return entry;
+    }),
     votes: [],
     status: 'open',
     round: args.round ?? 1,
@@ -279,7 +288,7 @@ export function closeBallot(
     id: `${ballot.id}_r2`,
     kind: ballot.kind,
     question: ballot.question,
-    options: finalists.map((o) => o.label),
+    options: finalists.map((o) => ({ label: o.label, ...(o.mechanic ? { mechanic: o.mechanic } : {}) })),
     now,
     round: 2,
   });
