@@ -1,6 +1,7 @@
 import { effectiveGameNow, shiftWorldTimestampsOnResume } from './resume';
 import { GROW_MS, plotStage } from './forage';
 import { emptyMillState, advanceMill, MILL_FLOUR_DURATION_MS } from './mill';
+import { World } from './world';
 
 describe('shiftWorldTimestampsOnResume', () => {
   it('returns null for zero/negative gap or missing world', () => {
@@ -191,5 +192,88 @@ describe('mill resume pause', () => {
     const world: any = { players: [{ id: 'p:1' }], mill: { cells: {}, totalFlourMilled: 5 } };
     const patch: any = shiftWorldTimestampsOnResume(world, 100);
     expect(patch.mill).toBeUndefined();
+  });
+
+  it('serialize roundtrip preserves mill state', () => {
+    const initial = {
+      nextId: 42,
+      conversations: [],
+      players: [{ id: 'p:1', name: 'Ivan', x: 10, y: 20, sprite: 'man', direction: 0, needs: { food: 5, water: 3 } }],
+      agents: [],
+      items: [],
+      objects: [],
+      shops: [],
+      plots: [],
+      nodes: [],
+      trades: [],
+      tradeInvites: [],
+      notes: [],
+      constructions: [],
+      council: {},
+      voting: {},
+      news: [],
+      lands: [],
+      unlockedMechanics: [],
+      mechanicCycle: {},
+      mill: {
+        cells: {
+          'p:1': { seeds: 4, flour: 1, progressMs: 3000, startedAt: 100000 },
+        },
+        totalFlourMilled: 7,
+        restoredAt: 50000,
+      },
+    };
+    const world = new World(initial as any);
+    expect(world.mill.cells['p:1'].seeds).toBe(4);
+    expect(world.mill.cells['p:1'].flour).toBe(1);
+    expect(world.mill.cells['p:1'].progressMs).toBe(3000);
+    expect(world.mill.cells['p:1'].startedAt).toBe(100000);
+    expect(world.mill.totalFlourMilled).toBe(7);
+    expect(world.mill.restoredAt).toBe(50000);
+
+    const serialized = world.serialize();
+    expect(serialized.mill).toEqual({
+      cells: { 'p:1': { seeds: 4, flour: 1, progressMs: 3000, startedAt: 100000 } },
+      totalFlourMilled: 7,
+      restoredAt: 50000,
+    });
+
+    // Re-construct from serialized → should roundtrip faithfully
+    const restored = new World(serialized as any);
+    expect(restored.mill.totalFlourMilled).toBe(7);
+    expect(restored.mill.cells['p:1'].seeds).toBe(4);
+    expect(restored.mill.cells['p:1'].flour).toBe(1);
+    expect(restored.mill.cells['p:1'].progressMs).toBe(3000);
+    expect(restored.mill.cells['p:1'].startedAt).toBe(100000);
+    expect(restored.mill.restoredAt).toBe(50000);
+  });
+
+  it('old world without mill field → lazy-init empty mill', () => {
+    const oldWorld: any = {
+      nextId: 1,
+      conversations: [],
+      players: [],
+      agents: [],
+      items: [],
+      objects: [],
+      shops: [],
+      plots: [],
+      nodes: [],
+      trades: [],
+      tradeInvites: [],
+      notes: [],
+      constructions: [],
+      council: {},
+      voting: {},
+      news: [],
+      lands: [],
+      unlockedMechanics: [],
+      mechanicCycle: {},
+      // mill field absent — old world
+    };
+    const world = new World(oldWorld);
+    expect(world.mill).toEqual(emptyMillState());
+    expect(world.mill.cells).toEqual({});
+    expect(world.mill.totalFlourMilled).toBe(0);
   });
 });
