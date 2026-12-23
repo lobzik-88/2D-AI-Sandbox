@@ -30,6 +30,29 @@ const BTN_CLASS =
   'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
   + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
 
+/** Красочное описание того, что даёт частный дом (показывается в ратуше и в панели дома). */
+function HousePerks({ title = '🏡 Что даёт свой дом' }: { title?: string }) {
+  return (
+    <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3 text-xs space-y-1.5">
+      <div className="font-display text-base text-amber-200">{title}</div>
+      <div>
+        🔥 <span className="font-semibold">Уют домашнего очага:</span> в своём доме есть кухня —
+        пироги и другие блюда с костра готовятся здесь без костра, примерно в 1,4 раза быстрее,
+        чем на костре, и, конечно, по-домашнему вкуснее.
+      </div>
+      <div>
+        🥕 <span className="font-semibold">Свой огород:</span> три личные грядки у дома. Сажать,
+        поливать и собирать урожай можете только вы — но соседи могут попробовать стащить спелый
+        урожай, так что приглядывайте за грядками!
+      </div>
+      <div>
+        🏠 <span className="font-semibold">Свой уголок на карте:</span> дом и участок — ваша
+        собственность, а внутри работает ваша домашняя зона с кухней и огородом.
+      </div>
+    </div>
+  );
+}
+
 function formatVoteRemaining(sec: number): string {
   if (sec >= 3600) {
     const h = Math.floor(sec / 3600);
@@ -337,6 +360,13 @@ export default function ConstructionPanel({
               </button>
             </div>
 
+            {/* Что даёт частный дом: видно и в ратуше, и в панели своего дома */}
+            {isHouse && (
+              <HousePerks
+                title={completed ? '🏡 Ваш дом — что у вас есть' : '🏡 Что будет, когда дом достроится'}
+              />
+            )}
+
             {/* «О городе»: только в ратуше (казна, название, новости, голосование) */}
             {isTownHall && (
             <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3">
@@ -357,6 +387,7 @@ export default function ConstructionPanel({
             {isTownHall && completed && lands.length > 0 && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
                 <div className="font-display text-base mb-2">🏞 Участки</div>
+                <HousePerks title="🏡 Что вы получите вместе с домом" />
                 {lands.length === 0 ? (
                   <div className="text-xs text-brown-300">Нет доступных участков.</div>
                 ) : (
