@@ -64,7 +64,8 @@ export function approachForAction(
     }
     case 'plant_seed':
     case 'water_plot':
-    case 'harvest_plot': {
+    case 'harvest_plot':
+    case 'steal_crop': {
       const plot = (game?.world?.plots ?? []).find((p: any) => p.id === action.plotId);
       if (!plot) return undefined;
       const d = distance(player.position, { x: plot.x + 0.5, y: plot.y + 0.5 });

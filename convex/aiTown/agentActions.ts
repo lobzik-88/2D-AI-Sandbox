@@ -90,6 +90,7 @@ export type AgentAction =
   | { type: 'plant_seed'; plotId: string }
   | { type: 'water_plot'; plotId: string }
   | { type: 'harvest_plot'; plotId: string }
+  | { type: 'steal_crop'; plotId: string }
   | { type: 'gather_node'; nodeId: string }
   | { type: 'fish' }
   | { type: 'collect_water' }
@@ -126,6 +127,7 @@ export const AGENT_ACTION_TYPES = [
   'plant_seed',
   'water_plot',
   'harvest_plot',
+  'steal_crop',
   'gather_node',
   'fish',
   'collect_water',
@@ -387,6 +389,14 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         return { ok: false, error: 'harvest_plot.plotId must be a non-empty string' };
       }
       return { ok: true, action: { type: 'harvest_plot', plotId: pid } };
+    }
+
+    case 'steal_crop': {
+      const pid = obj.plotId;
+      if (typeof pid !== 'string' || pid.length === 0) {
+        return { ok: false, error: 'steal_crop.plotId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'steal_crop', plotId: pid } };
     }
 
     case 'gather_node': {
@@ -948,6 +958,9 @@ export function validateAgentAction(
       if (!plot) {
         return 'no such plot nearby';
       }
+      if (plot.ownerId && !plot.isOwn) {
+        return 'plant_seed: чужая грядка — сажать может только владелец';
+      }
       if (plot.stage !== 'empty') {
         return 'plot is not free';
       }
@@ -961,6 +974,9 @@ export function validateAgentAction(
       const plot = perception.visible.plots.find((p) => p.id === action.plotId);
       if (!plot) {
         return 'no such plot nearby';
+      }
+      if (plot.ownerId && !plot.isOwn) {
+        return 'water_plot: чужая грядка — поливать может только владелец';
       }
       if (plot.stage !== 'planted') {
         return 'plot is not planted';
@@ -978,6 +994,20 @@ export function validateAgentAction(
       }
       if (plot.stage !== 'ripe') {
         return 'plot is not ripe';
+      }
+      if (plot.canHarvest === false) {
+        return 'harvest_plot: чужая грядка — собери её можно только steal_crop';
+      }
+      return undefined;
+    }
+
+    case 'steal_crop': {
+      const plot = perception.visible.plots.find((p) => p.id === action.plotId);
+      if (!plot) {
+        return 'no such plot nearby';
+      }
+      if (!plot.canSteal) {
+        return 'steal_crop: можно только с чужой спелой грядки (canSteal=true)';
       }
       return undefined;
     }

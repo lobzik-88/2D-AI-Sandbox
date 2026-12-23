@@ -6,7 +6,7 @@ import { getRecipe, findRecipeByInputs, bakeCraftProgress, CAMPFIRE_STATION_ERRO
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
   openTrade, setTradeOffer, confirmTrade, cancelTrade,
-  plantSeed, waterPlot, harvestPlot, collectWater, gatherNode, fish, postNote, removeNote,
+  plantSeed, waterPlot, harvestPlot, stealCrop, collectWater, gatherNode, fish, postNote, removeNote,
 } = itemInputs;
 
 interface MiniGame {
@@ -16,7 +16,7 @@ interface MiniGame {
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
-    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
+    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
     notes?: Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>;
   };
@@ -63,7 +63,7 @@ function makeGame(
         },
       ],
       trades: [],
-      plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
+      plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>,
       nodes: [],
       notes: [] as Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>,
     },
@@ -819,7 +819,7 @@ function makeGardenGame(playerPos: { x: number; y: number } = { x: 14, y: 32 }):
       objects: [],
       shops: [],
       trades: [],
-      plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>,
+      plots: [{ id: 'plot:0', x: 14, y: 32 }] as Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>,
       nodes: [],
       notes: [] as Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>,
     },
@@ -1776,5 +1776,128 @@ describe('removeNote', () => {
     expect(logEvents[0].actor).toBe('p:1');
     expect(logEvents[0].kind).toBe('note_removed');
     expect(logEvents[0].payload.noteId).toBe('note:100:abc');
+  });
+});
+
+// ── Личный огород дома и кража урожая ─────────────────────────────────────────
+
+function makePrivateGardenGame(playerPos: { x: number; y: number } = { x: 14.5, y: 32.5 }): MiniGame {
+  const game = makeGardenGame(playerPos);
+  game.world.plots = [
+    { id: 'garden_p1_1', x: 14, y: 32, ownerId: 'p:0', landId: 'p1' },
+  ] as any;
+  game.playerDescriptions = new Map([['p:0', { name: 'Боб' }]]);
+  return game;
+}
+
+describe('private garden — доступ владельца', () => {
+  it('владелец может сажать, поливать и собирать на своей грядке', () => {
+    const game = makePrivateGardenGame();
+    const plot = game.world.plots![0];
+    plot.ownerId = 'p:1';
+    const player = game.world.players.get('p:1')!;
+    const now = 1_000_000;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    plantSeed.handler(game, now, { playerId: 'p:1', plotId: plot.id });
+    expect((player as any).pendingWork?.kind).toBe('plant');
+    (player as any).pendingWork = undefined;
+    fillCell(player, 0, 'water', 1);
+    plot.plantedAt = now - 1000;
+    waterPlot.handler(game, now, { playerId: 'p:1', plotId: plot.id });
+    expect((player as any).pendingWork?.kind).toBe('water');
+    (player as any).pendingWork = undefined;
+    plot.readyAt = now - 1000;
+    harvestPlot.handler(game, now, { playerId: 'p:1', plotId: plot.id });
+    expect((player as any).pendingWork?.kind).toBe('harvest');
+  });
+
+  it('чужой не может сажать, поливать или собирать — предлагается кража', () => {
+    const game = makePrivateGardenGame();
+    const player = game.world.players.get('p:1')!;
+    const now = 1_000_000;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    expect(() => plantSeed.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
+      .toThrow('Чужая грядка');
+    fillCell(player, 0, 'water', 1);
+    expect(() => waterPlot.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
+      .toThrow('Чужая грядка');
+    game.world.plots![0].readyAt = now - 1000;
+    expect(() => harvestPlot.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
+      .toThrow('Чужой урожай');
+  });
+});
+
+describe('stealCrop — кража урожая с чужой грядки', () => {
+  it('на спелой чужой грядке ставит pendingWork steal, activity «Крадёт урожай у Боб»', () => {
+    const game = makePrivateGardenGame();
+    const player = game.world.players.get('p:1')!;
+    const now = 1_000_000;
+    game.world.plots![0].readyAt = now - 1000;
+    stealCrop.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' });
+    expect(player.pendingWork).toMatchObject({
+      kind: 'steal',
+      targetId: 'garden_p1_1',
+      startedAt: now,
+      until: now + 5000,
+    });
+    expect(player.activity?.description).toBe('Крадёт урожай у Боб');
+    expect(player.activity?.emoji).toBe('🥷');
+  });
+
+  it('нельзя красть неспелый урожай, свою грядку или общую грядку', () => {
+    const game = makePrivateGardenGame();
+    const player = game.world.players.get('p:1')!;
+    const now = 1_000_000;
+    game.world.plots![0].plantedAt = now - 1000;
+    expect(() => stealCrop.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
+      .toThrow('Урожай ещё не готов');
+    game.world.plots![0].readyAt = now - 1000;
+    game.world.plots![0].ownerId = 'p:1';
+    expect(() => stealCrop.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
+      .toThrow('Это твоя грядка');
+    game.world.plots![0].ownerId = undefined;
+    expect(() => stealCrop.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
+      .toThrow('Это общая грядка');
+  });
+});
+
+describe('готовка в зоне дома', () => {
+  it('владелец в зоне дома с kitchen готовит пирог быстрее (×0.7) и без костра', () => {
+    const game = makeGame(null, { x: 39.5, y: 45.5 });
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['apple_pie'];
+    fillCell(player, 0, 'water', 1);
+    fillCell(player, 1, 'flour', 1);
+    fillCell(player, 2, 'apple', 1);
+    (game.world as any).lands = [{
+      id: 'p1', x: 40, y: 44, width: 4, height: 4, ownerId: 'p:1',
+      house: { model: 'cottage', price: 850, siteId: 'site:house:1', features: ['kitchen', 'garden'] },
+    }];
+    (game.world as any).constructions = [{
+      id: 'site:house:1', kind: 'house', ownerId: 'p:1', x: 40, y: 44, width: 4, height: 4, status: 'completed',
+    }];
+    const now = 100_000;
+    craft.handler(game, now, { playerId: 'p:1', recipeId: 'apple_pie' });
+    const idx = player.inventory.findIndex((c) => c?.itemType === CAPSULE_ITEM_TYPE);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect((player.inventory[idx] as any).capsule.durationMs).toBe(31_500);
+  });
+
+  it('чужой или без kitchen не может готовить в зоне дома', () => {
+    const game = makeGame(null, { x: 39.5, y: 45.5 });
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['apple_pie'];
+    fillCell(player, 0, 'water', 1);
+    fillCell(player, 1, 'flour', 1);
+    fillCell(player, 2, 'apple', 1);
+    (game.world as any).lands = [{
+      id: 'p1', x: 40, y: 44, width: 4, height: 4, ownerId: 'p:0',
+      house: { model: 'cottage', price: 850, siteId: 'site:house:0', features: ['kitchen', 'garden'] },
+    }];
+    (game.world as any).constructions = [{
+      id: 'site:house:0', kind: 'house', ownerId: 'p:0', x: 40, y: 44, width: 4, height: 4, status: 'completed',
+    }];
+    expect(() => craft.handler(game, 100_000, { playerId: 'p:1', recipeId: 'apple_pie' }))
+      .toThrow(CAMPFIRE_STATION_ERROR);
   });
 });

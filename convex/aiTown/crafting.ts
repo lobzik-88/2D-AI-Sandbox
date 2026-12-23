@@ -3,6 +3,7 @@ import { removeItemsFromInventory, placeCapsule, totalItemCount, CAPSULE_ITEM_TY
 import type { CapsuleData, Equipment, Inventory } from './inventory';
 import { getItemType } from './itemTypes';
 import { CAMPFIRE } from '../constants';
+import { HOUSE_COOK_DURATION_MULT } from './house';
 import { distance } from '../util/geometry';
 
 export interface CraftInput { itemType: string; count: number }
@@ -55,13 +56,17 @@ export function handToolMissingError(recipe: CraftRecipe): string {
 
 export const CAMPFIRE_STATION_ERROR = 'Кажется, из этого может получиться пирог, но делать это нужно на костре (45,11)';
 
-/** Station requirement shared by craft, experiment and prechecks. */
+/** Station requirement shared by craft, experiment and prechecks.
+ * `homeCook` — игрок стоит в зоне своего дома с признаком kitchen: рецепт костра доступен там. */
 export function stationBlockingError(
-  recipe: CraftRecipe, position?: { x: number; y: number },
+  recipe: CraftRecipe,
+  position?: { x: number; y: number },
+  homeCook = false,
 ): string | null {
   if (recipe.station !== 'campfire' || !position) return null;
   const d = distance(position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
-  return d > CAMPFIRE.cookRadius ? CAMPFIRE_STATION_ERROR : null;
+  if (d <= CAMPFIRE.cookRadius) return null;
+  return homeCook ? null : CAMPFIRE_STATION_ERROR;
 }
 
 /**
@@ -72,8 +77,9 @@ export function stationBlockingError(
  */
 export function experimentBlockingHint(
   recipe: CraftRecipe, inv: Inventory, equipment: Equipment, position?: { x: number; y: number },
+  homeCook = false,
 ): string | null {
-  const stationErr = stationBlockingError(recipe, position);
+  const stationErr = stationBlockingError(recipe, position, homeCook);
   if (stationErr) return stationErr;
   if (recipe.needsKnife && !knifeInHand(equipment)) {
     return 'Возьмите в руку нож и попробуйте снова';
@@ -103,7 +109,7 @@ export type ExperimentPlan =
  */
 export function planExperiment(
   items: { itemType: string; count: number }[], inv: Inventory, equipment: Equipment,
-  position?: { x: number; y: number },
+  position?: { x: number; y: number }, homeCook = false,
 ): ExperimentPlan {
   const matches = findRecipesByInputs(items);
   if (matches.length === 0) {
@@ -111,7 +117,7 @@ export function planExperiment(
   }
   let firstHint: string | null = null;
   for (const recipe of matches) {
-    const hint = experimentBlockingHint(recipe, inv, equipment, position);
+    const hint = experimentBlockingHint(recipe, inv, equipment, position, homeCook);
     if (hint != null) {
       if (firstHint == null) firstHint = hint;
       continue;
@@ -270,7 +276,11 @@ export function handToolOk(recipe: CraftRecipe, equipment: Equipment): boolean {
 }
 
 /** Duration in ms for a craft, with upgrade and hammer modifiers. */
-export function craftDurationMs(recipe: CraftRecipe, equipment: Equipment): number {
+export function craftDurationMs(
+  recipe: CraftRecipe,
+  equipment: Equipment,
+  opts?: { homeCook?: boolean },
+): number {
   const base = (recipe.timeSec ?? BASE_TIME_SEC) * 1000;
   let duration = base;
   if (recipe.method === 'upgrade') {
@@ -281,6 +291,10 @@ export function craftDurationMs(recipe: CraftRecipe, equipment: Equipment): numb
     if (grade != null) {
       duration *= 1 - 0.10 * (grade - 1);
     }
+  }
+  // Готовка в зоне своего дома (признак kitchen) быстрее костра.
+  if (opts?.homeCook && recipe.station === 'campfire') {
+    duration *= HOUSE_COOK_DURATION_MULT;
   }
   return duration;
 }

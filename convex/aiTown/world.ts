@@ -10,6 +10,7 @@ import { votingStateValidator, emptyVoting, type VotingState } from './voting';
 import { newsItemValidator, type NewsItem } from './news';
 import { landValidator, defaultLands, type Land } from './lands';
 import { mechanicIdValidator, mechanicsFromVoting, mergeMechanics, type MechanicId } from './mechanics';
+import { ensurePrivateGardenPlots } from './house';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -55,6 +56,9 @@ export const serializedPlot = {
   y: v.number(),
   plantedAt: v.optional(v.number()),
   readyAt: v.optional(v.number()),
+  /** Владелец личной грядки дома (нет — общая грядка огорода). */
+  ownerId: v.optional(v.string()),
+  landId: v.optional(v.string()),
 };
 export type SerializedPlot = ObjectType<typeof serializedPlot>;
 
@@ -186,6 +190,8 @@ export class World {
         : this.unlockedMechanics.includes('lands')
           ? defaultLands()
           : [];
+    // Завершённые дома получают 3 личные грядки (если их ещё нет).
+    ensurePrivateGardenPlots(this);
 
     if (historicalLocations) {
       this.historicalLocations = new Map();

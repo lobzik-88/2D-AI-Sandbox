@@ -16,6 +16,7 @@ import {
 } from './aiTown/lands';
 import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voting';
 import { isLandsUnlocked, mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
+import { isHomeCookingAvailable } from './aiTown/house';
 import { FISHING_APPROACH } from '../data/zones';
 import { nodeApproach } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
@@ -236,6 +237,9 @@ export const humanPlantSeed = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
     if (!plot) throw new ConvexError('Грядка не найдена');
+    if (plot.ownerId && plot.ownerId !== human.id) {
+      throw new ConvexError('Чужая грядка — сажать может только владелец');
+    }
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
@@ -257,6 +261,9 @@ export const humanWaterPlot = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
     if (!plot) throw new ConvexError('Грядка не найдена');
+    if (plot.ownerId && plot.ownerId !== human.id) {
+      throw new ConvexError('Чужая грядка — поливать может только владелец');
+    }
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
@@ -278,11 +285,37 @@ export const humanHarvestPlot = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
     if (!plot) throw new ConvexError('Грядка не найдена');
+    if (plot.ownerId && plot.ownerId !== human.id) {
+      throw new ConvexError('Чужой урожай — можно только украсть');
+    }
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
         { kind: 'walk_to', x: plot.x, y: plot.y },
         { kind: 'harvest_plot', plotId: args.plotId },
+      ],
+    });
+  },
+});
+
+export const humanStealCrop = mutation({
+  args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
+    if (!plot) throw new ConvexError('Грядка не найдена');
+    if (!plot.ownerId) throw new ConvexError('Это общая грядка — её не нужно красть');
+    if (plot.ownerId === human.id) throw new ConvexError('Это твоя грядка — собери урожай сам');
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: plot.x, y: plot.y },
+        { kind: 'steal_crop', plotId: args.plotId },
       ],
     });
   },
@@ -937,8 +970,10 @@ export const humanCraft = mutation({
       }
     }
 
-    // Station check (same rule as engine): campfire recipes need the player within cookRadius.
-    const stationErr = stationBlockingError(effective, anyHuman.position);
+    // Station check (same rule as engine): campfire recipes need the player within cookRadius
+    // or in the owner's house zone with kitchen (faster).
+    const homeCook = isHomeCookingAvailable(world as any, human.id, anyHuman.position);
+    const stationErr = stationBlockingError(effective, anyHuman.position, homeCook);
     if (stationErr) {
       throw new ConvexError(stationErr);
     }
@@ -976,7 +1011,8 @@ export const humanExperiment = mutation({
     if (!args.items || args.items.length === 0 || args.items.some((it) => !Number.isInteger(it.count) || it.count <= 0)) {
       throw new ConvexError('Некорректные материалы');
     }
-    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, (human as any).position);
+    const homeCook = isHomeCookingAvailable(world as any, human.id, (human as any).position);
+    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, (human as any).position, homeCook);
     if (!plan.ok) {
       throw new ConvexError(plan.message);
     }

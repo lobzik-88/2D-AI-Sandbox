@@ -1582,3 +1582,33 @@ describe('validateAgentAction — build_house', () => {
     expect(reason).toContain('участок не найден');
   });
 });
+
+describe('steal_crop — парсинг и валидация', () => {
+  it('parse: steal_crop ok', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'steal_crop', plotId: 'garden_p1_1' }]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([{ type: 'steal_crop', plotId: 'garden_p1_1' }]);
+  });
+
+  it('parse: steal_crop с пустым plotId → ошибка', () => {
+    const parsed = parseAgentActions(JSON.stringify([{ type: 'steal_crop', plotId: '' }]));
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.errors.length).toBeGreaterThan(0);
+  });
+
+  it('validate: можно только на чужой спелой грядке с canSteal=true', () => {
+    const okPlot: any = { id: 'garden_p1_1', x: 15, y: 30, stage: 'ripe', canHarvest: false, ownerId: 'p:2', ownerName: 'Боб', isOwn: false, canSteal: true };
+    const pOk = makePerception({ visible: { plots: [okPlot] } });
+    expect(validateAgentAction({ type: 'steal_crop', plotId: 'garden_p1_1' }, pOk)).toBeUndefined();
+
+    const ownPlot: any = { ...okPlot, ownerId: 'p:1', isOwn: true, canHarvest: true, canSteal: false };
+    const pOwn = makePerception({ visible: { plots: [ownPlot] } });
+    expect(validateAgentAction({ type: 'steal_crop', plotId: 'garden_p1_1' }, pOwn)).toBeTruthy();
+  });
+
+  it('validate: harvest_plot на чужой грядке (canHarvest=false) отклоняется', () => {
+    const foreign: any = { id: 'garden_p1_1', x: 15, y: 30, stage: 'ripe', canHarvest: false, ownerId: 'p:2', isOwn: false, canSteal: true };
+    const p = makePerception({ visible: { plots: [foreign] } });
+    expect(validateAgentAction({ type: 'harvest_plot', plotId: 'garden_p1_1' }, p)).toBeTruthy();
+  });
+});

@@ -57,6 +57,7 @@ export default function Game() {
   const mPlantSeed = useMutation(api.world.humanPlantSeed);
   const mWaterPlot = useMutation(api.world.humanWaterPlot);
   const mHarvestPlot = useMutation(api.world.humanHarvestPlot);
+  const mStealCrop = useMutation(api.world.humanStealCrop);
   const mGatherNode = useMutation(api.world.humanGatherNode);
   const mFish = useMutation(api.world.humanFish);
   const mCollectWater = useMutation(api.world.humanCollectWater);
@@ -154,6 +155,15 @@ export default function Game() {
         const d = Math.hypot(px - (pl.x + 0.5), py - (pl.y + 0.5));
         if (d > 1.5 || (best && d >= best.d)) continue;
         const stage = plotStage(pl, now);
+        const isPrivate = !!pl.ownerId;
+        const isOwn = isPrivate && pl.ownerId === human.id;
+        if (isPrivate && !isOwn) {
+          if (stage === 'ripe') {
+            const ownerName = game.playerDescriptions.get(pl.ownerId as any)?.name ?? pl.ownerId;
+            best = { d, label: `🤝 Взаимодействовать: украсть урожай ${ownerName}`, run: () => mStealCrop({ worldId, plotId: pl.id }) };
+          }
+          continue;
+        }
         if (stage === 'empty') {
           best = { d, label: '🤝 Взаимодействовать: посадить семена', run: () => mPlantSeed({ worldId, plotId: pl.id }) };
         } else if (stage === 'planted') {

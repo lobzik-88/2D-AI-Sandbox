@@ -20,6 +20,7 @@ import { isTownHallCompleted } from './board';
 import { autoAdvanceVoting } from './voting';
 import { mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
+import { ensurePrivateGardenPlots } from './house';
 import { appendNews, createNewsItem, townHallCompletedNewsText } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import { distance } from '../util/geometry';
@@ -212,6 +213,8 @@ export class Game extends AbstractGame {
   tick(now: number) {
     const townHallWasCompleted = isTownHallCompleted(this.world.constructions);
     advanceConstructions(this.world.constructions, now);
+    // Дом достроился — его личные грядки появляются в мире (идемпотентно).
+    ensurePrivateGardenPlots(this.world);
     if (!townHallWasCompleted && isTownHallCompleted(this.world.constructions)) {
       const hall = this.world.constructions.find((s) => s.id === 'town_hall');
       if (hall) {

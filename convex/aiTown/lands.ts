@@ -1,4 +1,5 @@
 import { Infer, v } from 'convex/values';
+import { houseFeatureValidator } from './house';
 import {
   CONSTRUCTION_BASE_DURATION_MS,
   CONSTRUCTION_RESOURCE_SPEED,
@@ -60,6 +61,8 @@ export const houseSiteValidator = v.object({
   model: houseModelValidator,
   price: v.number(),
   siteId: v.string(),
+  /** Признаки дома (kitchen/garden сейчас; bed/chest — будущие апгрейды). */
+  features: v.optional(v.array(houseFeatureValidator)),
 });
 
 export type HouseSiteInfo = Infer<typeof houseSiteValidator>;

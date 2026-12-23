@@ -709,3 +709,48 @@ describe('Player completeWork — collect_water activity', () => {
     expect(p.activity!.description).toContain('как обычно');
   });
 });
+
+// ── Player completeWork — steal ───────────────────────────────────────────────
+
+describe('Player completeWork — steal', () => {
+  it('крадёт урожай с чужой спелой грядки: +10 семян, грядка пустеет, activity и событие', () => {
+    const now = 10_000;
+    const plot = { id: 'garden_p1_1', x: 14, y: 32, plantedAt: 0, readyAt: 800, ownerId: 'p:0', landId: 'p1' };
+    const game = makeFakeGame([plot]);
+    game.playerDescriptions.set('p:0' as any, { name: 'Боб' } as any);
+    const logCalls: any[] = [];
+    const logEvent = (...args: any[]) => { logCalls.push(args); };
+    (game as any).logEvent = logEvent;
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'steal', targetId: 'garden_p1_1', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.activity?.description).toContain('Украдено:');
+    expect(p.activity?.description).toContain('у Боб');
+    expect(p.activity?.emoji).toBe('🥷');
+    expect(plot.readyAt).toBeUndefined();
+    expect(plot.plantedAt).toBeUndefined();
+    expect(p.inventory.some((c) => c?.itemType === 'wheat_seeds' && c?.count === HARVEST_YIELD)).toBe(true);
+    expect(logCalls).toHaveLength(1);
+    expect(logCalls[0][0]).toBe(now);
+    expect(logCalls[0][1]).toBe('p:1');
+    expect(logCalls[0][2]).toBe('crop_stolen');
+    expect(logCalls[0][3]).toEqual(
+      expect.objectContaining({ plotId: 'garden_p1_1', ownerId: 'p:0', ownerName: 'Боб', count: HARVEST_YIELD }),
+    );
+  });
+
+  it('не крадёт урожай со своей грядки', () => {
+    const now = 10_000;
+    const plot = { id: 'garden_p1_1', x: 14, y: 32, plantedAt: 0, readyAt: 800, ownerId: 'p:1', landId: 'p1' };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'steal', targetId: 'garden_p1_1', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(plot.readyAt).toBe(800);
+    expect(p.inventory.some((c) => c?.itemType === 'wheat_seeds')).toBe(false);
+  });
+});

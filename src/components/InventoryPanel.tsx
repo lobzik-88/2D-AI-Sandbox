@@ -11,6 +11,7 @@ import type { InventoryCell } from '../../convex/aiTown/inventory';
 import { getPlayerToken } from '../playerToken';
 import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand, findCapsuleCellByOutput, liveCraftProgressMs, stationBlockingError } from '../../convex/aiTown/crafting';
 import { findCapsuleCell } from '../../convex/aiTown/inventory';
+import { isHomeCookingAvailable } from '../../convex/aiTown/house';
 
 // ------------------------------------------------------------------
 // Types
@@ -561,7 +562,8 @@ export default function InventoryPanel({
                 ? canContinueCraft(player.equipment, effectiveRecipe)
                 : canStartCraft(player.inventory, player.equipment, recipe);
               if (r.ok) {
-                const stationErr = stationBlockingError(effectiveRecipe, player.position);
+                const homeCook = isHomeCookingAvailable(game.world as any, player.id, player.position);
+                const stationErr = stationBlockingError(effectiveRecipe, player.position, homeCook);
                 if (stationErr) {
                   r = { ok: false, error: stationErr };
                 }

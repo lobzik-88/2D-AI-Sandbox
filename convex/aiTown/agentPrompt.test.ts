@@ -121,7 +121,7 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('Инструмент помогает только надетым в руку');
     expect(prompt).toContain('палка повышает шанс');
     expect(prompt).toContain('молоток для рыбалки не помощник');
-    expect(prompt).toContain('пироги — только у костра');
+    expect(prompt).toContain('пироги — у костра');
     expect(prompt).toContain('go to the campfire (45,11)');
     expect(prompt).toContain('landmark campfire');
     expect(prompt).toContain('campfire → костёр/пироги');

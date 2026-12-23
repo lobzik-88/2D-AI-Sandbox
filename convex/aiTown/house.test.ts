@@ -1,0 +1,161 @@
+import {
+  HOUSE_COOK_DURATION_MULT,
+  HOUSE_REST_MULT_BED,
+  HOUSE_REST_MULT_NO_BED,
+  PRIVATE_GARDEN_BEDS,
+  canCookInHouseZone,
+  ensurePrivateGardenPlots,
+  hasHouseFeature,
+  houseFeaturesOrDefault,
+  houseRestMultiplier,
+  houseZonesFromWorld,
+  isHomeCookingAvailable,
+  isInHouseZone,
+  normalizeHouseFeatures,
+  privateGardenSlots,
+} from './house';
+import { DEFAULT_HOUSE_FEATURES } from './house';
+import { RECIPES, craftDurationMs, stationBlockingError } from './crafting';
+
+const LAND = {
+  id: 'p1',
+  x: 40,
+  y: 44,
+  width: 4,
+  height: 4,
+  ownerId: 'p:0',
+  house: { model: 'cottage', price: 850, siteId: 'site:house:0', features: ['kitchen', 'garden'] },
+};
+const SITE = {
+  id: 'site:house:0',
+  kind: 'house',
+  ownerId: 'p:0',
+  x: 40,
+  y: 44,
+  width: 4,
+  height: 4,
+  status: 'completed',
+};
+
+describe('house features — проверяемый набор признаков', () => {
+  it('базовый дом получает kitchen и garden; старые дома без features тоже', () => {
+    expect(houseFeaturesOrDefault(undefined)).toEqual([...DEFAULT_HOUSE_FEATURES]);
+    expect(houseFeaturesOrDefault([])).toEqual([]);
+    expect(houseFeaturesOrDefault(['garden', 'bed'])).toEqual(['garden', 'bed']);
+  });
+
+  it('normalizeHouseFeatures отбрасывает неизвестные признаки и дубли', () => {
+    expect(normalizeHouseFeatures(['chest', 'bogus', 'kitchen', 'kitchen'] as any)).toEqual([
+      'kitchen',
+      'chest',
+    ]);
+  });
+
+  it('bed открывает отдых дома (множитель 1.5 вместо 1.0)', () => {
+    expect(hasHouseFeature(['kitchen'], 'bed')).toBe(false);
+    expect(houseRestMultiplier(['kitchen'])).toBe(HOUSE_REST_MULT_NO_BED);
+    expect(houseRestMultiplier(['kitchen', 'bed'])).toBe(HOUSE_REST_MULT_BED);
+  });
+});
+
+describe('house zone — завершённый дом + кольцо в 1 тайл', () => {
+  it('строит зону только для completed дома и расширяет участок на 1 тайл', () => {
+    const zones = houseZonesFromWorld({ lands: [LAND], constructions: [SITE] });
+    expect(zones).toHaveLength(1);
+    const z = zones[0];
+    expect(z.landId).toBe('p1');
+    expect(z.ownerId).toBe('p:0');
+    expect(z.features).toEqual(['kitchen', 'garden']);
+    expect(z).toMatchObject({ x: 39, y: 43, width: 6, height: 6 });
+    expect(isInHouseZone(z, { x: 39.5, y: 45.5 })).toBe(true);
+    expect(isInHouseZone(z, { x: 38.9, y: 45.5 })).toBe(false);
+  });
+
+  it('недостроенный дом зоны не даёт', () => {
+    expect(
+      houseZonesFromWorld({ lands: [LAND], constructions: [{ ...SITE, status: 'building' }] }),
+    ).toEqual([]);
+  });
+
+  it('готовить можно только владельцу и только с признаком kitchen', () => {
+    const zone = houseZonesFromWorld({ lands: [LAND], constructions: [SITE] })[0];
+    expect(canCookInHouseZone(zone, 'p:0')).toBe(true);
+    expect(canCookInHouseZone(zone, 'p:2')).toBe(false);
+
+    const noKitchen = houseZonesFromWorld({
+      lands: [{ ...LAND, house: { ...LAND.house, features: ['garden'] } }],
+      constructions: [SITE],
+    })[0];
+    expect(canCookInHouseZone(noKitchen, 'p:0')).toBe(false);
+  });
+
+  it('isHomeCookingAvailable требует владельца в зоне completed-дома с kitchen', () => {
+    const world = { lands: [LAND], constructions: [SITE] };
+    expect(isHomeCookingAvailable(world, 'p:0', { x: 39.5, y: 45.5 })).toBe(true);
+    expect(isHomeCookingAvailable(world, 'p:0', { x: 20, y: 20 })).toBe(false);
+    expect(isHomeCookingAvailable(world, 'p:2', { x: 39.5, y: 45.5 })).toBe(false);
+    expect(isHomeCookingAvailable(world, 'p:0', { x: 39.5, y: 45.5 })).toBe(true);
+    expect(isHomeCookingAvailable(undefined, 'p:0', { x: 39.5, y: 45.5 })).toBe(false);
+  });
+});
+
+describe('домашняя готовка', () => {
+  const campfireRecipe = RECIPES.find((r) => r.station === 'campfire')!;
+
+  it('в зоне дома рецепт костра разрешён и длится ×0.7', () => {
+    const base = craftDurationMs(campfireRecipe, {} as any);
+    const home = craftDurationMs(campfireRecipe, {} as any, { homeCook: true });
+    expect(home).toBeCloseTo(base * HOUSE_COOK_DURATION_MULT, 5);
+    expect(stationBlockingError(campfireRecipe, { x: 0, y: 0 }, false)).toBeTruthy();
+    expect(stationBlockingError(campfireRecipe, { x: 0, y: 0 }, true)).toBeNull();
+  });
+
+  it('homeCook не ускоряет не-campfire рецепты', () => {
+    const flour = RECIPES.find((r) => r.id === 'flour')!;
+    expect(craftDurationMs(flour, {} as any, { homeCook: true })).toBe(
+      craftDurationMs(flour, {} as any),
+    );
+  });
+});
+
+describe('личный огород дома — 3 грядки', () => {
+  it('слоты: 3 грядки с западной стороны участка', () => {
+    expect(PRIVATE_GARDEN_BEDS).toBe(3);
+    const slots = privateGardenSlots({ id: 'p1', x: 40, y: 44 });
+    expect(slots).toEqual([
+      { id: 'garden_p1_1', x: 39, y: 44 },
+      { id: 'garden_p1_2', x: 39, y: 45 },
+      { id: 'garden_p1_3', x: 39, y: 46 },
+    ]);
+  });
+
+  it('ensurePrivateGardenPlots добавляет 3 грядки владельцу после завершения дома и идемпотентна', () => {
+    const world: any = { lands: [LAND], constructions: [SITE], plots: [] };
+    expect(ensurePrivateGardenPlots(world)).toBe(3);
+    expect(world.plots).toHaveLength(3);
+    expect(world.plots[0]).toMatchObject({
+      id: 'garden_p1_1',
+      x: 39,
+      y: 44,
+      ownerId: 'p:0',
+      landId: 'p1',
+    });
+    expect(ensurePrivateGardenPlots(world)).toBe(0);
+    expect(world.plots).toHaveLength(3);
+  });
+
+  it('не добавляет грядки недостроенному дому или без признака garden', () => {
+    const building: any = {
+      lands: [LAND],
+      constructions: [{ ...SITE, status: 'building' }],
+      plots: [],
+    };
+    expect(ensurePrivateGardenPlots(building)).toBe(0);
+    const noGarden: any = {
+      lands: [{ ...LAND, house: { ...LAND.house, features: ['kitchen'] } }],
+      constructions: [SITE],
+      plots: [],
+    };
+    expect(ensurePrivateGardenPlots(noGarden)).toBe(0);
+  });
+});

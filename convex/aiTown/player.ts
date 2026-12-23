@@ -38,6 +38,7 @@ import {
   GROW_MS,
   HARVEST_MS,
   HARVEST_YIELD,
+  STEAL_MS,
   GATHER_MS,
   COLLECT_WATER_MS,
   NODE_RESPAWN_MS,
@@ -112,7 +113,7 @@ export const serializedPlayer = {
   gold: v.optional(v.number()),
   pendingCraft: v.optional(v.object({ recipeId: v.string(), cellIndex: v.number(), startedAt: v.number() })),
   pendingWork: v.optional(v.object({
-    kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('collect_water'), v.literal('gather'), v.literal('fish')),
+    kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('steal'), v.literal('collect_water'), v.literal('gather'), v.literal('fish')),
     targetId: v.optional(v.string()),
     tool: v.optional(v.string()),
     startedAt: v.number(),
@@ -276,6 +277,34 @@ export class Player {
             const actualMs = now - w.startedAt;
             const itemName = getItemType('wheat_seeds')?.name ?? 'wheat_seeds';
             this.activity = { description: `Урожай собран: ${HARVEST_YIELD} ${itemName} — ${durationFeedback(actualMs, HARVEST_MS)}`, emoji: '✅', until: now + 4000 };
+          }
+        }
+        break;
+      }
+      case 'steal': {
+        const plot = game.world.plots.find((p) => p.id === w.targetId);
+        if (plot && plot.readyAt && now >= plot.readyAt && plot.ownerId && plot.ownerId !== this.id) {
+          const r = addItemsToInventory(this.inventory, 'wheat_seeds', HARVEST_YIELD);
+          if (r.added === HARVEST_YIELD) {
+            this.inventory = r.inventory;
+            plot.plantedAt = undefined;
+            plot.readyAt = undefined;
+            const ownerName =
+              (game as any).playerDescriptions?.get?.(plot.ownerId as any)?.name ?? plot.ownerId;
+            const itemName = getItemType('wheat_seeds')?.name ?? 'wheat_seeds';
+            const actualMs = now - w.startedAt;
+            this.activity = {
+              description: `Украдено: ${HARVEST_YIELD} ${itemName} у ${ownerName} — ${durationFeedback(actualMs, STEAL_MS)}`,
+              emoji: '🥷',
+              until: now + 4000,
+            };
+            (game as any).logEvent?.(now, this.id, 'crop_stolen', {
+              plotId: plot.id,
+              ownerId: plot.ownerId,
+              ownerName,
+              itemType: 'wheat_seeds',
+              count: HARVEST_YIELD,
+            });
           }
         }
         break;
@@ -477,6 +506,10 @@ export class Player {
       }
       case 'harvest_plot': {
         try { game.handleInput(now, 'harvestPlot', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'steal_crop': {
+        try { game.handleInput(now, 'stealCrop', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
         break;
       }
       case 'gather_node': {

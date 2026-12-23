@@ -635,3 +635,53 @@ describe('perception', () => {
     });
   });
 });
+
+describe('perception — private garden and thief visibility', () => {
+  it('чужая спелая грядка: canHarvest=false, canSteal=true, ownerName виден', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 15, 30);
+    const owner = makePlayer('p:2', 16, 31);
+    const res = buildPerception({
+      map,
+      players: [self, owner],
+      items: [],
+      selfId: 'p:1',
+      names: { 'p:2': 'Боб' },
+      plots: [{ id: 'garden_p1_1', x: 14, y: 32, plantedAt: 0, readyAt: 1, ownerId: 'p:2', landId: 'p1' }],
+    });
+    const plot = res.visible.plots.find((p) => p.id === 'garden_p1_1')!;
+    expect(plot.stage).toBe('ripe');
+    expect(plot.ownerId).toBe('p:2');
+    expect(plot.ownerName).toBe('Боб');
+    expect(plot.isOwn).toBe(false);
+    expect(plot.canHarvest).toBe(false);
+    expect(plot.canSteal).toBe(true);
+  });
+
+  it('своя грядка: isOwn=true, canHarvest=true, canSteal=false', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:2', 15, 30);
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:2',
+      names: { 'p:2': 'Боб' },
+      plots: [{ id: 'garden_p1_1', x: 14, y: 32, plantedAt: 0, readyAt: 1, ownerId: 'p:2', landId: 'p1' }],
+    });
+    const plot = res.visible.plots.find((p) => p.id === 'garden_p1_1')!;
+    expect(plot.isOwn).toBe(true);
+    expect(plot.canHarvest).toBe(true);
+    expect(plot.canSteal).toBe(false);
+  });
+
+  it('кража видна соседям как activity ворующего персонажа', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 15, 30);
+    const thief = makePlayer('p:2', 16, 31);
+    thief.activity = { description: 'Крадёт урожай у Боб', emoji: '🥷', until: 9999999999999 };
+    const res = buildPerception({ map, players: [self, thief], items: [], selfId: 'p:1', names: { 'p:2': 'Стелла' } });
+    const seen = res.visible.agents.find((a) => a.id === 'p:2')!;
+    expect(seen.activity).toBe('Крадёт урожай у Боб');
+  });
+});

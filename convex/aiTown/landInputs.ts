@@ -11,6 +11,7 @@ import {
   type HouseModel,
   type Land,
 } from './lands';
+import { DEFAULT_HOUSE_FEATURES } from './house';
 import { isLandsUnlocked } from './mechanics';
 import type { Game } from './game';
 
@@ -103,7 +104,12 @@ export const landInputs = {
 
       const site = createHouseSite(land!, res.model, pId);
       game.world.constructions.push(site);
-      land!.house = { model: res.model, price: res.price, siteId: site.id };
+      land!.house = {
+        model: res.model,
+        price: res.price,
+        siteId: site.id,
+        features: [...DEFAULT_HOUSE_FEATURES],
+      };
       player.activity = {
         description: `Строит дом на участке ${land!.id.toUpperCase()}`,
         emoji: '🏠',

@@ -13,6 +13,7 @@ import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
 import type { Land } from './lands';
 import { tallyBallot, type VotingState } from './voting';
+import { houseZonesFromWorld, isInHouseZone, canCookInHouseZone, houseRestMultiplier, HOUSE_COOK_DURATION_MULT, type HouseFeatureId } from './house';
 import type { NewsItem } from './news';
 import {
   canContributeToConstruction,
@@ -77,6 +78,11 @@ export interface PerceptionPlot {
   canPlant?: boolean;
   canWater?: boolean;
   canHarvest?: boolean;
+  /** Личная грядка дома: владелец, имя владельца, своя ли, можно ли украсть урожай. */
+  ownerId?: string;
+  ownerName?: string;
+  isOwn?: boolean;
+  canSteal?: boolean;
 }
 
 export interface PerceptionNode {
@@ -215,6 +221,22 @@ export interface AgentPerception {
   constructions?: PerceptionConstruction[];
   // Земельные участки: доступны всем игрокам, приватный — только владельцу.
   lands?: PerceptionLand[];
+  /** Своя зона дома (завершённый дом владельца): признаки и доступность кухни. */
+  myHouse?: {
+    landId: string;
+    siteId: string;
+    model?: string;
+    features: HouseFeatureId[];
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    inZone: boolean;
+    canCookHere: boolean;
+    cookDurationMult: number;
+    restMultiplier: number;
+    gardenBeds: number;
+  };
   // Городские новости у ратуши (сначала самые свежие); только если они есть.
   news?: NewsItem[];
   // Городское голосование: появляется в снимке только когда voting.enabled=true.
@@ -256,7 +278,7 @@ type PerceptionParams = {
   trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created?: number; kind?: string }>;
   tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
   now?: number;
-  plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
+  plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
   nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   lastActionError?: string;
   conversationInvite?: { playerId: string; name?: string };
@@ -665,14 +687,24 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const dist = distance(self.position, { x: p.x + 0.5, y: p.y + 0.5 });
     if (dist <= radius) {
       const stage = plotStage(p, tNow);
+      const isPrivate = !!p.ownerId;
+      const isOwn = isPrivate && p.ownerId === selfId;
       const plot: PerceptionPlot = {
         id: p.id,
         x: p.x,
         y: p.y,
         stage,
-        canPlant: stage === 'empty' && (inventory.wheat_seeds ?? 0) >= 1,
-        canWater: stage === 'planted' && (inventory.water ?? 0) >= 1,
-        canHarvest: stage === 'ripe',
+        canPlant: stage === 'empty' && (inventory.wheat_seeds ?? 0) >= 1 && (!isPrivate || isOwn),
+        canWater: stage === 'planted' && (inventory.water ?? 0) >= 1 && (!isPrivate || isOwn),
+        canHarvest: stage === 'ripe' && (!isPrivate || isOwn),
+        ...(isPrivate
+          ? {
+              ownerId: p.ownerId,
+              ownerName: names?.[p.ownerId!] ?? p.ownerId,
+              isOwn,
+              canSteal: stage === 'ripe' && !isOwn,
+            }
+          : {}),
       };
       if (stage === 'growing' && p.readyAt !== undefined) {
         const readyIn = Math.ceil((p.readyAt - tNow) / 1000);
@@ -781,6 +813,30 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  // Своя зона дома: завершённый дом владельца + признаки (kitchen/garden/...).
+  const houseZones = houseZonesFromWorld({
+    lands: params.lands,
+    constructions: params.constructions,
+  });
+  const ownHouse = houseZones.find((z) => z.ownerId === selfId);
+  const myHouse = ownHouse
+    ? {
+        landId: ownHouse.landId,
+        siteId: ownHouse.siteId,
+        ...(ownHouse.model ? { model: ownHouse.model } : {}),
+        features: ownHouse.features,
+        x: ownHouse.x,
+        y: ownHouse.y,
+        width: ownHouse.width,
+        height: ownHouse.height,
+        inZone: isInHouseZone(ownHouse, self.position),
+        canCookHere: isInHouseZone(ownHouse, self.position) && canCookInHouseZone(ownHouse, selfId),
+        cookDurationMult: HOUSE_COOK_DURATION_MULT,
+        restMultiplier: houseRestMultiplier(ownHouse.features),
+        gardenBeds: (params.plots ?? []).filter((p) => p.landId === ownHouse.landId).length,
+      }
+    : undefined;
+
   const newsData = [...(params.news ?? [])]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 30);
@@ -820,6 +876,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     boards,
     constructions: constructionsData,
     ...(landsData.length ? { lands: landsData } : {}),
+    ...(myHouse ? { myHouse } : {}),
     ...(newsData.length > 0 ? { news: newsData } : {}),
     ...(votingData ? { voting: votingData } : {}),
     shops,

@@ -14,6 +14,7 @@ import { plotStage, workDurationMs, canGather, nodeReady, type NodeKind } from '
 import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START } from '../constants';
 import { depositConstruction, isOnConstructionInteraction, type ConstructionSite } from './construction';
+import { isHomeCookingAvailable } from './house';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -50,7 +51,8 @@ interface ItemInputsGame {
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
-    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number }>;
+    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
+    lands?: any[];
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
     notes?: BoardNote[];
     constructions?: ConstructionSite[];
@@ -71,6 +73,7 @@ const playerTask = v.union(
   v.object({ kind: v.literal('plant_seed'), plotId: v.string() }),
   v.object({ kind: v.literal('water_plot'), plotId: v.string() }),
   v.object({ kind: v.literal('harvest_plot'), plotId: v.string() }),
+  v.object({ kind: v.literal('steal_crop'), plotId: v.string() }),
   v.object({ kind: v.literal('gather_node'), nodeId: v.string() }),
   v.object({ kind: v.literal('fish') }),
   v.object({ kind: v.literal('collect_water') }),
@@ -824,6 +827,8 @@ export const itemInputs = {
       if (!requested) {
         throw new Error('Неизвестный рецепт');
       }
+      // В зоне своего дома с признаком kitchen рецепты костра доступны и быстрее (×0.7).
+      const homeCook = isHomeCookingAvailable(game.world as any, player.id, player.position);
       // Upgrade-first: if the requested recipe is a full craft but the player owns the base item
       // of an upgrade recipe with the same output, use the upgrade recipe (it consumes the base).
       let recipe = preferUpgradeRecipe(requested, player.inventory);
@@ -839,7 +844,7 @@ export const itemInputs = {
         cap = cell.capsule;
         recipe = cellRecipe;
         // Station check: campfire recipes require proximity to the fire.
-        const stationErr = stationBlockingError(recipe, player.position);
+        const stationErr = stationBlockingError(recipe, player.position, homeCook);
         if (stationErr) {
           throw new Error(stationErr);
         }
@@ -862,7 +867,7 @@ export const itemInputs = {
           cap = foundCap;
           recipe = getRecipe(foundCap.recipeId) ?? recipe;
           // Station check: campfire recipes require proximity to the fire.
-          const stationErr = stationBlockingError(recipe, player.position);
+          const stationErr = stationBlockingError(recipe, player.position, homeCook);
           if (stationErr) {
             throw new Error(stationErr);
           }
@@ -880,7 +885,7 @@ export const itemInputs = {
             throw new Error('Рецепт неизвестен — попробуй поэкспериментировать');
           }
           // Station check: campfire recipes require proximity to the fire.
-          const stationErr = stationBlockingError(recipe, player.position);
+          const stationErr = stationBlockingError(recipe, player.position, homeCook);
           if (stationErr) {
             throw new Error(stationErr);
           }
@@ -893,7 +898,7 @@ export const itemInputs = {
             throw new Error(r.error);
           }
           const inv = consumeCraftInputs(player.inventory, recipe);
-          cap = newCapsule(recipe, craftDurationMs(recipe, player.equipment) / 1000);
+          cap = newCapsule(recipe, craftDurationMs(recipe, player.equipment, { homeCook }) / 1000);
           const placed = placeCapsule(inv, cap);
           if (placed.cellIndex < 0) {
             throw new Error('Нет места в инвентаре');
@@ -942,7 +947,8 @@ export const itemInputs = {
       // If the recipe is right but e.g. the knife is not in hand, don't roll or consume anything —
       // leave a hint in the character's activity so both the human UI (via humanExperiment precheck) and
       // AI agents (next perception self.activity) see what to do.
-      const plan = planExperiment(args.items, player.inventory, player.equipment, player.position);
+      const homeCook = isHomeCookingAvailable(game.world as any, player.id, player.position);
+      const plan = planExperiment(args.items, player.inventory, player.equipment, player.position, homeCook);
       if (!plan.ok) {
         if (plan.kind === 'hint') {
           player.activity = {
@@ -984,7 +990,7 @@ export const itemInputs = {
         return null;
       }
 
-      const dur = craftDurationMs(recipe, player.equipment);
+      const dur = craftDurationMs(recipe, player.equipment, { homeCook });
       const placed = placeCapsule(consumeCraftInputs(player.inventory, recipe), newCapsule(recipe, dur / 1000));
       if (placed.cellIndex < 0) {
         throw new Error('Нет места в инвентаре');
@@ -1024,6 +1030,9 @@ export const itemInputs = {
       const plot = plots.find((p) => p.id === args.plotId);
       if (!plot) {
         throw new Error('Грядка не найдена');
+      }
+      if (plot.ownerId && plot.ownerId !== pId) {
+        throw new Error('Чужая грядка — сажать может только владелец');
       }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
@@ -1072,6 +1081,9 @@ export const itemInputs = {
       if (!plot) {
         throw new Error('Грядка не найдена');
       }
+      if (plot.ownerId && plot.ownerId !== pId) {
+        throw new Error('Чужая грядка — поливать может только владелец');
+      }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
         throw new Error('Слишком далеко');
@@ -1119,6 +1131,9 @@ export const itemInputs = {
       if (!plot) {
         throw new Error('Грядка не найдена');
       }
+      if (plot.ownerId && plot.ownerId !== pId) {
+        throw new Error('Чужой урожай — можно только украсть (steal_crop)');
+      }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
         throw new Error('Слишком далеко');
@@ -1140,6 +1155,61 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = { description: 'Собирает урожай', emoji: '🌾', until: now + dur };
+      return null;
+    },
+  },
+
+  stealCrop: {
+    args: {
+      playerId,
+      plotId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; plotId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const plots = game.world.plots ?? [];
+      const plot = plots.find((p) => p.id === args.plotId);
+      if (!plot) {
+        throw new Error('Грядка не найдена');
+      }
+      if (!plot.ownerId) {
+        throw new Error('Это общая грядка — её не нужно красть');
+      }
+      if (plot.ownerId === pId) {
+        throw new Error('Это твоя грядка — собери урожай сам');
+      }
+      const d = distToTile(player, plot.x, plot.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      if (isPlotOccupied(game, plot.id)) {
+        throw new Error('Занято');
+      }
+      const stage = plotStage(plot, now);
+      if (stage !== 'ripe') {
+        throw new Error('Урожай ещё не готов');
+      }
+      const ownerName =
+        game.playerDescriptions?.get(plot.ownerId)?.name ?? plot.ownerId;
+      const tool = handTool(player);
+      const dur = workDurationMs('steal', tool);
+      player.pendingWork = {
+        kind: 'steal',
+        targetId: plot.id,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      // Видимая другим активность — как «Торгуется»/«Рыбачит»/«Крафтит».
+      player.activity = {
+        description: `Крадёт урожай у ${ownerName}`,
+        emoji: '🥷',
+        until: now + dur,
+      };
       return null;
     },
   },

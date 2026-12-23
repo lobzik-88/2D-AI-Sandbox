@@ -76,6 +76,14 @@ export function buildSystemPrompt(perception: AgentPerception): string {
     ? `\n- lands[]: id, x, y, width, height, price, ownerId?, isOwn (твой ли участок), canBuy (свободен и хватает золота), house?{model,price,siteId,status}. buy_land — только свободный участок с canBuy=true; build_house — только свой участок (isOwn) без house; дом становится частной стройкой (ownerId) в constructions[], вносить в неё может только владелец, contributions у частной стройки пустой (публичного журнала нет).`
     : '';
   const activeSites = (perception.constructions ?? []).filter((s) => s.status === 'building');
+  const myHouse = perception.myHouse;
+  const houseRule = myHouse
+    ? `\n- myHouse (твоя зона дома): landId=${myHouse.landId}, features=[${myHouse.features.join(', ')}], inZone=${myHouse.inZone}, canCookHere=${myHouse.canCookHere}, cookDurationMult=${myHouse.cookDurationMult}, restMultiplier=${myHouse.restMultiplier}, gardenBeds=${myHouse.gardenBeds}. Признак kitchen открывает рецепты костра (станция campfire) в зоне своего дома: в зоне inZone=true и canCookHere=true действует та же готовка, но длительность ×${myHouse.cookDurationMult}; вне зоны рецепты костра по-прежнему требуют костёр (45,11). Личные грядки дома — visible.plots с ownerId=${perception.self.id}.`
+    : '';
+  const hasPrivatePlots = (perception.visible?.plots ?? []).some((p) => !!p.ownerId);
+  const privatePlotRule = hasPrivatePlots
+    ? `\n- Личные грядки дома в visible.plots[]: ownerId, ownerName, isOwn, canPlant, canWater, canHarvest, canSteal. Сажать/поливать/собирать можно только свои (isOwn=true или canHarvest=true); на чужой спелой грядке canSteal=true — действие steal_crop {plotId} (крадёт урожай; владелец и соседи видят activity «Крадёт урожай у <имя>»).`
+    : '';
   const multipleActiveSitesHint =
     activeSites.length > 1
       ? `\n- Активных строек несколько (${activeSites.map((s) => `${s.id}:${s.name}`).join(', ')}): в build_deposit указывай siteId из constructions[].`
@@ -97,14 +105,15 @@ Actions:
 {"type":"trade_cancel","tradeId":"<id from myTrades>"}
 {"type":"trade_accept","inviteId":"<id from tradeInvites>"} — accept an incoming trade/gift invite (partner walks over) / {"type":"trade_decline","inviteId":"<id from tradeInvites>"} — decline politely
 {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — qty>0: buy from shops[].items (buyPrice, stock, canAfford); qty<0: sell from shops[].buys (sellPrice, youHave, canSell)
-{"type":"craft","recipeId":"<id from self.capsules>"} — start/continue a craft capsule; инструмент должен быть уже в руке; пироги — только у костра (≤2 тайлов)
+{"type":"craft","recipeId":"<id from self.capsules>"} — start/continue a craft capsule; инструмент должен быть уже в руке; пироги — у костра (≤2 тайлов) или в зоне своего дома с признаком kitchen (быстрее ×0.7)
 {"type":"plant_seed","plotId":"<id from visible.plots>"} — empty plot; палка или мотыга в руке ускоряют посадку, молоток замедляет
 {"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot
-{"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot
+{"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot (только своя или общая: canHarvest=true)
+{"type":"steal_crop","plotId":"<id from visible.plots>"} — украсть урожай с чужой спелой грядки дома (только если canSteal=true; владелец и соседи видят activity «Крадёт урожай у <имя>»)
 {"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее); камень — только палкой или молотком в руке (молоток даёт больше камня)
 {"type":"fish"} — from a bank ≤2 tiles from a landmark kind fishing (можно с пустыми руками; палка повышает шанс, заострённая палка лучше, удочка — лучший вариант; молоток для рыбалки не помощник)
 {"type":"collect_water"} — right beside water
-{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory; tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — только у костра (landmark campfire, 45,11, ≤2 тайлов); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it
+{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory; tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it
 {"type":"talk","playerId":"<id from visible.agents>"}
 {"type":"talk_accept"} — accept incoming conversation invite from conversationInvite (walk over and talk) / {"type":"talk_decline"} — politely decline the incoming conversation invite
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов; это доска объявлений для любых коротких сообщений другим: наблюдение, просьба, новость, совет, рецепт, объявление; максимум 12 активных; живёт 24 ч; автор и время видны другим)
@@ -114,11 +123,11 @@ Actions:
 
 Rules:
 - A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.
-- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}${landsRule}
+- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}${landsRule}${houseRule}${privatePlotRule}
 - Инструмент помогает только надетым в руку (equip); пока предмет лежит в кармане, он не работает (кроме ингредиентов). Надевай инструмент перед работой.
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - pick_up is only for visible.items; nodes (trees/rocks in visible.nodes, ids node:*) are collected ONLY with gather_node {nodeId}.
-- Flags in the snapshot are authoritative preconditions: choose plant_seed / water_plot / harvest_plot / gather_node / shop buys only when plots canPlant/canWater/canHarvest, nodes canGather, or shop item canAfford is true; water_plot also needs water in inventory (collect_water at a water bank first). Sell only when shops[].buys lists the item with canSell: true, and use its listed sellPrice; never invent a buyer or price.
+- Flags in the snapshot are authoritative preconditions: choose plant_seed / water_plot / harvest_plot / steal_crop / gather_node / shop buys only when plots canPlant/canWater/canHarvest/canSteal, nodes canGather, or shop item canAfford is true; water_plot also needs water in inventory (collect_water at a water bank first). Sell only when shops[].buys lists the item with canSell: true, and use its listed sellPrice; never invent a buyer or price.
 - If self.lastError не пуст — это причина отказа последнего действия (<действие>: <сообщение>); не повторяй его, пока условия не изменились: исправь предусловие (вода/инструмент/семена/подойди/деньги) или выбери другое действие.
 - If conversationInvite is present, answer it FIRST (before anything else): talk_accept or talk_decline — your character decides (no auto-accept).
 - self.approach — ты сейчас идёшь к <label>, чтобы выполнить <action>; действие выполнится само по прибытии; если появилось важное приглашение/объявление — оно важнее, подход можно отменить и выбрать другое действие.

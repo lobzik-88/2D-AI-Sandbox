@@ -38,6 +38,7 @@ export function nodeApproach(x: number, y: number): { x: number; y: number } {
 export const PLANT_MS = 25_000;
 export const WATER_PLOT_MS = 5_000;
 export const HARVEST_MS = 10_000;
+export const STEAL_MS = 5_000;
 export const GROW_MS = 300_000;
 export const FISH_MS = 25_000;
 export const GATHER_MS = 25_000;
@@ -74,6 +75,7 @@ export type WorkKind =
   | 'plant'
   | 'water'
   | 'harvest'
+  | 'steal'
   | 'collect_water'
   | 'gather'
   | 'fish';
@@ -84,6 +86,7 @@ const BASE_DURATIONS: Record<WorkKind, number> = {
   plant: PLANT_MS,
   water: WATER_PLOT_MS,
   harvest: HARVEST_MS,
+  steal: STEAL_MS,
   collect_water: COLLECT_WATER_MS,
   gather: GATHER_MS,
   fish: FISH_MS,
@@ -96,7 +99,7 @@ export function workDurationMs(
 ): number {
   const base = BASE_DURATIONS[kind];
 
-  if (kind === 'water' || kind === 'harvest' || kind === 'collect_water') {
+  if (kind === 'water' || kind === 'harvest' || kind === 'steal' || kind === 'collect_water') {
     return base;
   }
 
