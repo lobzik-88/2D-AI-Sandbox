@@ -25,9 +25,9 @@ function isBlocked(x: number, y: number): boolean {
 }
 
 describe('BOARD_POSITIONS vs map tiles', () => {
-  test('boards are at (8,12) and (43,13); BOARD_POS is the first board', () => {
-    expect(BOARD_POSITIONS.map((b) => [b.x, b.y])).toEqual([[8, 12], [43, 13]]);
-    expect(BOARD_POS).toEqual({ x: 8, y: 12 });
+  test('boards are at (12,12) and (43,13); BOARD_POS is the first board', () => {
+    expect(BOARD_POSITIONS.map((b) => [b.x, b.y])).toEqual([[12, 12], [43, 13]]);
+    expect(BOARD_POS).toEqual({ x: 12, y: 12 });
   });
 
   test('every board is within map bounds', () => {

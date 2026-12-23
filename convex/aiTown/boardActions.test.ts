@@ -34,7 +34,7 @@ function basePerception(over: any = {}): AgentPerception {
 
 const boardsWithNotes = [
   {
-    id: 'board:0', x: 8, y: 12, approach: { x: 8, y: 13 }, distance: 1, inReach: true,
+    id: 'board:0', x: 12, y: 12, approach: { x: 12, y: 13 }, distance: 1, inReach: true,
     notes: [
       { id: 'n:mine', authorId: 'p:1', authorName: 'Я', text: 'Моя', createdAt: 1, isNew: true },
       { id: 'n:other', authorId: 'p:2', authorName: 'Боб', text: 'Чужая', createdAt: 2, isNew: true },

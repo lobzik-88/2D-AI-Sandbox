@@ -151,7 +151,7 @@ describe('Agent auto-approach execution (R2D-17c)', () => {
 describe('Board actions execution (R2D-22c)', () => {
   it('decision near board does NOT mark notes read — only real read_note does', () => {
     const game = new FakeGame();
-    const player = addPlayer(game, 8, 13);
+    const player = addPlayer(game, 12, 13);
     game.world.notes = [{ id: 'n:1', authorId: 'p:2', authorName: 'Боб', text: 'Совет', createdAt: 500 }];
     const agent = new Agent({ id: 'a:6' as any, playerId: 'p:1' } as any);
     agent.tick(game as any, 1000);
@@ -173,13 +173,13 @@ describe('Board actions execution (R2D-22c)', () => {
       plan: JSON.stringify([{ type: 'read_note', noteId: 'n:1' }]),
     } as any);
     agent.tick(game as any, 1000);
-    expect(player.pathfinding?.destination).toEqual({ x: 8, y: 13 });
+    expect(player.pathfinding?.destination).toEqual({ x: 12, y: 13 });
     expect(game.inputs).toHaveLength(0);
     expect(agent.lastBoardReadAt).toBeUndefined();
     expect(JSON.parse(agent.approach!).label).toBe('доска объявлений');
     expect(JSON.parse(agent.approach!).action).toBe('read_note');
 
-    arrive(player, 8, 13);
+    arrive(player, 12, 13);
     agent.tick(game as any, 2000);
     expect(game.inputs).toEqual([{ name: 'readNote', args: { playerId: 'p:1', noteId: 'n:1' } }]);
     expect(agent.lastBoardReadAt).toBe(2000);
@@ -191,9 +191,9 @@ describe('Board actions execution (R2D-22c)', () => {
     const player = addPlayer(game);
     const agent = new Agent({ id: 'a:4' as any, playerId: 'p:1', plan: JSON.stringify([{ type: 'post_note', text: 'Совет' }]) } as any);
     agent.tick(game as any, 1000);
-    expect(player.pathfinding?.destination).toEqual({ x: 8, y: 13 });
+    expect(player.pathfinding?.destination).toEqual({ x: 12, y: 13 });
     expect(game.inputs).toHaveLength(0);
-    arrive(player, 8, 13);
+    arrive(player, 12, 13);
     agent.tick(game as any, 2000);
     expect(game.inputs).toEqual([{ name: 'postNote', args: { playerId: 'p:1', text: 'Совет' } }]);
     expect(agent.approach).toBeUndefined();

@@ -223,7 +223,7 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
   });
 
   it('boards carry attributed notes and isNew since last read; invite/approach pass through', () => {
-    const p = makePlayer('p:1', 8, 13);
+    const p = makePlayer('p:1', 12, 13);
     const r = buildPerception({
       map,
       players: [p],

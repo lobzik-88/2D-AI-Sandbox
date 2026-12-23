@@ -8,7 +8,7 @@ import { boardApproachTile, boardDef, isOnBoardActiveTile } from './board';
 
 function nearPlayer(over: any = {}): Player {
   return new Player({
-    id: 'p:1', lastInput: 0, position: { x: 8, y: 13 }, facing: { dx: 1, dy: 0 }, speed: 0, ...over,
+    id: 'p:1', lastInput: 0, position: { x: 12, y: 13 }, facing: { dx: 1, dy: 0 }, speed: 0, ...over,
   } as any);
 }
 
@@ -16,11 +16,11 @@ describe('boardApproachTile', () => {
   it('выбирает ближайший активный тайл доски (подход как у лавки)', () => {
     const board = boardDef('board:0');
     const tile = boardApproachTile(board, { x: 8, y: 20 });
-    expect(tile).toEqual({ x: 8, y: 13 });
+    expect(tile).toEqual({ x: 11, y: 13 });
     expect(isOnBoardActiveTile({ x: tile.x, y: tile.y }, board)).toBe(true);
     // Сбоку — ближайший боковой активный тайл, а не сама клетка доски.
     const side = boardApproachTile(board, { x: 5, y: 12 });
-    expect(side).toEqual({ x: 7, y: 12 });
+    expect(side).toEqual({ x: 11, y: 12 });
   });
 });
 
@@ -48,7 +48,7 @@ describe('read_note: настоящий подход к доске и слова
       map: { width: 60, height: 40 }, landmarks: [], visionRadius: 12,
       visible: { items: [], agents: [], plots: [], nodes: [] },
       myTrades: [], tradeInvites: [], shops: [],
-      boards: [{ id: 'board:0', x: 8, y: 12, approach: { x: 8, y: 13 }, distance: 15, inReach: false, newCount: 1,
+      boards: [{ id: 'board:0', x: 12, y: 12, approach: { x: 12, y: 13 }, distance: 15, inReach: false, newCount: 1,
         notes: [{ id: 'n:1', authorId: 'p:2', authorName: 'Боб', createdAt: 1, isNew: true }] }],
     } as unknown as AgentPerception;
     expect(validateAgentAction({ type: 'read_note', noteId: 'n:1' }, base)).toBeUndefined();

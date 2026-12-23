@@ -194,10 +194,10 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 ## Доски объявлений (`convex/aiTown/board.ts`)
 
 Две доски — это **нарисованные на карте спрайты**: bg-слой `844` (деревянная доска) + коллайдер `objmap 367`
-(как у пня/препятствия — тайл непроходим). Координаты (тайлы): **`board:0` — (8,12)** южнее лавки,
+(как у пня/препятствия — тайл непроходим). Координаты (тайлы): **`board:0` — (12,12)** южнее лавки (перенесена с (8,12) 23.12.2026, чтобы не стоять в зоне дома p7),
 **`board:1` — (43,13)** южнее таверны (`BOARD_POSITIONS`; `BOARD_POS` — legacy-алиас первой доски).
 
-- Подход: соседние проходимые тайлы `approach` — (8,13) и (43,14); `humanPostNote`/`humanRemoveNote`
+- Подход: соседние проходимые тайлы `approach` — (12,13) и (43,14); `humanPostNote`/`humanRemoveNote`
   (convex/world.ts) принимают `boardId` и ставят `walk_to` на approach выбранной доски.
 - Взаимодействие: `nearBoard(pos)` — расстояние ≤ `BOARD_REACH = 1.5` от центра тайла доски; проверяется
   в `postNote`/`removeNote`/`readNote` (convex/aiTown/itemInputs.ts) и на клиенте перед открытием панели
@@ -508,3 +508,8 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - **Проход у рыбного места (23.12.2026):** тайлы x19..20, y3 у берега были невидимо заблокированы коллизией `objmap[0]=458` (почти прозрачный объект, визуально трава); в `data/gentle.js` блокер снят для x19..20,y3 — проход на север у любимого рыбного места расширен с 2 до 4 тайлов (x19..22, y3). Применено к живому миру: `testing:stop → admin:refreshMap → testing:resume` (F5 у клиента). Дешёвый вариант; логика разведения/очереди в узких местах (reservation/avoidance) — в бэклоге как дорогой вариант.
 
 - **Дом p4 сдвинут к воде + грядки вправо (23.12.2026):** p4 «Северный исток» перенесён на 2 тайла влево (land/site `x=26`, footprint x26..29×y0..3, окружение — река/трава, не вода), грядки `garden_p4_1..3` перенесены на `x=32, y=0..2` (доступная трава справа от дома, подойти можно с юга/востока). Дом по-прежнему непроходим: `blocked()`/`isConstructionTileBlocked` блокируют весь footprint стройки (в т.ч. completed house) — внутрь не залезть. `LAND_DEFS` p4 x=26, `PRIVATE_GARDEN_OVERRIDES.p4`; signpost p4 перенесён на (26,0); живой мир: `testing:stop → admin:relocateP4House → admin:refreshMap → testing:resume`. Тесты `house.test` (слоты p4), `lands.test` (p4 x=26).
+
+
+## Доска объявлений перенесена на (12,12) (23.12.2026)
+
+- По просьбе владельца доска `board:0` перенесена с `(8,12)` на `(12,12)` «со всеми признаками и настройками»: bg-тайл `844` (слой `bgtiles[1]`) и коллайдер `367` (`objmap[0]`) перенесены в `data/gentle.js` и редакторных копиях `src/editor/maps/gentle.js`, `gentle-full.js`; `BOARD_POSITIONS[0]` и legacy `BOARD_POS` → `(12,12)`, approach `(12,13)`; id `board:0`, записки/лимиты/TTL/клики/подходы не менялись. Старая клетка `(8,12)` освобождена (там теперь грядка p6 по плану владельца), новая `(12,12)` непроходима; активные тайлы (11,12)/(13,12)/(11,13)/(12,13)/(13,13). В `PixiStaticMap` доска рисуется из карты; живой мир обновлён через `testing:stop → admin:refreshMap → testing:resume`. Тесты `board.test`, `boardRead.test`, `boardActions.test`, `affordances.test`, `agentApproachExecution.test` обновлены под новые координаты; `docs/WORLD.md`/`ROADMAP.md` обновлены.

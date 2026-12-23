@@ -1,7 +1,8 @@
 import { objmap, bgtiles } from '../../data/gentle.js';
 
 // Две доски объявлений — это уже нарисованные на карте спрайты (тайлы 844 в bg-слое, objmap-коллайдер 367):
-// (8,12) южнее лавки и (43,13) южнее таверны. Тайл доски непроходим, подходить надо на соседний approach-тайл.
+// (12,12) южнее лавки (перенесена с (8,12) 23.12.2026, чтобы не стоять в зоне дома p7) и (43,13) южнее таверны.
+// Тайл доски непроходим, подходить надо на соседний approach-тайл.
 export interface BoardDef {
   id: string;
   x: number;
@@ -11,7 +12,7 @@ export interface BoardDef {
   staticText?: string;
 }
 export const BOARD_POSITIONS: BoardDef[] = [
-  { id: 'board:0', x: 8, y: 12, approach: { x: 8, y: 13 } },
+  { id: 'board:0', x: 12, y: 12, approach: { x: 12, y: 13 } },
   { id: 'board:1', x: 43, y: 13, approach: { x: 43, y: 14 } },
 ];
 
@@ -123,7 +124,7 @@ export function nearBoard(pos: { x: number; y: number }, boardId?: string): bool
 export function boardDef(boardId: string | undefined): BoardDef {
   return BOARD_POSITIONS.find((b) => b.id === boardId) ?? BOARD_POSITIONS[0];
 }
-export const BOARD_POS = { x: BOARD_POSITIONS[0].x, y: BOARD_POSITIONS[0].y }; // legacy alias: первая доска (8,12)
+export const BOARD_POS = { x: BOARD_POSITIONS[0].x, y: BOARD_POSITIONS[0].y }; // legacy alias: первая доска (12,12)
 export const BOARD_MAX_NOTES = 12;
 export const NOTE_MAX_WORDS = 50;
 export const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
