@@ -775,7 +775,7 @@ export default function ConstructionPanel({
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-brown-300">
-                        Вклад публичный. Лишнее вернётся в карман с сообщением.
+                        {site.ownerId ? 'Вклад вносит только владелец дома. Лишнее вернётся в карман с сообщением.' : 'Вклад публичный. Лишнее вернётся в карман с сообщением.'}
                       </span>
                       <button
                         className={`${BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
@@ -793,6 +793,7 @@ export default function ConstructionPanel({
             )}
 
             {/* Public ledger */}
+            {site.ownerId === undefined && (
             <div className="border-t border-brown-700 pt-3">
               <div className="text-sm font-semibold mb-2">Публичный журнал вкладов</div>
               <div className="max-h-[180px] overflow-y-auto">
@@ -823,6 +824,7 @@ export default function ConstructionPanel({
                 ))}
               </div>
             </div>
+            )}
           </div>
         </ExpandFromCenter>
       </div>
