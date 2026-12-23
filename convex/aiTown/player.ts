@@ -48,6 +48,7 @@ import {
   type FishMessageGroup,
   type NodeKind,
   pickFishMessage,
+  betterToolHint,
 } from './forage';
 
 /** Тепло костра (das-114): расстояние от позиции до центра тайла костра ≤ warmRadius. */
@@ -249,13 +250,21 @@ export class Player {
   }
 
   completeWork(game: Game, w: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number }, now: number) {
+    // Что за инструменты есть при себе (в обеих руках и в кармане) — для подсказки после работы.
+    const carriedTools: string[] = [];
+    if (this.equipment?.rightHand) carriedTools.push(this.equipment.rightHand);
+    if (this.equipment?.leftHand) carriedTools.push(this.equipment.leftHand);
+    for (const cell of this.inventory) {
+      if (cell?.itemType) carriedTools.push(cell.itemType);
+    }
     switch (w.kind) {
       case 'plant': {
         const plot = game.world.plots.find((p) => p.id === w.targetId);
         if (plot && !plot.plantedAt && !plot.readyAt) {
           plot.plantedAt = now;
         }
-        this.activity = { description: `${durationFeedback(now - w.startedAt, PLANT_MS)} — семена посажены; полей грядку (water_plot), иначе рост не начнётся`, emoji: '✅', until: now + 4000 };
+        const plantHint = betterToolHint('plant', w.tool, carriedTools);
+        this.activity = { description: `${durationFeedback(now - w.startedAt, PLANT_MS)} — семена посажены; полей грядку (water_plot), иначе рост не начнётся${plantHint ? ` ${plantHint}` : ''}`, emoji: '✅', until: now + 4000 };
         break;
       }
       case 'water': {
@@ -327,6 +336,7 @@ export class Player {
           // and/or an extra (third) stone (25% g1 / 50% g2).
           let bonusStone = 0;
           let bonusGem = false;
+          let gemDropped = false;
           if (kind === 'rock' && w.tool) {
             const chances = rockBonusChances(w.tool);
             if (chances.extraStone > 0 && Math.random() < chances.extraStone) bonusStone = 1;
@@ -341,6 +351,7 @@ export class Player {
                 this.inventory = g.inventory;
               } else if (game.world.items) {
                 // No room in inventory: drop the gem at the player's feet.
+                gemDropped = true;
                 game.world.items.push({
                   id: game.allocId('items'),
                   type: 'gem',
@@ -352,7 +363,17 @@ export class Player {
             node.depletedUntil = now + nodeRespawnMs(kind);
             const actualMs = now - w.startedAt;
             const itemName = getItemType(item)?.name ?? item;
-            this.activity = { description: '+' + r.added + ' ' + itemName + ' — ' + durationFeedback(actualMs, GATHER_MS), emoji: '✅', until: now + 4000 };
+            let desc = '+' + r.added + ' ' + itemName + ' — ' + durationFeedback(actualMs, GATHER_MS);
+            let emoji = '✅';
+            if (bonusGem) {
+              desc += gemDropped
+                ? ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет — в кармане нет места, и он упал на землю у ваших ног!'
+                : ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет!';
+              emoji = '💎';
+            }
+            const gatherHint = betterToolHint('gather', w.tool, carriedTools, kind);
+            if (gatherHint) desc += ` ${gatherHint}`;
+            this.activity = { description: desc, emoji, until: now + (bonusGem ? 8000 : 4000) };
           }
         }
         break;
@@ -382,6 +403,8 @@ export class Player {
         } else {
           msg = pickFishMessage(group, caught);
         }
+        const fishHint = betterToolHint('fish', w.tool, carriedTools);
+        if (fishHint) msg += ` ${fishHint}`;
         this.activity = { description: msg, emoji: '🎣', until: now + 5000 };
         break;
       }

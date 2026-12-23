@@ -179,6 +179,92 @@ export function bestGatherTool(
   );
 }
 
+const TOOL_HINT_INSTRUMENTAL: Record<string, string> = {
+  hammer_1: 'молотком',
+  hammer_2: 'молотком',
+  fishing_rod_1: 'удочкой',
+  fishing_rod_2: 'удочкой',
+  hoe_1: 'мотыгой',
+  hoe_2: 'мотыгой',
+  stone_knife_1: 'ножом',
+  stone_knife_2: 'ножом',
+  stick: 'палкой',
+  sharpened_stick: 'заострённой палкой',
+};
+
+function toolFamily(id: string | undefined): string | undefined {
+  if (!id) return undefined;
+  if (id.startsWith('hammer_')) return 'hammer';
+  if (id.startsWith('fishing_rod_')) return 'fishing_rod';
+  if (id.startsWith('hoe_')) return 'hoe';
+  if (id.startsWith('stone_knife_')) return 'knife';
+  if (id === 'stick') return 'stick';
+  if (id === 'sharpened_stick') return 'sharpened_stick';
+  return 'other';
+}
+
+/** Насколько инструмент хорош для работы (больше — лучше); используется только для подсказки. */
+function toolScore(kind: 'plant' | 'gather' | 'fish', tool: string | undefined, nodeKind?: NodeKind): number {
+  if (kind === 'plant') {
+    if (tool === 'hoe_2') return 3;
+    if (tool === 'hoe_1' || tool === 'stick') return 2;
+    if (tool?.startsWith('hammer_')) return 0;
+    return 1;
+  }
+  if (kind === 'fish') {
+    if (tool === 'fishing_rod_2') return 5;
+    if (tool === 'fishing_rod_1') return 4;
+    if (tool === 'sharpened_stick') return 3;
+    if (tool === 'stick') return 2;
+    if (tool?.startsWith('hammer_')) return 0;
+    return 1;
+  }
+  // gather
+  if (nodeKind === 'rock') {
+    if (tool === 'hammer_2') return 3;
+    if (tool === 'hammer_1') return 2;
+    if (tool === 'stick') return 1;
+    return 0;
+  }
+  // bush / tree
+  if (tool === 'stick' || tool?.startsWith('stone_knife_')) return 2;
+  if (tool?.startsWith('hammer_')) return 0;
+  return 1;
+}
+
+/**
+ * Подсказка после завершения работы: если в кармане/руках есть инструмент лучше того,
+ * которым работали, — сказать об этом словами (без цифр грейдов).
+ */
+export function betterToolHint(
+  kind: 'plant' | 'gather' | 'fish',
+  usedTool: string | undefined,
+  available: readonly (string | null | undefined)[],
+  nodeKind?: NodeKind,
+): string | undefined {
+  const prefs =
+    kind === 'plant'
+      ? ['hoe_2', 'hoe_1', 'stick']
+      : kind === 'fish'
+        ? ['fishing_rod_2', 'fishing_rod_1', 'sharpened_stick', 'stick']
+        : nodeKind === 'rock'
+          ? ['hammer_2', 'hammer_1', 'stick']
+          : ['stick', 'stone_knife_2', 'stone_knife_1'];
+  const has = new Set(available.filter((t): t is string => typeof t === 'string' && t.length > 0));
+  const choice = prefs.find((id) => has.has(id));
+  if (!choice) return undefined;
+  if (toolScore(kind, choice, nodeKind) <= toolScore(kind, usedTool, nodeKind)) return undefined;
+  const label = TOOL_HINT_INSTRUMENTAL[choice] ?? 'инструментом';
+  const sameFamily =
+    usedTool !== undefined &&
+    toolFamily(usedTool) === toolFamily(choice) &&
+    toolFamily(choice) !== 'stick' &&
+    toolFamily(choice) !== 'sharpened_stick';
+  return sameFamily
+    ? `💡 Кажется, с ${label} получше в руках получилось бы лучше.`
+    : `💡 Кажется, с ${label} в руках получилось бы лучше.`;
+}
+
 export function gatherYield(
   nodeKind: NodeKind,
   handItemType: string | undefined,

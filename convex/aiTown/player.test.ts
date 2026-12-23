@@ -800,3 +800,59 @@ describe('Player.join — preferredPlayerId и ротация токена', () 
     expect(players.has('p:2082')).toBe(true);
   });
 });
+
+
+describe('Player completeWork — самоцвет и подсказка об инструменте', () => {
+  it('удачный камень: activity с «Какая удача… самоцвет», emoji 💎 и дольше висит', () => {
+    const origRandom = Math.random; Math.random = () => 0.04;
+    try {
+      const now = 1000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.activity!.description).toContain('Какая удача!');
+      expect(p.activity!.description).toContain('настоящий самоцвет');
+      expect(p.activity!.description).toContain('Готово за');
+      expect(p.activity!.emoji).toBe('💎');
+      expect(p.activity!.until).toBe(now + 8000);
+    } finally { Math.random = origRandom; }
+  });
+  it('камень палкой, а в кармане молоток → подсказка «с молотком в руках получилось бы лучше»', () => {
+    const origRandom = Math.random; Math.random = () => 0.99;
+    try {
+      const now = 25000;
+      const node = { id: 'node:0', kind: 'rock' as const, x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const inv = new Array(INVENTORY_SIZE).fill(null);
+      inv[0] = { itemType: 'hammer_1', count: 1 };
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        inventory: inv as any,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'stick', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.activity!.description).toContain('с молотком в руках получилось бы лучше');
+      expect(p.activity!.emoji).toBe('✅');
+    } finally { Math.random = origRandom; }
+  });
+  it('рыбалка палкой, а в кармане удочка → подсказка про удочку', () => {
+    const origRandom = Math.random; Math.random = () => 0.99;
+    try {
+      const now = 22500;
+      const game = makeFakeGame();
+      const inv = new Array(INVENTORY_SIZE).fill(null);
+      inv[0] = { itemType: 'fishing_rod_1', count: 1 };
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        inventory: inv as any,
+        pendingWork: { kind: 'fish', targetId: undefined, tool: 'stick', startedAt: 0, until: now },
+      });
+      p.tick(game, now);
+      expect(p.activity!.description).toContain('с удочкой в руках получилось бы лучше');
+    } finally { Math.random = origRandom; }
+  });
+});
