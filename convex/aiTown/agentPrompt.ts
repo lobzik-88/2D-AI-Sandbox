@@ -87,6 +87,11 @@ export function buildSystemPrompt(
   const privatePlotRule = hasPrivatePlots
     ? `\n- Личные грядки дома в visible.plots[]: ownerId, ownerName, isOwn, canPlant, canWater, canHarvest, canSteal. Сажать/поливать/собирать можно только свои (isOwn=true или canHarvest=true); на чужой спелой грядке canSteal=true — действие steal_crop {plotId} (крадёт урожай; владелец и соседи видят activity «Крадёт урожай у <имя>»).`
     : '';
+  const mill = perception.mill;
+  const millAction = mill
+    ? `\n{"type":"mill_load","count":N} — загрузить N семян пшеницы на мельницу (2 семени → 1 мука; ячейка до 20 муки; NPC сам подойдёт к мельнице)\n{"type":"mill_take"} — забрать готовую муку из своей ячейки мельницы (NPC сам подойдёт к мельнице)\n{"type":"mill_steal","ownerId":"<ownerId из mill.otherCells>"} — украсть готовую муку из чужой ячейки мельницы (только если mill.canSteal=true; владелец и соседи видят activity «Крадёт муку у <имя>»)` : '';
+  const millRule = mill
+    ? `\n- Мельница (mill в снимке): restored — восстановлена ли мельница; inReach — рядом ли ты; myCell {seeds, flour, progressMs} — твоя ячейка (до 20 муки, 2 семени → 1 мука каждые 5 с); otherCells [{ownerId, ownerName, flour}] — чужие ячейки с готовой мукой; totalFlourMilled; canLoad, canTake, canSteal. Загружать семена — mill_load {count} (нужны семена пшеницы в self.inventory и свободное место; при полной ячейке ошибка «Нет места, дождитесь текущего помола»); забирать свою муку — mill_take; красть чужую — mill_steal {ownerId} (нельзя у себя). NPC сам подходит к мельнице.` : '';
   const multipleActiveSitesHint =
     activeSites.length > 1
       ? `\n- Активных строек несколько (${activeSites.map((s) => `${s.id}:${s.name}`).join(', ')}): в build_deposit указывай siteId из constructions[].`
@@ -120,7 +125,7 @@ Actions:
 {"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot
 {"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot (только своя или общая: canHarvest=true)
 {"type":"steal_crop","plotId":"<id from visible.plots>"} — украсть урожай с чужой спелой грядки дома (только если canSteal=true; владелец и соседи видят activity «Крадёт урожай у <имя>»)
-{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее); камень — только палкой или молотком в руке (молоток даёт больше камня)
+${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее); камень — только палкой или молотком в руке (молоток даёт больше камня)
 {"type":"fish"} — from a bank ≤2 tiles from a landmark kind fishing (можно с пустыми руками; палка повышает шанс, заострённая палка лучше, удочка — лучший вариант; молоток для рыбалки не помощник)
 {"type":"collect_water"} — right beside water
 {"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory; tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it
@@ -133,7 +138,7 @@ Actions:
 
 Rules:
 - A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.
-- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}${landsRule}${houseRule}${privatePlotRule}
+- Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}${landsRule}${houseRule}${privatePlotRule}${millRule}
 - Инструмент помогает только надетым в руку (equip); пока предмет лежит в кармане, он не работает (кроме ингредиентов). Надевай инструмент перед работой.
 - Reach: plots/nodes ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - pick_up is only for visible.items; nodes (trees/rocks in visible.nodes, ids node:*) are collected ONLY with gather_node {nodeId}.

@@ -458,3 +458,38 @@ describe('parseDecisionReply', () => {
     expect(result.errors).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// das-169: mill prompt lines
+// ---------------------------------------------------------------------------
+
+describe('buildSystemPrompt — mill lines', () => {
+  const millState = {
+    restored: true,
+    inReach: true,
+    myCell: { seeds: 0, flour: 0, progressMs: 0 },
+    otherCells: [],
+    totalFlourMilled: 0,
+    canLoad: true,
+    canTake: false,
+    canSteal: false,
+  };
+
+  it('no mill lines when mill snapshot is absent', () => {
+    const prompt = buildSystemPrompt(makePerception());
+    expect(prompt).not.toContain('mill_load');
+    expect(prompt).not.toContain('mill_take');
+    expect(prompt).not.toContain('mill_steal');
+  });
+
+  it('adds neutral mill action and rule lines only with mill snapshot', () => {
+    const prompt = buildSystemPrompt(makePerception({ mill: millState }));
+    expect(prompt).toContain('"type":"mill_load"');
+    expect(prompt).toContain('"type":"mill_take"');
+    expect(prompt).toContain('"type":"mill_steal"');
+    expect(prompt).toContain('2 семени → 1 мука');
+    expect(prompt).toContain('до 20 муки');
+    expect(prompt).toContain('Нет места, дождитесь текущего помола');
+    expect(prompt).toContain('Крадёт муку у');
+  });
+});
