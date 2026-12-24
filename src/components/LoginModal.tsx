@@ -9,10 +9,14 @@ const PANEL_CLASS =
 const BTN_CLASS =
   'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
   + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
+const LOGIN_RE = /^[a-z0-9_]{4,16}$/;
 
 export default function LoginModal() {
   const loginFn = useMutation(api.accounts.login);
+  const registerFn = useMutation(api.accounts.register);
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [name, setName] = useState('');
   const [login, setLogin] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +27,7 @@ export default function LoginModal() {
     const openHandler = () => {
       if (isLoggedIn()) return;
       setError(null);
+      setMode('login');
       setOpen(true);
     };
     window.addEventListener('ai-town-open-login', openHandler);
@@ -31,23 +36,57 @@ export default function LoginModal() {
 
   if (!open) return null;
 
+  const normalizedLogin = login.trim().toLowerCase();
+  const nameLen = name.trim().replace(/\s+/g, ' ').length;
+  const canLogin = !busy && LOGIN_RE.test(normalizedLogin) && pin.length === 4;
+  const canRegister =
+    !busy &&
+    nameLen >= 2 &&
+    nameLen <= 24 &&
+    LOGIN_RE.test(normalizedLogin) &&
+    pin.length === 4;
+
   const submit = async () => {
+    if (mode === 'login' ? !canLogin : !canRegister) return;
     setError(null);
     setBusy(true);
     try {
-      const res: any = await loginFn({ login: login.trim().toLowerCase(), pin: pin.trim() });
-      if (res?.token) {
-        setPlayerToken(res.token);
-        // Если аккаунт привязан к живому игроку (rekeyHuman идёт через движок) — даём секунду.
-        setTimeout(() => window.location.reload(), res.attachedPlayerId ? 1500 : 50);
+      if (mode === 'register') {
+        const res: any = await registerFn({
+          name: name.trim(),
+          login: normalizedLogin,
+          pin: pin.trim(),
+        });
+        if (res?.token) {
+          setPlayerToken(res.token);
+          setTimeout(() => window.location.reload(), 50);
+        } else {
+          setError('Не удалось создать персонажа');
+        }
       } else {
-        setError('Не удалось войти');
+        const res: any = await loginFn({ login: normalizedLogin, pin: pin.trim() });
+        if (res?.token) {
+          setPlayerToken(res.token);
+          // Если аккаунт привязан к живому игроку (rekeyHuman идёт через движок) — даём секунду.
+          setTimeout(() => window.location.reload(), res.attachedPlayerId ? 1500 : 50);
+        } else {
+          setError('Не удалось войти');
+        }
       }
     } catch (e: any) {
-      setError(e?.data ?? e?.message ?? 'Не удалось войти');
+      setError(e?.data ?? e?.message ?? (mode === 'register' ? 'Не удалось создать персонажа' : 'Не удалось войти'));
     } finally {
       setBusy(false);
     }
+  };
+
+  const switchMode = (next: 'login' | 'register') => {
+    setMode(next);
+    setError(null);
+  };
+
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') void submit();
   };
 
   return (
@@ -59,7 +98,9 @@ export default function LoginModal() {
         <ExpandFromCenter open={open} className="w-[420px] max-w-[95vw]">
           <div className={PANEL_CLASS}>
             <div className="flex items-center justify-between mb-2">
-              <h2 className="font-display text-2xl tracking-wider">🔑 Вход в городок</h2>
+              <h2 className="font-display text-2xl tracking-wider">
+                {mode === 'login' ? '🔑 Вход в городок' : '✨ Создать персонажа'}
+              </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
                 onClick={() => setOpen(false)}
@@ -69,13 +110,27 @@ export default function LoginModal() {
               </button>
             </div>
             <p className="text-xs text-brown-300 mb-4">
-              Логин — 4–16 символов (латиница/цифры/_), PIN — 4 цифры. Новый логин создаёт
-              аккаунт; инвентарь, золото и рецепты сохраняются за логином и не пропадают
-              при переподключении.
+              {mode === 'login'
+                ? 'Войди в свой аккаунт по логину и PIN. Если аккаунта ещё нет — создай персонажа.'
+                : 'Придумай имя персонажа, логин и PIN. Имя и логин должны быть свободны; инвентарь, золото и рецепты сохраняются за аккаунтом.'}
             </p>
             <div className="flex flex-col gap-3">
+              {mode === 'register' && (
+                <label className="text-xs">
+                  <span className="block mb-1">Имя персонажа (2–24 символа)</span>
+                  <input
+                    className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="nickname"
+                    maxLength={24}
+                    placeholder="например, Иван Петров"
+                    onKeyDown={onEnter}
+                  />
+                </label>
+              )}
               <label className="text-xs">
-                <span className="block mb-1">Логин</span>
+                <span className="block mb-1">Логин (4–16 символов: латиница, цифры, _)</span>
                 <input
                   className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
                   value={login}
@@ -83,7 +138,7 @@ export default function LoginModal() {
                   autoComplete="username"
                   maxLength={16}
                   placeholder="логин"
-                  onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }}
+                  onKeyDown={onEnter}
                 />
               </label>
               <label className="text-xs">
@@ -94,20 +149,30 @@ export default function LoginModal() {
                   inputMode="numeric"
                   value={pin}
                   onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  autoComplete="current-password"
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   maxLength={4}
                   placeholder="••••"
-                  onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }}
+                  onKeyDown={onEnter}
                 />
               </label>
               {error && <p className="text-xs text-amber-400">{error}</p>}
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-2 mt-1">
                 <button
-                  className={`${BTN_CLASS} ${busy || login.trim().length < 4 || pin.length !== 4 ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  disabled={busy || login.trim().length < 4 || pin.length !== 4}
+                  type="button"
+                  className="text-xs text-brown-300 hover:text-brown-100 underline cursor-pointer"
+                  disabled={busy}
+                  onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+                >
+                  {mode === 'login' ? 'Создать персонажа' : 'У меня уже есть персонаж'}
+                </button>
+                <button
+                  className={`${BTN_CLASS} ${(mode === 'login' ? !canLogin : !canRegister) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  disabled={mode === 'login' ? !canLogin : !canRegister}
                   onClick={submit}
                 >
-                  {busy ? 'Вхожу…' : 'Войти'}
+                  {busy
+                    ? mode === 'register' ? 'Создаю…' : 'Вхожу…'
+                    : mode === 'register' ? 'Создать персонажа' : 'Войти'}
                 </button>
               </div>
             </div>
