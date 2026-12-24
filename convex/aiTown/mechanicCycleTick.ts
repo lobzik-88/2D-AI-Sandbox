@@ -1,5 +1,5 @@
 import { World } from './world';
-import { emptyMechanicCycle, MECHANIC_STAGE_POOL } from './mechanicCycle';
+import { BOARDS_TRIGGER_DELAY_MS, emptyMechanicCycle, MECHANIC_STAGE_POOL } from './mechanicCycle';
 import { createBallot, winnerOptionId, VOTING_DEFAULT_DURATION_MS } from './voting';
 import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
@@ -60,7 +60,7 @@ export function advanceMechanicCycle(
     case 'boards': {
       const boardsBuiltAt = world.mechanicCycle.boardsBuiltAt;
       if (boardsBuiltAt !== undefined) {
-        triggerMet = now >= boardsBuiltAt + 20 * 60 * 1000;
+        triggerMet = now >= boardsBuiltAt + BOARDS_TRIGGER_DELAY_MS;
       }
       break;
     }

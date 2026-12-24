@@ -24,8 +24,8 @@ export const MECHANIC_STAGE_POOL = ['boards', 'mill', 'lands'] as const;
 /** Число застроенных участков, чтобы триггернуть `lands`. */
 export const HOUSE_TRIGGER_COUNT = 3;
 
-/** Задержка после постройки досок, чтобы триггернуть `boards` (20 минут). */
-export const BOARDS_TRIGGER_DELAY_MS = 20 * 60 * 1000;
+/** Задержка после постройки досок, чтобы триггернуть `boards` (15 минут; 24.12.2026 — было 20, владелец попросил короче). */
+export const BOARDS_TRIGGER_DELAY_MS = 15 * 60 * 1000;
 
 /** Число муки, чтобы триггернуть `mill`. */
 export const MILL_FLOUR_TRIGGER = 40;

@@ -678,6 +678,22 @@ export const setVoteEndsAt = mutation({
   },
 });
 
+/**
+ * Сдвинуть момент постройки досок (`mechanicCycle.boardsBuiltAt`, только на паузе):
+ * для плейтеста/ускорения триггера этапа `boards` (таймер BOARDS_TRIGGER_DELAY_MS).
+ */
+export const setBoardsBuiltAt = mutation({
+  args: { boardsBuiltAt: v.number() },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    if (!Number.isFinite(args.boardsBuiltAt)) throw new Error('boardsBuiltAt должен быть числом (мс)');
+    const cycle = world.mechanicCycle ?? { completed: [] };
+    const next = { ...cycle, boardsBuiltAt: args.boardsBuiltAt };
+    await ctx.db.patch(world._id, { mechanicCycle: next } as any);
+    return { ok: true, boardsBuiltAt: args.boardsBuiltAt, active: next.active ?? null, completed: next.completed ?? [] };
+  },
+});
+
 /** Сменить формулировку вопроса у открытого бюллетеня (только на паузе). */
 export const setBallotQuestion = mutation({
   args: { question: v.string() },

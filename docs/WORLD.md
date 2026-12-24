@@ -735,3 +735,9 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - `world.ts` query `playerRecent` подгружает `playerDescriptions` мира и передаёт карту `playerId → name` в `extractRecentPlayerLog`.
 - Ответ на вопрос владельца: NPC знают имена — в снимке `visible.agents[].name`, `conversationInvite.name`, `myTrades[].partnerName`, владельцы грядок/муки/земель — `ownerName`; технический id нужен только в полях действий (`talk {playerId}`).
 - Тест в `playerRecent.test.ts` (+1); 70 сьютов / 1600 тестов; tsc чист; build ✓; deploy ✓.
+
+### 24.12.2026 (ночь): задержка после досок 20 → 15 минут; живой мир ускорен до 1 минуты
+
+- `BOARDS_TRIGGER_DELAY_MS` = 15 мин (было 20; слово владельца). `mechanicCycleTick.ts` раньше хардкодил `20 * 60 * 1000` в триггере `boards` — теперь использует константу. Тесты обновлены (70/70 в двух сьютах; полный 1600).
+- Новая admin-мутация `admin:setBoardsBuiltAt({boardsBuiltAt})` (pause-only, через `pausedWorld`) — сдвинуть момент постройки досок для плейтеста.
+- Живой мир: `testing:stop` → `admin:setBoardsBuiltAt(now − 14 мин)` → `testing:resume`; через ~1 мин `advanceMechanicCycle` закрыл `boards` и авто-разблокировал `lands` (осталась одна механика → без голосования): `unlockedMechanics ['lands','boards','mill']`, `mechanicCycle.active 'lands'`, `completed ['mill','boards','lands']`, созданы 7 участков (`defaultLands`), новость опубликована.

@@ -1,5 +1,5 @@
 import { computeTickMetrics, advanceMechanicCycle, processBallotResult } from './mechanicCycleTick';
-import { emptyMechanicCycle } from './mechanicCycle';
+import { BOARDS_TRIGGER_DELAY_MS, emptyMechanicCycle } from './mechanicCycle';
 import { emptyMillState } from './mill';
 import { emptyVoting, createBallot, closeBallot } from './voting';
 import { MECHANIC_LABELS } from './mechanics';
@@ -164,9 +164,9 @@ describe('advanceMechanicCycle — boards trigger', () => {
     expect(result.ballot).toBeNull();
   });
 
-  it('boardsBuiltAt 20 min ago → completed=[boards], ballot with mill+lands', () => {
+  it('boardsBuiltAt 15 min ago (BOARDS_TRIGGER_DELAY_MS) → completed=[boards], ballot with mill+lands', () => {
     const w = makeWorld({
-      mechanicCycle: { active: 'boards', boardsBuiltAt: NOW - 20 * 60 * 1000, completed: [] },
+      mechanicCycle: { active: 'boards', boardsBuiltAt: NOW - BOARDS_TRIGGER_DELAY_MS, completed: [] },
     });
     const result = advanceMechanicCycle(w, { housesBuilt: 3, flourMilled: 0 }, NOW);
     expect(result.mechanicCycle.active).toBeUndefined();
@@ -522,7 +522,7 @@ describe('advanceMechanicCycle — idle auto-start', () => {
       mechanicCycle: {
         active: 'boards',
         completed: ['boards'],
-        boardsBuiltAt: NOW - 20 * 60 * 1000 - 1,
+        boardsBuiltAt: NOW - BOARDS_TRIGGER_DELAY_MS - 1,
       },
     });
     const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW);

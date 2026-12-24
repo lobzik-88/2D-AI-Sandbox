@@ -38,8 +38,8 @@ describe('constants', () => {
     expect(HOUSE_TRIGGER_COUNT).toBe(3);
   });
 
-  it('BOARDS_TRIGGER_DELAY_MS is 20 minutes in ms', () => {
-    expect(BOARDS_TRIGGER_DELAY_MS).toBe(20 * 60 * 1000);
+  it('BOARDS_TRIGGER_DELAY_MS is 15 minutes in ms', () => {
+    expect(BOARDS_TRIGGER_DELAY_MS).toBe(15 * 60 * 1000);
   });
 
   it('MILL_FLOUR_TRIGGER is 40', () => {
