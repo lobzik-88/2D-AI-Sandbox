@@ -21,8 +21,13 @@ import { autoAdvanceVoting } from './voting';
 import { mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
 import { ensurePrivateGardenPlots } from './house';
-import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText } from './news';
+import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
+import {
+  socialWorkSitesForMechanic,
+  createSocialWorkSite,
+  applyTreasuryPayment,
+} from './socialWorks';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
 import {
@@ -215,6 +220,84 @@ export class Game extends AbstractGame {
     advanceConstructions(this.world.constructions, now);
     // Дом достроился — его личные грядки появляются в мире (идемпотентно).
     ensurePrivateGardenPlots(this.world);
+
+    // === Social works: add sites for unlocked mechanics ===
+    const checkAndAddSites = (mechanic: 'boards') => {
+      if (!this.world.unlockedMechanics.includes(mechanic)) return;
+      const sitesDef = socialWorkSitesForMechanic('boards');
+      const existingIds = new Set(this.world.constructions.map((s) => s.id));
+      for (const def of sitesDef) {
+        if (!existingIds.has(def.id)) {
+          this.world.constructions.push(createSocialWorkSite(def));
+        }
+      }
+    };
+    const checkAndAddMillSites = (mechanic: 'mill') => {
+      if (!this.world.unlockedMechanics.includes(mechanic)) return;
+      const sitesDef = socialWorkSitesForMechanic('mill');
+      const existingIds = new Set(this.world.constructions.map((s) => s.id));
+      for (const def of sitesDef) {
+        if (!existingIds.has(def.id)) {
+          this.world.constructions.push(createSocialWorkSite(def));
+        }
+      }
+    };
+    checkAndAddSites('boards');
+    checkAndAddMillSites('mill');
+
+    // === Social works: treasury funding for incomplete sites ===
+    for (const site of this.world.constructions) {
+      if (site.status !== 'building') continue;
+      if (site.kind !== 'board' && site.kind !== 'mill') continue;
+      const result = applyTreasuryPayment(site, this.world.council.gold, now);
+      if (result.spentGold > 0) {
+        this.world.council.gold = result.remainingCouncilGold;
+        this.logEvent(now, 'treasury', 'treasury_social_work', {
+          siteId: site.id,
+          amount: result.spentGold,
+        });
+      }
+    }
+
+    // === Social works: completion hooks ===
+    const socialBoardSites = this.world.constructions.filter(
+      (s) => s.kind === 'board' && (s.id === 'social_board_west' || s.id === 'social_board_south'),
+    );
+    const allBoardsComplete =
+      socialBoardSites.length === 2 &&
+      socialBoardSites.every((s) => s.status === 'completed');
+    if (
+      allBoardsComplete &&
+      this.world.mechanicCycle.boardsBuiltAt === undefined
+    ) {
+      this.world.mechanicCycle.boardsBuiltAt = now;
+      const created = createNewsItem({
+        text: `Жители завершили общественные стройки: доски объявлений доступны (${formatMoscowDateTime(now)}).`,
+        now,
+        id: `news:social_work:boards:${now}`,
+      });
+      if (created.ok) {
+        this.world.news = appendNews(this.world.news ?? [], created.item);
+        this.logEvent(now, 'system', 'social_work_completed', { kind: 'boards' });
+      }
+    }
+
+    const millSite = this.world.constructions.find(
+      (s) => s.id === 'social_mill',
+    );
+    if (millSite && millSite.status === 'completed' && this.world.mill.restoredAt === undefined) {
+      this.world.mill.restoredAt = now;
+      const created = createNewsItem({
+        text: `Жители восстановили ветряную мельницу (${formatMoscowDateTime(now)}).`,
+        now,
+        id: `news:social_work:mill:${now}`,
+      });
+      if (created.ok) {
+        this.world.news = appendNews(this.world.news ?? [], created.item);
+        this.logEvent(now, 'system', 'social_work_completed', { kind: 'mill' });
+      }
+    }
+
     if (!townHallWasCompleted && isTownHallCompleted(this.world.constructions)) {
       const hall = this.world.constructions.find((s) => s.id === 'town_hall');
       if (hall) {
