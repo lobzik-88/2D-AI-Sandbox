@@ -17,7 +17,7 @@ import { InputArgs, InputNames, inputs } from './inputs';
 import { pruneTrades, pruneInvites, TRADE_DISTANCE, TRADE_EXPIRE_MS, emptyOffer } from './trading';
 import { advanceConstructions } from './construction';
 import { isTownHallCompleted } from './board';
-import { autoAdvanceVoting } from './voting';
+import { autoAdvanceVoting, autoStartCityNameVote } from './voting';
 import { MECHANIC_LABELS, mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
 import { advanceMill } from './mill';
@@ -27,7 +27,7 @@ import {
   processBallotResult,
 } from './mechanicCycleTick';
 import { ensurePrivateGardenPlots } from './house';
-import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
+import { appendNews, cityNameVoteStartedNewsText, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import {
   socialWorkSitesForMechanic,
@@ -323,6 +323,36 @@ export class Game extends AbstractGame {
           });
         }
       }
+    }
+    // Голосование за название города стартует само после постройки ратуши
+    // (и догоняет уже построенную ратушу, если голосования ещё не было).
+    const cityVoteStart = autoStartCityNameVote({
+      voting: this.world.voting,
+      townHallCompleted: isTownHallCompleted(this.world.constructions),
+      cityName: this.world.cityName,
+      now,
+    });
+    if (cityVoteStart) {
+      this.world.voting = cityVoteStart.voting;
+      const created = createNewsItem({
+        text: cityNameVoteStartedNewsText(
+          now,
+          cityVoteStart.ballot.endsAt,
+          cityVoteStart.ballot.options.length,
+        ),
+        now,
+        id: `news:city_name_vote:${now}`,
+      });
+      if (created.ok) {
+        this.world.news = appendNews(this.world.news ?? [], created.item);
+      }
+      this.logEvent(now, 'system', 'vote_started', {
+        ballotId: cityVoteStart.ballot.id,
+        kind: cityVoteStart.ballot.kind,
+        options: cityVoteStart.ballot.options.length,
+        endsAt: cityVoteStart.ballot.endsAt ?? null,
+        newsId: created.ok ? created.item.id : null,
+      });
     }
     // Голосование: авто-закрытие по явке всех жителей или по таймеру.
     const voteAdvance = autoAdvanceVoting(this.world.voting, now, this.world.players.size);

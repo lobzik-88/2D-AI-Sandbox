@@ -8,8 +8,7 @@ import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { GATHER_NODES } from './aiTown/forage';
 import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
 import { HUNGER_MAX } from './constants';
-import { closeBallot, createBallot, emptyVoting, type VotingState } from './aiTown/voting';
-import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
+import { closeBallot, createBallot, createCityNameBallot, emptyVoting, type VotingState } from './aiTown/voting';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
@@ -615,14 +614,7 @@ export const startCityNameVote = mutation({
     const question = (args.question ?? 'Как назвать город?').trim();
     if (!question) throw new Error('Пустой вопрос голосования');
     const now = Date.now();
-    const ballot = createBallot({
-      id: `ballot_${now}`,
-      kind: 'city_name',
-      question,
-      options: [...CITY_NAME_OPTIONS],
-      now,
-      durationMs: args.durationMs,
-    });
+    const ballot = createCityNameBallot({ now, id: `ballot_${now}`, question, durationMs: args.durationMs });
     const nextVoting: VotingState = { enabled: args.enabled ?? true, ballot };
     await ctx.db.patch(world._id, { voting: nextVoting } as any);
     return {

@@ -76,6 +76,17 @@ export function mechanicUnlockedNewsText(
   return `Жители проголосовали за «${label}»: ${action} (${when}).`;
 }
 
+/** Текст новости об автоматическом старте голосования за название города после постройки ратуши. */
+export function cityNameVoteStartedNewsText(
+  now: number,
+  endsAt: number | undefined,
+  optionsCount: number,
+): string {
+  const when = formatMoscowDateTime(now);
+  const close = endsAt !== undefined ? ` Голосование закроется ${formatMoscowDateTime(endsAt)}.` : '';
+  return `Ратуша возведена (${when}) — началось голосование за название города, вариантов: ${optionsCount}.${close}`;
+}
+
 /** Текст первой новости ратуши: кто пожертвовал и когда она возведена (МСК). */
 export function townHallCompletedNewsText(
   contributions: ReadonlyArray<{ name?: string; sticks?: number; stones?: number; gold?: number }>,

@@ -1,4 +1,4 @@
-import { appendNews, createNewsItem, formatMoscowDateTime, mechanicUnlockedNewsText, townHallCompletedNewsText, type NewsItem } from './news';
+import { appendNews, cityNameVoteStartedNewsText, createNewsItem, formatMoscowDateTime, mechanicUnlockedNewsText, townHallCompletedNewsText, type NewsItem } from './news';
 import { World } from './world';
 import { buildSystemPrompt } from './agentPrompt';
 
@@ -54,6 +54,16 @@ describe('news', () => {
     expect(formatMoscowDateTime(now)).toBe('22.12.2026 в 21:37 (МСК)');
     const midnight = Date.UTC(2026, 11, 22, 21, 5);
     expect(formatMoscowDateTime(midnight)).toBe('23.12.2026 в 00:05 (МСК)');
+  });
+
+  test('cityNameVoteStartedNewsText: дата старта, число вариантов, дата закрытия (МСК)', () => {
+    const now = Date.UTC(2026, 11, 24, 9, 31);
+    const endsAt = now + 24 * 60 * 60 * 1000;
+    const text = cityNameVoteStartedNewsText(now, endsAt, 8);
+    expect(text).toContain('24.12.2026 в 12:31 (МСК)');
+    expect(text).toContain('вариантов: 8');
+    expect(text).toContain('Голосование закроется 25.12.2026 в 12:31 (МСК).');
+    expect(cityNameVoteStartedNewsText(now, undefined, 8)).not.toContain('закроется');
   });
 
   test('townHallCompletedNewsText: уникальные имена вкладчиков, без нулевых взносов, fallback', () => {

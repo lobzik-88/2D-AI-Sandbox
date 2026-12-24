@@ -3,6 +3,7 @@ import { inputHandler } from './inputHandler';
 import { parseGameId, playerId } from './ids';
 import type { Game } from './game';
 import { mechanicIdValidator, type MechanicId } from './mechanics';
+import { CITY_NAME_OPTIONS } from '../../data/cityNameOptions';
 
 /**
  * Городские голосования жителей (NPC и человек).
@@ -108,6 +109,55 @@ export type VotingState = Infer<typeof votingStateValidator>;
 
 export function emptyVoting(): VotingState {
   return { enabled: false };
+}
+
+export const CITY_NAME_VOTE_QUESTION = 'Как назвать город?';
+
+/** Бюллетень выбора названия города из финального списка владельца (`data/cityNameOptions.ts`). */
+export function createCityNameBallot(args: {
+  now: number;
+  id?: string;
+  question?: string;
+  durationMs?: number;
+}): Ballot {
+  const question = (args.question ?? CITY_NAME_VOTE_QUESTION).trim() || CITY_NAME_VOTE_QUESTION;
+  return createBallot({
+    id: args.id ?? `ballot_${args.now}`,
+    kind: 'city_name',
+    question,
+    options: [...CITY_NAME_OPTIONS],
+    now: args.now,
+    durationMs: args.durationMs,
+  });
+}
+
+/**
+ * Автоматический старт голосования за название города после постройки ратуши.
+ *
+ * Стартуем, только если:
+ *  - ратуша построена (`townHallCompleted`);
+ *  - название города ещё не выбрано (`cityName` не задан);
+ *  - сейчас нет открытого голосования (любого);
+ *  - голосование за название ещё не проводилось: ни текущий, ни прошлый
+ *    (`previous`, закрытый 1-й тур) бюллетень не имеет `kind: 'city_name'`.
+ *
+ * Возвращает новое состояние голосования (включённое, с новым бюллетенем) и
+ * сам бюллетень; `null` — стартовать не нужно. Чистая функция, вызывается из
+ * `Game.tick` на каждом тике (идемпотентно: после старта бюллетень уже есть).
+ */
+export function autoStartCityNameVote(args: {
+  voting: VotingState;
+  townHallCompleted: boolean;
+  cityName?: string;
+  now: number;
+}): { voting: VotingState; ballot: Ballot } | null {
+  if (!args.townHallCompleted) return null;
+  if ((args.cityName ?? '').trim()) return null;
+  const voting = args.voting;
+  if (voting.ballot?.status === 'open') return null;
+  if (voting.ballot?.kind === 'city_name' || voting.previous?.kind === 'city_name') return null;
+  const ballot = createCityNameBallot({ now: args.now });
+  return { voting: { enabled: true, ballot }, ballot };
 }
 
 /** Создать открытый бюллетень; id вариантов — o1..oN в порядке списка. */

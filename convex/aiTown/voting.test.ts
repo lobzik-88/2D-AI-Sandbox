@@ -1,8 +1,10 @@
 import {
   applyVote,
   autoAdvanceVoting,
+  autoStartCityNameVote,
   closeBallot,
   createBallot,
+  createCityNameBallot,
   emptyVoting,
   tallyBallot,
   validateVoteProposal,
@@ -480,5 +482,134 @@ describe('voting', () => {
     // Other finalists should have no mechanic.
     const boardsOpt = round2.options.find((o) => o.label.includes('Доски'));
     expect(boardsOpt!.mechanic).toBeUndefined();
+  });
+});
+
+describe('autoStartCityNameVote', () => {
+  const NOW = 1_000_000;
+
+  test('стартует после постройки ратуши: 8 названий, включено, таймер 24 ч', () => {
+    const res = autoStartCityNameVote({
+      voting: emptyVoting(),
+      townHallCompleted: true,
+      now: NOW,
+    });
+    expect(res).not.toBeNull();
+    const ballot = res!.ballot;
+    expect(ballot.kind).toBe('city_name');
+    expect(ballot.status).toBe('open');
+    expect(ballot.round).toBe(1);
+    expect(ballot.question).toBe('Как назвать город?');
+    expect(ballot.options.map((o) => o.label)).toEqual([...CITY_NAME_OPTIONS]);
+    expect(ballot.options.map((o) => o.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8']);
+    expect(ballot.endsAt).toBe(NOW + VOTING_DEFAULT_DURATION_MS);
+    expect(res!.voting.enabled).toBe(true);
+    expect(res!.voting.ballot).toBe(ballot);
+  });
+
+  test('не стартует, пока ратуша не построена', () => {
+    expect(
+      autoStartCityNameVote({ voting: emptyVoting(), townHallCompleted: false, now: NOW }),
+    ).toBeNull();
+  });
+
+  test('не стартует, если название города уже выбрано', () => {
+    expect(
+      autoStartCityNameVote({
+        voting: emptyVoting(),
+        townHallCompleted: true,
+        cityName: 'Тестовоград',
+        now: NOW,
+      }),
+    ).toBeNull();
+  });
+
+  test('не стартует поверх открытого голосования (любого)', () => {
+    const open = createBallot({
+      id: 'p1',
+      kind: 'project',
+      question: 'Q',
+      options: ['А', 'Б'],
+      now: NOW,
+    });
+    expect(
+      autoStartCityNameVote({
+        voting: { enabled: true, ballot: open },
+        townHallCompleted: true,
+        now: NOW,
+      }),
+    ).toBeNull();
+  });
+
+  test('не стартует повторно: голосование за название уже было (закрытый 1-й тур или 2-й тур)', () => {
+    const closedCity = createCityNameBallot({ now: NOW });
+    closedCity.status = 'closed';
+    closedCity.closedAt = NOW + 1;
+    expect(
+      autoStartCityNameVote({
+        voting: { enabled: true, ballot: closedCity },
+        townHallCompleted: true,
+        now: NOW + 100,
+      }),
+    ).toBeNull();
+
+    const runoff: VotingState = {
+      enabled: true,
+      previous: closedCity,
+      ballot: createBallot({
+        id: 'x_r2',
+        kind: 'city_name',
+        question: 'Q',
+        options: ['А', 'Б'],
+        now: NOW + 2,
+        round: 2,
+      }),
+    };
+    expect(
+      autoStartCityNameVote({ voting: runoff, townHallCompleted: true, now: NOW + 100 }),
+    ).toBeNull();
+  });
+
+  test('идемпотентность: после старта повторный вызов на следующем тике ничего не делает', () => {
+    const first = autoStartCityNameVote({
+      voting: emptyVoting(),
+      townHallCompleted: true,
+      now: NOW,
+    })!;
+    expect(
+      autoStartCityNameVote({ voting: first.voting, townHallCompleted: true, now: NOW + 1 }),
+    ).toBeNull();
+  });
+
+  test('после открытого project-голосования (без названия) ждёт его закрытия и запускает своё', () => {
+    const project = createBallot({
+      id: 'pr1',
+      kind: 'project',
+      question: 'Что строить?',
+      options: [
+        { label: 'Доски объявлений', mechanic: 'boards' },
+        { label: 'Восстановить мельницу', mechanic: 'mill' },
+      ],
+      now: NOW,
+    });
+    expect(
+      autoStartCityNameVote({
+        voting: { enabled: true, ballot: project },
+        townHallCompleted: true,
+        now: NOW + 5,
+      }),
+    ).toBeNull();
+    const closed: VotingState = {
+      enabled: true,
+      ballot: { ...project, status: 'closed', closedAt: NOW + 10, winnerOptionId: 'o1' },
+    };
+    const started = autoStartCityNameVote({
+      voting: closed,
+      townHallCompleted: true,
+      now: NOW + 11,
+    });
+    expect(started).not.toBeNull();
+    expect(started!.ballot.kind).toBe('city_name');
+    expect(started!.voting.previous).toBeUndefined();
   });
 });
