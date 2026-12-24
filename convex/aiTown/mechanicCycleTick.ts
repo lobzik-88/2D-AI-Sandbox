@@ -1,10 +1,10 @@
 import { World } from './world';
 import { emptyMechanicCycle, MECHANIC_STAGE_POOL } from './mechanicCycle';
-import { createBallot, winnerOptionId, tallyBallot } from './voting';
+import { createBallot, winnerOptionId } from './voting';
 import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
 import { MECHANIC_LABELS, inferMechanicFromLabel } from './mechanics';
-import { createNewsItem } from './news';
+import { mechanicUnlockedNewsText } from './news';
 
 // ---------------------------------------------------------------------------
 // Metrics
@@ -29,7 +29,7 @@ export function computeTickMetrics(world: World): { housesBuilt: number; flourMi
 export interface CycleAdvanceResult {
   mechanicCycle: ReturnType<typeof emptyMechanicCycle>;
   ballot: Ballot | null;
-  /** true — создана новость о следующем голосовании; caller должен применить её в game.ts. */
+  newsText: string | null;
   newsCreated: boolean;
 }
 
@@ -42,10 +42,11 @@ export interface CycleAdvanceResult {
 export function advanceMechanicCycle(
   world: World,
   metrics: { housesBuilt: number; flourMilled: number },
+  now = Date.now(),
 ): CycleAdvanceResult {
   const cycle = { ...world.mechanicCycle } as ReturnType<typeof emptyMechanicCycle>;
   if (!cycle.active) {
-    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null, newsCreated: false };
   }
 
   // --- Проверка триггеров ---
@@ -57,7 +58,7 @@ export function advanceMechanicCycle(
     case 'boards': {
       const boardsBuiltAt = world.mechanicCycle.boardsBuiltAt;
       if (boardsBuiltAt !== undefined) {
-        triggerMet = Date.now() - boardsBuiltAt >= 20 * 60 * 1000;
+        triggerMet = now >= boardsBuiltAt + 20 * 60 * 1000;
       }
       break;
     }
@@ -67,7 +68,7 @@ export function advanceMechanicCycle(
   }
 
   if (!triggerMet) {
-    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null, newsCreated: false };
   }
 
   // --- Триггер достигнут: отмечаем активную завершённой ---
@@ -78,28 +79,29 @@ export function advanceMechanicCycle(
     ...cycle,
     active: undefined,
     completed,
+    boardsBuiltAt: world.mechanicCycle.boardsBuiltAt,
   };
-  const boardsBuiltAt = world.mechanicCycle.boardsBuiltAt;
 
   // --- Вычисляем оставшиеся ---
   const remainingPool = remainingMechanicsPool(newCycle);
   const remainingCount = remainingPool.length;
 
   if (remainingCount >= 2) {
-    return createNextBallot(world, newCycle, boardsBuiltAt, remainingPool);
+    return createNextBallot(newCycle, remainingPool, now);
   } else if (remainingCount === 1) {
     const last = remainingPool[0];
     newCycle.active = last;
-    newCycle.completed = [...completed];
+    newCycle.completed = dedupe([...completed, last]);
     return {
       mechanicCycle: newCycle,
       ballot: null,
-      newsCreated: true, // unlock news handled by caller
+      newsText: mechanicUnlockedNewsText(last, now, MECHANIC_LABELS[last]),
+      newsCreated: true,
     };
   }
 
   // 0 — цикл завершён
-  return { mechanicCycle: newCycle, ballot: null, newsCreated: false };
+  return { mechanicCycle: newCycle, ballot: null, newsText: null, newsCreated: false };
 }
 
 /** Механики, ещё не завершённые и не активные. */
@@ -113,21 +115,19 @@ function remainingMechanicsPool(cycle: ReturnType<typeof emptyMechanicCycle>): M
  * Создать бюллетень голосования для оставшихся механик.
  */
 function createNextBallot(
-  world: World,
   cycle: ReturnType<typeof emptyMechanicCycle>,
-  boardsBuiltAt: number | undefined,
   remaining: MechanicId[],
+  now: number,
 ): CycleAdvanceResult {
   // Детерминированный ID: ballot_{completed}-{remaining}
   const completed = cycle.completed ?? [];
   const ballotId = `ballot_${completed.join('-')}_${remaining.join('-')}`;
 
-  const question = `Голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(' и ')}`;
-  const options: { id: string; label: string; mechanic?: MechanicId }[] = remaining.map(
+  const question = 'Голосование по механикам';
+  const options: Array<{ id: string; label: string; mechanic?: MechanicId }> = remaining.map(
     (m) => ({ id: `opt_${m}`, label: MECHANIC_LABELS[m], mechanic: m }),
   );
 
-  const now = Date.now();
   const ballot = createBallot({
     id: ballotId,
     kind: 'project',
@@ -137,15 +137,31 @@ function createNextBallot(
     durationMs: 24 * 60 * 60 * 1000,
   });
 
-  const newsText = `Началось голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(', ')}`;
-  const newsItem = createNewsItem({ text: newsText, now });
-  const newsCreated = newsItem.ok;
+  const newsText = 'Началось голосование по механикам: ' + remaining.map((m) => MECHANIC_LABELS[m]).join(', ');
 
   return {
     mechanicCycle: cycle,
     ballot,
-    newsCreated,
+    newsText,
+    newsCreated: newsText !== null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Dedupe helpers
+// ---------------------------------------------------------------------------
+
+/** Сохраняет порядок первого появления, дедуплицирует. */
+function dedupe<T>(arr: T[]): T[] {
+  const seen = new Set<T>();
+  const result: T[] = [];
+  for (const item of arr) {
+    if (!seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,58 +171,49 @@ function createNextBallot(
 /**
  * Обработать результат закрытого бюллетеня: победитель-механика.
  *
- * Устанавливает active, разблокирует механику, публикует новость,
- * затем инициирует следующий шаг цикла.
+ * Устанавливает active и добавляет в completed. Не продвигает
+ * следующую стадию — caller должен вызвать advanceMechanicCycle отдельно.
  */
-export function processBallotResult(world: World): {
-  mechanicCycle: ReturnType<typeof emptyMechanicCycle>;
-  ballot: Ballot | null;
-  newsCreated: boolean;
-} {
+export function processBallotResult(
+  world: World,
+  now = Date.now(),
+): { mechanicCycle: ReturnType<typeof emptyMechanicCycle>; ballot: Ballot | null; newsText: string | null } {
   const cycle = { ...world.mechanicCycle } as ReturnType<typeof emptyMechanicCycle>;
-  if (!world.voting.ballot || world.voting.ballot.status !== 'closed') {
-    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+  const ballot = world.voting.ballot;
+
+  // Act ONLY when project ballot is closed
+  if (!ballot || ballot.kind !== 'project' || ballot.status !== 'closed') {
+    return { mechanicCycle: cycle, ballot: null, newsText: null };
   }
 
-  const ballot = world.voting.ballot;
   const winId = winnerOptionId(ballot);
   if (!winId) {
-    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null };
   }
 
-  const counts = tallyBallot(ballot);
   const winOpt = ballot.options.find((o) => o.id === winId);
   if (!winOpt) {
-    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null };
   }
 
   // Извлекаем механику из победителя (явно заданную или из подписи).
   const mechanic: MechanicId | undefined =
     winOpt.mechanic ?? inferMechanicFromLabel(winOpt.label);
   if (!mechanic) {
-    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null };
   }
 
-  // Отмечаем победителя: active + completed (deduplicated via Set).
-  const completed = [...new Set(cycle.completed ?? [])];
-  const newCycle: ReturnType<typeof emptyMechanicCycle> = {
-    ...cycle,
-    active: mechanic,
-    completed,
-    boardsBuiltAt: world.mechanicCycle.boardsBuiltAt,
-  };
-
-  // Создаём обновлённый мир с новым циклом, чтобы advanceMechanicCycle
-  // видела актуальное состояние (active + completed).
-  const updatedWorld: World = Object.assign(Object.create(Object.getPrototypeOf(world)), world, {
-    mechanicCycle: newCycle,
-  });
-  const metrics = computeTickMetrics(updatedWorld);
-  const next = advanceMechanicCycle(updatedWorld, metrics);
+  // Отмечаем победителя: active + completed (deduplicated, order-preserving).
+  const completed = dedupe([...(cycle.completed ?? []), mechanic]);
 
   return {
-    mechanicCycle: next.mechanicCycle,
-    ballot: next.ballot,
-    newsCreated: next.newsCreated,
+    mechanicCycle: {
+      ...cycle,
+      active: mechanic,
+      completed,
+      boardsBuiltAt: world.mechanicCycle.boardsBuiltAt,
+    },
+    ballot: null,
+    newsText: null,
   };
 }
