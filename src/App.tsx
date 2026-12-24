@@ -84,7 +84,7 @@ export default function Home() {
           <div className="flex gap-4 flex-grow pointer-events-none">
             <FreezeButton />
             <MusicButton />
-            <Button href="https://github.com/a16z-infra/ai-town" imgUrl={starImg}>
+            <Button href="https://github.com/lobzik-88/2D-AI-Sandbox" imgUrl={starImg}>
               Звезда
             </Button>
             <InteractButton />

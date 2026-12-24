@@ -73,7 +73,21 @@
    без новых переменных старое поведение сохраняется.
 6. Фронт: `npm run dev:frontend` → http://localhost:5173/ai-town/. Нажмите «Войти» → «Создать персонаж» (имя, логин, PIN 4 цифры) — и вы в мире.
 
-`gpu-window.sh` — обвязка конкретного сервера (llama.cpp в окне GPU-очереди), для локального запуска не нужна. Однокнопочный установщик на чистую машину (`setup.sh`/`install.sh`) пока в разработке — ручной порядок выше.
+`gpu-window.sh` — обвязка конкретного сервера (llama.cpp в окне GPU-очереди), для локального запуска не нужна.
+
+## Установка на чистую машину (setup.sh)
+
+Нужны Linux или WSL2, Docker Engine с `docker compose`, Node >= 22, `git`, `curl`, `python3`.
+
+```bash
+git clone https://github.com/lobzik-88/2D-AI-Sandbox.git
+cd 2D-AI-Sandbox
+bash setup.sh
+```
+
+Скрипт проходит 9 этапов: префлайт (ОС, права, команды, порты, место на диске), получение кода, `docker compose up -d backend dashboard llm-proxy` + admin-ключ + `.env.local` (localhost или LAN-IP), `npm ci` и `npx convex dev --once`, `init` мира (только если мира ещё нет), выбор LLM-провайдера (локальный сервер через `llm-proxy` :8099, DeepSeek chat + локальные или свои embeddings, `custom`) с проверкой chat+embeddings через `npx convex env set`, запуск фронтенда (Vite в фоне), smoke-check и итоговая сводка. Повторный запуск безопасен.
+
+Полезные флаги: `--dry-run` (только показать команды), `--yes` (без вопросов), `--dir <путь>`, `--llm local|deepseek|deepseek-cloud-emb|custom|skip`. Справка: `bash setup.sh --help`.
 
 ## Структура
 
