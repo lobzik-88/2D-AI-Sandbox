@@ -12,6 +12,7 @@ import { getPlayerToken } from '../playerToken';
 import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand, findCapsuleCellByOutput, liveCraftProgressMs, stationBlockingError } from '../../convex/aiTown/crafting';
 import { findCapsuleCell } from '../../convex/aiTown/inventory';
 import { isHomeCookingAvailable } from '../../convex/aiTown/house';
+import { serverNow } from '../serverClock.ts';
 
 // ------------------------------------------------------------------
 // Types
@@ -298,7 +299,7 @@ export default function InventoryPanel({
   // Filter recipes to only known ones
   const knownIds = player.knownRecipes ?? [];
   const visibleRecipes = RECIPES.filter((r) => knownIds.includes(r.id));
-  const craftNow = Date.now();
+  const craftNow = serverNow();
   const craftSpeed = currentPlayer?.hungerSpeedMult?.() ?? 1;
 
   // Player name for the header

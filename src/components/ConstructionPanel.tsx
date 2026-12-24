@@ -23,6 +23,7 @@ import {
   landDisplayDescription,
   houseSiteDisplayName,
 } from '../../convex/aiTown/lands.ts';
+import { serverNow } from '../serverClock.ts';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body max-h-[90vh] overflow-y-auto';
@@ -533,7 +534,7 @@ export default function ConstructionPanel({
               const round = ballot.round ?? 1;
               const secLeft =
                 typeof ballot.endsAt === 'number'
-                  ? Math.max(0, Math.ceil((ballot.endsAt - Date.now()) / 1000))
+                  ? Math.max(0, Math.ceil((ballot.endsAt - serverNow()) / 1000))
                   : undefined;
               const myOption = human
                 ? ballot.votes.find((v) => v.playerId === human.id)?.optionId

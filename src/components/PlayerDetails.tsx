@@ -12,6 +12,7 @@ import { GameId } from '../../convex/aiTown/ids';
 import { ITEM_TYPES } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 import { useState } from 'react';
+import { serverNow } from '../serverClock.ts';
 
 function recentTime(at: number): string {
   const d = new Date(at);
@@ -289,7 +290,7 @@ export default function PlayerDetails({
         </div>
       )}
       {tradeErr && <div className="text-amber-400 text-xs mt-1">{tradeErr}</div>}
-      {!playerConversation && player.activity && player.activity.until > Date.now() && (
+      {!playerConversation && player.activity && player.activity.until > serverNow() && (
         <div className="box flex-grow mt-6">
           <h2 className="bg-brown-700 text-base sm:text-lg text-center">
             {player.activity.description}

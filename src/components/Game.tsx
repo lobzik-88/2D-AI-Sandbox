@@ -26,6 +26,8 @@ import { ZONES, findZoneAt } from '../../data/zones.ts';
 import { shopByZone } from '../../convex/aiTown/shop.ts';
 import { houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
 import { effectiveGameNow } from '../../convex/aiTown/resume.ts';
+import { clockOffsetMs } from '../../convex/aiTown/serverClock.ts';
+import { serverNow, setServerClockOffset } from '../serverClock.ts';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
@@ -54,10 +56,25 @@ export default function Game() {
   const worldId = worldStatus?.worldId;
   const engineId = worldStatus?.engineId;
 
+  // Поправка часов клиента по серверу (24.12.2026): если локальные часы отстают,
+  // таймеры работ/крафтов показывали «15 с» на 5-секундной работе. Раз в 30 с
+  // сверяемся с сервером; поправку читают serverNow() в компонентах таймеров.
+  const [clockNonce, setClockNonce] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setClockNonce(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const serverTimeSample = useQuery(api.world.serverNow, { nonce: clockNonce });
+  useEffect(() => {
+    if (serverTimeSample !== undefined) {
+      setServerClockOffset(clockOffsetMs(serverTimeSample, Date.now()));
+    }
+  }, [serverTimeSample]);
+
   const game = useServerGame(worldId);
   // Единые игровые часы: на паузе замирают на последнем тике движка (pausedAt),
-  // чтобы рост растений/прогресс-бары не тикали во время паузы.
-  const gameNow = effectiveGameNow(worldStatus?.status, worldStatus?.pausedAt, Date.now());
+  // чтобы рост растений/прогресс-бары не тикали во время паузы. Время — серверное.
+  const gameNow = effectiveGameNow(worldStatus?.status, worldStatus?.pausedAt, serverNow());
 
   // Context action for the human ("🤝 Взаимодействовать"): what can be done right where the character stands.
   const humanToken = useQuery(api.world.userStatus, worldId ? { worldId, token: getPlayerToken() } : 'skip');

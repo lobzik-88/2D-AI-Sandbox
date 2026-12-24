@@ -39,6 +39,14 @@ export const defaultWorldStatus = query({
   },
 });
 
+// Серверное время для клиентских игровых таймеров (24.12.2026): локальные часы игрока
+// могут отставать/спешить (прогресс-бар 5-секундной работы показывал «15 с»).
+// `nonce` клиент меняет по таймеру (раз в 30 с), чтобы Convex пересчитал запрос, а не отдал кэш.
+export const serverNow = query({
+  args: { nonce: v.optional(v.number()) },
+  handler: async (_ctx, _args) => Date.now(),
+});
+
 export const heartbeatWorld = mutation({
   args: {
     worldId: v.id('worlds'),

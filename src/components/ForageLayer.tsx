@@ -5,6 +5,7 @@ import { liveCraftProgressMs } from '../../convex/aiTown/crafting.ts';
 import type { ServerGame } from '../hooks/serverGame.ts';
 import type { SerializedPlot, SerializedNode } from '../../convex/aiTown/world.ts';
 import type { Player } from '../../convex/aiTown/player.ts';
+import { serverNow } from '../serverClock.ts';
 
 const VIEWPORT_RADIUS = 12;
 const BAR_HEIGHT = 5;
@@ -54,7 +55,7 @@ export function ForageLayer({
 }): JSX.Element | null {
   const plots = game.world.plots ?? [];
   const nodes = game.world.nodes ?? [];
-  const now = gameNowProp ?? Date.now();
+  const now = gameNowProp ?? serverNow();
 
   // Viewport center in world space (optional: without it all plots/nodes are rendered — there are few of them).
   const halfTiles = VIEWPORT_RADIUS;

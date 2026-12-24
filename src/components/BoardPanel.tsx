@@ -6,6 +6,7 @@ import { getPlayerToken } from '../playerToken';
 import { BoardNote, countWords, NOTE_MAX_WORD_CHARS, NOTE_TTL_MS } from '../../convex/aiTown/board';
 import ExpandFromCenter from './ExpandFromCenter.tsx';
 import { toastOnError } from '../toasts.ts';
+import { serverNow } from '../serverClock.ts';
 
 // ------------------------------------------------------------------
 // Styles
@@ -148,7 +149,7 @@ export default function BoardPanel({
   };
 
   const formatTimeAgo = (createdAt: number): string => {
-    const diffMs = Date.now() - createdAt;
+    const diffMs = serverNow() - createdAt;
     const hours = Math.floor(diffMs / (60 * 60 * 1000));
     if (hours < 1) return 'только что';
     if (hours === 1) return '1 ч назад';
