@@ -18,6 +18,8 @@ import {
   type Land,
 } from './lands';
 import { tallyBallot, type VotingState } from './voting';
+import { MILL_CELL_CAPACITY, millCellSummary, type MillState } from './mill';
+import { isMillRestored, isNearMill } from './millInputs';
 import { houseZonesFromWorld, isInHouseZone, canCookInHouseZone, houseRestMultiplier, HOUSE_COOK_DURATION_MULT, type HouseFeatureId } from './house';
 import type { NewsItem } from './news';
 import {
@@ -193,6 +195,7 @@ export interface AgentPerception {
     kind: string;
     description?: string;
     bounds: { x: number; y: number; width: number; height: number };
+    restored?: boolean;
     // Walkable integer tile inside the zone nearest its geometric center (land zones only;
     // absent for water/fishing zones and signposts). Give it to the LLM so it doesn't do bounds arithmetic.
     center?: { x: number; y: number };
@@ -208,6 +211,17 @@ export interface AgentPerception {
   tradeInvites: { id: string; fromId: string; fromName: string; kind: string }[];
   // Incoming conversation invite (answer FIRST with talk_accept / talk_decline).
   conversationInvite?: { playerId: string; name?: string };
+  // Мельница: состояние ячеек и флаги доступности (das-169).
+  mill?: {
+    restored: boolean;
+    inReach: boolean;
+    myCell: { seeds: number; flour: number; progressMs: number };
+    otherCells: { ownerId: string; ownerName: string; flour: number }[];
+    totalFlourMilled: number;
+    canLoad: boolean;
+    canTake: boolean;
+    canSteal: boolean;
+  };
   // Boards with attributed notes and isNew since the agent's last read.
   boards?: {
     id: string;
@@ -292,6 +306,7 @@ type PerceptionParams = {
   conversationInvite?: { playerId: string; name?: string };
   notes?: BoardNote[];
   constructions?: ConstructionSite[];
+  mill?: MillState;
   lands?: Land[];
   news?: NewsItem[];
   voting?: VotingState;
@@ -573,6 +588,21 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       center: campfireCenter,
     },
     ...constructionLandmarks,
+    ...(params.mill
+      ? [
+          {
+            id: 'mill',
+            name: 'Мельница',
+            kind: 'mill',
+            restored: isMillRestored({ mill: params.mill, constructions: params.constructions }),
+            description: isMillRestored({ mill: params.mill, constructions: params.constructions })
+              ? 'Мельница восстановлена: 2 семени → 1 мука каждые 5 секунд, ячейка до 20 муки.'
+              : 'Заброшенная мельница: её ещё нужно восстановить общественной стройкой.',
+            bounds: { x: 2, y: 28, width: 6, height: 6 },
+            center: { x: 5, y: 35 },
+          },
+        ]
+      : []),
   ];
 
   // Visible items: within radius, sorted by distance asc
@@ -791,6 +821,38 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  // Мельница: ячейки, прогресс и флаги.
+  let millPerception: AgentPerception['mill'];
+  if (params.mill) {
+    const millState = params.mill;
+    const restored = isMillRestored({ mill: millState, constructions: params.constructions });
+    const inReach = isNearMill(self.position);
+    const my = millState.cells?.[selfId];
+    const myCell = {
+      seeds: my?.seeds ?? 0,
+      flour: my?.flour ?? 0,
+      progressMs: my?.progressMs ?? 0,
+    };
+    const otherCells = Object.entries(millState.cells ?? {})
+      .filter(([ownerId, c]) => ownerId !== selfId && (c?.flour ?? 0) > 0)
+      .map(([ownerId, c]) => ({
+        ownerId,
+        ownerName: names?.[ownerId] ?? ownerId,
+        flour: c?.flour ?? 0,
+      }));
+    const summary = millCellSummary(millState, selfId);
+    millPerception = {
+      restored,
+      inReach,
+      myCell,
+      otherCells,
+      totalFlourMilled: millState.totalFlourMilled ?? 0,
+      canLoad: restored && inReach && (MILL_CELL_CAPACITY - myCell.flour) > 0 && summary.canLoad,
+      canTake: restored && inReach && myCell.flour > 0,
+      canSteal: restored && inReach && otherCells.length > 0,
+    };
+  }
+
   // Boards with active attributed notes + isNew since last read.
   const lastRead = params.lastBoardReadAt ?? 0;
   const active = activeNotes(params.notes ?? [], tNow);
@@ -907,6 +969,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     tradeInvites,
     ...(params.conversationInvite ? { conversationInvite: params.conversationInvite } : {}),
     boards,
+    ...(millPerception ? { mill: millPerception } : {}),
     constructions: constructionsData,
     ...(landsData.length ? { lands: landsData } : {}),
     ...(myHouse ? { myHouse } : {}),

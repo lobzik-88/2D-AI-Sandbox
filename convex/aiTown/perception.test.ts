@@ -816,3 +816,57 @@ describe('perception — active boards gating', () => {
     expect(res.boards?.some((b) => b.inReach)).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// das-169: mill perception
+// ---------------------------------------------------------------------------
+
+describe('perception — mill state', () => {
+  const map = new WorldMap(makeSerializedWorldMap());
+  const near = makePlayer('p:1', 5.5, 35.5);
+  const far = makePlayer('p:1', 30, 30);
+
+  test('mill landmark and snapshot expose own/other cells and flags when near', () => {
+    const mill = {
+      restoredAt: 1000,
+      totalFlourMilled: 4,
+      cells: {
+        'p:1': { seeds: 4, flour: 2, progressMs: 2500 },
+        'p:2': { seeds: 0, flour: 5, progressMs: 0 },
+      },
+    };
+    const res = buildPerception({
+      map, players: [near], items: [], selfId: 'p:1', names: { 'p:2': 'Уве' },
+      mill, now: 2000,
+    });
+    const lm = res.landmarks.find((l) => l.id === 'mill');
+    expect(lm).toBeDefined();
+    expect(lm!.restored).toBe(true);
+    expect(res.mill).toEqual({
+      restored: true,
+      inReach: true,
+      myCell: { seeds: 4, flour: 2, progressMs: 2500 },
+      otherCells: [{ ownerId: 'p:2', ownerName: 'Уве', flour: 5 }],
+      totalFlourMilled: 4,
+      canLoad: true,
+      canTake: true,
+      canSteal: true,
+    });
+  });
+
+  test('far player sees restored mill but inReach flags false', () => {
+    const mill = { restoredAt: 1000, totalFlourMilled: 0, cells: { 'p:1': { seeds: 0, flour: 3, progressMs: 0 } } };
+    const res = buildPerception({ map, players: [far], items: [], selfId: 'p:1', mill, now: 2000 });
+    expect(res.mill?.restored).toBe(true);
+    expect(res.mill?.inReach).toBe(false);
+    expect(res.mill?.canLoad).toBe(false);
+    expect(res.mill?.canTake).toBe(false);
+    expect(res.mill?.canSteal).toBe(false);
+  });
+
+  test('no mill param → no mill landmark or snapshot (legacy perception unchanged)', () => {
+    const res = buildPerception({ map, players: [near], items: [], selfId: 'p:1' });
+    expect(res.mill).toBeUndefined();
+    expect(res.landmarks.some((l) => l.id === 'mill')).toBe(false);
+  });
+});

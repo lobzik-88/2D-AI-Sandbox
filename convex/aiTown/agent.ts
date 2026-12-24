@@ -295,6 +295,7 @@ export class Agent {
       nodes: game.world.nodes ?? [],
       notes: (game.world as any).notes ?? [],
       constructions: game.world.constructions ?? [],
+      mill: game.world.mill,
       lands: (game.world.lands ?? []).map((l: any) => {
         if (!l.ownerId) return l;
         const ownerName = (game as any).playerDescriptions?.get?.(l.ownerId as any)?.name;

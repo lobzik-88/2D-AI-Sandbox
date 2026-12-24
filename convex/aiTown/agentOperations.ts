@@ -26,6 +26,7 @@ import { serializedWorldItem, serializedPlot, serializedNode } from './world';
 import { constructionSiteValidator } from './construction';
 import { votingStateValidator } from './voting';
 import { newsItemValidator } from './news';
+import { millStateValidator } from './mill';
 import { landValidator } from './lands';
 import { buildPerception } from './perception';
 import { activityAvailable } from './agentActions';
@@ -179,6 +180,7 @@ export const agentDoSomething = internalAction({
     plots: v.optional(v.array(v.object(serializedPlot))),
     nodes: v.optional(v.array(v.object(serializedNode))),
     constructions: v.optional(v.array(constructionSiteValidator)),
+    mill: v.optional(millStateValidator),
     lands: v.optional(v.array(landValidator)),
     voting: v.optional(votingStateValidator),
     news: v.optional(v.array(newsItemValidator)),
@@ -255,6 +257,7 @@ export const agentDoSomething = internalAction({
           plots: args.plots ?? [],
           nodes: args.nodes ?? [],
           constructions: args.constructions ?? [],
+          mill: args.mill,
           lands: args.lands ?? [],
           voting: args.voting,
           news: args.news ?? [],

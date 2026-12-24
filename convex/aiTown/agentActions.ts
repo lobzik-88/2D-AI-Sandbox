@@ -6,6 +6,7 @@ import { validateNoteText, BOARD_MAX_NOTES } from './board';
 import { shopByZone, canSellToShop, shopDef, buyPrice } from './shop';
 import { chooseTargetShop } from './agentApproach';
 import { HOUSE_MODEL_IDS, HOUSE_PRICES } from './lands';
+import { MILL_CELL_CAPACITY, MILL_LOAD_FULL_ERROR } from './mill';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
 
@@ -91,6 +92,9 @@ export type AgentAction =
   | { type: 'water_plot'; plotId: string }
   | { type: 'harvest_plot'; plotId: string }
   | { type: 'steal_crop'; plotId: string }
+  | { type: 'mill_load'; count: number }
+  | { type: 'mill_take' }
+  | { type: 'mill_steal'; ownerId: string }
   | { type: 'gather_node'; nodeId: string }
   | { type: 'fish' }
   | { type: 'collect_water' }
@@ -128,6 +132,9 @@ export const AGENT_ACTION_TYPES = [
   'water_plot',
   'harvest_plot',
   'steal_crop',
+  'mill_load',
+  'mill_take',
+  'mill_steal',
   'gather_node',
   'fish',
   'collect_water',
@@ -397,6 +404,25 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         return { ok: false, error: 'steal_crop.plotId must be a non-empty string' };
       }
       return { ok: true, action: { type: 'steal_crop', plotId: pid } };
+    }
+
+    case 'mill_load': {
+      const count = obj.count;
+      if (typeof count !== 'number' || !Number.isFinite(count) || !Number.isInteger(count) || count <= 0 || count > 100) {
+        return { ok: false, error: 'mill_load.count must be a positive integer ≤ 100' };
+      }
+      return { ok: true, action: { type: 'mill_load', count } };
+    }
+
+    case 'mill_take':
+      return { ok: true, action: { type: 'mill_take' } };
+
+    case 'mill_steal': {
+      const ownerId = obj.ownerId;
+      if (typeof ownerId !== 'string' || ownerId.length === 0) {
+        return { ok: false, error: 'mill_steal.ownerId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'mill_steal', ownerId } };
     }
 
     case 'gather_node': {
@@ -1009,6 +1035,41 @@ export function validateAgentAction(
       if (!plot.canSteal) {
         return 'steal_crop: можно только с чужой спелой грядки (canSteal=true)';
       }
+      return undefined;
+    }
+
+    case 'mill_load': {
+      const mill = perception.mill;
+      if (!mill) return 'mill_load: мельница не видна';
+      if (!mill.restored) return 'mill_load: мельница ещё не восстановлена';
+      if (!mill.inReach) return 'mill_load: слишком далеко от мельницы';
+      if (!Number.isInteger(action.count) || action.count <= 0) {
+        return 'mill_load: количество семян должно быть положительным целым';
+      }
+      const seeds = perception.self.inventory.wheat_seeds ?? 0;
+      if (seeds < 1) return 'mill_load: нет семян пшеницы в инвентаре';
+      if (action.count > seeds) return 'mill_load: не хватает семян пшеницы';
+      if (MILL_CELL_CAPACITY - mill.myCell.flour <= 0) return MILL_LOAD_FULL_ERROR;
+      return undefined;
+    }
+
+    case 'mill_take': {
+      const mill = perception.mill;
+      if (!mill) return 'mill_take: мельница не видна';
+      if (!mill.restored) return 'mill_take: мельница ещё не восстановлена';
+      if (!mill.inReach) return 'mill_take: слишком далеко от мельницы';
+      if (mill.myCell.flour <= 0) return 'mill_take: в вашей ячейке нет готовой муки';
+      return undefined;
+    }
+
+    case 'mill_steal': {
+      const mill = perception.mill;
+      if (!mill) return 'mill_steal: мельница не видна';
+      if (!mill.restored) return 'mill_steal: мельница ещё не восстановлена';
+      if (!mill.inReach) return 'mill_steal: слишком далеко от мельницы';
+      if (action.ownerId === perception.self.id) return 'mill_steal: нельзя украсть у самого себя';
+      const target = mill.otherCells.find((c) => c.ownerId === action.ownerId && c.flour > 0);
+      if (!target) return 'mill_steal: у этого игрока нет готовой муки';
       return undefined;
     }
 

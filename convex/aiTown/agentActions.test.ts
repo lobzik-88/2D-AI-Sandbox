@@ -1612,3 +1612,75 @@ describe('steal_crop — парсинг и валидация', () => {
     expect(validateAgentAction({ type: 'harvest_plot', plotId: 'garden_p1_1' }, p)).toBeTruthy();
   });
 });
+
+// ---------------------------------------------------------------------------
+// das-167: mill actions parse & validate
+// ---------------------------------------------------------------------------
+
+describe('mill actions parse', () => {
+  test('parses mill_load, mill_take, mill_steal', () => {
+    const r = parseAgentActions(JSON.stringify([
+      { type: 'mill_load', count: 4 },
+      { type: 'mill_take' },
+      { type: 'mill_steal', ownerId: 'p:2' },
+    ]));
+    expect(r.errors).toEqual([]);
+    expect(r.actions).toEqual([
+      { type: 'mill_load', count: 4 },
+      { type: 'mill_take' },
+      { type: 'mill_steal', ownerId: 'p:2' },
+    ]);
+  });
+
+  test('rejects bad mill_load count and empty mill_steal ownerId', () => {
+    const bad = parseAgentActions(JSON.stringify([
+      { type: 'mill_load', count: 0 },
+      { type: 'mill_load', count: -2 },
+      { type: 'mill_load', count: 101 },
+      { type: 'mill_load', count: 1.5 },
+      { type: 'mill_steal', ownerId: '' },
+    ]));
+    expect(bad.actions).toEqual([]);
+    expect(bad.errors.length).toBe(5);
+  });
+});
+
+describe('mill actions validate', () => {
+  const makeP = (mill: any, selfInv: Record<string, number> = { wheat_seeds: 5 }) => ({
+    self: { id: 'p:1', inventory: selfInv },
+    map: { width: 100, height: 100 },
+    visible: { items: [], agents: [], plots: [], nodes: [] },
+    mill,
+  }) as any;
+  const baseMill = {
+    restored: true,
+    inReach: true,
+    myCell: { seeds: 0, flour: 0, progressMs: 0 },
+    otherCells: [{ ownerId: 'p:2', ownerName: 'Уве', flour: 3 }],
+    totalFlourMilled: 0,
+    canLoad: true,
+    canTake: false,
+    canSteal: true,
+  };
+
+  test('valid mill_load / mill_take / mill_steal pass', () => {
+    expect(validateAgentAction({ type: 'mill_load', count: 2 }, makeP(baseMill))).toBeUndefined();
+    expect(validateAgentAction({ type: 'mill_take' }, makeP({ ...baseMill, myCell: { seeds: 0, flour: 2, progressMs: 0 } }))).toBeUndefined();
+    expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:2' }, makeP(baseMill))).toBeUndefined();
+  });
+
+  test('not restored / not near / no seeds / full cell rejections', () => {
+    expect(validateAgentAction({ type: 'mill_load', count: 2 }, makeP({ ...baseMill, restored: false }))).toContain('не восстановлена');
+    expect(validateAgentAction({ type: 'mill_load', count: 2 }, makeP({ ...baseMill, inReach: false }))).toContain('далеко');
+    expect(validateAgentAction({ type: 'mill_load', count: 2 }, makeP(baseMill, {}))).toContain('нет семян');
+    expect(validateAgentAction({ type: 'mill_load', count: 9 }, makeP(baseMill, { wheat_seeds: 1 }))).toContain('не хватает семян');
+    expect(validateAgentAction({ type: 'mill_load', count: 2 }, makeP({ ...baseMill, myCell: { seeds: 0, flour: 20, progressMs: 0 } }))).toBe('Нет места, дождитесь текущего помола');
+    expect(validateAgentAction({ type: 'mill_take' }, makeP({ ...baseMill, myCell: { seeds: 0, flour: 0, progressMs: 0 } }))).toContain('нет готовой муки');
+  });
+
+  test('mill_steal rejects self and empty target', () => {
+    expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:1' }, makeP(baseMill))).toContain('самого себя');
+    expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:9' }, makeP(baseMill))).toContain('нет готовой муки');
+    expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:2' }, makeP({ ...baseMill, restored: false }))).toContain('не восстановлена');
+  });
+});
