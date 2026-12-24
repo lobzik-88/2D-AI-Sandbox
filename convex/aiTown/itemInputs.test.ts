@@ -1775,10 +1775,14 @@ describe('removeNote', () => {
     expect(game.world.notes).toHaveLength(0);
   });
 
-  it('does not throw when removing a non-existent note', () => {
-    const game = makeBoardGame({ x: 12.5, y: 13.5 });
-    removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:999:xyz' });
+  it('throws when removing a non-existent note (no silent success, no event)', () => {
+    const game = makeBoardGame({ x: 12.5, y: 13.5 }) as any;
+    const logEvents: any[] = [];
+    game.logEvent = (t: number, actor: string, kind: string, payload: any) => logEvents.push({ kind });
+    expect(() => removeNote.handler(game, 0, { playerId: 'p:1', noteId: 'note:999:xyz' }))
+      .toThrow('Записка не найдена или уже истекла');
     expect(game.world.notes).toHaveLength(0);
+    expect(logEvents).toHaveLength(0);
   });
 
   it('throws when player is too far from board', () => {

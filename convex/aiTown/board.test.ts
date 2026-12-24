@@ -14,6 +14,7 @@ import {
   nearBoard,
   BOARD_MAX_NOTES,
   NOTE_MAX_WORDS,
+  NOTE_MAX_WORD_CHARS,
   NOTE_TTL_MS,
   countWords,
   validateNoteText,
@@ -123,6 +124,30 @@ describe('validateNoteText', () => {
     expect(validateNoteText(text)).toEqual({
       ok: false,
       error: 'Слишком длинно — не больше 50 слов',
+    });
+  });
+
+  test('exactly 75 chars word → ok', () => {
+    expect(validateNoteText('а'.repeat(NOTE_MAX_WORD_CHARS))).toEqual({ ok: true });
+  });
+
+  test('76 chars word → "Слишком длинное слово — не больше 75 символов"', () => {
+    expect(validateNoteText('а'.repeat(NOTE_MAX_WORD_CHARS + 1))).toEqual({
+      ok: false,
+      error: 'Слишком длинное слово — не больше 75 символов',
+    });
+  });
+
+  test('50 words of 75 chars each (max note ≈ 3.8K chars) → ok', () => {
+    const text = Array(NOTE_MAX_WORDS).fill('я'.repeat(NOTE_MAX_WORD_CHARS)).join(' ');
+    expect(validateNoteText(text)).toEqual({ ok: true });
+  });
+
+  test('long word hidden among short ones is still rejected', () => {
+    const text = `коротко ${'x'.repeat(76)} ещё`;
+    expect(validateNoteText(text)).toEqual({
+      ok: false,
+      error: 'Слишком длинное слово — не больше 75 символов',
     });
   });
 });

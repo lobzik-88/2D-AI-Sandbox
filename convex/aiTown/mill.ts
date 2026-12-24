@@ -129,12 +129,15 @@ export function loadSeeds(
     return { ok: false, error: MILL_LOAD_FULL_ERROR };
   }
 
-  // Инициализируем таймер при первой загрузке.
+  // Инициализируем таймер при первой загрузке. Если ячейка простаивала (семян меньше
+  // пары — мельница не мелет), цикл начинаем заново с now: простой не засчитывается
+  // (24.12.2026, баг «одна семечка тикала помол» — догрузка семян мгновенно давала муку).
+  const wasGrinding = cell.seeds >= MILL_SEEDS_PER_FLOUR && freeSpace > 0;
   const cellCopy: MillCell = {
     seeds: cell.seeds,
     flour: cell.flour,
-    progressMs: cell.progressMs,
-    startedAt: cell.startedAt ?? now,
+    progressMs: wasGrinding ? cell.progressMs : 0,
+    startedAt: wasGrinding ? (cell.startedAt ?? now) : now,
   };
   cellCopy.seeds += accepted;
 
@@ -176,9 +179,20 @@ export function advanceMill(
       startedAt: cell.startedAt,
     };
 
+    // Мелет, только когда есть пара семян и есть куда сыпать муку (24.12.2026, баг:
+    // одна семечка «тикала» и копила progressMs — после догрузки семян мука сыпалась
+    // мгновенно). В простое прогресс не копим и сбрасываем незавершённый цикл.
+    const canGrind = cellCopy.seeds >= MILL_SEEDS_PER_FLOUR && cellCopy.flour < capacity;
+    if (!canGrind) {
+      cellCopy.progressMs = 0;
+      cellCopy.startedAt = now;
+      newState.cells[pid] = cellCopy;
+      continue;
+    }
+
     // Прогресс: сколько мс прошло с момента старта (учитывая паузу).
-    const elapsed = cell.startedAt ? now - cell.startedAt : 0;
-    cellCopy.progressMs = cell.progressMs + elapsed;
+    const elapsed = cellCopy.startedAt ? now - cellCopy.startedAt : 0;
+    cellCopy.progressMs = cellCopy.progressMs + elapsed;
 
     // Переводим пары семян в муку.
     while (
@@ -190,6 +204,12 @@ export function advanceMill(
       cellCopy.flour += 1;
       cellCopy.progressMs -= durationMs;
       newState.totalFlourMilled += 1;
+    }
+
+    // Молоть больше нечего (семян меньше пары или ячейка полна) — незавершённый
+    // цикл не храним, следующая загрузка начнёт с чистого листа.
+    if (cellCopy.seeds < MILL_SEEDS_PER_FLOUR || cellCopy.flour >= capacity) {
+      cellCopy.progressMs = 0;
     }
 
     // Обновляем startedAt на текущее время для следующего тика.

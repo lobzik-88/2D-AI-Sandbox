@@ -209,6 +209,12 @@ export function boardDef(boardId: string | undefined, installedIds: readonly str
 export const BOARD_POS = { x: BOARD_POSITIONS[0].x, y: BOARD_POSITIONS[0].y }; // legacy alias: первая доска (12,12)
 export const BOARD_MAX_NOTES = 12;
 export const NOTE_MAX_WORDS = 50;
+/**
+ * Лимит длины одного слова записки в символах (24.12.2026, аудит досок + слово владельца):
+ * без него «одно слово» из 10k символов проходило проверку слов. 50 слов × 75 = до ~3,8К
+ * символов на записку, на все 12 активных — ~45–54К; сервер такое переживёт даже при спаме.
+ */
+export const NOTE_MAX_WORD_CHARS = 75;
 export const NOTE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface BoardNote {
@@ -234,6 +240,10 @@ export function validateNoteText(text: string): { ok: true } | { ok: false; erro
   const trimmed = text.trim();
   if (trimmed.length === 0) return { ok: false, error: 'Пустая записка' };
   if (countWords(text) > NOTE_MAX_WORDS) return { ok: false, error: 'Слишком длинно — не больше 50 слов' };
+  const overlong = trimmed.split(/\s+/).some((w) => w.length > NOTE_MAX_WORD_CHARS);
+  if (overlong) {
+    return { ok: false, error: `Слишком длинное слово — не больше ${NOTE_MAX_WORD_CHARS} символов` };
+  }
   return { ok: true };
 }
 

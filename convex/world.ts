@@ -802,7 +802,7 @@ export const humanPostNote = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const installed = installedBoardIds((world as any).constructions);
     const townHallDone = isTownHallCompleted((world as any).constructions);
-    if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId)) {
+    if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId && !b.staticText)) {
       throw new ConvexError('Доска не найдена');
     }
     const board = boardDef(args.boardId, installed);
@@ -827,7 +827,7 @@ export const humanRemoveNote = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const installed = installedBoardIds((world as any).constructions);
     const townHallDone = isTownHallCompleted((world as any).constructions);
-    if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId)) {
+    if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId && !b.staticText)) {
       throw new ConvexError('Доска не найдена');
     }
     const board = boardDef(args.boardId, installed);

@@ -1521,6 +1521,10 @@ export const itemInputs = {
       if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
         throw new Error('Слишком далеко — доска не здесь');
       }
+      const active = activeNotes(game.world.notes ?? [], now);
+      if (!active.some((n) => n.id === args.noteId)) {
+        throw new Error('Записка не найдена или уже истекла');
+      }
       game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);
       if ((game as any).logEvent) {
         (game as any).logEvent(now, player.id, 'note_removed', { noteId: args.noteId });

@@ -3,7 +3,7 @@ import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { getPlayerToken } from '../playerToken';
-import { BoardNote, countWords, NOTE_TTL_MS } from '../../convex/aiTown/board';
+import { BoardNote, countWords, NOTE_MAX_WORD_CHARS, NOTE_TTL_MS } from '../../convex/aiTown/board';
 import ExpandFromCenter from './ExpandFromCenter.tsx';
 import { toastOnError } from '../toasts.ts';
 
@@ -56,7 +56,11 @@ export default function BoardPanel({
   const approachBoard = useMutation(api.world.humanApproachBoard);
 
   const wordCount = useCallback(() => countWords(text), [text]);
-  const postEnabled = wordCount() > 0 && wordCount() <= 50;
+  const maxWordLen = text
+    .trim()
+    .split(/\s+/)
+    .reduce((max, w) => Math.max(max, w.length), 0);
+  const postEnabled = wordCount() > 0 && wordCount() <= 50 && maxWordLen <= NOTE_MAX_WORD_CHARS;
 
   // Close on Escape
   useEffect(() => {
@@ -226,7 +230,7 @@ export default function BoardPanel({
                 }}
               />
               <div className="flex items-center justify-between">
-                <span className="text-xs text-brown-300">{wordCount()}/50</span>
+                <span className={`text-xs ${maxWordLen > NOTE_MAX_WORD_CHARS ? 'text-amber-400' : 'text-brown-300'}`}>{wordCount()}/50 · слово {maxWordLen}/{NOTE_MAX_WORD_CHARS}</span>
                 <button
                   className={`${BTN_CLASS} ${!postEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                   disabled={!postEnabled}

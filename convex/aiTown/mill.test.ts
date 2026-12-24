@@ -121,6 +121,17 @@ describe('loadSeeds', () => {
     expect(r2.cell.seeds).toBe(10); // 6+4
     expect(r2.cell.startedAt).toBe(1000); // preserves original
   });
+
+  test('loading into an idle cell (seeds < 2) starts a fresh cycle and drops banked progress', () => {
+    // 24.12.2026: после простоя с одной семечкой догрузка начинала помол с нуля, а не с накопленного.
+    const cell: MillCell = { seeds: 1, flour: 0, progressMs: 4999, startedAt: 500 };
+    const r = loadSeeds(cell, 1, 2000);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.cell.seeds).toBe(2);
+    expect(r.cell.progressMs).toBe(0);
+    expect(r.cell.startedAt).toBe(2000);
+  });
 });
 
 // ── advanceMill ────────────────────────────────────────────────────────
@@ -259,6 +270,38 @@ describe('advanceMill', () => {
     state.cells['p:1'] = makeCell(4, 0, 0, 1000);
     state = advanceMill(state, 6000);
     expect(state.restoredAt).toBe(100);
+  });
+
+  test('idle with a single seed does not bank progress (24.12.2026 bug): 59s idle → load 9 → 5 flour over 25s, not instantly', () => {
+    let state = emptyMillState();
+    state.cells['p:1'] = makeCell(1, 0, 0, 1000);
+    state = advanceMill(state, 60000); // 59s idle with one seed
+    expect(state.cells['p:1'].flour).toBe(0);
+    expect(state.cells['p:1'].progressMs).toBe(0);
+    // load 9 more seeds → 10 seeds = 5 pairs; fresh cycle starts at the load moment
+    const l = loadSeeds(state.cells['p:1'], 9, 60000);
+    expect(l.ok).toBe(true);
+    if (!l.ok) return;
+    expect(l.cell.startedAt).toBe(60000);
+    state.cells['p:1'] = l.cell;
+    state = advanceMill(state, 60001);
+    expect(state.cells['p:1'].flour).toBe(0); // nothing instantly
+    state = advanceMill(state, 65000);
+    expect(state.cells['p:1'].flour).toBe(1); // first flour exactly 5s after loading
+    state = advanceMill(state, 85000);
+    expect(state.cells['p:1'].flour).toBe(5); // 5 pairs in 25s
+    expect(state.cells['p:1'].seeds).toBe(0);
+  });
+
+  test('leftover partial progress is dropped when the last pair is ground; idle keeps progress 0', () => {
+    let state = emptyMillState();
+    state.cells['p:1'] = makeCell(2, 0, 0, 1000);
+    state = advanceMill(state, 6000); // 5s → 1 flour, 0 seeds
+    expect(state.cells['p:1'].flour).toBe(1);
+    expect(state.cells['p:1'].progressMs).toBe(0);
+    state = advanceMill(state, 30000); // idle 24s
+    expect(state.cells['p:1'].progressMs).toBe(0);
+    expect(state.cells['p:1'].flour).toBe(1);
   });
 });
 
