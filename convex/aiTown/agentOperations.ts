@@ -36,6 +36,22 @@ import { serializePlan } from './agentPlan';
 import { chatCompletion, getLLMConfig } from '../util/llm';
 import { pickPromptMemories } from '../agent/memory';
 
+export const agentRememberGift = internalAction({
+  args: {
+    agentId,
+    playerId,
+    description: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await rememberObservation(ctx, {
+      agentId: args.agentId as GameId<'agents'>,
+      playerId: args.playerId as GameId<'players'>,
+      description: args.description,
+      kind: 'gift',
+    });
+  },
+});
+
 export const agentRememberConversation = internalAction({
   args: {
     worldId: v.id('worlds'),
@@ -332,7 +348,7 @@ export const agentDoSomething = internalAction({
           });
           const promptMemories = rawMemories.map((m: any) => ({
             description: m.description,
-            kind: m.data?.kind === 'sighting' || m.data?.kind === 'thought' || m.data?.kind === 'outcome'
+            kind: m.data?.kind === 'sighting' || m.data?.kind === 'thought' || m.data?.kind === 'outcome' || m.data?.kind === 'gift'
               ? m.data.kind
               : m.data?.type === 'conversation'
                 ? 'conversation'

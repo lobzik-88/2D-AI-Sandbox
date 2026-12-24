@@ -583,3 +583,8 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - `agentPrompt.ts`: правило стройки переписано — журнал вкладов показывает, кто сколько **дал**; `storage=0 при progress>0` нормально (вклады превратились в прогресс); `remainingValue` — не «долг золотом»; крупнейший вклад — донор, а не повод обвинять.
 - `ConstructionPanel`: лимиты по квоте и полная оплата золотом сформулированы раздельно; подпись «Осталось по стоимости (золотом или ресурсами)»; добавлено пояснение, что склад — только ещё не потраченное.
 - Тесты: `constructionActions.test.ts` (кейс «Гриша 1000 золота»), `perception.test.ts`, `agentPrompt.test.ts` — 124 passed; полный прогон 68 сьютов / 1552; deploy `06:25:58 UTC` functions ready; мир running. GitHub issue [#1](https://github.com/lobzik-88/2D-AI-Sandbox/issues/1); урок для аффордансов — `docs/AI-PLAYABILITY.md` → «Снимок стройки: вклад ≠ побор».
+
+
+## Память о подарке (24.12.2026)
+
+`itemInputs.confirmTrade` после успешного расчёта `kind: 'gift'` ставит операцию `agentRememberGift` для получателя-NPC: `rememberObservation` с `kind: 'gift'`, важность 4, текст `🎁 <имя дарителя> подарил(а) тебе <предметы/золото>.`. Сообщение попадает в `memories` следующего decision-промпта (правило в `agentPrompt.ts`: реальный подарок, можно отреагировать, но это не долг). В `convex/agent/schema.ts` добавлен `kind: 'gift'`; `pickPromptMemories` и `agentOperations` его пропускают; подарки не дедуплицируются. Получатель-человек пока получает только предмет в инвентаре. Тесты: `giftReceiverConfirm.test.ts`, `memoryDedupe.test.ts`, `agentPrompt.test.ts`; deploy — после прогона.

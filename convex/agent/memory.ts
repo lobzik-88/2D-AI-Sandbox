@@ -28,13 +28,13 @@ export async function rememberObservation(
     agentId: GameId<'agents'>;
     playerId: GameId<'players'>;
     description: string;
-    kind?: 'sighting' | 'thought' | 'outcome';
+    kind?: 'sighting' | 'thought' | 'outcome' | 'gift';
   },
 ): Promise<void> {
   const description = safeSlice(args.description.trim(), 300);
   if (!description) return;
   const kind = args.kind ?? 'thought';
-  const importance = kind === 'outcome' ? 1 : kind === 'sighting' ? 1 : 3;
+  const importance = kind === 'gift' ? 4 : kind === 'outcome' ? 1 : kind === 'sighting' ? 1 : 3;
   const { embedding } = await fetchEmbedding(description);
   await ctx.runMutation(selfInternal.insertMemory, {
     agentId: args.agentId,
@@ -61,6 +61,8 @@ export function isDuplicateObservation(
   now: number,
 ): boolean {
   const desc = normalizeMemoryDescription(incoming.description);
+  // Подарки — отдельные социальные события: не схлопывать два подарка подряд.
+  if (incoming.data?.kind === 'gift') return false;
   for (const row of existing) {
     if (row.data?.type !== 'observation') continue;
     if (normalizeMemoryDescription(row.description) !== desc) continue;
@@ -81,7 +83,7 @@ export function isDuplicateObservation(
 
 export type PromptMemoryEntry = {
   description: string;
-  kind?: 'sighting' | 'thought' | 'conversation' | 'outcome';
+  kind?: 'sighting' | 'thought' | 'conversation' | 'outcome' | 'gift';
   importance?: number;
   _creationTime: number;
 };

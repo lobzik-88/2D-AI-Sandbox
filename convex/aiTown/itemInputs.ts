@@ -46,8 +46,10 @@ function isPlotOccupied(game: ItemInputsGame, plotId: string): boolean {
 }
 
 interface ItemInputsGame {
+  scheduleOperation?: (name: string, args: unknown) => void;
   world: {
     players: Map<any, any>;
+    agents?: Map<any, any>;
     items: Array<{ id: string; type: string; position: { x: number; y: number }; count?: number; capsule?: any }>;
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
@@ -783,6 +785,36 @@ export const itemInputs = {
       b.gold = r.bGold;
       const idx = trades.findIndex((tr) => tr.id === args.tradeId);
       trades.splice(idx, 1);
+
+      // Подарок: явно передаём получателю-персонажу сообщение «X подарил(а) тебе Y»
+      // в память, чтобы LLM обработал это в следующем решении.
+      const scheduleOperation = (game as any).scheduleOperation as
+        | ((name: string, args: unknown) => void)
+        | undefined;
+      if (tradeKind === 'gift' && typeof scheduleOperation === 'function') {
+        const receiverAgent = game.world.agents
+          ? [...game.world.agents.values()].find((ag: any) => ag?.playerId === b.id)
+          : undefined;
+        if (receiverAgent && !(b as any).human) {
+          const giverName =
+            game.playerDescriptions?.get(parseGameId('players', readyTrade.aId))?.name ?? 'Сосед';
+          const parts = [
+            ...(readyTrade.aOffer.items ?? []).map((line) => {
+              const nm = getItemType(line.itemType)?.name ?? line.itemType;
+              return `${nm}×${line.count}`;
+            }),
+            ...((readyTrade.aOffer.gold ?? 0) > 0 ? [`${readyTrade.aOffer.gold} золота`] : []),
+          ];
+          const what = parts.join(', ');
+          if (what) {
+            scheduleOperation('agentRememberGift', {
+              agentId: receiverAgent.id,
+              playerId: b.id,
+              description: `🎁 ${giverName} подарил(а) тебе ${what}.`,
+            });
+          }
+        }
+      }
       return null;
     },
   },

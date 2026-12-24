@@ -953,6 +953,9 @@ type AgentOperations = typeof internal.aiTown.agentOperations;
 export async function runAgentOperation(ctx: MutationCtx, operation: string, args: any) {
   let reference;
   switch (operation) {
+    case 'agentRememberGift':
+      reference = internal.aiTown.agentOperations.agentRememberGift;
+      break;
     case 'agentRememberConversation':
       reference = internal.aiTown.agentOperations.agentRememberConversation;
       break;

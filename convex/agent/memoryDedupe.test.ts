@@ -47,6 +47,14 @@ describe('memory dedupe helpers', () => {
     )).toBe(false);
   });
 
+  it('gift observations are never deduped (two identical gifts = two memories)', () => {
+    expect(isDuplicateObservation(
+      [row('🎁 Гриша подарил(а) тебе Хлеб×1.', 'gift', 1000)],
+      { description: '🎁 Гриша подарил(а) тебе Хлеб×1.', data: { type: 'observation', kind: 'gift' } },
+      now,
+    )).toBe(false);
+  });
+
   it('conversation/reflection rows never dedupe observations', () => {
     expect(isDuplicateObservation(
       [row('same text', undefined, 1000, 'conversation')],

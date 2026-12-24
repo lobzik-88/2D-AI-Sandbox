@@ -6,12 +6,20 @@ function makeGame() {
   const a = new Player({ id: 'p:1', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 } as any);
   const b = new Player({ id: 'p:2', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 } as any);
   const players = new Map<any, Player>([[a.id, a], [b.id, b]]);
+  const ops: Array<{ name: string; args: any }> = [];
+  const agents = new Map<any, any>([['a:1', { id: 'a:1', playerId: 'p:2' }]]);
+  const playerDescriptions = new Map<any, any>([
+    ['p:1', { name: 'Гриша' }],
+    ['p:2', { name: 'Джерри Бойл' }],
+  ]);
   const game: any = {
-    world: { players, items: [], trades: [] },
+    world: { players, agents, items: [], trades: [] },
     worldMap: { getZoneAt: () => undefined },
+    playerDescriptions,
+    scheduleOperation: (name: string, args: unknown) => ops.push({ name, args }),
     allocId: () => 'i:1',
   };
-  return { game, a, b };
+  return { game, a, b, ops };
 }
 
 const { confirmTrade, setTradeOffer } = itemInputs;
@@ -61,6 +69,29 @@ describe('R2D-16a gift receiver confirm + explicit trade confirm lock', () => {
     expect(game.world.trades).toHaveLength(0);
     const total = b.inventory.reduce((n, c) => n + (c?.itemType === 'bread' ? c.count : 0), 0);
     expect(total).toBe(1);
+  });
+
+  it('gift settles and sends receiver NPC an explicit LLM memory message with giver and items', () => {
+    const { game, a, b, ops } = makeGame();
+    a.inventory[0] = { itemType: 'bread', count: 1 } as any;
+    a.gold = 10;
+    game.world.trades = [{
+      id: 't:4', aId: a.id, bId: b.id,
+      aOffer: { items: [], gold: 0 }, bOffer: { items: [], gold: 0 },
+      aConfirmed: false, bConfirmed: false, created: 0, kind: 'gift',
+    }];
+    setTradeOffer.handler(game, 1000, { playerId: 'p:1', tradeId: 't:4', items: [{ itemType: 'bread', count: 1 }], gold: 5 });
+    confirmTrade.handler(game, 1100, { playerId: 'p:1', tradeId: 't:4' });
+    expect(game.world.trades).toHaveLength(0);
+    expect(ops).toEqual([{
+      name: 'agentRememberGift',
+      args: {
+        agentId: 'a:1',
+        playerId: 'p:2',
+        description: '🎁 Гриша подарил(а) тебе Хлеб×1, 5 золота.',
+      },
+    }]);
+    expect(b.gold).toBe(5);
   });
 
   it('kind trade still refuses receiver confirm when own side is empty', () => {

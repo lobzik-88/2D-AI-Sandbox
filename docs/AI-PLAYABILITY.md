@@ -83,3 +83,8 @@ AI видит, что это станция пирогов и где она (45,
 - Проверка — тест-кейс «Гриша 1000 золота» в `constructionActions.test.ts`: `spent.gold=1000`, `spentValue=1000`, `remainingValue=4000`, `progressPct=20`, и промпт содержит новые правила.
 
 Документы: `docs/WORLD.md` → «Ясность вкладов в стройку (24.12.2026)»; GitHub issue [#1](https://github.com/lobzik-88/2D-AI-Sandbox/issues/1); коммиты `e8a5581`, `c9ccf6b`.
+
+
+## Подарок → явное сообщение получателю (24.12.2026)
+
+После завершения `kind: 'gift'` (в `itemInputs.confirmTrade`, когда подарок реально рассчитан и снят из `world.trades`) для получателя-**NPC** планируется операция `agentRememberGift`: `rememberObservation(kind: 'gift')` с текстом вида `🎁 Гриша подарил(а) тебе Хлеб×1, 5 золота.`. Это не журнал и не UI-уведомление, а именно сообщение в память персонажа: `agentRememberGift` попадает в `memories` следующего decision-промпта, приоритет важности 4 (выше обычных мыслей 3), подарки не дедуплицируются, в правиле промпта сказано: «🎁 <имя> подарил(а) тебе ...» — реальный подарок, можно отреагировать по характеру, но это не долг и не повод для обвинений. Получатель-человек пока без записи (только инвентарь); для NPC сообщение теперь гарантировано после расчёта подарка. Тест: `giftReceiverConfirm.test.ts` — «gift settles and sends receiver NPC an explicit LLM memory message…»; `memoryDedupe.test.ts` — «gift observations are never deduped». 
