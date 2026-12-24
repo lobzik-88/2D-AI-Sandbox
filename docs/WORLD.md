@@ -728,3 +728,10 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - Фикс: `isCompletedFunctionalSite(site)` в `construction.ts` (`status === 'completed' && kind in {board, mill}`) — такие площадки исключены из контекстного взаимодействия (`Game.tsx`, шаг 3) и клика по площадке (`PixiGame.tsx`); `ConstructionPanel` возвращает null для completed board/mill. Доска открывается через BoardPanel (доска `board:2/board:3` уже активна по `installedBoardIds`), мельница — через MillPanel (клик по ветряку/вывеске + новая кнопка «🌾 Мельница» в контексте рядом).
 - В `ConstructionPanel` блоки стройки (прогресс, остаток, склад, публичный журнал вкладов) показываются только при `status === 'building'`: у достроенной ратуши остаются «О городе»/новости/участки/голосование, у достроенного дома — perks дома.
 - Тесты: `construction.test.ts` (+2), полный прогон 70 сьютов / 1599 тестов, `tsc` чист, build ✓, deploy ✓; коммит `175c448`, push 0/0.
+
+### 24.12.2026 (ночь): лента «последние 5 мыслей/действий» показывает имена, а не id
+
+- `playerRecent.ts`: `describeAction(action, names)` — `talk` → «говорит с <имя>», `trade_open` → «предлагает подарок/обмен <имя>»; без names — прежний id (fallback).
+- `world.ts` query `playerRecent` подгружает `playerDescriptions` мира и передаёт карту `playerId → name` в `extractRecentPlayerLog`.
+- Ответ на вопрос владельца: NPC знают имена — в снимке `visible.agents[].name`, `conversationInvite.name`, `myTrades[].partnerName`, владельцы грядок/муки/земель — `ownerName`; технический id нужен только в полях действий (`talk {playerId}`).
+- Тест в `playerRecent.test.ts` (+1); 70 сьютов / 1600 тестов; tsc чист; build ✓; deploy ✓.

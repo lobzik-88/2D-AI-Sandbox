@@ -62,4 +62,22 @@ describe('extractRecentPlayerLog', () => {
     expect(extractRecentPlayerLog([decision(6, '', [])], 'p:8')).toEqual([]);
     expect(extractRecentPlayerLog([decision(6, 'not json at all', [])], 'p:8')).toEqual([]);
   });
+
+  it('показывает имена игроков вместо технических id (talk/trade_open), с запасным id', () => {
+    const events = [
+      decision(
+        7,
+        '{"actions":[{"type":"talk","playerId":"p:10"},{"type":"trade_open","playerId":"p:2","kind":"gift"},{"type":"trade_open","playerId":"p:4","kind":"trade"}]}',
+        ['talk', 'trade_open', 'trade_open'],
+      ),
+    ];
+    const withNames = extractRecentPlayerLog(events, 'p:8', 5, { 'p:10': 'Джерри Бойл', 'p:2': 'Уве', 'p:4': 'Скарлетт' });
+    expect(withNames.map((e) => e.text)).toEqual([
+      'предлагает обмен Скарлетт',
+      'предлагает подарок Уве',
+      'говорит с Джерри Бойл',
+    ]);
+    const noNames = extractRecentPlayerLog(events, 'p:8', 5);
+    expect(noNames.map((e) => e.text)).toContain('говорит с p:10');
+  });
 });

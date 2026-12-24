@@ -1314,7 +1314,14 @@ export const playerRecent = query({
       .order('desc')
       .take(1200);
     const limit = Math.min(Math.max(Math.floor(args.limit ?? 5), 1), 10);
-    return extractRecentPlayerLog(events, args.playerId, limit);
+    // Имена игроков для ленты: «говорит с Гриша», а не «говорит с p:51».
+    const descriptions = await ctx.db
+      .query('playerDescriptions')
+      .withIndex('worldId', (q) => q.eq('worldId', args.worldId))
+      .collect();
+    const names: Record<string, string> = {};
+    for (const d of descriptions) names[d.playerId] = d.name;
+    return extractRecentPlayerLog(events, args.playerId, limit, names);
   },
 });
 

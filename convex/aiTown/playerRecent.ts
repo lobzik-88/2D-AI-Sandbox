@@ -27,7 +27,15 @@ function itemsText(items: unknown): string {
     .join(', ');
 }
 
-function describeAction(action: AgentAction): { emoji: string; text: string; kind: 'thought' | 'action' } | null {
+function describeAction(
+  action: AgentAction,
+  names?: Record<string, string>,
+): { emoji: string; text: string; kind: 'thought' | 'action' } | null {
+  // В ленте «последние мысли/действия» игроки показываются именами, а не техническими id (p:10 → Гриша).
+  const person = (id: unknown): string => {
+    const key = typeof id === 'string' ? id : String(id ?? '');
+    return names?.[key] ?? key;
+  };
   switch (action.type) {
     case 'record_thought': {
       const text = String(action.text ?? '').trim();
@@ -50,7 +58,7 @@ function describeAction(action: AgentAction): { emoji: string; text: string; kin
     case 'trade_open':
       return {
         emoji: '🤝',
-        text: action.kind === 'gift' ? `предлагает подарок ${action.playerId}` : `предлагает обмен ${action.playerId}`,
+        text: action.kind === 'gift' ? `предлагает подарок ${person(action.playerId)}` : `предлагает обмен ${person(action.playerId)}`,
         kind: 'action',
       };
     case 'trade_offer': {
@@ -104,7 +112,7 @@ function describeAction(action: AgentAction): { emoji: string; text: string; kin
       return { emoji: '🧪', text: mats ? `ставит опыт: ${mats}` : 'ставит опыт', kind: 'action' };
     }
     case 'talk':
-      return { emoji: '💬', text: `говорит с ${action.playerId}`, kind: 'action' };
+      return { emoji: '💬', text: `говорит с ${person(action.playerId)}`, kind: 'action' };
     case 'talk_accept':
       return { emoji: '✅', text: 'принимает разговор', kind: 'action' };
     case 'talk_decline':
@@ -132,6 +140,7 @@ export function extractRecentPlayerLog(
   events: RecentPlayerEvent[],
   playerId: string,
   limit = 5,
+  names?: Record<string, string>,
 ): PlayerRecentEntry[] {
   const entries: PlayerRecentEntry[] = [];
   for (const e of events) {
@@ -168,7 +177,7 @@ export function extractRecentPlayerLog(
       } else if (rejectedTypes.has(type)) {
         continue;
       }
-      const described = describeAction(action);
+      const described = describeAction(action, names);
       if (!described) continue;
       entries.push({
         at: e.t + seq++,
