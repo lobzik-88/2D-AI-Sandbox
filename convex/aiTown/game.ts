@@ -22,6 +22,7 @@ import { mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
 import { ensurePrivateGardenPlots } from './house';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
+import { advanceMechanicCycle, computeTickMetrics } from './mechanicCycleTick';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import {
   socialWorkSitesForMechanic,
@@ -339,7 +340,7 @@ export class Game extends AbstractGame {
           const text = mechanicUnlockedNewsText(
             mech,
             now,
-            this.world.voting.ballot?.kind === 'project' ? voteAdvance.winner?.label : undefined,
+            this.world.voting.ballot?.kind === 'project' ? voteAdvance.voting.ballot?.winner?.label : undefined,
           );
           if (!text) continue;
           const created = createNewsItem({
@@ -362,10 +363,39 @@ export class Game extends AbstractGame {
         reason: voteAdvance.reason,
         round: voteAdvance.voting.ballot?.round ?? 1,
         runoff: voteAdvance.runoff ?? false,
-        winner: voteAdvance.winner ?? null,
+        winner: voteAdvance.voting.ballot?.winner ?? null,
         cityName: this.world.cityName ?? null,
         unlockedMechanics: this.world.unlockedMechanics,
       });
+    }
+
+    // === Механик-цикл: прогрессировать на основе метрик мира ===
+    const metrics = computeTickMetrics(this.world);
+    const cycleAdvance = advanceMechanicCycle(this.world, metrics);
+    if (cycleAdvance.mechanicCycle.active) {
+      this.world.mechanicCycle = cycleAdvance.mechanicCycle;
+      // Если активировали последнюю оставшуюся механику — публикуем новость.
+      if (cycleAdvance.newsCreated && this.world.mechanicCycle.completed) {
+        const lastCompleted = this.world.mechanicCycle.active;
+        if (lastCompleted) {
+          const unlockedText = mechanicUnlockedNewsText(
+            lastCompleted,
+            now,
+            this.world.voting.ballot?.kind === 'project'
+              ? this.world.voting.ballot.winner?.label
+              : undefined,
+          );
+          if (unlockedText) {
+            const created = createNewsItem({ text: unlockedText, now, id: `news:mechanic:${lastCompleted}:${now}` });
+            if (created.ok) {
+              this.world.news = appendNews(this.world.news ?? [], created.item);
+            }
+          }
+        }
+      }
+    }
+    if (cycleAdvance.ballot) {
+      this.world.voting = { enabled: true, ballot: cycleAdvance.ballot, previous: this.world.voting.previous ?? null };
     }
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);

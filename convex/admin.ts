@@ -13,6 +13,7 @@ import { CITY_NAME_OPTIONS } from '../data/cityNameOptions';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
+import { processBallotResult } from './aiTown/mechanicCycleTick';
 import { Descriptions } from '../data/characters';
 
 // Local sandbox helper: stop the engine and wipe every table except the
@@ -727,6 +728,16 @@ export const closeVote = mutation({
     };
     if (unlocked.includes('lands') && !(((world as any).lands ?? []) as any[]).length) {
       patch.lands = defaultLands();
+    }
+    // Цикл механик: если закрыт project-бюллетень с победителем-механикой —
+    // обрабатываем результат (active, news, возможный новый бюллетень).
+    const worldForCycle = { ...world, voting: res.voting } as any;
+    const cycleRes = processBallotResult(worldForCycle);
+    if (cycleRes.mechanicCycle.active) {
+      (patch as any).mechanicCycle = cycleRes.mechanicCycle;
+    }
+    if (cycleRes.ballot) {
+      patch.voting = { enabled: true, ballot: cycleRes.ballot, previous: res.voting.previous ?? null };
     }
     if (!res.runoff && newlyUnlocked.length > 0) {
       let news = ((world as any).news ?? []) as any[];
