@@ -49,6 +49,46 @@ describe('town hall constants and placement', () => {
     }
   });
 
+  it('mill site does not block its 6×6 footprint: quarry (mine) stays reachable from the garden', () => {
+    // 24.12.2026: соцстройка мельницы блокировала весь контур 6×6 → отрезала каменоломню.
+    const sites = [
+      { id: 'social_mill', kind: 'mill', x: 2, y: 28, width: 6, height: 6 },
+    ] as any[];
+    expect(isConstructionTileBlocked(sites, 5, 29)).toBe(false);
+    expect(isConstructionTileBlocked(sites, 4, 30)).toBe(false);
+    // Дом/ратуша по-прежнему блокируют свой контур.
+    expect(
+      isConstructionTileBlocked(
+        [{ id: 'h1', kind: 'house', x: 40, y: 44, width: 4, height: 4 }] as any[],
+        41,
+        45,
+      ),
+    ).toBe(true);
+
+    // BFS по карте (objmap + контуры строек): огород (16,31) → проходимые тайлы у нод камня (1,39)/(2,39).
+    const W = 64;
+    const H = 48;
+    const walk = (x: number, y: number) =>
+      !objmap.some((layer: any) => layer[x][y] !== -1) && !isConstructionTileBlocked(sites, x, y);
+    const seen = new Set<number>([31 * W + 16]);
+    const stack: [number, number][] = [[16, 31]];
+    while (stack.length) {
+      const [x, y] = stack.pop()!;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const key = ny * W + nx;
+        if (seen.has(key) || !walk(nx, ny)) continue;
+        seen.add(key);
+        stack.push([nx, ny]);
+      }
+    }
+    for (const [x, y] of [[0, 39], [1, 40], [2, 40], [3, 39]] as const) {
+      expect(seen.has(y * W + x)).toBe(true);
+    }
+  });
+
   it('quotas are 125 sticks and 125 stones (25% + 25%)', () => {
     expect(resourceQuotasForCost(5000)).toEqual({ sticks: 125, stones: 125 });
   });

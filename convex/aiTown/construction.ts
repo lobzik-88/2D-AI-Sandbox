@@ -209,6 +209,10 @@ export function isConstructionTileBlocked(
 ): boolean {
   if (!sites) return false;
   for (const site of sites) {
+    // Мельница (24.12.2026): контур 6×6 не блокируем — корпус ветряка уже имеет свои
+    // коллайдеры в objmap, а у подножья только пропсы на траве. Блокировка 6×6 отрезала
+    // каменоломню (x0..4, y37..41) от остальной карты — проход снова открыт.
+    if (site.kind === 'mill') continue;
     if (
       tileX >= site.x &&
       tileX < site.x + site.width &&
