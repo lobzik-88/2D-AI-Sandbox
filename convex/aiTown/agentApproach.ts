@@ -4,7 +4,7 @@ import { nodeApproach } from './forage';
 import { FISHING_APPROACH } from '../../data/zones';
 import { distance } from '../util/geometry';
 import { isOnConstructionInteraction, constructionInteractionTiles } from './construction';
-import { isStaticBoardTileBlocked } from './board';
+import { isInstalledBoardTileBlocked, isStaticBoardTileBlocked } from './board';
 import type { Player } from './player';
 import type { AgentAction } from './agentActions';
 
@@ -137,6 +137,7 @@ export function approachForAction(
       const townHallDone = site.status === 'completed';
       const blocked = (tx: number, ty: number): boolean => {
         if (isStaticBoardTileBlocked(tx, ty, townHallDone)) return true;
+        if (isInstalledBoardTileBlocked(tx, ty, game?.world?.constructions)) return true;
         if (!townHallDone && tx === 53 && ty === 19) return true; // доска у стройки, пока она строится
         const map = game?.worldMap;
         for (const layer of map?.objectTiles ?? []) {

@@ -9,6 +9,8 @@ import {
   allBoardDef,
   boardDef,
   boardActiveTiles,
+  isInstalledBoardTileBlocked,
+  boardApproachTile,
   nearBoard,
   BOARD_MAX_NOTES,
   NOTE_MAX_WORDS,
@@ -341,5 +343,34 @@ describe('boards registry: new social-work boards', () => {
   test('boards share one notes channel (no per-board channel field)', () => {
     const all = activeBoards(true, ['board:2', 'board:3']);
     for (const b of all) expect('channel' in b).toBe(false);
+  });
+});
+
+
+describe('das-162: installed board tiles and approach', () => {
+  const west = [{ id: 'social_board_west', status: 'completed' }];
+  const south = [{ id: 'social_board_south', status: 'completed' }];
+
+  test('base board tiles are always blocked; active tiles stay free', () => {
+    expect(isInstalledBoardTileBlocked(12, 12, [])).toBe(true);
+    expect(isInstalledBoardTileBlocked(43, 13, [])).toBe(true);
+    expect(isInstalledBoardTileBlocked(12, 13, [])).toBe(false);
+    expect(isInstalledBoardTileBlocked(42, 13, [])).toBe(false);
+  });
+
+  test('new board tile is blocked only after its social work completes', () => {
+    expect(isInstalledBoardTileBlocked(10, 35, [])).toBe(false);
+    expect(isInstalledBoardTileBlocked(10, 35, [{ id: 'social_board_west', status: 'building' }])).toBe(false);
+    expect(isInstalledBoardTileBlocked(10, 35, west)).toBe(true);
+    expect(isInstalledBoardTileBlocked(52, 38, west)).toBe(false);
+    expect(isInstalledBoardTileBlocked(52, 38, south)).toBe(true);
+    expect(isInstalledBoardTileBlocked(10, 36, west)).toBe(false);
+  });
+
+  test('approach for board:2 picks an active tile next to installed board', () => {
+    const b2 = NEW_BOARD_POSITIONS.find((b) => b.id === 'board:2')!;
+    const tile = boardApproachTile(b2, { x: 10.5, y: 37.5 });
+    expect(boardActiveTiles(b2)).toContainEqual(tile);
+    expect(isInstalledBoardTileBlocked(tile.x, tile.y, west)).toBe(false);
   });
 });

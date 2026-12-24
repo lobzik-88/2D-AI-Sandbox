@@ -5,7 +5,7 @@ import { insertInput } from './aiTown/insertInput';
 import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
-import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted } from './aiTown/board';
+import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted, installedBoardIds } from './aiTown/board';
 import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
 import {
   defaultLands,
@@ -680,7 +680,8 @@ export const humanApproachBoard = mutation({
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const townHallDone = isTownHallCompleted((world as any).constructions);
-    const boards = boardsFor(townHallDone);
+    const installed = installedBoardIds((world as any).constructions);
+    const boards = boardsFor(townHallDone, installed);
     const def = args.boardId
       ? boards.find((b) => b.id === args.boardId)
       : boards[0];
@@ -707,7 +708,12 @@ export const humanPostNote = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    const board = boardDef(args.boardId);
+    const installed = installedBoardIds((world as any).constructions);
+    const townHallDone = isTownHallCompleted((world as any).constructions);
+    if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId)) {
+      throw new ConvexError('Доска не найдена');
+    }
+    const board = boardDef(args.boardId, installed);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
@@ -727,7 +733,12 @@ export const humanRemoveNote = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    const board = boardDef(args.boardId);
+    const installed = installedBoardIds((world as any).constructions);
+    const townHallDone = isTownHallCompleted((world as any).constructions);
+    if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId)) {
+      throw new ConvexError('Доска не найдена');
+    }
+    const board = boardDef(args.boardId, installed);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
