@@ -22,7 +22,6 @@ import { mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
 import { ensurePrivateGardenPlots } from './house';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
-import { advanceMechanicCycle, computeTickMetrics, processBallotResult } from './mechanicCycleTick';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import {
   socialWorkSitesForMechanic,
@@ -31,7 +30,8 @@ import {
 } from './socialWorks';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
-import { AbstractGame,
+import {
+  AbstractGame,
   EngineUpdate,
   applyEngineUpdate,
   engineUpdate,
@@ -42,17 +42,6 @@ import { HistoricalObject } from '../engine/historicalObject';
 import { AgentDescription, serializedAgentDescription } from './agentDescription';
 import { parseMap, serializeMap } from '../util/object';
 import { accountLoginFromToken, accountProfilesEqual, profileFromPlayer } from './account';
-import { winnerOptionId } from './voting';
-import type { Ballot } from './voting';
-
-/** Extract the label of the winning option from a ballot (type-safe). */
-function winnerLabel(ballot: Ballot | undefined): string | undefined {
-  if (!ballot) return undefined;
-  const winId = winnerOptionId(ballot);
-  if (!winId) return undefined;
-  const opt = ballot.options.find((o) => o.id === winId);
-  return opt?.label;
-}
 
 const gameState = v.object({
   world: v.object(serializedWorld),
@@ -377,48 +366,6 @@ export class Game extends AbstractGame {
         cityName: this.world.cityName ?? null,
         unlockedMechanics: this.world.unlockedMechanics,
       });
-    }
-
-    // === Механик-цикл: обрабатываем авто-закрытие project-бюллетеня (победитель — механика) ===
-    if (voteAdvance.changed && voteAdvance.winner) {
-      const cycleRes = processBallotResult(this.world);
-      if (cycleRes.mechanicCycle) {
-        this.world.mechanicCycle = cycleRes.mechanicCycle;
-      }
-      if (cycleRes.ballot) {
-        this.world.voting = { enabled: true, ballot: cycleRes.ballot, previous: this.world.voting.previous ?? undefined };
-      }
-      // Применяем news от advanceMechanicCycle (если remaining==1: unlock-news уже сделан выше)
-      // remaining>=2: newsCreated → caller-appended news item
-    }
-
-    // === Механик-цикл: прогрессировать на основе метрик мира ===
-    const metrics = computeTickMetrics(this.world);
-    const cycleAdvance = advanceMechanicCycle(this.world, metrics);
-    if (cycleAdvance.mechanicCycle.active) {
-      this.world.mechanicCycle = cycleAdvance.mechanicCycle;
-      // Если активировали последнюю оставшуюся механику — публикуем новость.
-      if (cycleAdvance.newsCreated && this.world.mechanicCycle.completed) {
-        const lastCompleted = this.world.mechanicCycle.active;
-        if (lastCompleted) {
-          const unlockedText = mechanicUnlockedNewsText(
-            lastCompleted,
-            now,
-            this.world.voting.ballot?.kind === 'project'
-              ? winnerLabel(this.world.voting.ballot)
-              : undefined,
-          );
-          if (unlockedText) {
-            const created = createNewsItem({ text: unlockedText, now, id: `news:mechanic:${lastCompleted}:${now}` });
-            if (created.ok) {
-              this.world.news = appendNews(this.world.news ?? [], created.item);
-            }
-          }
-        }
-      }
-    }
-    if (cycleAdvance.ballot) {
-      this.world.voting = { enabled: true, ballot: cycleAdvance.ballot, previous: this.world.voting.previous ?? undefined };
     }
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);
