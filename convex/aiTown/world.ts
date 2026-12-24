@@ -17,6 +17,7 @@ import {
   MECHANIC_STAGE_POOL,
 } from './mechanicCycle';
 import { millStateValidator, emptyMillState, type MillState } from './mill';
+import { type FishingSpotsState } from './fishing';
 import { ensurePrivateGardenPlots } from './house';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
@@ -112,6 +113,15 @@ export const serializedTradeInvite = {
 };
 export type SerializedTradeInvite = ObjectType<typeof serializedTradeInvite>;
 
+export const fishingSpotsValidator = v.record(
+  v.string(),
+  v.object({
+    streak: v.number(),
+    lastCatchAt: v.number(),
+    cooldownUntil: v.optional(v.number()),
+  }),
+);
+
 export const serializedWorld = {
   nextId: v.number(),
   conversations: v.array(v.object(serializedConversation)),
@@ -144,6 +154,8 @@ export const serializedWorld = {
   mechanicCycle: v.optional(mechanicCycleValidator),
   /** Состояние мельницы. Если поля нет (старый мир) — пустая мельница. */
   mill: v.optional(millStateValidator),
+  /** КД рыбных мест (spotId → серия/КД). Старые миры получают {}. */
+  fishingSpots: v.optional(fishingSpotsValidator),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -170,6 +182,7 @@ export class World {
   unlockedMechanics: MechanicId[];
   mechanicCycle: MechanicCycleState;
   mill: MillState;
+  fishingSpots: FishingSpotsState;
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -183,6 +196,7 @@ export class World {
     this.shops = serialized.shops ?? [];
     this.plots = serialized.plots ?? [];
     this.nodes = serialized.nodes ?? [];
+    this.fishingSpots = (serialized.fishingSpots ?? {}) as FishingSpotsState;
     this.trades = serialized.trades ?? [];
     this.tradeInvites = serialized.tradeInvites ?? [];
     this.notes = serialized.notes ?? [];
@@ -255,6 +269,7 @@ export class World {
       unlockedMechanics: this.unlockedMechanics,
       mechanicCycle: this.mechanicCycle,
       mill: this.mill,
+      fishingSpots: this.fishingSpots,
     };
   }
 }

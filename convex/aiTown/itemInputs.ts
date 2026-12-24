@@ -16,6 +16,7 @@ import { BOARD_MAX_NOTES, nearBoard, installedBoardIds, validateNoteText, addNot
 import { HUNGER_MAX, HUNGER_START } from '../constants';
 import { depositConstruction, isOnConstructionInteraction, type ConstructionSite } from './construction';
 import { isHomeCookingAvailable } from './house';
+import { fishingCooldownMessage } from './fishing';
 
 const MAX_PICKUP_DISTANCE = 1.5;
 
@@ -57,6 +58,7 @@ interface ItemInputsGame {
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
     lands?: any[];
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+    fishingSpots?: Record<string, { streak: number; lastCatchAt: number; cooldownUntil?: number }>;
     notes?: BoardNote[];
     constructions?: ConstructionSite[];
   };
@@ -65,6 +67,7 @@ interface ItemInputsGame {
     getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined;
     isWaterNear?(x: number, y: number): boolean;
     isNearZoneKind?(kind: string, x: number, y: number, margin?: number): boolean;
+    nearestZoneOfKind?(kind: string, x: number, y: number, margin?: number): { kind: string; id?: string } | undefined;
   };
   allocId: (type: any) => any;
 }
@@ -1352,19 +1355,24 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
-      const nearSpot =
-        zone?.kind === 'fishing' ||
-        (game.worldMap.isNearZoneKind
-          ? game.worldMap.isNearZoneKind('fishing', player.position.x, player.position.y, 2)
-          : false);
-      if (!nearSpot) {
+      const here = game.worldMap.getZoneAt(player.position.x, player.position.y);
+      let spot: { id?: string; kind: string } | undefined =
+        here?.kind === 'fishing' ? here : undefined;
+      if (!spot) {
+        spot = game.worldMap.nearestZoneOfKind?.('fishing', player.position.x, player.position.y, 2);
+      }
+      if (!spot?.id) {
         throw new Error('Рыбачить можно только на рыбном месте');
+      }
+      const cooldownMsg = fishingCooldownMessage((game.world.fishingSpots ?? {})[spot.id], now);
+      if (cooldownMsg) {
+        throw new Error(cooldownMsg);
       }
       const tool = bestHandTool(player.equipment, ['fishing_rod_2', 'fishing_rod_1', 'sharpened_stick', 'stick']);
       const dur = workDurationMs('fish', tool);
       player.pendingWork = {
         kind: 'fish',
+        targetId: spot.id,
         tool,
         startedAt: now,
         until: now + dur,

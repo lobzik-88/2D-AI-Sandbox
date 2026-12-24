@@ -18,12 +18,14 @@ interface MiniGame {
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+    fishingSpots?: Record<string, { streak: number; lastCatchAt: number; cooldownUntil?: number }>;
     notes?: Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>;
   };
   worldMap: {
-    getZoneAt(x: number, y: number): { kind: string } | undefined;
+    getZoneAt(x: number, y: number): { kind: string; id?: string } | undefined;
     isWaterNear?(x: number, y: number): boolean;
     isNearZoneKind?(kind: string, x: number, y: number, margin?: number): boolean;
+    nearestZoneOfKind?(kind: string, x: number, y: number, margin?: number): { kind: string; id?: string } | undefined;
   };
   allocId: (type: string) => string;
   playerDescriptions?: Map<any, { name?: string }>;
@@ -971,12 +973,33 @@ describe('collectWater', () => {
 describe('fish', () => {
   it('allowed standing near a fishing spot (water zone, spot within 1 tile)', () => {
     const game = makeGardenGame();
-    game.worldMap = { getZoneAt: () => ({ kind: 'water' }), isWaterNear: () => true, isNearZoneKind: () => true };
+    game.worldMap = {
+      getZoneAt: () => ({ kind: 'water' }),
+      isWaterNear: () => true,
+      isNearZoneKind: () => true,
+      nearestZoneOfKind: () => ({ kind: 'fishing', id: 'fishing_2' }),
+    };
     const player = game.world.players.get('p:1')!;
     const now = 1000000;
     fish.handler(game, now, { playerId: 'p:1' });
     expect(player.pendingWork?.kind).toBe('fish');
+    expect(player.pendingWork?.targetId).toBe('fishing_2');
     expect(player.activity?.emoji).toBe('🎣');
+  });
+
+  it('throws cooldown error immediately when the spot is on cooldown', () => {
+    const game = makeGardenGame();
+    game.worldMap = {
+      getZoneAt: () => ({ kind: 'fishing', id: 'fishing_1' }),
+      isWaterNear: () => true,
+    };
+    game.world.fishingSpots = {
+      fishing_1: { streak: 0, lastCatchAt: 1000, cooldownUntil: 1000 + 10 * 60_000 },
+    };
+    const player = game.world.players.get('p:1')!;
+    expect(() => fish.handler(game, 5000, { playerId: 'p:1' }))
+      .toThrow('Рыба ушла из этого места — здесь недавно много ловили. Вернитесь через 10 мин.');
+    expect(player.pendingWork).toBeUndefined();
   });
 
   it('allowed when standing inside a fishing spot zone', () => {

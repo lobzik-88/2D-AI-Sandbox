@@ -588,3 +588,19 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 ## Память о подарке (24.12.2026)
 
 `itemInputs.confirmTrade` после успешного расчёта `kind: 'gift'` ставит операцию `agentRememberGift` для получателя-NPC: `rememberObservation` с `kind: 'gift'`, важность 4, текст `🎁 <имя дарителя> подарил(а) тебе <предметы/золото>.`. Сообщение попадает в `memories` следующего decision-промпта (правило в `agentPrompt.ts`: реальный подарок, можно отреагировать, но это не долг). В `convex/agent/schema.ts` добавлен `kind: 'gift'`; `pickPromptMemories` и `agentOperations` его пропускают; подарки не дедуплицируются. Получатель-человек пока получает только предмет в инвентаре. Тесты: `giftReceiverConfirm.test.ts`, `memoryDedupe.test.ts`, `agentPrompt.test.ts`; deploy — после прогона.
+
+
+## КД рыбных мест (24.12.2026)
+
+Общий (не личный) кулдаун на рыбный спот — 5 фиксированных мест `fishing_1…fishing_5`; состояние в `world.fishingSpots` (`Record<spotId, {streak, lastCatchAt, cooldownUntil?}>`), модуль `convex/aiTown/fishing.ts`:
+
+- Считаются только **реально выловленные и добавленные в инвентарь** рыбы; неудачные попытки серию не двигают.
+- 2 поимки на одном споте в одной серии → спот на **10 минут** (`FISHING_COOLDOWN_MS = 600_000`), серия сбрасывается.
+- Если между соседними поимками прошло **больше 3 минут** (`FISHING_STREAK_WINDOW_MS = 180_000`), первая обнуляется: текущая поимка снова считается первой. Ровно 3:00 — ещё в окне (`>`).
+- После истечения КД новая серия начинается с 1.
+- На КД: `fish` сразу бросает ошибку (до `pendingWork`): **«Рыба ушла из этого места — здесь недавно много ловили. Вернитесь через N мин.»** (`N = max(1, ceil(остаток_мс / 60000))`).
+- In-flight: если игрок начал заброс до второй поимки, а к моменту завершения спот уже на КД — третью рыбу он не получает, в `activity` показывается та же фраза; `registerFishCatch` на активном КД игнорирует.
+- `sample`: `fish` в `itemInputs.ts` определяет ближайший спот (`getZoneAt` → `WorldMap.nearestZoneOfKind('fishing', x, y, 2)`), сохраняет `pendingWork.targetId`; `Player.completeWork` при удачном улове вызывает `registerFishCatch` и пишет событие `fishing_spot_cooldown` при старте КД; `humanFish` проверяет КД сразу и отдаёт `ConvexError` тостом.
+- Снимок NPC: `landmarks` kind fishing получают `fishingOnCooldown: true` и `fishingReadyInSec`; в `agentPrompt.ts` добавлены правило «не выбирай fish на споте с fishingOnCooldown=true, выбери другой или подожди» и пометка в описании действия `fish`. В `agentDoSomething`/`buildPerception` передаётся `fishingSpots`.
+- Пауза мира: `resume.ts` сдвигает `lastCatchAt`/`cooldownUntil` на `gapMs` (как `nodes.depletedUntil`), КД не замораживается.
+- Тесты: `fishing.test.ts` (сброс >3 мин, ровно 3 мин, КД, формат/минуты, in-flight guard), `itemInputs.test.ts` (`targetId`, ошибка КД), `player.test.ts` (2 поимки → КД, третья in-flight без рыбы, сброс >3 мин), `perception.test.ts` (fishingOnCooldown/fishingReadyInSec), `agentPrompt.test.ts` (правило), `resume.test.ts` (сдвиг).

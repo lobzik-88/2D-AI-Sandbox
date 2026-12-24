@@ -25,6 +25,7 @@ import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
 import { addItemsToInventory, mergeInventoryStacks, Inventory, Equipment, normalizeInventory, CAPSULE_ITEM_TYPE } from './inventory';
 import { getItemType, stackLimitFor, StatName } from './itemTypes';
+import { fishingCooldownMessage, registerFishCatch } from './fishing';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
 import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, BASE_TIME_SEC, type PendingCraft } from './crafting';
@@ -379,13 +380,36 @@ export class Player {
         break;
       }
       case 'fish': {
+        const spotId = w.targetId;
+        const cooldownMsg = spotId
+          ? fishingCooldownMessage(game.world.fishingSpots?.[spotId], now)
+          : null;
+        if (cooldownMsg) {
+          // Пока шёл заброс, кто-то поймал вторую рыбу и спот ушёл на КД: третью не даём.
+          this.activity = { description: cooldownMsg, emoji: '🎣', until: now + 6000 };
+          break;
+        }
         const chance = fishChance(w.tool);
         const caught = Math.random() < chance;
+        let caughtAndAdded = false;
         let msg: string;
         if (caught) {
           const r = addItemsToInventory(this.inventory, 'fish', 1);
           if (r.added) {
             this.inventory = r.inventory;
+            caughtAndAdded = true;
+            if (spotId) {
+              const spots = (game.world.fishingSpots ??= {});
+              const prev = spots[spotId];
+              const res = registerFishCatch(prev, now);
+              spots[spotId] = res.state;
+              if (res.triggerCooldown) {
+                (game as any).logEvent?.(now, this.id, 'fishing_spot_cooldown', {
+                  spotId,
+                  cooldownUntil: res.state.cooldownUntil,
+                });
+              }
+            }
           }
         }
         let group: FishMessageGroup;
@@ -399,7 +423,7 @@ export class Player {
         if (caught && group === 'hands') {
           const first = this.fishByHands === 0;
           msg = pickFishMessage('hands', true, first);
-          this.fishByHands += 1;
+          if (caughtAndAdded) this.fishByHands += 1;
         } else {
           msg = pickFishMessage(group, caught);
         }

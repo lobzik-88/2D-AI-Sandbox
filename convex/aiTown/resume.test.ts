@@ -31,6 +31,7 @@ describe('shiftWorldTimestampsOnResume', () => {
       notes: [{ id: 'note:1', createdAt: 250 }],
       trades: [{ id: 'trade:1', created: 500 }],
       tradeInvites: [{ id: 'inv:1', created: 600, acceptedAt: 700 }],
+      fishingSpots: { fishing_1: { streak: 1, lastCatchAt: 800, cooldownUntil: 900 } },
     };
     const GAP = 3_600_000;
     const patch: any = shiftWorldTimestampsOnResume(world, GAP);
@@ -56,6 +57,9 @@ describe('shiftWorldTimestampsOnResume', () => {
     expect(patch.notes[0].createdAt).toBe(250 + GAP);
     expect(patch.trades[0].created).toBe(500 + GAP);
     expect(patch.tradeInvites[0].acceptedAt).toBe(700 + GAP);
+    expect(patch.fishingSpots.fishing_1.lastCatchAt).toBe(800 + GAP);
+    expect(patch.fishingSpots.fishing_1.cooldownUntil).toBe(900 + GAP);
+    expect(patch.fishingSpots.fishing_1.streak).toBe(1);
     // оригинал не мутирован
     expect(world.players[0].lastNeedsAt).toBe(1000);
   });

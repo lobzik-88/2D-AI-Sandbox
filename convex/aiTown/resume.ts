@@ -137,6 +137,18 @@ export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<
     });
   }
 
+  // Рыбалка: серия/КД — абсолютные времена; пауза мира сдвигает их вместе с игровыми часами.
+  if (world.fishingSpots && typeof world.fishingSpots === 'object') {
+    patch.fishingSpots = Object.fromEntries(
+      Object.entries(world.fishingSpots).map(([id, st]: [string, any]) => {
+        const c = { ...st };
+        if (typeof c.lastCatchAt === 'number') c.lastCatchAt += gapMs;
+        if (typeof c.cooldownUntil === 'number') c.cooldownUntil += gapMs;
+        return [id, c];
+      }),
+    );
+  }
+
   // Мельница: сдвигаем только startedAt в ячейках (абсолютный таймстарт помола).
   // Не сдвигаем progressMs, flour, seeds, totalFlourMilled, restoredAt.
   // Сдвиг startedAt делает elapsed=0 на resume, поэтому пауза не производит муку.

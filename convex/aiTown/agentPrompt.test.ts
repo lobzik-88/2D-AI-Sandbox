@@ -493,3 +493,13 @@ describe('buildSystemPrompt — mill lines', () => {
     expect(prompt).toContain('Крадёт муку у');
   });
 });
+
+
+describe('fishing cooldown rules', () => {
+  it('prompt tells the agent not to fish a spot marked fishingOnCooldown', () => {
+    const prompt = buildSystemPrompt(makePerception());
+    expect(prompt).toContain('fishingOnCooldown=true');
+    expect(prompt).toContain('fishingReadyInSec');
+    expect(prompt).toContain('Рыбные места: landmarks kind fishing');
+  });
+});

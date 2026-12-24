@@ -18,6 +18,7 @@ import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voti
 import { isLandsUnlocked, mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
 import { isHomeCookingAvailable } from './aiTown/house';
 import { FISHING_APPROACH } from '../data/zones';
+import { fishingCooldownMessage } from './aiTown/fishing';
 import { bestGatherTool, canGather, nodeApproach, nodeReady } from './aiTown/forage';
 import { SHOP_APPROACH, SHOP_DEFS, shopDef } from './aiTown/shop';
 import { playerId } from './aiTown/ids';
@@ -468,6 +469,11 @@ export const humanFish = mutation({
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     // Клик по рыбному месту с карты: сначала дойти до проходимого берега, затем рыбачить.
+    // Если спот на КД — сразу сообщаем, не заставляя ждать похода.
+    if (args.spotId) {
+      const cd = fishingCooldownMessage((world as any).fishingSpots?.[args.spotId], Date.now());
+      if (cd) throw new ConvexError(cd);
+    }
     const approach = args.spotId ? FISHING_APPROACH[args.spotId] : undefined;
     const tasks: Array<{ kind: 'walk_to'; x: number; y: number } | { kind: 'fish' }> = approach
       ? [{ kind: 'walk_to', x: approach.x, y: approach.y }, { kind: 'fish' }]

@@ -103,6 +103,19 @@ describe('perception', () => {
     }
   });
 
+  it('marks a fishing spot on cooldown with fishingOnCooldown and fishingReadyInSec', () => {
+    const now = 10_000;
+    const result = buildPerception({
+      map, players, items, selfId: 'p:1', names, now,
+      fishingSpots: { fishing_1: { streak: 0, lastCatchAt: 0, cooldownUntil: now + 120_000 } },
+    });
+    const spot = result.landmarks.find((l) => l.id === 'fishing_1');
+    expect(spot?.fishingOnCooldown).toBe(true);
+    expect(spot?.fishingReadyInSec).toBe(120);
+    const ready = result.landmarks.find((l) => l.id === 'fishing_2');
+    expect(ready?.fishingOnCooldown).toBeUndefined();
+  });
+
   it('includes landmarks from all zones + 7 plot signposts + mill sign + campfire; far sign text is hidden', () => {
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.landmarks).toHaveLength(21);

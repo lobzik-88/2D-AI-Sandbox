@@ -1,4 +1,5 @@
 import { distance } from '../util/geometry';
+import { fishingReadyInSec, type FishingSpotsState } from './fishing';
 import { ALL_SIGNS, plotSignText } from '../../data/plotSigns';
 import type { WorldMap } from './worldMap';
 import type { Player } from './player';
@@ -210,6 +211,9 @@ export interface AgentPerception {
     // Walkable integer tile inside the zone nearest its geometric center (land zones only;
     // absent for water/fishing zones and signposts). Give it to the LLM so it doesn't do bounds arithmetic.
     center?: { x: number; y: number };
+    /** Рыбный спот на КД: рыба ушла; readyInSec — через сколько секунд вернётся. */
+    fishingOnCooldown?: boolean;
+    fishingReadyInSec?: number;
   }[];
   visionRadius: number;
   visible: {
@@ -321,6 +325,7 @@ type PerceptionParams = {
   lands?: Land[];
   news?: NewsItem[];
   voting?: VotingState;
+  fishingSpots?: FishingSpotsState;
   lastBoardReadAt?: number;
   approach?: { label: string; action: string; x: number; y: number };
   shops?: Array<{
@@ -592,15 +597,20 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   });
 
   const landmarks: AgentPerception['landmarks'] = [
-    ...map.zones.map((z) => ({
-      id: z.id,
-      name: z.name,
-      kind: z.kind,
-      description: z.description,
-      bounds: z.bounds,
-      // Water/fishing zones: center would be water (fish from the bank instead) — omit it.
-      ...(z.kind === 'water' || z.kind === 'fishing' ? {} : { center: zoneCenter(z.bounds) }),
-    })),
+    ...map.zones.map((z) => {
+      const spot = z.kind === 'fishing' ? (params.fishingSpots ?? {})[z.id] : undefined;
+      const readyInSec = z.kind === 'fishing' ? fishingReadyInSec(spot, now ?? Date.now()) : undefined;
+      return {
+        id: z.id,
+        name: z.name,
+        kind: z.kind,
+        description: z.description,
+        bounds: z.bounds,
+        // Water/fishing zones: center would be water (fish from the bank instead) — omit it.
+        ...(z.kind === 'water' || z.kind === 'fishing' ? {} : { center: zoneCenter(z.bounds) }),
+        ...(readyInSec !== undefined ? { fishingOnCooldown: true, fishingReadyInSec: readyInSec } : {}),
+      };
+    }),
     ...plotSignLandmarks,
     {
       id: 'campfire',

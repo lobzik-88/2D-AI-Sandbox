@@ -316,6 +316,7 @@ export class Agent {
         return ownerName ? { ...l, ownerName } : l;
       }),
       voting: game.world.voting,
+      fishingSpots: game.world.fishingSpots ?? {},
       news: game.world.news ?? [],
       lastBoardReadAt: this.lastBoardReadAt ?? 0,
       ...(invitedNow && invitedOtherId

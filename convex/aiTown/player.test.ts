@@ -543,6 +543,48 @@ describe('Player completeWork — fish', () => {
     expect(p.fishByHands).toBe(0);
   });
 
+  it('two catches within 3 min put the spot on a 10 min cooldown; third in-flight catch gets no fish', () => {
+    mockRandom(0.01);
+    const game = makeFakeGame();
+    const mk = (until: number) => new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      fishByHands: 0,
+      pendingWork: { kind: 'fish', targetId: 'fishing_1', tool: 'fishing_rod_1', startedAt: until - 1000, until },
+    });
+    const p1 = mk(1000);
+    p1.tick(game as any, 1000);
+    expect(game.world.fishingSpots.fishing_1.streak).toBe(1);
+    expect(game.world.fishingSpots.fishing_1.cooldownUntil).toBeUndefined();
+    const p2 = mk(1000 + 60_000);
+    p2.tick(game as any, 1000 + 60_000);
+    expect(game.world.fishingSpots.fishing_1.streak).toBe(0);
+    expect(game.world.fishingSpots.fishing_1.cooldownUntil).toBe(1000 + 60_000 + 10 * 60_000);
+    const fishBefore = p1.inventory.reduce((n, c) => n + (c?.itemType === 'fish' ? c.count : 0), 0) +
+      p2.inventory.reduce((n, c) => n + (c?.itemType === 'fish' ? c.count : 0), 0);
+    expect(fishBefore).toBe(2);
+    const p3 = mk(1000 + 120_000);
+    p3.tick(game as any, 1000 + 120_000);
+    expect(p3.inventory.find(c => c?.itemType === 'fish')).toBeUndefined();
+    expect(p3.activity?.description).toContain('Рыба ушла из этого места');
+  });
+
+  it('catch gap > 3 min resets the streak (second catch becomes the new first)', () => {
+    mockRandom(0.01);
+    const game = makeFakeGame();
+    const mk = (until: number) => new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      fishByHands: 0,
+      pendingWork: { kind: 'fish', targetId: 'fishing_2', tool: 'fishing_rod_1', startedAt: until - 1000, until },
+    });
+    const p1 = mk(1000);
+    p1.tick(game as any, 1000);
+    const gap = 3 * 60_000 + 1;
+    const p2 = mk(1000 + gap);
+    p2.tick(game as any, 1000 + gap);
+    expect(game.world.fishingSpots.fishing_2.streak).toBe(1);
+    expect(game.world.fishingSpots.fishing_2.cooldownUntil).toBeUndefined();
+  });
+
   it('sets activity.emoji and activity.until', () => {
     mockRandom(0.01);
     const now = 1000;

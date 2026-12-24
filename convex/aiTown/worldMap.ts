@@ -131,6 +131,30 @@ export class WorldMap {
     return this.zones.find((z) => z.id === id);
   }
 
+  /**
+   * Ближайшая зона заданного вида в пределах `margin` тайлов (Chebyshev-рамка, как isNearZoneKind).
+   * Для рыбалки: если игрок стоит внутри fishing-зоны или рядом с ней, вернёт именно этот спот.
+   */
+  nearestZoneOfKind(kind: string, x: number, y: number, margin = 1): Zone | undefined {
+    let best: Zone | undefined;
+    let bestD = Infinity;
+    for (const z of this.zones) {
+      if (z.kind !== kind) continue;
+      const b = z.bounds;
+      if (x < b.x - margin || x > b.x + b.width + margin || y < b.y - margin || y > b.y + b.height + margin) {
+        continue;
+      }
+      const nx = Math.max(b.x, Math.min(b.x + b.width, x));
+      const ny = Math.max(b.y, Math.min(b.y + b.height, y));
+      const d = Math.hypot(x - nx, y - ny);
+      if (d < bestD) {
+        best = z;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
   /** True when (x, y) (tile units) lies within `margin` tiles (Chebyshev) of any zone of the given kind. */
   isNearZoneKind(kind: string, x: number, y: number, margin = 1): boolean {
     for (const z of this.zones) {

@@ -22,7 +22,7 @@ import { insertInput } from './insertInput';
 import { api, internal } from '../_generated/api';
 import { sleep } from '../util/sleep';
 import { serializedPlayer, Player } from './player';
-import { serializedWorldItem, serializedPlot, serializedNode } from './world';
+import { serializedWorldItem, serializedPlot, serializedNode, fishingSpotsValidator } from './world';
 import { constructionSiteValidator } from './construction';
 import { votingStateValidator } from './voting';
 import { newsItemValidator } from './news';
@@ -199,6 +199,7 @@ export const agentDoSomething = internalAction({
     mill: v.optional(millStateValidator),
     lands: v.optional(v.array(landValidator)),
     voting: v.optional(votingStateValidator),
+    fishingSpots: v.optional(fishingSpotsValidator),
     news: v.optional(v.array(newsItemValidator)),
     conversationInvite: v.optional(v.object({ playerId: v.string(), name: v.optional(v.string()) })),
     notes: v.optional(
@@ -276,6 +277,7 @@ export const agentDoSomething = internalAction({
           mill: args.mill,
           lands: args.lands ?? [],
           voting: args.voting,
+          fishingSpots: args.fishingSpots ?? {},
           news: args.news ?? [],
           lastActionError: agent.lastActionError,
           conversationInvite: args.conversationInvite,
