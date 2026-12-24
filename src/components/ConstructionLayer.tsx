@@ -1,6 +1,7 @@
 import { PixiComponent, applyDefaultProps } from '@pixi/react';
 import * as PIXI from 'pixi.js';
 import type { ConstructionSite } from '../../convex/aiTown/construction.ts';
+import type { BoardDef } from '../../convex/aiTown/board.ts';
 import {
   houseSiteOrigin,
   TOWN_HALL_BOARD_POS,
@@ -49,8 +50,21 @@ function getHouseTexture(model: string): PIXI.BaseTexture {
   return base;
 }
 
-function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], lands: Array<{ id: string; house?: { model: string; siteId: string } }> = []) {
+function drawConstruction(
+  container: PIXI.Container,
+  sites: ConstructionSite[],
+  lands: Array<{ id: string; house?: { model: string; siteId: string } }> = [],
+  boards: BoardDef[] = [],
+) {
   container.removeChildren();
+  // Новые доски (board:2/board:3) — динамический слой выше bg, только когда установлены.
+  for (const b of boards) {
+    if (b.id === 'board:0' || b.id === 'board:1' || b.id === 'board:town_hall') continue;
+    const sprite = new PIXI.Sprite(getTileTexture(BOARD_TILE_ID));
+    sprite.x = Math.round(b.x * TILE);
+    sprite.y = Math.round(b.y * TILE);
+    container.addChild(sprite);
+  }
   for (const site of sites) {
     if (site.kind === 'house' && site.status === 'building') {
       // Стройплощадка дома — один набор тайлов 3×2 (как у ратуши), по центру участка 4×4.
@@ -131,9 +145,14 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], 
 }
 
 export const ConstructionLayer = PixiComponent('ConstructionLayer', {
-  create: (props: { sites: ConstructionSite[]; lands?: Array<{ id: string; house?: { model: string; siteId: string } }>; [k: string]: any }) => {
+  create: (props: {
+    sites: ConstructionSite[];
+    lands?: Array<{ id: string; house?: { model: string; siteId: string } }>;
+    boards?: BoardDef[];
+    [k: string]: any;
+  }) => {
     const container = new PIXI.Container();
-    drawConstruction(container, props.sites ?? [], props.lands ?? []);
+    drawConstruction(container, props.sites ?? [], props.lands ?? [], props.boards ?? []);
     return container;
   },
   applyProps: (instance, oldProps, newProps) => {
@@ -142,8 +161,10 @@ export const ConstructionLayer = PixiComponent('ConstructionLayer', {
     const newLandsKey = (newProps.lands ?? []).map((l: any) => `${l.house?.siteId}:${l.house?.model ?? ''}`).join('|');
     const oldSitesKey = (oldProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
     const newSitesKey = (newProps.sites ?? []).map((s: any) => `${s.id}:${s.status}`).join('|');
-    if (oldSitesKey !== newSitesKey || oldLandsKey !== newLandsKey) {
-      drawConstruction(instance as PIXI.Container, newProps.sites ?? [], newProps.lands ?? []);
+    const oldBoardsKey = (oldProps.boards ?? []).map((b: any) => b.id).join('|');
+    const newBoardsKey = (newProps.boards ?? []).map((b: any) => b.id).join('|');
+    if (oldSitesKey !== newSitesKey || oldLandsKey !== newLandsKey || oldBoardsKey !== newBoardsKey) {
+      drawConstruction(instance as PIXI.Container, newProps.sites ?? [], newProps.lands ?? [], newProps.boards ?? []);
     }
   },
 });

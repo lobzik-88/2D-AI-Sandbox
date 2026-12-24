@@ -25,10 +25,10 @@ import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
-import { boardAtOrActiveTile, isTownHallCompleted } from '../../convex/aiTown/board';
+import { activeBoards, boardAtOrActiveTile, installedBoardIds, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
-import { ALL_SIGNS, PLOT_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
+import { ALL_SIGNS, PLOT_SIGN_TEXT, MILL_RESTORED_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
 import { landDisplayName, houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
 type HoverTip = { x: number; y: number; text: string };
 
@@ -105,7 +105,8 @@ export const PixiGame = (props: {
     // Boards: click on the board tile or one of its 5 active tiles. The board opens when the
     // character stands on one of those active tiles (same check as the server-side note actions).
     const townHallDone = isTownHallCompleted(props.game.world.constructions);
-    const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y, townHallDone);
+    const installedBoards = installedBoardIds(props.game.world.constructions);
+    const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y, townHallDone, installedBoards);
     if (boardHit) {
       // Клик по доске/её активному тайлу открывает предпросмотр (как у лавки и ратуши):
       // издалека — кнопка «Читать объявления», она ведёт персонажа к доске.
@@ -137,6 +138,14 @@ export const PixiGame = (props: {
     .map((l: any) => l.id);
   const hiddenSignKey = hiddenSignIds.join(',');
   const landsKey = worldLands.map((l: any) => `${l.id}:${l.ownerId ?? ''}`).join('|');
+  const townHallDoneNow = isTownHallCompleted(props.game.world.constructions);
+  const installedBoardIdsNow = installedBoardIds(props.game.world.constructions);
+  const activeBoardsNow = activeBoards(townHallDoneNow, installedBoardIdsNow);
+  const boardKey = activeBoardsNow.map((b) => b.id).join('|');
+  const millRestored =
+    (props.game.world.constructions ?? []).some(
+      (s: any) => (s.id === 'social_mill' || s.kind === 'mill') && s.status === 'completed',
+    ) || (props.game.world as any).mill?.restoredAt != null;
 
   // Zoom on the user's avatar when it is created (only once per human player: re-renders must not re-center the camera)
   const zoomedForHumanRef = useRef<string | null>(null);
@@ -171,7 +180,12 @@ export const PixiGame = (props: {
     const hitBoard = (wp: { x: number; y: number }) => {
       const tx = Math.floor(wp.x / t);
       const ty = Math.floor(wp.y / t);
-      return boardAtOrActiveTile(tx, ty, isTownHallCompleted(props.game.world.constructions));
+      return boardAtOrActiveTile(
+        tx,
+        ty,
+        isTownHallCompleted(props.game.world.constructions),
+        installedBoardIds(props.game.world.constructions),
+      );
     };
     const hiddenSigns = new Set(hiddenSignKey ? hiddenSignKey.split(',') : []);
     const landsNow = props.game.world.lands ?? [];
@@ -196,7 +210,9 @@ export const PixiGame = (props: {
       if (sp) {
         const def = ALL_SIGNS.find((s) => Math.abs(s.x * t + 8 - sp.x) < 1 && Math.abs(s.y * t - sp.y) < 1);
         let text = def?.text ?? PLOT_SIGN_TEXT;
-        if (def && def.id !== 'mill') {
+        if (def && def.id === 'mill') {
+          text = millRestored ? MILL_RESTORED_SIGN_TEXT : (def.text ?? PLOT_SIGN_TEXT);
+        } else if (def) {
           const land = landMap.get(def.id);
           const ownerName = land?.ownerId
             ? ((land as any).ownerName ??
@@ -207,7 +223,17 @@ export const PixiGame = (props: {
         return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text } };
       }
       if (hitShop(wp)) return { pointer: true, tip: null };
-      if (hitBoard(wp)) return { pointer: true, tip: null };
+      const boardHit = hitBoard(wp);
+      if (boardHit) {
+        return {
+          pointer: true,
+          tip: {
+            x: boardHit.board.x * t + t / 2,
+            y: boardHit.board.y * t - 4,
+            text: boardHit.board.staticText ? '📌 Стройка ратуши' : '📌 Доска объявлений',
+          },
+        };
+      }
       const hoverSite = (props.game.world.constructions ?? []).find((s) => {
         const tx = wp.x / t;
         const ty = wp.y / t;
@@ -257,7 +283,7 @@ export const PixiGame = (props: {
       view.removeEventListener('pointerleave', leaveHandler);
       view.style.cursor = '';
     };
-  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey, landsKey]);
+  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey, landsKey, boardKey, millRestored]);
 
   return (
     <>
@@ -270,14 +296,19 @@ export const PixiGame = (props: {
         viewportRef={viewportRef}
       >
       <PixiStaticMap
-        key={`map:${hiddenSignKey}`}
+        key={`map:${hiddenSignKey}:${millRestored ? 1 : 0}`}
         map={props.game.worldMap}
         hiddenSignIds={hiddenSignIds}
+        millRestored={millRestored}
         onpointerup={onMapPointerUp}
         onpointerdown={onMapPointerDown}
       />
       {/* Construction site/props/belltower and the static board in front of it. */}
-      <ConstructionLayer sites={props.game.world.constructions ?? []} lands={props.game.world.lands ?? []} />
+      <ConstructionLayer
+        sites={props.game.world.constructions ?? []}
+        lands={props.game.world.lands ?? []}
+        boards={activeBoardsNow}
+      />
       {/* Campfire warm glow — between ground and items, below characters. */}
       {/* eventMode="none" is required: interactive={false} in Pixi v7 becomes eventMode="auto",
           which is still hit-tested inside the interactive viewport and swallows board/tavern clicks. */}
@@ -395,7 +426,7 @@ export const PixiGame = (props: {
         />
       )}
       {/* Big buildings (map sprites with layer >= 3) — above characters, so walking behind a house is occluded. */}
-      <PixiOverheadSprites map={props.game.worldMap} />
+      <PixiOverheadSprites key={`overhead:${millRestored ? 1 : 0}`} map={props.game.worldMap} millRestored={millRestored} />
     </PixiViewport>
     </>
   );

@@ -11,6 +11,7 @@ export const PLOT_SIGN_TEXT = 'Участок скоро можно будет �
 export const PLOT_SIGN_FOR_SALE_TEXT = 'продаётся, купить можно в ратуше';
 export const PLOT_SIGN_OWNED_TEXT = 'уже куплен';
 export const MILL_SIGN_TEXT = 'Заброшенная мельница, скоро в продаже';
+export const MILL_RESTORED_SIGN_TEXT = 'Мельница восстановлена: мельница мелет муку';
 
 /**
  * Текст таблички участка:

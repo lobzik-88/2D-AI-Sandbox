@@ -15,7 +15,7 @@ import { useServerGame } from '../hooks/serverGame.ts';
 import ShopPopup from './ShopPopup.tsx';
 import BoardPanel from './BoardPanel.tsx';
 import ConstructionPanel from './ConstructionPanel.tsx';
-import { NOTE_TTL_MS, boardsFor, allBoardDef, isOnBoardActiveTile, isTownHallCompleted, type BoardNote } from '../../convex/aiTown/board';
+import { NOTE_TTL_MS, boardsFor, allBoardDef, installedBoardIds, isOnBoardActiveTile, isTownHallCompleted, type BoardNote } from '../../convex/aiTown/board';
 import { constructionPercent, isOnConstructionInteraction } from '../../convex/aiTown/construction';
 import TradeWindow from './TradeWindow.tsx';
 import { getPlayerToken } from '../playerToken.ts';
@@ -98,7 +98,11 @@ export default function Game() {
       setPendingBoardId(null);
       return;
     }
-    const def = allBoardDef(pendingBoardId, isTownHallCompleted(game.world.constructions));
+    const def = allBoardDef(
+      pendingBoardId,
+      isTownHallCompleted(game.world.constructions),
+      installedBoardIds(game.world.constructions),
+    );
     if (isOnBoardActiveTile(h.position, def)) {
       setBoardId(pendingBoardId);
       setPendingBoardId(null);
@@ -209,9 +213,11 @@ export default function Game() {
     }
     // 4) Static / interactive board active tiles: read-only board opens here too.
     if (!interaction) {
-      const b = boardsFor(isTownHallCompleted(game.world.constructions)).find((board) =>
-        isOnBoardActiveTile(human.position, board),
+      const activeBoardDefs = boardsFor(
+        isTownHallCompleted(game.world.constructions),
+        installedBoardIds(game.world.constructions),
       );
+      const b = activeBoardDefs.find((board) => isOnBoardActiveTile(human.position, board));
       if (b) {
         interaction = {
           label: b.staticText ? '📌 Прочитать объявление о стройке' : '📌 Доска объявлений',
@@ -290,7 +296,11 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
         )}
         {/* Board panel overlay (DOM — must live outside <Stage>, like ShopPopup) */}
         {worldId && (() => {
-          const def = allBoardDef(boardId ?? 'board:0', isTownHallCompleted(game.world.constructions));
+          const def = allBoardDef(
+            boardId ?? 'board:0',
+            isTownHallCompleted(game.world.constructions),
+            installedBoardIds(game.world.constructions),
+          );
           const h = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
           const inReach = h ? isOnBoardActiveTile(h.position, def) : false;
           return (

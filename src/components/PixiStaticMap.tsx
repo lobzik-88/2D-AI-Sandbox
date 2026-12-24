@@ -41,7 +41,7 @@ const animations = {
 // characters (see PixiGame) so players walking behind a building are visually occluded by it.
 const OVERHEAD_LAYER = 3;
 
-function addAnimatedSprites(container: PIXI.Container, sprites: AnimatedSprite[]) {
+function addAnimatedSprites(container: PIXI.Container, sprites: AnimatedSprite[], millRestored = false) {
 const spritesBySheet = new Map<string, AnimatedSprite[]>();
 for (const sprite of sprites) {
   const sheet = sprite.sheet;
@@ -63,7 +63,9 @@ for (const [sheet, sprites] of spritesBySheet.entries()) {
   const spriteSheet = new PIXI.Spritesheet(texture, spritesheet);
   spriteSheet.parse().then(() => {
     for (const sprite of sprites) {
-      const pixiAnimation = spriteSheet.animations[sprite.animation];
+      const animName =
+        sheet === 'windmill.json' && millRestored ? 'pixels_large' : sprite.animation;
+      const pixiAnimation = spriteSheet.animations[animName];
       if (!pixiAnimation) {
         console.error('Failed to load animation', sprite);
         continue;
@@ -84,7 +86,7 @@ for (const [sheet, sprites] of spritesBySheet.entries()) {
 }
 
 export const PixiStaticMap = PixiComponent('StaticMap', {
-  create: (props: { map: WorldMap; hiddenSignIds?: string[]; [k: string]: any }) => {
+  create: (props: { map: WorldMap; hiddenSignIds?: string[]; millRestored?: boolean; [k: string]: any }) => {
     const map = props.map;
     const numxtiles = Math.floor(map.tileSetDimX / map.tileDim);
     const numytiles = Math.floor(map.tileSetDimY / map.tileDim);
@@ -139,6 +141,7 @@ export const PixiStaticMap = PixiComponent('StaticMap', {
           s.layer < OVERHEAD_LAYER &&
           !(s.sheet === 'signpost.json' && hiddenSignPos.has(`${s.x},${s.y}`)),
       ),
+      !!props.millRestored,
     );
 
     container.x = 0;
@@ -162,7 +165,7 @@ export const PixiStaticMap = PixiComponent('StaticMap', {
 });
 
 export const PixiOverheadSprites = PixiComponent('OverheadSprites', {
-  create: (props: { map: WorldMap; [k: string]: any }) => {
+  create: (props: { map: WorldMap; millRestored?: boolean; [k: string]: any }) => {
     const container = new PIXI.Container();
     // Never intercept pointer events: this layer only draws buildings above characters.
     // (Without this the layer's sprites swallow hit-tests and the shop click area below becomes dead.)
@@ -171,6 +174,7 @@ export const PixiOverheadSprites = PixiComponent('OverheadSprites', {
     addAnimatedSprites(
       container,
       props.map.animatedSprites.filter((s) => s.layer >= OVERHEAD_LAYER),
+      !!props.millRestored,
     );
     return container;
   },
