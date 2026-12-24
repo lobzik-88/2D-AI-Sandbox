@@ -4,7 +4,7 @@ import { createBallot, winnerOptionId, tallyBallot } from './voting';
 import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
 import { MECHANIC_LABELS, inferMechanicFromLabel } from './mechanics';
-import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './news';
+import { createNewsItem } from './news';
 
 // ---------------------------------------------------------------------------
 // Metrics
@@ -29,6 +29,7 @@ export function computeTickMetrics(world: World): { housesBuilt: number; flourMi
 export interface CycleAdvanceResult {
   mechanicCycle: ReturnType<typeof emptyMechanicCycle>;
   ballot: Ballot | null;
+  /** true — создана новость о следующем голосовании; caller должен применить её в game.ts. */
   newsCreated: boolean;
 }
 
@@ -117,57 +118,23 @@ function createNextBallot(
   boardsBuiltAt: number | undefined,
   remaining: MechanicId[],
 ): CycleAdvanceResult {
-  const isRunoff = world.voting?.previous !== null;
-  const options: { id: string; label: string }[] = [];
-  let ballotId: string;
-  let question: string;
+  // Детерминированный ID: ballot_{completed}-{remaining}
+  const completed = cycle.completed ?? [];
+  const ballotId = `ballot_${completed.join('-')}_${remaining.join('-')}`;
 
-  if (isRunoff) {
-    // Повторное голосование: берём из предыдущего бюллетеня те, что в оставшихся.
-    const previousOptions = (world.voting?.previous as any)?.options ?? [];
-    const validIds = remaining;
-    const runoffCandidates = previousOptions.filter(
-      (o: { id: string; label: string; mechanic?: MechanicId }) =>
-        o.mechanic && validIds.includes(o.mechanic),
-    );
-
-    if (runoffCandidates.length >= 2) {
-      options.push(
-        ...runoffCandidates.map((o: { id: string; label: string }) => ({
-          id: o.id,
-          label: o.label,
-        })),
-      );
-      ballotId = `runoff_${cycle.completed.join('-')}`;
-      question = `Голосование по механизам: повторный тур (${options.map((o) => o.label).join(', ')})`;
-    } else {
-      ballotId = `ballot_${Date.now()}`;
-      question = `Голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(' и ')}`;
-      options.push(
-        ...remaining.map((m) => ({
-          id: `opt_${m}`,
-          label: MECHANIC_LABELS[m],
-        })),
-      );
-    }
-  } else {
-    ballotId = `ballot_${Date.now()}`;
-    question = `Голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(' и ')}`;
-    options.push(
-      ...remaining.map((m) => ({
-        id: `opt_${m}`,
-        label: MECHANIC_LABELS[m],
-      })),
-    );
-  }
+  const question = `Голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(' и ')}`;
+  const options: { id: string; label: string; mechanic?: MechanicId }[] = remaining.map(
+    (m) => ({ id: `opt_${m}`, label: MECHANIC_LABELS[m], mechanic: m }),
+  );
 
   const now = Date.now();
   const ballot = createBallot({
     id: ballotId,
     kind: 'project',
     question,
-    options: options.map((o) => ({ id: o.id, label: o.label })),
+    options,
     now,
+    durationMs: 24 * 60 * 60 * 1000,
   });
 
   const newsText = `Началось голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(', ')}`;
@@ -220,14 +187,22 @@ export function processBallotResult(world: World): {
     return { mechanicCycle: cycle, ballot: null, newsCreated: false };
   }
 
-  const completed = [...(cycle.completed ?? [])];
-  cycle.active = mechanic;
-  cycle.completed = completed;
-  cycle.boardsBuiltAt = world.mechanicCycle.boardsBuiltAt;
+  // Отмечаем победителя: active + completed (deduplicated via Set).
+  const completed = [...new Set(cycle.completed ?? [])];
+  const newCycle: ReturnType<typeof emptyMechanicCycle> = {
+    ...cycle,
+    active: mechanic,
+    completed,
+    boardsBuiltAt: world.mechanicCycle.boardsBuiltAt,
+  };
 
-  // Запускаем следующий шаг цикла.
-  const metrics = computeTickMetrics(world);
-  const next = advanceMechanicCycle(world, metrics);
+  // Создаём обновлённый мир с новым циклом, чтобы advanceMechanicCycle
+  // видела актуальное состояние (active + completed).
+  const updatedWorld: World = Object.assign(Object.create(Object.getPrototypeOf(world)), world, {
+    mechanicCycle: newCycle,
+  });
+  const metrics = computeTickMetrics(updatedWorld);
+  const next = advanceMechanicCycle(updatedWorld, metrics);
 
   return {
     mechanicCycle: next.mechanicCycle,

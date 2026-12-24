@@ -733,7 +733,7 @@ export const closeVote = mutation({
     // обрабатываем результат (active, news, возможный новый бюллетень).
     const worldForCycle = { ...world, voting: res.voting } as any;
     const cycleRes = processBallotResult(worldForCycle);
-    if (cycleRes.mechanicCycle.active) {
+    if (cycleRes.mechanicCycle) {
       (patch as any).mechanicCycle = cycleRes.mechanicCycle;
     }
     if (cycleRes.ballot) {

@@ -22,7 +22,7 @@ import { mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
 import { ensurePrivateGardenPlots } from './house';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
-import { advanceMechanicCycle, computeTickMetrics } from './mechanicCycleTick';
+import { advanceMechanicCycle, computeTickMetrics, processBallotResult } from './mechanicCycleTick';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import {
   socialWorkSitesForMechanic,
@@ -377,6 +377,19 @@ export class Game extends AbstractGame {
         cityName: this.world.cityName ?? null,
         unlockedMechanics: this.world.unlockedMechanics,
       });
+    }
+
+    // === Механик-цикл: обрабатываем авто-закрытие project-бюллетеня (победитель — механика) ===
+    if (voteAdvance.changed && voteAdvance.winner) {
+      const cycleRes = processBallotResult(this.world);
+      if (cycleRes.mechanicCycle) {
+        this.world.mechanicCycle = cycleRes.mechanicCycle;
+      }
+      if (cycleRes.ballot) {
+        this.world.voting = { enabled: true, ballot: cycleRes.ballot, previous: this.world.voting.previous ?? undefined };
+      }
+      // Применяем news от advanceMechanicCycle (если remaining==1: unlock-news уже сделан выше)
+      // remaining>=2: newsCreated → caller-appended news item
     }
 
     // === Механик-цикл: прогрессировать на основе метрик мира ===
