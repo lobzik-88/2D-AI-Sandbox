@@ -16,7 +16,12 @@ function makeGame() {
     world: { players, agents, items: [], trades: [] },
     worldMap: { getZoneAt: () => undefined },
     playerDescriptions,
-    scheduleOperation: (name: string, args: unknown) => ops.push({ name, args }),
+    pendingOperations: ops,
+    // Метод как у настоящего Game: пишет в this.pendingOperations. Если вызвать его
+    // отвязанным от game (старый баг), здесь будет TypeError, как в проде.
+    scheduleOperation(this: any, name: string, args: unknown) {
+      this.pendingOperations.push({ name, args });
+    },
     allocId: () => 'i:1',
   };
   return { game, a, b, ops };

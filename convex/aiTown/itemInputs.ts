@@ -791,10 +791,10 @@ export const itemInputs = {
 
       // Подарок: явно передаём получателю-персонажу сообщение «X подарил(а) тебе Y»
       // в память, чтобы LLM обработал это в следующем решении.
-      const scheduleOperation = (game as any).scheduleOperation as
-        | ((name: string, args: unknown) => void)
-        | undefined;
-      if (tradeKind === 'gift' && typeof scheduleOperation === 'function') {
+      // ВАЖНО: вызываем методом `game.scheduleOperation(...)` — он пишет в `this.pendingOperations`.
+      // Раньше функция вынималась в переменную и вызывалась без this → TypeError уже ПОСЛЕ
+      // settleTrade (подарок переходил, а память-уведомление не ставилась, input — ok:false).
+      if (tradeKind === 'gift' && typeof game.scheduleOperation === 'function') {
         const receiverAgent = game.world.agents
           ? [...game.world.agents.values()].find((ag: any) => ag?.playerId === b.id)
           : undefined;
@@ -810,7 +810,7 @@ export const itemInputs = {
           ];
           const what = parts.join(', ');
           if (what) {
-            scheduleOperation('agentRememberGift', {
+            game.scheduleOperation('agentRememberGift', {
               agentId: receiverAgent.id,
               playerId: b.id,
               description: `🎁 ${giverName} подарил(а) тебе ${what}.`,

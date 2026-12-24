@@ -751,3 +751,9 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 ### 24.12.2026 (ночь): обмен/подарок — «−/+» с автоповтором
 
 - В `TradeWindow` кнопки «−/+» у предметов и золота теперь работают и с удержанием: шаг сразу при нажатии, затем после паузы 350 мс повтор каждые 50 мс (≈20/с; 140 золота — за ~7 с вместо 140 кликов), остановка на `pointerup/leave/cancel`; клик с клавиатуры (Enter/Space) — как раньше один шаг. `touch-none select-none`, контекстное меню на долгом нажатии отключено.
+
+### 24.12.2026 (ночь): подарок NPC — уведомление в память не писалось из-за отвязанного `scheduleOperation`
+
+- Симптом (живой мир, 23:02–23:03): Гриша подарил Кэллу 140 золота (gift, `trade:1798142553392:aurv`), `confirmTrade` вернул ok:false `Cannot read properties of undefined (reading 'pendingOperations')`, при этом золото фактически перешло (у Гриши −140, у Кэлла 140), а памяти «🎁 Гриша подарил(а) тебе 140 золота.» у Кэлла нет (gift-memories в таблице: 0). Кэлл в мыслях сам догадался: «Он получил золото, но не получил меня…».
+- Причина: в `itemInputs.confirmTrade` метод `game.scheduleOperation` вынимался в переменную и вызывался без `this` → `this.pendingOperations` падал TypeError ПОСЛЕ `settleTrade`; `runStep` ловит ошибку input-а и продолжает тик, поэтому мутации сохранялись, а операция `agentRememberGift` не ставилась. Тест-мок использовал стрелку (this не нужен) и баг не ловил.
+- Фикс: вызов методом `game.scheduleOperation('agentRememberGift', …)`; мок в `giftReceiverConfirm.test.ts` переведён на метод с `this.pendingOperations` (отвязанный вызов теперь падает в тесте). 70 сьютов / 1603, tsc/build/deploy ✓.
