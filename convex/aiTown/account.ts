@@ -31,6 +31,8 @@ export type AccountProfile = Infer<typeof accountProfileValidator>;
 
 export const ACCOUNT_LOGIN_RE = /^[a-z0-9_]{4,16}$/;
 export const ACCOUNT_PIN_RE = /^\d{4}$/;
+export const ACCOUNT_NAME_MIN = 2;
+export const ACCOUNT_NAME_MAX = 24;
 
 export function validateAccountLogin(raw: string): { ok: true; login: string } | { ok: false; error: string } {
   const login = String(raw ?? '').trim().toLowerCase();
@@ -38,6 +40,31 @@ export function validateAccountLogin(raw: string): { ok: true; login: string } |
     return { ok: false, error: 'Логин: 4–16 символов, латиница/цифры/_' };
   }
   return { ok: true, login };
+}
+
+/** Нормализованное имя персонажа: trim, схлопнутые пробелы. */
+export function normalizeAccountName(raw: string): string {
+  return String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/\s+/g, ' ');
+}
+
+/** Ключ сравнения имён без учёта регистра. */
+export function accountNameKey(raw: string): string {
+  return normalizeAccountName(raw).toLowerCase();
+}
+
+/** Имя персонажа: 2–24 символа, кириллица/латиница/цифры/пробел/дефис. */
+export function validateAccountName(raw: string): { ok: true; name: string } | { ok: false; error: string } {
+  if (/[\u0000-\u001f\u007f]/.test(String(raw ?? ''))) {
+    return { ok: false, error: 'Имя: недопустимые символы' };
+  }
+  const name = normalizeAccountName(raw);
+  if (name.length < ACCOUNT_NAME_MIN || name.length > ACCOUNT_NAME_MAX) {
+    return { ok: false, error: 'Имя: от 2 до 24 символов' };
+  }
+  if (!/^[A-Za-zА-Яа-яЁё0-9 -]+$/.test(name)) {
+    return { ok: false, error: 'Имя: только буквы, цифры, пробел и дефис' };
+  }
+  return { ok: true, name };
 }
 
 export function validateAccountPin(raw: string): { ok: true; pin: string } | { ok: false; error: string } {

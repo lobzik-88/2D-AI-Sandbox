@@ -6,6 +6,8 @@ import {
   profileFromPlayer,
   validateAccountLogin,
   validateAccountPin,
+  validateAccountName,
+  accountNameKey,
   type AccountProfile,
 } from './account';
 import { Player } from './player';
@@ -108,5 +110,20 @@ describe('profile persistence and Player.join restore', () => {
     };
     Player.join(game, 1000, 'Гриша', characters[0].name, 'Гриша — живой игрок', 'acct:lbzk:secret', profile, 'p:2082');
     expect(players.has('p:7777')).toBe(true);
+  });
+});
+
+describe('character name validation (das-170)', () => {
+  it('normalizes whitespace and accepts Cyrillic/Latin/digits/hyphen', () => {
+    expect(validateAccountName('  Иван   Петров ')).toEqual({ ok: true, name: 'Иван Петров' });
+    expect(validateAccountName('Mary-Jane 2')).toEqual({ ok: true, name: 'Mary-Jane 2' });
+    expect(validateAccountName('Я')).toEqual({ ok: false, error: 'Имя: от 2 до 24 символов' });
+    expect(validateAccountName('a'.repeat(25)).ok).toBe(false);
+    expect(validateAccountName('Иван!').ok).toBe(false);
+    expect(validateAccountName('Иван\u0000Петров').ok).toBe(false);
+  });
+  it('case-insensitive key', () => {
+    expect(accountNameKey('  Иван   Петров ')).toBe(accountNameKey('иван петров'));
+    expect(accountNameKey('Alice')).toBe('alice');
   });
 });

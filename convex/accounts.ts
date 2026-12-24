@@ -5,8 +5,52 @@ import {
   newAccountSessionToken,
   validateAccountLogin,
   validateAccountPin,
+  validateAccountName,
+  accountNameKey,
 } from './aiTown/account';
 import { insertInput } from './aiTown/insertInput';
+
+/**
+ * Регистрация нового персонажа: уникальные логин и имя (без учёта регистра),
+ * PIN хранится только хешем. playerId назначается при первом join.
+ */
+export const register = mutation({
+  args: { name: v.string(), login: v.string(), pin: v.string() },
+  handler: async (ctx, args) => {
+    const nv = validateAccountName(args.name);
+    if (!nv.ok) throw new ConvexError(nv.error);
+    const lv = validateAccountLogin(args.login);
+    if (!lv.ok) throw new ConvexError(lv.error);
+    const pv = validateAccountPin(args.pin);
+    if (!pv.ok) throw new ConvexError(pv.error);
+    const login = lv.login;
+    const name = nv.name;
+    const nameKey = accountNameKey(name);
+    const accounts = (ctx.db as any).query('playerAccounts');
+    const existingByLogin = await accounts.withIndex('login', (q: any) => q.eq('login', login)).unique();
+    if (existingByLogin) throw new ConvexError('Логин уже занят');
+    const allAccounts: any[] = await accounts.collect();
+    if (allAccounts.some((a: any) => typeof a.name === 'string' && accountNameKey(a.name) === nameKey)) {
+      throw new ConvexError('Имя уже занято');
+    }
+    const descriptions: any[] = await (ctx.db as any).query('playerDescriptions').collect();
+    if (descriptions.some((d: any) => typeof d.name === 'string' && accountNameKey(d.name) === nameKey)) {
+      throw new ConvexError('Имя уже занято');
+    }
+    const now = Date.now();
+    const pinHash = await hashAccountPin(login, pv.pin);
+    const sessionToken = newAccountSessionToken(login);
+    await ctx.db.insert('playerAccounts' as any, {
+      login,
+      pinHash,
+      sessionToken,
+      name,
+      createdAt: now,
+      updatedAt: now,
+    } as any);
+    return { ok: true, login, token: sessionToken, created: true, name };
+  },
+});
 
 /**
  * Вход по логину и PIN. Новый логин создаёт аккаунт; повторный — проверяет PIN.
@@ -24,17 +68,9 @@ export const login = mutation({
     const now = Date.now();
 
     const accounts = (ctx.db as any).query('playerAccounts');
-    let account = await accounts.withIndex('login', (q: any) => q.eq('login', login)).unique();
+    const account = await accounts.withIndex('login', (q: any) => q.eq('login', login)).unique();
     if (!account) {
-      const sessionToken = newAccountSessionToken(login);
-      await ctx.db.insert('playerAccounts' as any, {
-        login,
-        pinHash,
-        sessionToken,
-        createdAt: now,
-        updatedAt: now,
-      } as any);
-      return { ok: true, login, token: sessionToken, created: true };
+      throw new ConvexError('Аккаунт не найден — создайте персонажа');
     }
 
     if (account.pinHash !== pinHash) {
