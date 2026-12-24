@@ -1,4 +1,5 @@
 import { objmap, bgtiles } from '../../data/gentle.js';
+import { boardIdForWorkId } from './socialWorks';
 
 // Две доски объявлений — это уже нарисованные на карте спрайты (тайлы 844 в bg-слое, objmap-коллайдер 367):
 // (12,12) южнее лавки (перенесена с (8,12) 23.12.2026, чтобы не стоять в зоне дома p7) и (43,13) южнее таверны.
@@ -14,6 +15,17 @@ export interface BoardDef {
 export const BOARD_POSITIONS: BoardDef[] = [
   { id: 'board:0', x: 12, y: 12, approach: { x: 12, y: 13 } },
   { id: 'board:1', x: 43, y: 13, approach: { x: 43, y: 14 } },
+];
+
+/**
+ * Две новые доски (das-160) устанавливаются после завершения общественных
+ * строек: social_board_west -> board:2, social_board_south -> board:3.
+ * В BOARD_POSITIONS не входят намеренно: базовые доски всегда активны,
+ * новые должны появиться только после постройки.
+ */
+export const NEW_BOARD_POSITIONS: BoardDef[] = [
+  { id: 'board:2', x: 10, y: 35, approach: { x: 10, y: 36 } },
+  { id: 'board:3', x: 52, y: 38, approach: { x: 52, y: 39 } },
 ];
 
 export const CONSTRUCTION_BOARD_TEXT =
@@ -32,11 +44,63 @@ export const STATIC_BOARDS: BoardDef[] = [
   },
 ];
 
-export const ALL_BOARDS: BoardDef[] = [...BOARD_POSITIONS, ...STATIC_BOARDS];
+export const ALL_BOARDS: BoardDef[] = [...BOARD_POSITIONS, ...NEW_BOARD_POSITIONS, ...STATIC_BOARDS];
+
+/** Доска-определение заблокирована как тайл (статную доску у стройки считает isStaticBoardTileBlocked). */
+export function isBoardDefBlocked(board: Pick<BoardDef, 'staticText'>): boolean {
+  return !board.staticText;
+}
+
+/** Id установленных новых досок по завершённым общественным стройкам. */
+export function installedBoardIds(
+  constructions: readonly { id?: string; status?: string }[] | undefined,
+): string[] {
+  const out: string[] = [];
+  for (const site of constructions ?? []) {
+    if (site.status !== 'completed' || !site.id) continue;
+    const boardId = boardIdForWorkId(site.id);
+    if (boardId && !out.includes(boardId)) out.push(boardId);
+  }
+  return out;
+}
+
+/** Активные доски: базовые + установленные новые + статичная у стройки, пока ратуша не готова. */
+export function activeBoards(
+  townHallCompleted: boolean,
+  installedIds: readonly string[] = [],
+): BoardDef[] {
+  const installed = new Set(installedIds);
+  const boards = [
+    ...BOARD_POSITIONS,
+    ...NEW_BOARD_POSITIONS.filter((b) => installed.has(b.id)),
+  ];
+  return townHallCompleted ? boards : [...boards, ...STATIC_BOARDS];
+}
 
 /** Доски для мира: статичная доска у стройки существует только пока ратуша строится. */
-export function boardsFor(townHallCompleted: boolean): BoardDef[] {
-  return townHallCompleted ? BOARD_POSITIONS : [...BOARD_POSITIONS, ...STATIC_BOARDS];
+export function boardsFor(
+  townHallCompleted: boolean,
+  installedIds: readonly string[] = [],
+): BoardDef[] {
+  return activeBoards(townHallCompleted, installedIds);
+}
+
+/** Тайл установленной доски непроходим: базовые всегда, новые — только после постройки. */
+export function isInstalledBoardTileBlocked(
+  tileX: number,
+  tileY: number,
+  constructions: readonly { id?: string; status?: string }[] | undefined,
+  baseInstalledIds?: readonly string[],
+): boolean {
+  const ids = new Set([
+    ...(baseInstalledIds ?? installedBoardIds(constructions)),
+    ...installedBoardIds(constructions),
+  ]);
+  const boards = [
+    ...BOARD_POSITIONS,
+    ...NEW_BOARD_POSITIONS.filter((b) => ids.has(b.id)),
+  ];
+  return boards.some((b) => b.x === tileX && b.y === tileY);
 }
 
 export function isTownHallCompleted(
@@ -91,8 +155,9 @@ export function boardAtOrActiveTile(
   tileX: number,
   tileY: number,
   townHallCompleted = false,
+  installedIds: readonly string[] = [],
 ): { board: BoardDef; kind: 'board' | 'active' } | undefined {
-  for (const board of boardsFor(townHallCompleted)) {
+  for (const board of boardsFor(townHallCompleted, installedIds)) {
     if (board.x === tileX && board.y === tileY) return { board, kind: 'board' };
     if (boardActiveTiles(board).some((t) => t.x === tileX && t.y === tileY)) {
       return { board, kind: 'active' };
@@ -101,8 +166,12 @@ export function boardAtOrActiveTile(
   return undefined;
 }
 
-export function allBoardDef(boardId: string | undefined, townHallCompleted = false): BoardDef {
-  const boards = boardsFor(townHallCompleted);
+export function allBoardDef(
+  boardId: string | undefined,
+  townHallCompleted = false,
+  installedIds: readonly string[] = [],
+): BoardDef {
+  const boards = boardsFor(townHallCompleted, installedIds);
   return boards.find((b) => b.id === boardId) ?? boards[0];
 }
 
@@ -117,12 +186,25 @@ export function isStaticBoardTileBlocked(
 }
 // Радиус оставлен для совместимости со старыми вызовами; взаимодействие теперь по активным тайлам.
 export const BOARD_REACH = 1.5;
-export function nearBoard(pos: { x: number; y: number }, boardId?: string): boolean {
-  const boards = boardId ? BOARD_POSITIONS.filter((b) => b.id === boardId) : BOARD_POSITIONS;
+export function nearBoard(
+  pos: { x: number; y: number },
+  boardId?: string,
+  installedIds: readonly string[] = [],
+): boolean {
+  const installed = new Set(installedIds);
+  const boards = [
+    ...BOARD_POSITIONS,
+    ...NEW_BOARD_POSITIONS.filter((b) => installed.has(b.id)),
+  ].filter((b) => !boardId || b.id === boardId);
   return boards.some((b) => isOnBoardActiveTile(pos, b));
 }
-export function boardDef(boardId: string | undefined): BoardDef {
-  return BOARD_POSITIONS.find((b) => b.id === boardId) ?? BOARD_POSITIONS[0];
+export function boardDef(boardId: string | undefined, installedIds: readonly string[] = []): BoardDef {
+  const installed = new Set(installedIds);
+  const boards = [
+    ...BOARD_POSITIONS,
+    ...NEW_BOARD_POSITIONS.filter((b) => installed.has(b.id)),
+  ];
+  return boards.find((b) => b.id === boardId) ?? BOARD_POSITIONS[0];
 }
 export const BOARD_POS = { x: BOARD_POSITIONS[0].x, y: BOARD_POSITIONS[0].y }; // legacy alias: первая доска (12,12)
 export const BOARD_MAX_NOTES = 12;

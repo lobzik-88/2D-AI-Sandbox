@@ -1,7 +1,14 @@
 import { objmap } from '../../data/gentle.js';
 import {
   BOARD_POSITIONS,
+  NEW_BOARD_POSITIONS,
   BOARD_POS,
+  activeBoards,
+  installedBoardIds,
+  boardAtOrActiveTile,
+  allBoardDef,
+  boardDef,
+  boardActiveTiles,
   nearBoard,
   BOARD_MAX_NOTES,
   NOTE_MAX_WORDS,
@@ -283,5 +290,56 @@ describe('removeNote', () => {
       },
     ];
     expect(removeNote(notes, 'n-expired', now)).toEqual([]);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// das-160: new boards (board:2 / board:3) gated by completed social works
+// ---------------------------------------------------------------------------
+
+describe('boards registry: new social-work boards', () => {
+  const completed = (id: string) => ({ id, status: 'completed' });
+
+  test('NEW_BOARD_POSITIONS has board:2 at (10,35) and board:3 at (52,38)', () => {
+    expect(NEW_BOARD_POSITIONS.map((b) => [b.id, b.x, b.y])).toEqual([
+      ['board:2', 10, 35],
+      ['board:3', 52, 38],
+    ]);
+    expect(BOARD_POSITIONS.map((b) => b.id)).toEqual(['board:0', 'board:1']);
+  });
+
+  test('default world has only 2 active boards; static board only before town hall', () => {
+    expect(activeBoards(false).map((b) => b.id)).toEqual(['board:0', 'board:1', 'board:town_hall']);
+    expect(activeBoards(true).map((b) => b.id)).toEqual(['board:0', 'board:1']);
+  });
+
+  test('installedBoardIds maps completed social work sites only', () => {
+    expect(installedBoardIds([completed('social_board_west'), { id: 'social_board_south', status: 'building' }])).toEqual(['board:2']);
+    expect(installedBoardIds([completed('social_board_west'), completed('social_board_south')])).toEqual(['board:2', 'board:3']);
+  });
+
+  test('completed board works add 4 active boards and 5 active tiles each', () => {
+    const boards = activeBoards(true, ['board:2', 'board:3']);
+    expect(boards.map((b) => b.id)).toEqual(['board:0', 'board:1', 'board:2', 'board:3']);
+    for (const b of NEW_BOARD_POSITIONS) {
+      expect(boardActiveTiles(b)).toHaveLength(5);
+      expect(activeBoards(true, ['board:2', 'board:3']).some((x) => x.id === b.id)).toBe(true);
+    }
+  });
+
+  test('lookup helpers respect installed list', () => {
+    expect(boardAtOrActiveTile(10, 36, true, [])).toBeUndefined();
+    expect(boardAtOrActiveTile(10, 36, true, ['board:2'])?.board.id).toBe('board:2');
+    expect(boardAtOrActiveTile(10, 35, true, ['board:2'])?.kind).toBe('board');
+    expect(allBoardDef('board:2', true, ['board:2']).id).toBe('board:2');
+    expect(allBoardDef('board:2', true, []).id).toBe('board:0');
+    expect(boardDef('board:3', ['board:3']).id).toBe('board:3');
+    expect(boardDef('board:3', []).id).toBe('board:0');
+  });
+
+  test('boards share one notes channel (no per-board channel field)', () => {
+    const all = activeBoards(true, ['board:2', 'board:3']);
+    for (const b of all) expect('channel' in b).toBe(false);
   });
 });
