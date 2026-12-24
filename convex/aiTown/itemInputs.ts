@@ -80,6 +80,9 @@ const playerTask = v.union(
   v.object({ kind: v.literal('collect_water') }),
   v.object({ kind: v.literal('post_note'), text: v.string() }),
   v.object({ kind: v.literal('remove_note'), noteId: v.string() }),
+  v.object({ kind: v.literal('mill_load'), count: v.number() }),
+  v.object({ kind: v.literal('mill_take') }),
+  v.object({ kind: v.literal('mill_steal'), ownerId: v.string() }),
 );
 
 export const itemInputs = {

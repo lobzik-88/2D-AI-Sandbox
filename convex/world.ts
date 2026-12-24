@@ -26,6 +26,7 @@ import { kickEngine, startEngine, stopEngine } from './aiTown/main';
 import { engineInsertInput } from './engine/abstractGame';
 import { extractRecentPlayerLog } from './aiTown/playerRecent';
 import { accountLoginFromToken } from './aiTown/account';
+import { isMillRestored, millApproachTile } from './aiTown/millInputs';
 
 export const defaultWorldStatus = query({
   handler: async (ctx) => {
@@ -334,6 +335,91 @@ export const humanStealCrop = mutation({
       tasks: [
         { kind: 'walk_to', x: plot.x, y: plot.y },
         { kind: 'steal_crop', plotId: args.plotId },
+      ],
+    });
+  },
+});
+
+export const humanApproachMill = mutation({
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const tile = millApproachTile((human as any).position);
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [{ kind: 'walk_to', x: tile.x, y: tile.y }],
+    });
+  },
+});
+
+export const humanMillLoad = mutation({
+  args: { worldId: v.id('worlds'), count: v.number(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    if (!isMillRestored(world)) throw new ConvexError('Мельница ещё не восстановлена');
+    if (!Number.isInteger(args.count) || args.count <= 0) {
+      throw new ConvexError('Неверное количество семян');
+    }
+    const tile = millApproachTile((human as any).position);
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: tile.x, y: tile.y },
+        { kind: 'mill_load', count: args.count },
+      ],
+    });
+  },
+});
+
+export const humanMillTake = mutation({
+  args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    if (!isMillRestored(world)) throw new ConvexError('Мельница ещё не восстановлена');
+    const tile = millApproachTile((human as any).position);
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: tile.x, y: tile.y },
+        { kind: 'mill_take' },
+      ],
+    });
+  },
+});
+
+export const humanMillSteal = mutation({
+  args: { worldId: v.id('worlds'), ownerId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    if (!isMillRestored(world)) throw new ConvexError('Мельница ещё не восстановлена');
+    if (!args.ownerId) throw new ConvexError('Не указан владелец муки');
+    if (args.ownerId === human.id) throw new ConvexError('Нельзя украсть у самого себя');
+    const tile = millApproachTile((human as any).position);
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: tile.x, y: tile.y },
+        { kind: 'mill_steal', ownerId: args.ownerId },
       ],
     });
   },

@@ -20,6 +20,7 @@ import { isTownHallCompleted } from './board';
 import { autoAdvanceVoting } from './voting';
 import { MECHANIC_LABELS, mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
+import { advanceMill } from './mill';
 import {
   advanceMechanicCycle,
   computeTickMetrics,
@@ -302,6 +303,9 @@ export class Game extends AbstractGame {
         this.logEvent(now, 'system', 'social_work_completed', { kind: 'mill' });
       }
     }
+
+    // Мельница: перемалываем пары семян в муку на каждом тике (пауза-friendly).
+    this.world.mill = advanceMill(this.world.mill, now);
 
     if (!townHallWasCompleted && isTownHallCompleted(this.world.constructions)) {
       const hall = this.world.constructions.find((s) => s.id === 'town_hall');

@@ -5,6 +5,7 @@ import { agentInputs } from './agentInputs';
 import { itemInputs } from './itemInputs';
 import { votingInputs } from './voting';
 import { landInputs } from './landInputs';
+import { millInputs } from './millInputs';
 
 // It's easy to hit circular dependencies with these imports,
 // so assert at module scope so we hit errors when analyzing.
@@ -15,6 +16,7 @@ if (
   || itemInputs === undefined
   || votingInputs === undefined
   || landInputs === undefined
+  || millInputs === undefined
 ) {
   throw new Error("Input map is undefined, check if there's a circular import.");
 }
@@ -30,6 +32,8 @@ export const inputs = {
   ...votingInputs,
   // Покупка земли и строительство домов.
   ...landInputs,
+  // Мельница: загрузка семян, мука, кража.
+  ...millInputs,
 };
 export type Inputs = typeof inputs;
 export type InputNames = keyof Inputs;

@@ -10,11 +10,14 @@ export type PlayerTask =
   | { kind: 'fish' }
   | { kind: 'collect_water' }
   | { kind: 'post_note'; text: string }
-  | { kind: 'remove_note'; noteId: string };
+  | { kind: 'remove_note'; noteId: string }
+  | { kind: 'mill_load'; count: number }
+  | { kind: 'mill_take' }
+  | { kind: 'mill_steal'; ownerId: string };
 
 export const MAX_QUEUE_LENGTH = 16;
 
-const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade', 'plant_seed', 'water_plot', 'harvest_plot', 'steal_crop', 'gather_node', 'fish', 'collect_water', 'post_note', 'remove_note']);
+const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade', 'plant_seed', 'water_plot', 'harvest_plot', 'steal_crop', 'gather_node', 'fish', 'collect_water', 'post_note', 'remove_note', 'mill_load', 'mill_take', 'mill_steal']);
 
 export function isValidTask(raw: unknown): raw is PlayerTask {
   if (typeof raw !== 'object' || raw === null) {
@@ -61,6 +64,18 @@ export function isValidTask(raw: unknown): raw is PlayerTask {
 
   if (kind === 'remove_note') {
     return typeof obj.noteId === 'string' && obj.noteId.length > 0;
+  }
+
+  if (kind === 'mill_load') {
+    return typeof obj.count === 'number' && Number.isInteger(obj.count) && obj.count > 0;
+  }
+
+  if (kind === 'mill_take') {
+    return true;
+  }
+
+  if (kind === 'mill_steal') {
+    return typeof obj.ownerId === 'string' && obj.ownerId.length > 0;
   }
 
   return false;

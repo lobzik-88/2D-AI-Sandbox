@@ -555,6 +555,18 @@ export class Player {
         try { game.handleInput(now, 'removeNote', { playerId: this.id, noteId: task.noteId }); } catch { /* ignore */ }
         break;
       }
+      case 'mill_load': {
+        try { game.handleInput(now, 'millLoad', { playerId: this.id, count: task.count }); } catch { /* ignore */ }
+        break;
+      }
+      case 'mill_take': {
+        try { game.handleInput(now, 'millTake', { playerId: this.id }); } catch { /* ignore */ }
+        break;
+      }
+      case 'mill_steal': {
+        try { game.handleInput(now, 'millSteal', { playerId: this.id, ownerId: task.ownerId }); } catch { /* ignore */ }
+        break;
+      }
     }
   }
 
