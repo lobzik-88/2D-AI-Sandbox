@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { ServerGame } from '../hooks/serverGame';
 import { api } from '../../convex/_generated/api';
@@ -13,6 +14,40 @@ interface TradeWindowProps {
 }
 
 type Offer = { items: Array<{ itemType: string; count: number }>; gold: number };
+
+/**
+ * Автоповтор для кнопок «−/+»: шаг сразу при нажатии, затем, если держать,
+ * повтор каждые 50 мс (после паузы 350 мс). Клик с клавиатуры (Enter/Space, detail === 0)
+ * обрабатывается отдельно через onClick, поэтому двойного шага нет.
+ */
+function useHoldRepeat() {
+  const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stop = useCallback(() => {
+    if (delayRef.current) {
+      clearTimeout(delayRef.current);
+      delayRef.current = null;
+    }
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  }, []);
+  useEffect(() => stop, [stop]);
+  const start = useCallback(
+    (run: () => void) => (e: ReactPointerEvent) => {
+      if (e.button !== 0) return; // только левая кнопка / касание
+      e.preventDefault();
+      stop();
+      run();
+      delayRef.current = setTimeout(() => {
+        intervalRef.current = setInterval(run, 50);
+      }, 350);
+    },
+    [stop],
+  );
+  return { start, stop };
+}
 
 type Invite = {
   id: string;
@@ -200,6 +235,8 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
     setMyGold(prev => Math.max(0, Math.min(have, prev + delta)));
   }, [goldHave]);
 
+  const hold = useHoldRepeat();
+
   // Now safe to bail out — every hook above has already run.
   if (!me) return null;
 
@@ -333,14 +370,24 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
                 </span>
                 <span className="flex items-center gap-1">
                   <button
-                    className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs"
-                    onClick={() => adjustItem(itemType, -1)}
+                    className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs touch-none select-none"
+                    onPointerDown={hold.start(() => adjustItem(itemType, -1))}
+                    onPointerUp={hold.stop}
+                    onPointerLeave={hold.stop}
+                    onPointerCancel={hold.stop}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onClick={(e) => { if (e.detail === 0) adjustItem(itemType, -1); }}
                     disabled={cur <= 0}
                   >−</button>
                   <span className="w-6 text-center">{cur}</span>
                   <button
-                    className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs"
-                    onClick={() => adjustItem(itemType, 1)}
+                    className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs touch-none select-none"
+                    onPointerDown={hold.start(() => adjustItem(itemType, 1))}
+                    onPointerUp={hold.stop}
+                    onPointerLeave={hold.stop}
+                    onPointerCancel={hold.stop}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onClick={(e) => { if (e.detail === 0) adjustItem(itemType, 1); }}
                     disabled={cur >= have}
                   >+</button>
                   <span className="text-gray-500 ml-1">[{have}]</span>
@@ -353,14 +400,24 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
             <span>🪙 Золото</span>
             <span className="flex items-center gap-1">
               <button
-                className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs"
-                onClick={() => adjustGold(-1)}
+                className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs touch-none select-none"
+                onPointerDown={hold.start(() => adjustGold(-1))}
+                onPointerUp={hold.stop}
+                onPointerLeave={hold.stop}
+                onPointerCancel={hold.stop}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={(e) => { if (e.detail === 0) adjustGold(-1); }}
                 disabled={myGold <= 0}
               >−</button>
               <span className="w-8 text-center">{myGold}</span>
               <button
-                className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs"
-                onClick={() => adjustGold(1)}
+                className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs touch-none select-none"
+                onPointerDown={hold.start(() => adjustGold(1))}
+                onPointerUp={hold.stop}
+                onPointerLeave={hold.stop}
+                onPointerCancel={hold.stop}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={(e) => { if (e.detail === 0) adjustGold(1); }}
                 disabled={myGold >= (me.gold ?? 0)}
               >+</button>
               <span className="text-gray-500 ml-1">[{me.gold ?? 0}]</span>
