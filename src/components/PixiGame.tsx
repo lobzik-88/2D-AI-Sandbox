@@ -27,6 +27,7 @@ import { ForageLayer } from './ForageLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
 import { activeBoards, boardAtOrActiveTile, installedBoardIds, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
+import { isCompletedFunctionalSite } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
 import { ALL_SIGNS, MILL_RESTORED_SIGN_TEXT, millSignState, PLOT_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
 import { landDisplayName, houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
@@ -133,6 +134,7 @@ export const PixiGame = (props: {
     // В самой панели — кнопка «Узнать новости» / «Внести вклад», она ведёт персонажа к кольцу стройки.
     const site = (props.game.world.constructions ?? []).find(
       (s) =>
+        !isCompletedFunctionalSite(s) &&
         roundedTiles.x >= s.x &&
         roundedTiles.x < s.x + s.width &&
         roundedTiles.y >= s.y &&

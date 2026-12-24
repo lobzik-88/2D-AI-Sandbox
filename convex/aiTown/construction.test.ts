@@ -17,6 +17,7 @@ import {
   constructionProgressRatio,
   createTownHallSite,
   depositConstruction,
+  isCompletedFunctionalSite,
   isConstructionTileBlocked,
   resourceQuotasForCost,
   tickConstruction,
@@ -379,5 +380,19 @@ describe('constructionApproachTile', () => {
     // Дом в другом месте: доска ратуши не влияет.
     const house = { ...site, x: 10, y: 10, width: 2, height: 2 };
     expect(constructionApproachTile(house, { x: 10, y: 13 })).toEqual({ x: 10, y: 12 });
+  });
+});
+
+describe('isCompletedFunctionalSite: достроенные доска/мельница — уже не стройка', () => {
+  it('building доска/мельница — стройка (false), completed — функциональный объект (true)', () => {
+    expect(isCompletedFunctionalSite({ kind: 'board', status: 'building' })).toBe(false);
+    expect(isCompletedFunctionalSite({ kind: 'board', status: 'completed' })).toBe(true);
+    expect(isCompletedFunctionalSite({ kind: 'mill', status: 'building' })).toBe(false);
+    expect(isCompletedFunctionalSite({ kind: 'mill', status: 'completed' })).toBe(true);
+  });
+  it('ратуша и дом остаются интерактивной панелью после завершения (false)', () => {
+    expect(isCompletedFunctionalSite({ kind: 'town_hall', status: 'completed' })).toBe(false);
+    expect(isCompletedFunctionalSite({ kind: 'house', status: 'completed' })).toBe(false);
+    expect(isCompletedFunctionalSite({ kind: 'house', status: 'building' })).toBe(false);
   });
 });

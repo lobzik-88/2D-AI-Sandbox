@@ -17,7 +17,8 @@ import BoardPanel from './BoardPanel.tsx';
 import ConstructionPanel from './ConstructionPanel.tsx';
 import MillPanel from './MillPanel.tsx';
 import { NOTE_TTL_MS, boardsFor, allBoardDef, installedBoardIds, isOnBoardActiveTile, isTownHallCompleted, type BoardNote } from '../../convex/aiTown/board';
-import { constructionPercent, isOnConstructionInteraction } from '../../convex/aiTown/construction';
+import { constructionPercent, isOnConstructionInteraction, isCompletedFunctionalSite } from '../../convex/aiTown/construction';
+import { isMillRestored, isNearMill } from '../../convex/aiTown/millInputs.ts';
 import TradeWindow from './TradeWindow.tsx';
 import { getPlayerToken } from '../playerToken.ts';
 import { toastOnError } from '../toasts.ts';
@@ -211,6 +212,8 @@ export default function Game() {
     // 3) Construction site: can contribute from the ring tiles (south/west/east).
     if (!interaction) {
       for (const site of game.world.constructions ?? []) {
+        // Достроенная доска/мельница — больше не стройка: у них свой функционал (BoardPanel / MillPanel).
+        if (isCompletedFunctionalSite(site)) continue;
         if (!isOnConstructionInteraction(human.position, site)) continue;
         if (site.status === 'building') {
           interaction = {
@@ -229,6 +232,15 @@ export default function Game() {
         }
         break;
       }
+    }
+    // 3b) Восстановленная мельница: рядом с ней — кнопка «Мельница» (открывает MillPanel).
+    if (!interaction && isMillRestored(game.world) && isNearMill(human.position)) {
+      interaction = {
+        label: '🌾 Мельница',
+        run: async () => {
+          setMillOpen(true);
+        },
+      };
     }
     // 4) Static / interactive board active tiles: read-only board opens here too.
     if (!interaction) {

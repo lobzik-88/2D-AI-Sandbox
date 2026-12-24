@@ -266,6 +266,15 @@ export function isOnConstructionInteraction(
   return constructionInteractionTiles(site).some((t) => t.x === tx && t.y === ty);
 }
 
+/**
+ * Достроенная доска или мельница перестаёт быть стройплощадкой: у неё есть
+ * собственный функционал (доска — BoardPanel, мельница — MillPanel), и панель
+ * стройки с прогрессом и вкладами для неё больше не показывается и не открывается.
+ */
+export function isCompletedFunctionalSite(site: { kind?: string; status?: string }): boolean {
+  return site.status === 'completed' && (site.kind === 'board' || site.kind === 'mill');
+}
+
 /** Работа в мс прогресса за один предмет/монету (без множителя скорости). */
 export function workMsPerUnit(site: ConstructionSite, value: number): number {
   if (site.cost <= 0) return 0;

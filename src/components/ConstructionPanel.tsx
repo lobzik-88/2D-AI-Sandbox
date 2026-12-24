@@ -14,6 +14,7 @@ import {
   resourceQuotasForCost,
   CONSTRUCTION_STICK_VALUE,
   CONSTRUCTION_STONE_VALUE,
+  isCompletedFunctionalSite,
 } from '../../convex/aiTown/construction.ts';
 import { tallyBallot } from '../../convex/aiTown/voting.ts';
 import {
@@ -137,6 +138,8 @@ export default function ConstructionPanel({
 
   const site = (game.world.constructions ?? []).find((s) => s.id === siteId);
   if (!site) return null;
+  // Достроенная доска/мельница — больше не стройка: работают через BoardPanel / MillPanel.
+  if (isCompletedFunctionalSite(site)) return null;
   const isTownHall = site.kind === 'town_hall';
   const isHouse = site.kind === 'house';
   const siteIcon =
@@ -733,6 +736,10 @@ export default function ConstructionPanel({
               </div>
             )}
 
+            {/* Блоки строительства (прогресс, остаток, склад) — только пока стройка идёт;
+                у достроенной ратуши/дома их нет (остаются функция города / perks дома). */}
+            {!completed && (
+            <>
             {/* Progress */}
             <div className="mb-3">
               <div className="flex items-center justify-between text-sm mb-1">
@@ -799,6 +806,8 @@ export default function ConstructionPanel({
                 вклады уже дали построенное.
               </div>
             </div>
+            </>
+            )}
 
             {/* Contribution form */}
             {!completed && (
@@ -877,8 +886,8 @@ export default function ConstructionPanel({
               </div>
             )}
 
-            {/* Public ledger */}
-            {site.ownerId === undefined && (
+            {/* Public ledger — только пока стройка идёт (после завершения вклады не показываем) */}
+            {!completed && site.ownerId === undefined && (
             <div className="border-t border-brown-700 pt-3">
               <div className="text-sm font-semibold mb-2">Публичный журнал вкладов</div>
               <div className="max-h-[180px] overflow-y-auto">
