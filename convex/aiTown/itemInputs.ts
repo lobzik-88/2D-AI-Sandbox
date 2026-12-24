@@ -12,7 +12,7 @@ import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
 import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setTradeOfferFn, setTradeConfirmed as setTradeConfirmedFn, isReadyToSettle, settleTrade, pruneTrades, pruneInvites, findInviteBetween } from './trading';
 import { plotStage, workDurationMs, canGather, nodeReady, bestGatherTool, bestHandTool, type NodeKind } from './forage';
-import { BOARD_MAX_NOTES, nearBoard, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
+import { BOARD_MAX_NOTES, nearBoard, installedBoardIds, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START } from '../constants';
 import { depositConstruction, isOnConstructionInteraction, type ConstructionSite } from './construction';
 import { isHomeCookingAvailable } from './house';
@@ -1350,7 +1350,7 @@ export const itemInputs = {
       if (!player) {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
-      if (!nearBoard(player.position)) {
+      if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
         throw new Error('Слишком далеко от доски объявлений');
       }
       const notes: BoardNote[] = activeNotes((game.world as any).notes ?? [], now);
@@ -1432,7 +1432,7 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      if (!nearBoard(player.position)) {
+      if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
         throw new Error('Слишком далеко — доска не здесь');
       }
       const vRes = validateNoteText(args.text);
@@ -1475,7 +1475,7 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
-      if (!nearBoard(player.position)) {
+      if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
         throw new Error('Слишком далеко — доска не здесь');
       }
       game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);

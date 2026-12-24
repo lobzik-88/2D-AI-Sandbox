@@ -773,3 +773,46 @@ describe('perception — имя владельца участка (ратуша 
     expect(sign?.description).toBe('Табличка: Участок «Солнечный юг» уже куплен: Боб');
   });
 });
+
+// ---------------------------------------------------------------------------
+// das-161: active boards in perception
+// ---------------------------------------------------------------------------
+
+describe('perception — active boards gating', () => {
+  const map = new WorldMap(makeSerializedWorldMap());
+  const selfAtWestBoard = makePlayer('p:1', 10.5, 36.5); // active tile of board:2 (10,35)
+  const note = { id: 'n1', authorId: 'p:2', authorName: 'Уве', text: 'Нужны руки на стройку', createdAt: 1000 };
+  const site = (id: string, kind: string, x: number, y: number) => ({
+    id, kind, name: id, x, y, width: 1, height: 1, status: 'completed' as const,
+    cost: 0, durationMs: 0, storage: { sticks: 0, stones: 0, gold: 0 },
+    contributions: [], progressMs: 0, carryMs: 0,
+  });
+  const townHall = site('town_hall', 'town_hall', 40, 20);
+  const westDone = site('social_board_west', 'board', 10, 35);
+  const southDone = site('social_board_south', 'board', 52, 38);
+
+  test('default world exposes only base boards; new boards absent until works complete', () => {
+    const before = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall], notes: [note], now: 2000 });
+    expect(before.boards?.map((b) => b.id)).toEqual(['board:0', 'board:1']);
+    expect(before.boards?.some((b) => b.id === 'board:2')).toBe(false);
+    const after = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall, westDone, southDone], notes: [note], now: 2000 });
+    expect(after.boards?.map((b) => b.id)).toEqual(['board:0', 'board:1', 'board:2', 'board:3']);
+  });
+
+  test('installed board:2 is in reach and shows shared notes text', () => {
+    const res = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall, westDone], notes: [note], now: 2000 });
+    const b2 = res.boards?.find((b) => b.id === 'board:2');
+    expect(b2).toBeDefined();
+    expect(b2!.inReach).toBe(true);
+    expect(b2!.notes[0].text).toBe(note.text);
+    const b0 = res.boards?.find((b) => b.id === 'board:0');
+    expect(b0?.inReach).toBe(false);
+    expect(b0?.notes[0].text).toBeUndefined();
+  });
+
+  test('inactive new board has no landmark and no note reach', () => {
+    const res = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall], notes: [note], now: 2000 });
+    expect(res.landmarks.some((l) => l.id === 'construction_social_board_west')).toBe(false);
+    expect(res.boards?.some((b) => b.inReach)).toBe(false);
+  });
+});

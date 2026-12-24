@@ -27,7 +27,7 @@ import { AGENT_VISION_RADIUS } from './perception';
 import type { Player } from './player';
 import type { AgentAction } from './agentActions';
 import { approachForAction, chooseTargetShop } from './agentApproach';
-import { nearBoard, BOARD_POSITIONS, type BoardDef } from './board';
+import { nearBoard, activeBoards, installedBoardIds, isTownHallCompleted, BOARD_POSITIONS, type BoardDef } from './board';
 import { shopByZone } from './shop';
 import { landDisplayName } from './lands';
 
@@ -131,10 +131,14 @@ function approachLabelFor(action: AgentAction): string {
   }
 }
 
-function nearestBoard(pos: { x: number; y: number }): BoardDef {
-  let best = BOARD_POSITIONS[0];
+function nearestBoard(
+  pos: { x: number; y: number },
+  boards: readonly BoardDef[] = BOARD_POSITIONS,
+): BoardDef {
+  const list = boards.length ? boards : BOARD_POSITIONS;
+  let best = list[0];
   let bestD = Infinity;
-  for (const b of BOARD_POSITIONS) {
+  for (const b of list) {
     const d = Math.hypot(pos.x - (b.x + 0.5), pos.y - (b.y + 0.5));
     if (d < bestD) { bestD = d; best = b; }
   }
@@ -451,11 +455,15 @@ export class Agent {
           return;
         }
         // Board actions: walk to the nearest board approach first (writing, removing, reading).
+        const installedBoardIdsHere = installedBoardIds(game.world.constructions);
         if (
           (action.type === 'post_note' || action.type === 'remove_note' || action.type === 'read_note') &&
-          !nearBoard(player.position)
+          !nearBoard(player.position, undefined, installedBoardIdsHere)
         ) {
-          const b = nearestBoard(player.position);
+          const b = nearestBoard(
+            player.position,
+            activeBoards(isTownHallCompleted(game.world.constructions), installedBoardIdsHere),
+          );
           try { movePlayer(game, now, player, { x: b.approach.x, y: b.approach.y }); } catch { /* ignore */ }
           if (player.pathfinding) {
             this.plan = serializePlan([action, ...next.rest]);

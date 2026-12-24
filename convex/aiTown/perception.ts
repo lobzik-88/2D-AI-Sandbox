@@ -8,7 +8,7 @@ import { buyPrice, canSellToShop, sellPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
-import { BOARD_POSITIONS, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
+import { activeBoards, installedBoardIds, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
 import {
@@ -794,7 +794,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   // Boards with active attributed notes + isNew since last read.
   const lastRead = params.lastBoardReadAt ?? 0;
   const active = activeNotes(params.notes ?? [], tNow);
-  const boards: NonNullable<AgentPerception['boards']> = BOARD_POSITIONS.map((b) => {
+  const installedIds = installedBoardIds(params.constructions);
+  const activeBoardDefs = activeBoards(townHallDone, installedIds);
+  const boards: NonNullable<AgentPerception['boards']> = activeBoardDefs.map((b) => {
     const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
     const inReach = isOnBoardActiveTile(self!.position, b);
     const mapped = active.map((n) => ({
