@@ -78,6 +78,29 @@ function drawConstruction(container: PIXI.Container, sites: ConstructionSite[], 
       container.addChild(sprite);
       continue;
     }
+    if ((site.kind === 'board' || site.kind === 'mill') && site.status === 'building') {
+      // Общественные стройки (das-163): доска 1×1 — один строительный тайл,
+      // мельница 6×6 — набор 3×2 по центру площадки; после завершения слой доски/мельницы
+      // рисует следующий слой, здесь стройку больше не показываем.
+      if (site.kind === 'board') {
+        const sprite = new PIXI.Sprite(getTileTexture(TOWN_HALL_SITE_TILES[1]?.[1] ?? 927));
+        sprite.x = Math.round(site.x * TILE);
+        sprite.y = Math.round(site.y * TILE);
+        container.addChild(sprite);
+      } else {
+        const origin = houseSiteOrigin(site);
+        for (let row = 0; row < TOWN_HALL_SITE_TILES.length; row++) {
+          for (let col = 0; col < TOWN_HALL_SITE_TILES[row].length; col++) {
+            const tileId = TOWN_HALL_SITE_TILES[row][col];
+            const sprite = new PIXI.Sprite(getTileTexture(tileId));
+            sprite.x = Math.round((origin.x + col) * TILE);
+            sprite.y = Math.round((origin.y + row) * TILE);
+            container.addChild(sprite);
+          }
+        }
+      }
+      continue;
+    }
     if (site.kind === 'town_hall' && site.status === 'building') {
       // Доска объявлений 844 перед стройкой — рисуем только пока ратуша строится.
       const board = new PIXI.Sprite(getTileTexture(BOARD_TILE_ID));

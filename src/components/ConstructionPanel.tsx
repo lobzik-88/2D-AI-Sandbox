@@ -138,6 +138,8 @@ export default function ConstructionPanel({
   if (!site) return null;
   const isTownHall = site.kind === 'town_hall';
   const isHouse = site.kind === 'house';
+  const siteIcon =
+    isTownHall ? '🏛' : isHouse ? '🏠' : site.kind === 'board' ? '📌' : site.kind === 'mill' ? '🌾' : '🏗';
   const houseBuildLabel = isHouse ? 'Строить свой дом' : 'Внести вклад';
   const treasuryGold = game.world.council?.gold ?? 0;
   const cityName = game.world.cityName;
@@ -156,7 +158,7 @@ export default function ConstructionPanel({
   // Предпросмотр как у лавки: издалека — пустое меню и кнопка, которая ведёт персонажа к зданию.
   if (!inReach) {
     const title = completed
-      ? `${isTownHall ? '🏛' : '🏠'} ${houseSiteDisplayName(site)}`
+      ? `${siteIcon} ${houseSiteDisplayName(site)}`
       : `🏗 Стройка: ${houseSiteDisplayName(site)}`;
     const actionLabel =
       isTownHall && completed ? 'Узнать новости' : isBuilding ? houseBuildLabel : 'Подойти';
@@ -351,7 +353,7 @@ export default function ConstructionPanel({
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-2xl tracking-wider">
                 {completed
-                  ? `${isTownHall ? '🏛' : '🏠'} ${houseSiteDisplayName(site)}`
+                  ? `${siteIcon} ${houseSiteDisplayName(site)}`
                   : `🏗 Стройка: ${houseSiteDisplayName(site)}`}
               </h2>
               <button
