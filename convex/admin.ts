@@ -8,8 +8,8 @@ import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { GATHER_NODES } from './aiTown/forage';
 import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
 import { HUNGER_MAX } from './constants';
-import { closeBallot, createBallot, createCityNameBallot, emptyVoting, type VotingState } from './aiTown/voting';
-import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './aiTown/news';
+import { closeBallot, createBallot, createCityNameBallot, emptyVoting, VOTE_QUESTION_MAX, type VotingState } from './aiTown/voting';
+import { appendNews, createNewsItem, mechanicUnlockedNewsText, NEWS_MAX_TEXT } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
 import { Descriptions } from '../data/characters';
@@ -675,6 +675,44 @@ export const setVoteEndsAt = mutation({
     const nextVoting: VotingState = { ...voting, ballot: { ...ballot, endsAt } };
     await ctx.db.patch(world._id, { voting: nextVoting } as any);
     return { ok: true, ballotId: ballot.id, endsAt, now };
+  },
+});
+
+/** Сменить формулировку вопроса у открытого бюллетеня (только на паузе). */
+export const setBallotQuestion = mutation({
+  args: { question: v.string() },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    const ballot = voting.ballot;
+    if (!ballot || ballot.status !== 'open') throw new Error('Нет открытого голосования');
+    const question = args.question.trim();
+    if (!question) throw new Error('Пустой вопрос голосования');
+    if (question.length > VOTE_QUESTION_MAX) {
+      throw new Error(`Вопрос слишком длинный — не больше ${VOTE_QUESTION_MAX} символов`);
+    }
+    const nextVoting: VotingState = { ...voting, ballot: { ...ballot, question } };
+    await ctx.db.patch(world._id, { voting: nextVoting } as any);
+    return { ok: true, ballotId: ballot.id, question };
+  },
+});
+
+/** Исправить текст городской новости по id (только на паузе). */
+export const updateNewsText = mutation({
+  args: { newsId: v.string(), text: v.string() },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const news = ((world as any).news ?? []) as any[];
+    const idx = news.findIndex((n) => n.id === args.newsId);
+    if (idx < 0) throw new Error(`Новость не найдена: ${args.newsId}`);
+    const text = args.text.trim();
+    if (!text) throw new Error('Пустой текст новости');
+    if (text.length > NEWS_MAX_TEXT) {
+      throw new Error(`Слишком длинная новость — не больше ${NEWS_MAX_TEXT} символов`);
+    }
+    const nextNews = news.map((n, i) => (i === idx ? { ...n, text } : n));
+    await ctx.db.patch(world._id, { news: nextNews } as any);
+    return { ok: true, newsId: args.newsId, text };
   },
 });
 

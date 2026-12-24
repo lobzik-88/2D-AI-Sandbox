@@ -49,6 +49,23 @@ export function houseSiteOrigin(site: { x: number; y: number; width: number; hei
     y: site.y + (site.height - rows) / 2,
   };
 }
+
+/**
+ * Стройпринадлежности у подножья восстанавливаемой мельницы (24.12.2026, выбор владельца):
+ * вместо стройплощадки 3×2 поверх мельницы — два пропс-тайла под подошвой, по центру:
+ * поддон с досками (760) и инструмент-лопата (927). Для `social_mill` (2,28, 6×6) это
+ * тайлы (5,34) и (5,35) — проходимая трава вне контура стройки, дверь мельницы не закрыта.
+ */
+export const MILL_SITE_PROP_TILE_IDS: readonly number[] = [760, 927];
+
+/** Тайлы-пропсы у подножья мельницы: центр по x, две клетки под нижним краем площадки. */
+export function millSitePropPositions(
+  site: { x: number; y: number; width: number; height: number },
+): { x: number; y: number; tileId: number }[] {
+  const footX = site.x + Math.floor(site.width / 2);
+  const footY = site.y + site.height;
+  return MILL_SITE_PROP_TILE_IDS.map((tileId, i) => ({ x: footX, y: footY + i, tileId }));
+}
 /** Статичная доска объявлений перед стройкой (по центру южной стороны, 3 тайла шириной). */
 export const TOWN_HALL_BOARD_POS = { x: 53, y: 19 } as const;
 

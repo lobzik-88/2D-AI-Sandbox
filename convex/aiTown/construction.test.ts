@@ -1,6 +1,8 @@
 import {
   CONSTRUCTION_BASE_DURATION_MS,
   houseSiteOrigin,
+  MILL_SITE_PROP_TILE_IDS,
+  millSitePropPositions,
   TOWN_HALL_BOARD_POS,
   TOWN_HALL_COST,
   TOWN_HALL_RECT,
@@ -19,6 +21,7 @@ import {
   resourceQuotasForCost,
   tickConstruction,
 } from './construction';
+import { objmap } from '../../data/gentle.js';
 
 const MIN = 60 * 1000;
 
@@ -30,6 +33,20 @@ describe('town hall constants and placement', () => {
     expect(TOWN_HALL_BOARD_POS).toEqual({ x: 53, y: 19 });
     // Один набор стройплощадки 3×2 по центру участка дома 4×4.
     expect(houseSiteOrigin({ x: 40, y: 44, width: 4, height: 4 })).toEqual({ x: 40.5, y: 45 });
+  });
+
+  it('mill site props at the foot: (5,34) pallet + (5,35) shovel, walkable tiles, not a 3×2 site', () => {
+    // social_mill: x=2, y=28, 6×6 → пропсы под подошвой по центру (D5/D6, выбор владельца).
+    expect(MILL_SITE_PROP_TILE_IDS).toEqual([760, 927]);
+    const props = millSitePropPositions({ x: 2, y: 28, width: 6, height: 6 });
+    expect(props).toEqual([
+      { x: 5, y: 34, tileId: 760 },
+      { x: 5, y: 35, tileId: 927 },
+    ]);
+    for (const p of props) {
+      expect(p.y).toBeGreaterThanOrEqual(28 + 6); // вне контура стройки (под подошвой)
+      expect(objmap.every((layer: any) => layer[p.x][p.y] === -1)).toBe(true); // проходимая трава
+    }
   });
 
   it('quotas are 125 sticks and 125 stones (25% + 25%)', () => {

@@ -179,7 +179,7 @@ function createNextBallot(
   const completed = cycle.completed ?? [];
   const ballotId = `ballot_${completed.join('-')}_${remaining.join('-')}`;
 
-  const question = 'Голосование по механикам';
+  const question = 'Что город сделает следующим?';
   const options: Array<{ id: string; label: string; mechanic?: MechanicId }> = remaining.map(
     (m) => ({ id: `opt_${m}`, label: MECHANIC_LABELS[m], mechanic: m }),
   );
@@ -193,7 +193,10 @@ function createNextBallot(
     durationMs: VOTING_DEFAULT_DURATION_MS,
   });
 
-  const newsText = 'Началось голосование по механикам: ' + remaining.map((m) => MECHANIC_LABELS[m]).join(', ');
+  const newsText =
+    'Началось голосование за дальнейшее развитие города: ' +
+    remaining.map((m) => MECHANIC_LABELS[m]).join(', ') +
+    '.';
 
   return {
     mechanicCycle: cycle,

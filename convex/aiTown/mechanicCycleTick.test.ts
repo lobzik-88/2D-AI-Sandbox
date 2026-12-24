@@ -143,7 +143,10 @@ describe('advanceMechanicCycle — lands trigger', () => {
     expect(ballot.options[1]).toEqual(
       expect.objectContaining({ label: MECHANIC_LABELS.mill, mechanic: 'mill' }),
     );
-    expect(result.newsText).toContain('Началось голосование');
+    expect(result.newsText).toContain('Началось голосование за дальнейшее развитие города');
+    expect(result.newsText).not.toContain('по механикам');
+    expect(result.newsText).toContain('Доски объявлений');
+    expect(ballot.question).toBe('Что город сделает следующим?');
   });
 });
 
@@ -425,7 +428,10 @@ describe('advanceMechanicCycle — idle auto-start', () => {
     expect(ballot.options.map((o) => o.mechanic)).toEqual(['boards', 'mill', 'lands']);
     expect(ballot.id).toBe('ballot__boards-mill-lands');
     expect(ballot.endsAt).toBe(NOW + 200 + 90 * 60 * 1000);
-    expect(result.newsText).toContain('Началось голосование');
+    expect(result.newsText).toContain('Началось голосование за дальнейшее развитие города');
+    expect(result.newsText).not.toContain('по механикам');
+    expect(result.newsText).toContain('Доски объявлений');
+    expect(ballot.question).toBe('Что город сделает следующим?');
     expect(result.mechanicCycle.active).toBeUndefined();
     expect(result.mechanicCycle.completed).toEqual([]);
   });

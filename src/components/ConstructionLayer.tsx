@@ -4,6 +4,7 @@ import type { ConstructionSite } from '../../convex/aiTown/construction.ts';
 import type { BoardDef } from '../../convex/aiTown/board.ts';
 import {
   houseSiteOrigin,
+  millSitePropPositions,
   TOWN_HALL_BOARD_POS,
   TOWN_HALL_SITE_TILES,
 } from '../../convex/aiTown/construction.ts';
@@ -102,15 +103,13 @@ function drawConstruction(
         sprite.y = Math.round(site.y * TILE);
         container.addChild(sprite);
       } else {
-        const origin = houseSiteOrigin(site);
-        for (let row = 0; row < TOWN_HALL_SITE_TILES.length; row++) {
-          for (let col = 0; col < TOWN_HALL_SITE_TILES[row].length; col++) {
-            const tileId = TOWN_HALL_SITE_TILES[row][col];
-            const sprite = new PIXI.Sprite(getTileTexture(tileId));
-            sprite.x = Math.round((origin.x + col) * TILE);
-            sprite.y = Math.round((origin.y + row) * TILE);
-            container.addChild(sprite);
-          }
+        // Мельница (24.12.2026, слово владельца): не стройплощадка 3×2 поверх мельницы,
+        // а стройпринадлежности у подножья неработающей мельницы — тайлы (5,34) и (5,35).
+        for (const prop of millSitePropPositions(site)) {
+          const sprite = new PIXI.Sprite(getTileTexture(prop.tileId));
+          sprite.x = Math.round(prop.x * TILE);
+          sprite.y = Math.round(prop.y * TILE);
+          container.addChild(sprite);
         }
       }
       continue;
