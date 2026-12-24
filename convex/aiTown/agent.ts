@@ -60,6 +60,17 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
     if (action.type === 'plant_seed' || action.type === 'water_plot' || action.type === 'harvest_plot' || action.type === 'steal_crop') {
       const plot = (game?.world?.plots ?? []).find((p: any) => p.id === action.plotId);
       target = plot ? { plantedAt: plot.plantedAt ?? null, readyAt: plot.readyAt ?? null, ownerId: plot.ownerId ?? null } : null;
+    } else if (action.type === 'mill_load' || action.type === 'mill_take' || action.type === 'mill_steal') {
+      const mill = game?.world?.mill;
+      const cell = mill?.cells?.[player.id];
+      const ownerFlour =
+        action.type === 'mill_steal' ? mill?.cells?.[action.ownerId]?.flour ?? 0 : null;
+      target = {
+        restored: mill?.restoredAt != null,
+        seeds: cell?.seeds ?? 0,
+        flour: cell?.flour ?? 0,
+        ownerFlour,
+      };
     } else if (action.type === 'gather_node') {
       const node = (game?.world?.nodes ?? []).find((n: any) => n.id === action.nodeId);
       target = node ? { depletedUntil: node.depletedUntil ?? null } : null;
@@ -119,6 +130,9 @@ function approachLabelFor(action: AgentAction): string {
     case 'water_plot':
     case 'harvest_plot':
     case 'steal_crop': return 'грядка';
+    case 'mill_load':
+    case 'mill_take':
+    case 'mill_steal': return 'мельница';
     case 'gather_node': return 'узел';
     case 'fish': return 'рыбное место';
     case 'build_deposit': return 'стройплощадка';
@@ -600,6 +614,15 @@ export class Agent {
             break;
           case 'steal_crop':
             try { game.handleInput(now, 'stealCrop', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }
+            break;
+          case 'mill_load':
+            try { game.handleInput(now, 'millLoad', { playerId: player.id, count: action.count }); } catch { /* ignore */ }
+            break;
+          case 'mill_take':
+            try { game.handleInput(now, 'millTake', { playerId: player.id }); } catch { /* ignore */ }
+            break;
+          case 'mill_steal':
+            try { game.handleInput(now, 'millSteal', { playerId: player.id, ownerId: action.ownerId }); } catch { /* ignore */ }
             break;
           case 'gather_node':
             try { game.handleInput(now, 'gatherNode', { playerId: player.id, nodeId: action.nodeId }); } catch { /* ignore */ }

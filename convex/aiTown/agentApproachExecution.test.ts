@@ -3,6 +3,9 @@ import { Player } from './player';
 import { AbstractGame } from '../engine/abstractGame';
 import { createTownHallSite } from './construction';
 import type { Value } from 'convex/values';
+import { isNearMill } from './millInputs';
+import { millInputs } from './millInputs';
+import { emptyInventory, addItemsToInventory } from './inventory';
 
 class FakeGame extends AbstractGame {
   tickDuration = 16;
@@ -197,5 +200,42 @@ describe('Board actions execution (R2D-22c)', () => {
     agent.tick(game as any, 2000);
     expect(game.inputs).toEqual([{ name: 'postNote', args: { playerId: 'p:1', text: 'Совет' } }]);
     expect(agent.approach).toBeUndefined();
+  });
+});
+
+
+describe('Mill actions approach & execution (das-168)', () => {
+  it('all three mill actions walk to a tile near the mill, then execute input once', () => {
+    const cases: Array<{ action: any; input: any }> = [
+      { action: { type: 'mill_load', count: 2 }, input: { name: 'millLoad', args: { playerId: 'p:1', count: 2 } } },
+      { action: { type: 'mill_take' }, input: { name: 'millTake', args: { playerId: 'p:1' } } },
+      { action: { type: 'mill_steal', ownerId: 'p:2' }, input: { name: 'millSteal', args: { playerId: 'p:1', ownerId: 'p:2' } } },
+    ];
+    for (const c of cases) {
+      const game = new FakeGame();
+      game.world.mill = { restoredAt: 1000, cells: {}, totalFlourMilled: 0 };
+      const player = addPlayer(game, 5, 38);
+      const agent = new Agent({ id: 'a:10' as any, playerId: 'p:1', plan: JSON.stringify([c.action]) } as any);
+      agent.tick(game as any, 1000);
+      expect(player.pathfinding?.destination).toBeDefined();
+      expect(isNearMill(player.pathfinding!.destination)).toBe(true);
+      expect(game.inputs).toHaveLength(0);
+      const dest = player.pathfinding!.destination;
+      arrive(player, dest.x, dest.y);
+      agent.tick(game as any, 2000);
+      expect(game.inputs).toEqual([c.input]);
+      expect(agent.approach).toBeUndefined();
+    }
+  });
+
+  it('self steal / not restored rejected by mill input handler', () => {
+    const player: any = { id: 'p:1', position: { x: 5.5, y: 35.5 }, inventory: addItemsToInventory(emptyInventory(), 'wheat_seeds', 2).inventory };
+    const game: any = {
+      world: { players: new Map([['p:1', player]]), mill: { restoredAt: 1000, cells: { 'p:1': { seeds: 0, flour: 2, progressMs: 0 } }, totalFlourMilled: 0 } },
+      logEvent: () => {},
+    };
+    expect(() => (millInputs.millSteal.handler as any)(game, 2000, { playerId: 'p:1', ownerId: 'p:1' })).toThrow('самого себя');
+    game.world.mill = { restoredAt: undefined, cells: {}, totalFlourMilled: 0 };
+    expect(() => (millInputs.millLoad.handler as any)(game, 2000, { playerId: 'p:1', count: 1 })).toThrow('не восстановлена');
   });
 });

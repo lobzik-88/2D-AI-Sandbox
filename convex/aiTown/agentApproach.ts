@@ -5,6 +5,7 @@ import { FISHING_APPROACH } from '../../data/zones';
 import { distance } from '../util/geometry';
 import { isOnConstructionInteraction, constructionInteractionTiles } from './construction';
 import { isInstalledBoardTileBlocked, isStaticBoardTileBlocked } from './board';
+import { isMillRestored, isNearMill, millApproachTile } from './millInputs';
 import type { Player } from './player';
 import type { AgentAction } from './agentActions';
 
@@ -115,6 +116,13 @@ export function approachForAction(
         }
       }
       return best;
+    }
+    case 'mill_load':
+    case 'mill_take':
+    case 'mill_steal': {
+      if (!isMillRestored(game?.world)) return undefined;
+      if (isNearMill(player.position)) return undefined;
+      return millApproachTile(player.position);
     }
     case 'build_deposit':
     case 'vote':
