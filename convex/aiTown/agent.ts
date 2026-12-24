@@ -440,6 +440,16 @@ export class Agent {
       if (next) {
         const action = next.action;
         if (invitedNow) {
+          // Модель часто кладёт мысль/ожидание перед ответом на приглашение:
+          // [{"type":"record_thought"},{"type":"talk_decline"}]. Раньше ветка смотрела только
+          // на первое действие, сбрасывала весь план и теряла talk_accept/talk_decline —
+          // приглашение висело, приглашающий (и человек тоже) не мог ни двигаться, ни
+          // собирать (tickQueue ждёт конца разговора) (24.12.2026). Мысли/ожидание
+          // пропускаем и идём дальше по плану до самого ответа.
+          if (action.type === 'record_thought' || action.type === 'wait') {
+            this.plan = next.rest.length ? serializePlan(next.rest) : undefined;
+            return;
+          }
           if (action.type === 'talk_accept') {
             if (player.pathfinding) delete player.pathfinding;
             this.approach = undefined;

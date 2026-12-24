@@ -97,6 +97,36 @@ describe('Conversation invite is agent decision (R2D-19/20)', () => {
     expect(getRejected()).toBe(1);
   });
 
+  it('talk_decline after a leading record_thought still rejects (24.12.2026: answer was lost with the plan)', () => {
+    const { game, agent, getAccepted, getRejected } = setupConversation([
+      { type: 'record_thought', text: 'Опять этот Гриша лезет болтать. Не до него сейчас.' },
+      { type: 'talk_decline' },
+      { type: 'activity', index: 0 },
+    ]);
+    agent.tick(game as any, 1000); // skip thought, keep the answer in plan
+    expect(getRejected()).toBe(0);
+    expect(agent.plan).toContain('talk_decline');
+    agent.tick(game as any, 1032); // execute decline
+    expect(getAccepted()).toBe(0);
+    expect(getRejected()).toBe(1);
+    expect(agent.plan).toBeUndefined();
+  });
+
+  it('talk_accept after record_thought + wait is still executed once the answer is reached', () => {
+    const { game, agent, getAccepted, getRejected } = setupConversation([
+      { type: 'record_thought', text: 'Ладно, поговорю.' },
+      { type: 'wait', seconds: 1 },
+      { type: 'talk_accept' },
+    ]);
+    agent.tick(game as any, 1000);
+    agent.tick(game as any, 1032);
+    expect(getAccepted()).toBe(0);
+    agent.tick(game as any, 1064);
+    expect(getAccepted()).toBe(1);
+    expect(getRejected()).toBe(0);
+    expect(agent.plan).toBeUndefined();
+  });
+
   it('old non-answer plan is dropped and decision starts; incoming trade invite interrupts walking', () => {
     const { game, player, agent } = setupConversation([{ type: 'move', x: 5, y: 5 }]);
     player.pathfinding = { destination: { x: 5, y: 5 }, started: 1, state: { kind: 'needsPath' } } as any;
