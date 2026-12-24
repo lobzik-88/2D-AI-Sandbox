@@ -87,6 +87,41 @@ export function cityNameVoteStartedNewsText(
   return `Ратуша возведена (${when}) — началось голосование за название города, вариантов: ${optionsCount}.${close}`;
 }
 
+/** Текст новости о завершении восстановления мельницы: на чьи пожертвования и налоги, когда (МСК). */
+export function millRestoredNewsText(
+  contributions: ReadonlyArray<{
+    playerId?: string;
+    name?: string;
+    sticks?: number;
+    stones?: number;
+    gold?: number;
+  }>,
+  now: number,
+): string {
+  const when = formatMoscowDateTime(now);
+  const names: string[] = [];
+  let treasuryGold = 0;
+  for (const c of contributions) {
+    const name = (c.name ?? '').trim();
+    if (c.playerId === 'treasury' || name === 'Казна') {
+      treasuryGold += c.gold ?? 0;
+      continue;
+    }
+    const total = (c.sticks ?? 0) + (c.stones ?? 0) + (c.gold ?? 0);
+    if (total > 0 && name && !names.includes(name)) names.push(name);
+  }
+  if (names.length > 0 && treasuryGold > 0) {
+    return `Ветряная мельница восстановлена на пожертвования горожан (${names.join(', ')}) и налоги (${treasuryGold} зол. из казны) (${when}).`;
+  }
+  if (names.length > 0) {
+    return `Ветряная мельница восстановлена на пожертвования горожан: ${names.join(', ')} (${when}).`;
+  }
+  if (treasuryGold > 0) {
+    return `Ветряная мельница восстановлена на налоги горожан: ${treasuryGold} зол. из казны (${when}).`;
+  }
+  return `Жители восстановили ветряную мельницу (${when}).`;
+}
+
 /** Текст первой новости ратуши: кто пожертвовал и когда она возведена (МСК). */
 export function townHallCompletedNewsText(
   contributions: ReadonlyArray<{ name?: string; sticks?: number; stones?: number; gold?: number }>,

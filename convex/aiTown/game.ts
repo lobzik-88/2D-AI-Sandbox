@@ -27,7 +27,7 @@ import {
   processBallotResult,
 } from './mechanicCycleTick';
 import { ensurePrivateGardenPlots } from './house';
-import { appendNews, cityNameVoteStartedNewsText, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
+import { appendNews, cityNameVoteStartedNewsText, createNewsItem, mechanicUnlockedNewsText, millRestoredNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import {
   socialWorkSitesForMechanic,
@@ -294,7 +294,7 @@ export class Game extends AbstractGame {
     if (millSite && millSite.status === 'completed' && this.world.mill.restoredAt === undefined) {
       this.world.mill.restoredAt = now;
       const created = createNewsItem({
-        text: `Жители восстановили ветряную мельницу (${formatMoscowDateTime(now)}).`,
+        text: millRestoredNewsText(millSite.contributions, now),
         now,
         id: `news:social_work:mill:${now}`,
       });

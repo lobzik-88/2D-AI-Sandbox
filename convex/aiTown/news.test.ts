@@ -1,4 +1,4 @@
-import { appendNews, cityNameVoteStartedNewsText, createNewsItem, formatMoscowDateTime, mechanicUnlockedNewsText, townHallCompletedNewsText, type NewsItem } from './news';
+import { appendNews, cityNameVoteStartedNewsText, createNewsItem, formatMoscowDateTime, mechanicUnlockedNewsText, millRestoredNewsText, townHallCompletedNewsText, type NewsItem } from './news';
 import { World } from './world';
 import { buildSystemPrompt } from './agentPrompt';
 
@@ -83,6 +83,31 @@ describe('news', () => {
     );
     expect(townHallCompletedNewsText([], now)).toBe(
       'Ратуша была возведена на пожертвования горожан (22.12.2026 в 21:37 (МСК)).',
+    );
+  });
+
+  test('millRestoredNewsText: пожертвования горожан + налоги из казны, fallback', () => {
+    const now = Date.UTC(2026, 11, 24, 13, 10);
+    const text = millRestoredNewsText(
+      [
+        { playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 677 },
+        { playerId: 'p:51', name: 'Гриша', sticks: 14, stones: 38, gold: 500 },
+        { playerId: 'p:6', name: 'М. Купер', sticks: 4, stones: 13, gold: 0 },
+        { playerId: 'p:2', name: 'Уве', sticks: 0, stones: 0, gold: 0 },
+      ],
+      now,
+    );
+    expect(text).toBe(
+      'Ветряная мельница восстановлена на пожертвования горожан (Гриша, М. Купер) и налоги (677 зол. из казны) (24.12.2026 в 16:10 (МСК)).',
+    );
+    expect(millRestoredNewsText([{ name: 'Амели', sticks: 3 }], now)).toBe(
+      'Ветряная мельница восстановлена на пожертвования горожан: Амели (24.12.2026 в 16:10 (МСК)).',
+    );
+    expect(millRestoredNewsText([{ playerId: 'treasury', name: 'Казна', gold: 120 }], now)).toBe(
+      'Ветряная мельница восстановлена на налоги горожан: 120 зол. из казны (24.12.2026 в 16:10 (МСК)).',
+    );
+    expect(millRestoredNewsText([], now)).toBe(
+      'Жители восстановили ветряную мельницу (24.12.2026 в 16:10 (МСК)).',
     );
   });
 });
