@@ -50,10 +50,10 @@ export function buildSystemPrompt(
       ? perception.voting.ballot
       : undefined;
   const votingAction = openBallot
-    ? `\n{"type":"vote","ballotId":"<voting.ballot.id>","optionId":"<id из voting.ballot.options>"} — отдать голос за вариант из voting.ballot (один голос на игрока; до закрытия голос можно поменять; NPC сам подойдёт к свободному тайлу кольца ратуши)`
+    ? `\n{"type":"vote","ballotId":"<voting.ballot.id>","optionId":"<id из voting.ballot.options>"} — отдать голос за вариант из voting.ballot (один голос на игрока; myVoteOptionId в бюллетене — твой текущий голос; до закрытия голос можно поменять; NPC сам подойдёт к свободному тайлу кольца ратуши)`
     : '';
   const votingRule = openBallot
-    ? `\n- voting (есть в снимке, пока идёт голосование): voting.ballot {id, kind, question, round, endsAt?, secondsLeft?, options[{id,label}], counts[{optionId,votes}], votesTotal, myVoteOptionId, status, winnerOptionId}. round=1 — первый тур, round=2 — второй тур (в бюллетене только финалисты). Один игрок — один голос; повторный vote заменяет свой голос, пока status=open; после status=closed голоса не принимаются. Голосование закрывается автоматически, когда проголосовали все жители или истёк таймер (secondsLeft=0); второй тур — при отсутствии явного лидера. Голосовать действием vote {ballotId, optionId}; NPC сам подходит к ратуше.`
+    ? `\n- voting (есть в снимке, пока идёт голосование): voting.ballot {id, kind, question, round, endsAt?, secondsLeft?, options[{id,label}], counts[{optionId,votes}], votesTotal, myVoteOptionId, status, winnerOptionId}. myVoteOptionId (если поле есть) — вариант, за который ты уже отдал голос: это твой текущий голос, он учтён; повторный vote за тот же вариант ничего не меняет, vote за другой вариант заменит твой голос (пока status=open). round=1 — первый тур, round=2 — второй тур (в бюллетене только финалисты). Один игрок — один голос; после status=closed голоса не принимаются. Голосование закрывается автоматически, когда проголосовали все жители или истёк таймер (secondsLeft=0); второй тур — при отсутствии явного лидера. Голосовать действием vote {ballotId, optionId}; NPC сам подходит к ратуше.`
     : '';
   const newsRule =
     (perception.news?.length ?? 0) > 0

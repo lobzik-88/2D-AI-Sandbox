@@ -374,6 +374,8 @@ describe('voting', () => {
     expect(on).toContain('"type":"vote"');
     expect(on).toContain('ballotId');
     expect(on).toContain('voting (есть в снимке');
+    expect(on).toContain('myVoteOptionId (если поле есть) — вариант, за который ты уже отдал голос: это твой текущий голос, он учтён');
+    expect(on).toContain('повторный vote за тот же вариант ничего не меняет');
 
     const closed = buildSystemPrompt({
       ...base,
