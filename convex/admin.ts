@@ -655,6 +655,29 @@ export const setVotingEnabled = mutation({
   },
 });
 
+/**
+ * Перенести дедлайн открытого голосования (только на паузе): абсолютный `endsAt`
+ * или относительный `durationMs` от текущего момента. Для плейтеста/правки таймера.
+ */
+export const setVoteEndsAt = mutation({
+  args: { endsAt: v.optional(v.number()), durationMs: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const voting: VotingState = world.voting ?? emptyVoting();
+    const ballot = voting.ballot;
+    if (!ballot || ballot.status !== 'open') throw new Error('Нет открытого голосования');
+    const now = Date.now();
+    const endsAt =
+      args.endsAt ?? (args.durationMs !== undefined ? now + args.durationMs : undefined);
+    if (endsAt === undefined || !Number.isFinite(endsAt)) {
+      throw new Error('Укажи endsAt или durationMs');
+    }
+    const nextVoting: VotingState = { ...voting, ballot: { ...ballot, endsAt } };
+    await ctx.db.patch(world._id, { voting: nextVoting } as any);
+    return { ok: true, ballotId: ballot.id, endsAt, now };
+  },
+});
+
 /** Убрать вариант из открытого бюллетеня (и опционально из предыдущего закрытого) на паузе.
  * Заодно проставляет mechanic по названию вариантам, чтобы механика была привязана явно. */
 export const removeBallotOption = mutation({

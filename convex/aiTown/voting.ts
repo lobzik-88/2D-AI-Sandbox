@@ -53,8 +53,12 @@ export const votingStateValidator = v.object({
   previous: v.optional(ballotValidator),
 });
 
-/** Таймер голосования по умолчанию — сутки; можно переопределить durationMs при старте. */
-export const VOTING_DEFAULT_DURATION_MS = 24 * 60 * 60 * 1000;
+/**
+ * Таймер голосования по умолчанию — 1,5 часа (90 минут; решение владельца 24.12.2026:
+ * 24 ч — перебор, за сутки NPC выедают весь контент песочницы, а голосование — лишь
+ * страховка от непроголосовавших). Переопределяется `durationMs` при старте.
+ */
+export const VOTING_DEFAULT_DURATION_MS = 90 * 60 * 1000;
 export const VOTE_MIN_OPTIONS = 2;
 export const VOTE_MAX_OPTIONS = 8;
 export const VOTE_QUESTION_MAX = 200;

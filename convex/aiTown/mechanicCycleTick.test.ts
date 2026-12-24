@@ -424,6 +424,7 @@ describe('advanceMechanicCycle — idle auto-start', () => {
     expect(ballot.status).toBe('open');
     expect(ballot.options.map((o) => o.mechanic)).toEqual(['boards', 'mill', 'lands']);
     expect(ballot.id).toBe('ballot__boards-mill-lands');
+    expect(ballot.endsAt).toBe(NOW + 200 + 90 * 60 * 1000);
     expect(result.newsText).toContain('Началось голосование');
     expect(result.mechanicCycle.active).toBeUndefined();
     expect(result.mechanicCycle.completed).toEqual([]);

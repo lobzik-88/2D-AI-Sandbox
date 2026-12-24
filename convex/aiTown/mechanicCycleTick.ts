@@ -1,6 +1,6 @@
 import { World } from './world';
 import { emptyMechanicCycle, MECHANIC_STAGE_POOL } from './mechanicCycle';
-import { createBallot, winnerOptionId } from './voting';
+import { createBallot, winnerOptionId, VOTING_DEFAULT_DURATION_MS } from './voting';
 import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
 import { MECHANIC_LABELS, inferMechanicFromLabel } from './mechanics';
@@ -190,7 +190,7 @@ function createNextBallot(
     question,
     options,
     now,
-    durationMs: 24 * 60 * 60 * 1000,
+    durationMs: VOTING_DEFAULT_DURATION_MS,
   });
 
   const newsText = 'Началось голосование по механикам: ' + remaining.map((m) => MECHANIC_LABELS[m]).join(', ');

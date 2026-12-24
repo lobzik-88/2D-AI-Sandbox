@@ -490,7 +490,8 @@ describe('voting', () => {
 describe('autoStartCityNameVote', () => {
   const NOW = 1_000_000;
 
-  test('стартует после постройки ратуши: 8 названий, включено, таймер 24 ч', () => {
+  test('стартует после постройки ратуши: 8 названий, включено, таймер 1,5 ч', () => {
+    expect(VOTING_DEFAULT_DURATION_MS).toBe(90 * 60 * 1000);
     const res = autoStartCityNameVote({
       voting: emptyVoting(),
       townHallCompleted: true,
