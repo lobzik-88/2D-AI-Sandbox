@@ -1,6 +1,6 @@
 import { distance } from '../util/geometry';
 import { fishingReadyInSec, type FishingSpotsState } from './fishing';
-import { ALL_SIGNS, plotSignText } from '../../data/plotSigns';
+import { ALL_SIGNS, MILL_RESTORED_SIGN_TEXT, millSignState, plotSignText } from '../../data/plotSigns';
 import type { WorldMap } from './worldMap';
 import type { Player } from './player';
 import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
@@ -425,14 +425,23 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   );
   const landsOpen = (params.lands ?? []).length > 0;
   const landById = new Map((params.lands ?? []).map((l) => [l.id, l]));
+  // Табличка у мельницы: в стройке скрыта, после восстановления — текст «Мельница восстановлена…».
+  const millSign = millSignState(
+    params.constructions,
+    isMillRestored({ mill: params.mill, constructions: params.constructions }),
+  );
   const plotSignLandmarks: AgentPerception['landmarks'] = ALL_SIGNS.filter(
-    (s) => !builtLandIds.has(s.id),
+    (s) => !builtLandIds.has(s.id) && !(s.id === 'mill' && millSign === 'hidden'),
   ).map((s) => {
     const isPlot = s.id !== 'mill';
     const land = landById.get(s.id);
     const label = isPlot ? landDisplayName(land ?? s.id) : '';
     const ownerName = land?.ownerId ? (land.ownerName ?? names?.[land.ownerId]) : undefined;
-    const signText = isPlot ? plotSignText(label, landsOpen, !!land?.ownerId, ownerName) : s.text;
+    const signText = isPlot
+      ? plotSignText(label, landsOpen, !!land?.ownerId, ownerName)
+      : millSign === 'restored'
+        ? MILL_RESTORED_SIGN_TEXT
+        : s.text;
     const dist = distance(selfPosition, { x: s.x + 0.5, y: s.y + 0.5 });
     return {
       id: `plot_sign_${s.id}`,

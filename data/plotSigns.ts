@@ -44,3 +44,20 @@ export const PLOT_SIGNS: PlotSign[] = [
 export const MILL_SIGN: PlotSign = { id: 'mill', x: 5, y: 35, text: MILL_SIGN_TEXT };
 
 export const ALL_SIGNS: PlotSign[] = [...PLOT_SIGNS, MILL_SIGN];
+
+/**
+ * Состояние таблички у мельницы по стройкам/восстановлению:
+ *  - 'restored' — мельница восстановлена → текст MILL_RESTORED_SIGN_TEXT;
+ *  - 'hidden' — идёт восстановление (`social_mill` в стройке): табличку «скоро в продаже» не показываем
+ *    (24.12.2026, замечание владельца: на стройплощадке мельницы оставалась старая табличка);
+ *  - 'abandoned' — заброшена → MILL_SIGN_TEXT.
+ */
+export function millSignState(
+  constructions: readonly { id?: string; kind?: string; status?: string }[] | undefined,
+  millRestored: boolean,
+): 'hidden' | 'restored' | 'abandoned' {
+  if (millRestored) return 'restored';
+  const site = (constructions ?? []).find((s) => s.id === 'social_mill' || s.kind === 'mill');
+  if (site && site.status === 'building') return 'hidden';
+  return 'abandoned';
+}

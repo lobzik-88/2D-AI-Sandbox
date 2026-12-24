@@ -161,6 +161,48 @@ describe('perception', () => {
     expect(mill?.description).toContain('Заброшенная мельница, скоро в продаже');
   });
 
+  it('mill signpost hidden while mill is under construction; restored text after completion', () => {
+    const nearMill = makePlayer('p:10', 5, 34);
+    const mkSite = (status: 'building' | 'completed') =>
+      [
+        {
+          id: 'social_mill',
+          kind: 'mill',
+          name: 'Ветряная мельница',
+          x: 2,
+          y: 28,
+          width: 6,
+          height: 6,
+          status,
+          cost: 2500,
+          durationMs: 1800000,
+          storage: { sticks: 0, stones: 0, gold: 0 },
+          contributions: [],
+          progressMs: 0,
+          carryMs: 0,
+        },
+      ] as any;
+    const resBuild = buildPerception({
+      map,
+      players: [nearMill],
+      items: [],
+      selfId: 'p:10',
+      constructions: mkSite('building'),
+    });
+    expect(resBuild.landmarks.find((l) => l.id === 'plot_sign_mill')).toBeUndefined();
+    expect(resBuild.landmarks.filter((l) => l.kind === 'plot_sign')).toHaveLength(7);
+
+    const resDone = buildPerception({
+      map,
+      players: [nearMill],
+      items: [],
+      selfId: 'p:10',
+      constructions: mkSite('completed'),
+    });
+    const sign = resDone.landmarks.find((l) => l.id === 'plot_sign_mill');
+    expect(sign?.description).toContain('Мельница восстановлена');
+  });
+
   it('inventoryInfo exposes equipSlot only for equippable items', () => {
     const p = makePlayer('p:11', 15, 30);
     p.inventory[0] = { itemType: 'hammer_1', count: 1 };

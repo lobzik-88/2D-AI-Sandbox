@@ -28,7 +28,7 @@ import { CAMPFIRE } from '../../convex/constants.ts';
 import { activeBoards, boardAtOrActiveTile, installedBoardIds, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
-import { ALL_SIGNS, PLOT_SIGN_TEXT, MILL_RESTORED_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
+import { ALL_SIGNS, MILL_RESTORED_SIGN_TEXT, millSignState, PLOT_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
 import { landDisplayName, houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
 type HoverTip = { x: number; y: number; text: string };
 
@@ -60,6 +60,8 @@ export const PixiGame = (props: {
     (props.game.world.constructions ?? []).some(
       (s: any) => (s.id === 'social_mill' || s.kind === 'mill') && s.status === 'completed',
     ) || (props.game.world as any).mill?.restoredAt != null;
+  // Табличка у мельницы: пока идёт восстановление — скрыта (не «скоро в продаже»).
+  const millSign = millSignState(props.game.world.constructions as any, millRestored);
 
   const moveTo = useSendInput(props.engineId, 'moveTo');
 
@@ -147,9 +149,10 @@ export const PixiGame = (props: {
   const { width, height, tileDim } = props.game.worldMap;
   const players = [...props.game.world.players.values()];
   const worldLands = props.game.world.lands ?? [];
-  const hiddenSignIds = worldLands
-    .filter((l: any) => !!l.house)
-    .map((l: any) => l.id);
+  const hiddenSignIds = [
+    ...worldLands.filter((l: any) => !!l.house).map((l: any) => l.id),
+    ...(millSign === 'hidden' ? ['mill'] : []),
+  ];
   const hiddenSignKey = hiddenSignIds.join(',');
   const landsKey = worldLands.map((l: any) => `${l.id}:${l.ownerId ?? ''}`).join('|');
   const townHallDoneNow = isTownHallCompleted(props.game.world.constructions);
