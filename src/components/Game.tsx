@@ -15,6 +15,7 @@ import { useServerGame } from '../hooks/serverGame.ts';
 import ShopPopup from './ShopPopup.tsx';
 import BoardPanel from './BoardPanel.tsx';
 import ConstructionPanel from './ConstructionPanel.tsx';
+import MillPanel from './MillPanel.tsx';
 import { NOTE_TTL_MS, boardsFor, allBoardDef, installedBoardIds, isOnBoardActiveTile, isTownHallCompleted, type BoardNote } from '../../convex/aiTown/board';
 import { constructionPercent, isOnConstructionInteraction } from '../../convex/aiTown/construction';
 import TradeWindow from './TradeWindow.tsx';
@@ -46,6 +47,7 @@ export default function Game() {
   const [constructionSiteId, setConstructionSiteId] = useState<string | null>(null);
   const [pendingConstructionSiteId, setPendingConstructionSiteId] = useState<string | null>(null);
   const constructionOpen = constructionSiteId !== null;
+  const [millOpen, setMillOpen] = useState(false);
   const [gameWrapperRef, { width, height }] = useElementSize();
 
   const worldStatus = useQuery(api.world.defaultWorldStatus);
@@ -257,6 +259,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                     onShopClick={handleShopClick}
                     onBoardClick={handleBoardClick}
                     onConstructionClick={(id) => setConstructionSiteId(id)}
+                    onMillClick={() => setMillOpen(true)}
                   />
                 </ConvexProvider>
               </Stage>
@@ -317,6 +320,16 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             />
           );
         })()}
+        {/* Mill panel (DOM overlay) */}
+        {worldId && (
+          <MillPanel
+            worldId={worldId}
+            game={game}
+            open={millOpen}
+            onClose={() => setMillOpen(false)}
+            now={gameNow}
+          />
+        )}
         {/* Construction contribution panel (DOM overlay) */}
         {worldId && (
           <ConstructionPanel

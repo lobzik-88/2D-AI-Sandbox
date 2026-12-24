@@ -46,6 +46,7 @@ export const PixiGame = (props: {
   onShopClick?: (shopId: string) => void;
   onBoardClick?: (boardId: string) => void;
   onConstructionClick?: (siteId: string) => void;
+  onMillClick?: () => void;
 }) => {
   // PIXI setup.
   const pixiApp = useApp();
@@ -55,6 +56,10 @@ export const PixiGame = (props: {
   const humanPlayerId = [...props.game.world.players.values()].find(
     (p) => p.human === humanTokenIdentifier,
   )?.id;
+  const millRestored =
+    (props.game.world.constructions ?? []).some(
+      (s: any) => (s.id === 'social_mill' || s.kind === 'mill') && s.status === 'completed',
+    ) || (props.game.world as any).mill?.restoredAt != null;
 
   const moveTo = useSendInput(props.engineId, 'moveTo');
 
@@ -102,6 +107,15 @@ export const PixiGame = (props: {
       x: Math.floor(gameSpaceTiles.x),
       y: Math.floor(gameSpaceTiles.y),
     };
+    // Мельница: восстановленный ветряк (2..8, 27..34) или вывеска (4..6, 35) открывают панель.
+    const onMillFootprint =
+      roundedTiles.x >= 2 && roundedTiles.x <= 8 && roundedTiles.y >= 27 && roundedTiles.y <= 34;
+    const onMillSign =
+      roundedTiles.x >= 4 && roundedTiles.x <= 6 && roundedTiles.y === 35;
+    if ((millRestored && onMillFootprint) || onMillSign) {
+      props.onMillClick?.();
+      return;
+    }
     // Boards: click on the board tile or one of its 5 active tiles. The board opens when the
     // character stands on one of those active tiles (same check as the server-side note actions).
     const townHallDone = isTownHallCompleted(props.game.world.constructions);
@@ -142,10 +156,7 @@ export const PixiGame = (props: {
   const installedBoardIdsNow = installedBoardIds(props.game.world.constructions);
   const activeBoardsNow = activeBoards(townHallDoneNow, installedBoardIdsNow);
   const boardKey = activeBoardsNow.map((b) => b.id).join('|');
-  const millRestored =
-    (props.game.world.constructions ?? []).some(
-      (s: any) => (s.id === 'social_mill' || s.kind === 'mill') && s.status === 'completed',
-    ) || (props.game.world as any).mill?.restoredAt != null;
+
 
   // Zoom on the user's avatar when it is created (only once per human player: re-renders must not re-center the camera)
   const zoomedForHumanRef = useRef<string | null>(null);
@@ -223,6 +234,13 @@ export const PixiGame = (props: {
         return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text } };
       }
       if (hitShop(wp)) return { pointer: true, tip: null };
+      if (millRestored) {
+        const mtx = Math.floor(wp.x / t);
+        const mty = Math.floor(wp.y / t);
+        if (mtx >= 2 && mtx <= 8 && mty >= 27 && mty <= 34) {
+          return { pointer: true, tip: { x: 5.5 * t, y: 35 * t - 4, text: '⚙ Мельница' } };
+        }
+      }
       const boardHit = hitBoard(wp);
       if (boardHit) {
         return {
