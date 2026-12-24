@@ -67,7 +67,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'hoe_1', name: 'Мотыга 1', kind: 'tool', emoji: '⛏️', description: 'Простая мотыга: в руке ускоряет посадку семян', value: 80, grade: 1, equipSlot: 'rightHand' },
   { id: 'hoe_2', name: 'Мотыга 2', kind: 'tool', emoji: '⛏️', description: 'Крепкая мотыга: в руке заметно ускоряет посадку семян', value: 160, grade: 2, equipSlot: 'rightHand' },
   { id: 'stone_knife_1', name: 'Каменный нож 1', kind: 'tool', emoji: '🔪', description: 'Острый каменный нож: в руке ускоряет сбор палок, нужен для заострённой палки', value: 40, grade: 1, equipSlot: 'rightHand' },
-  { id: 'stone_knife_2', name: 'Каменный нож 2', kind: 'tool', emoji: '🔪', description: 'Крепкий каменный нож: в руке ускоряет сбор палок, нужен для заострённой палки', value: 80, grade: 2, equipSlot: 'rightHand' },
+  { id: 'stone_knife_2', name: 'Каменный нож 2', kind: 'tool', emoji: '🔪', description: 'Крепкий каменный нож: в руке ускоряет сбор палок и даёт 3 палки за раз, нужен для заострённой палки', value: 80, grade: 2, equipSlot: 'rightHand' },
   { id: 'under_crafting', name: 'Заготовка', kind: 'material', emoji: '🛠️', description: 'Недоделанный предмет: рецепт, материалы и прогресс внутри', value: 0, stackLimit: 1 },
 ];
 

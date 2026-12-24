@@ -741,3 +741,9 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - `BOARDS_TRIGGER_DELAY_MS` = 15 мин (было 20; слово владельца). `mechanicCycleTick.ts` раньше хардкодил `20 * 60 * 1000` в триггере `boards` — теперь использует константу. Тесты обновлены (70/70 в двух сьютах; полный 1600).
 - Новая admin-мутация `admin:setBoardsBuiltAt({boardsBuiltAt})` (pause-only, через `pausedWorld`) — сдвинуть момент постройки досок для плейтеста.
 - Живой мир: `testing:stop` → `admin:setBoardsBuiltAt(now − 14 мин)` → `testing:resume`; через ~1 мин `advanceMechanicCycle` закрыл `boards` и авто-разблокировал `lands` (осталась одна механика → без голосования): `unlockedMechanics ['lands','boards','mill']`, `mechanicCycle.active 'lands'`, `completed ['mill','boards','lands']`, созданы 7 участков (`defaultLands`), новость опубликована.
+
+### 24.12.2026 (ночь): Каменный нож 2 даёт 3 палки за раз
+
+- `gatherYield` (`convex/aiTown/forage.ts`): куст/дерево — руки/палка/нож_1/молоток 2 палки, `stone_knife_2` — 3 палки. Описание предмета и промпт (`agentPrompt.ts`) обновлены.
+- `bestGatherTool`/`toolScore`/`betterToolHint`: нож_2 теперь приоритетнее палки и ножа_1 для сбора палок (score 3 против 2), NPC получают подсказку «инструмент получше» при работе палкой/ножом_1, если в руках/кармане нож_2.
+- Тесты `forage.test.ts`: +2 строки таблицы yield, кейсы приоритета и подсказки; полный прогон 70 сьютов / 1603 теста, tsc/build/deploy ✓.

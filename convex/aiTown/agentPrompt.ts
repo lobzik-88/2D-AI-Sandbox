@@ -111,7 +111,7 @@ Actions:
 {"type":"move","x":<int>,"y":<int>}
 {"type":"pick_up","itemId":"<id from visible.items ONLY>"} — ground items only; tree/rock nodes (ids node:*) are NEVER pick_up
 {"type":"drop","itemType":"<type>"}
-{"type":"equip","itemType":"<type>"} / {"type":"unequip","slot":"<slot>"} — надеть инструмент в руку; работает только в руке: палка/удочка помогают рыбачить (удочка лучше), палкой или молотком добывают камень (молоток даёт больше), палка/нож ускоряют сбор палок, палка/мотыга — посадку; молоток нужен для муки и улучшений, нож — для заострённой палки
+{"type":"equip","itemType":"<type>"} / {"type":"unequip","slot":"<slot>"} — надеть инструмент в руку; работает только в руке: палка/удочка помогают рыбачить (удочка лучше), палкой или молотком добывают камень (молоток даёт больше), палка/нож ускоряют сбор палок (Каменный нож 2 срезает 3 палки за раз), палка/мотыга — посадку; молоток нужен для муки и улучшений, нож — для заострённой палки
 {"type":"record_thought","text":"<thought ≤120 chars>"} — пиши по-русски. Never write internal IDs in record_thought.
 {"type":"activity","index":<int>} — from activities; stay in place for its duration
 {"type":"trade_open","playerId":"<id from visible.agents>","kind":"trade|gift"}
@@ -125,7 +125,7 @@ Actions:
 {"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot
 {"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot (только своя или общая: canHarvest=true)
 {"type":"steal_crop","plotId":"<id from visible.plots>"} — украсть урожай с чужой спелой грядки дома (только если canSteal=true; владелец и соседи видят activity «Крадёт урожай у <имя>»)
-${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее); камень — только палкой или молотком в руке (молоток даёт больше камня)
+${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее; Каменный нож 2 даёт 3 палки за раз); камень — только палкой или молотком в руке (молоток даёт больше камня)
 {"type":"fish"} — from a bank ≤2 tiles from a landmark kind fishing (можно с пустыми руками; палка повышает шанс, заострённая палка лучше, удочка — лучший вариант; молоток для рыбалки не помощник; если у спота fishingOnCooldown=true — рыба ушла, не пытайся рыбачить здесь, дождись fishingReadyInSec или иди на другой спот)
 {"type":"collect_water"} — right beside water
 {"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory; tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it

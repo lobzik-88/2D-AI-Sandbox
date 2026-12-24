@@ -175,7 +175,7 @@ export function bestGatherTool(
     equipment,
     nodeKind === 'rock'
       ? ['hammer_2', 'hammer_1', 'stick']
-      : ['stick', 'stone_knife_1', 'stone_knife_2'],
+      : ['stone_knife_2', 'stick', 'stone_knife_1'],
   );
 }
 
@@ -226,8 +226,9 @@ function toolScore(kind: 'plant' | 'gather' | 'fish', tool: string | undefined, 
     if (tool === 'stick') return 1;
     return 0;
   }
-  // bush / tree
-  if (tool === 'stick' || tool?.startsWith('stone_knife_')) return 2;
+  // bush / tree: нож 2 даёт 3 палки за раз — он лучше палки и ножа 1
+  if (tool === 'stone_knife_2') return 3;
+  if (tool === 'stick' || tool === 'stone_knife_1') return 2;
   if (tool?.startsWith('hammer_')) return 0;
   return 1;
 }
@@ -249,7 +250,7 @@ export function betterToolHint(
         ? ['fishing_rod_2', 'fishing_rod_1', 'sharpened_stick', 'stick']
         : nodeKind === 'rock'
           ? ['hammer_2', 'hammer_1', 'stick']
-          : ['stick', 'stone_knife_2', 'stone_knife_1'];
+          : ['stone_knife_2', 'stick', 'stone_knife_1'];
   const has = new Set(available.filter((t): t is string => typeof t === 'string' && t.length > 0));
   const choice = prefs.find((id) => has.has(id));
   if (!choice) return undefined;
@@ -270,6 +271,8 @@ export function gatherYield(
   handItemType: string | undefined,
 ): number {
   if (nodeKind === 'bush' || nodeKind === 'tree') {
+    // Каменный нож 2 (24.12.2026, слово владельца): в руке срезает на 3 палки за раз.
+    if (handItemType === 'stone_knife_2') return 3;
     return 2;
   }
   // rock

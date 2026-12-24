@@ -218,8 +218,11 @@ describe('gatherYield', () => {
     ${'bush'} | ${undefined}  | ${2}
     ${'bush'} | ${'stick'}    | ${2}
     ${'bush'} | ${'hammer_1'} | ${2}
+    ${'bush'} | ${'stone_knife_1'} | ${2}
+    ${'bush'} | ${'stone_knife_2'} | ${3}
     ${'tree'} | ${undefined}  | ${2}
     ${'tree'} | ${'stick'}    | ${2}
+    ${'tree'} | ${'stone_knife_2'} | ${3}
     ${'rock'} | ${undefined}  | ${0}
     ${'rock'} | ${'stick'}    | ${1}
     ${'rock'} | ${'hammer_1'} | ${2}
@@ -471,9 +474,10 @@ describe('bestHandTool / bestGatherTool — инструмент из любой
     expect(bestGatherTool({ rightHand: 'stick', leftHand: 'hammer_2' }, 'rock')).toBe('hammer_2');
     expect(bestGatherTool({ rightHand: 'hammer_1', leftHand: 'hammer_2' }, 'rock')).toBe('hammer_2');
   });
-  it('дерево/куст: нож/палка из левой руки предпочтительнее молотка в правой', () => {
+  it('дерево/куст: нож/палка из левой руки предпочтительнее молотка в правой; нож 2 (3 палки) — лучше палки', () => {
     expect(bestGatherTool({ rightHand: 'hammer_1', leftHand: 'stick' }, 'tree')).toBe('stick');
     expect(bestGatherTool({ rightHand: 'hammer_1', leftHand: 'stone_knife_2' }, 'bush')).toBe('stone_knife_2');
+    expect(bestGatherTool({ rightHand: 'stick', leftHand: 'stone_knife_2' }, 'tree')).toBe('stone_knife_2');
   });
   it('если подходящего инструмента нет — возвращает надетое (для ошибки) / undefined', () => {
     expect(bestGatherTool({ rightHand: 'hoe_1', leftHand: 'fishing_rod_1' }, 'rock')).toBe('hoe_1');
@@ -488,10 +492,12 @@ describe('betterToolHint — подсказка про лучший инстру
     expect(betterToolHint('gather', 'hammer_1', ['hammer_2'], 'rock')).toContain('инструмент получше');
     expect(betterToolHint('gather', 'hammer_2', ['hammer_1'], 'rock')).toBeUndefined();
   });
-  it('дерево: работал молотком/руками, в кармане палка или нож → подсказка; палка и нож равны', () => {
+  it('дерево: работал молотком/руками, в кармане палка или нож → подсказка; нож 2 (3 палки) лучше палки и ножа 1', () => {
     expect(betterToolHint('gather', 'hammer_1', ['stick'], 'tree')).toContain('с палкой в руках');
     expect(betterToolHint('gather', undefined, ['stone_knife_1'], 'bush')).toContain('с ножом в руках');
-    expect(betterToolHint('gather', 'stick', ['stone_knife_2'], 'tree')).toBeUndefined();
+    expect(betterToolHint('gather', 'stick', ['stone_knife_2'], 'tree')).toContain('с ножом в руках');
+    expect(betterToolHint('gather', 'stone_knife_1', ['stone_knife_2'], 'tree')).toContain('инструмент получше');
+    expect(betterToolHint('gather', 'stone_knife_2', ['stick'], 'tree')).toBeUndefined();
   });
   it('рыбалка: пустые руки + удочка → про удочку; палка + заострённая → про заострённую', () => {
     expect(betterToolHint('fish', undefined, ['fishing_rod_1'])).toContain('с удочкой в руках');
