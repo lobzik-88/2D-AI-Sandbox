@@ -1,0 +1,34 @@
+{
+  "simulation": 1,
+  "generatedAt": 1798106306575,
+  "period": {
+    "start": 1798050812806,
+    "end": 1798106297931
+  },
+  "sources": {
+    "events": 5145,
+    "memories": 107,
+    "conversations": 33
+  },
+  "chapters": [
+    {
+      "number": 1,
+      "title": "Старт",
+      "status": "завершена",
+      "start": 1798050812806,
+      "end": 1798104666113,
+      "file": "chapter-01.md",
+      "items": 1227
+    },
+    {
+      "number": 2,
+      "title": "Ратуша построена",
+      "status": "в работе",
+      "start": 1798104666113,
+      "end": null,
+      "file": "chapter-02.md",
+      "items": 135
+    }
+  ],
+  "note": "Хроника детерминированная: события/память из Convex, без LLM-вызовов; диалоги — одна сводка на разговор."
+}
