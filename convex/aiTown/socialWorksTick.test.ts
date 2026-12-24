@@ -3,6 +3,8 @@ import {
   applyTreasuryPayment,
   socialWorkSitesForMechanic,
 } from './socialWorks';
+import { emptyMechanicCycle } from './mechanicCycle';
+import { emptyMillState } from './mill';
 
 // ── Pure helpers extracted from Game.tick ──────────────────────────────────
 
@@ -94,9 +96,9 @@ function makeGame(
     constructions: [...constructions],
     council: { gold: councilGold },
     unlockedMechanics,
-    mechanicCycle: {},
+    mechanicCycle: emptyMechanicCycle(),
     news: [],
-    mill: {},
+    mill: emptyMillState(),
     players: new Map(),
   };
   return {
