@@ -477,7 +477,9 @@ export class Agent {
         ) {
           const b = nearestBoard(
             player.position,
-            activeBoards(isTownHallCompleted(game.world.constructions), installedBoardIdsHere),
+            activeBoards(isTownHallCompleted(game.world.constructions), installedBoardIdsHere).filter(
+              (bd) => !bd.staticText,
+            ),
           );
           try { movePlayer(game, now, player, { x: b.approach.x, y: b.approach.y }); } catch { /* ignore */ }
           if (player.pathfinding) {

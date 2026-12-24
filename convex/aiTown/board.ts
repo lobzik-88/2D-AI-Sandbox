@@ -44,7 +44,7 @@ export const STATIC_BOARDS: BoardDef[] = [
   },
 ];
 
-export const ALL_BOARDS: BoardDef[] = [...BOARD_POSITIONS, ...NEW_BOARD_POSITIONS, ...STATIC_BOARDS];
+export const ALL_BOARDS: BoardDef[] = [...BOARD_POSITIONS, ...STATIC_BOARDS];
 
 /** Доска-определение заблокирована как тайл (статную доску у стройки считает isStaticBoardTileBlocked). */
 export function isBoardDefBlocked(board: Pick<BoardDef, 'staticText'>): boolean {

@@ -857,7 +857,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const lastRead = params.lastBoardReadAt ?? 0;
   const active = activeNotes(params.notes ?? [], tNow);
   const installedIds = installedBoardIds(params.constructions);
-  const activeBoardDefs = activeBoards(townHallDone, installedIds);
+  const activeBoardDefs = activeBoards(townHallDone, installedIds).filter((b) => !b.staticText);
   const boards: NonNullable<AgentPerception['boards']> = activeBoardDefs.map((b) => {
     const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
     const inReach = isOnBoardActiveTile(self!.position, b);
