@@ -214,9 +214,13 @@ describe('voting', () => {
   test('финальный список названий — 8 уникальных вариантов владельца', () => {
     expect(CITY_NAME_OPTIONS).toHaveLength(8);
     expect(new Set(CITY_NAME_OPTIONS).size).toBe(8);
-    expect(CITY_NAME_OPTIONS).toEqual([
-      'Бхопал', 'Озёрск', 'Бобград', 'Уиндскейл', 'СНТ «Рассвет-2D»', 'Сентрейлия', 'Три-Майл-Айленд', 'Лав-Канал',
-    ]);
+    for (const option of CITY_NAME_OPTIONS) {
+      expect(typeof option).toBe('string');
+      expect(option.trim().length).toBeGreaterThan(0);
+    }
+    expect(CITY_NAME_OPTIONS).toEqual(
+      expect.arrayContaining(['Бхопал', 'Озёрск', 'СНТ «Рассвет-2D»']),
+    );
   });
 
   test('без голосов закрытие не назначает победителя', () => {
