@@ -5,6 +5,7 @@ import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
 import { MECHANIC_LABELS, inferMechanicFromLabel } from './mechanics';
 import { mechanicUnlockedNewsText } from './news';
+import { isTownHallCompleted } from './board';
 
 // ---------------------------------------------------------------------------
 // Metrics
@@ -45,7 +46,9 @@ export function advanceMechanicCycle(
 ): CycleAdvanceResult {
   const cycle = { ...world.mechanicCycle } as ReturnType<typeof emptyMechanicCycle>;
   if (!cycle.active) {
-    return { mechanicCycle: cycle, ballot: null, newsText: null };
+    // Цикл простаивает (ещё не стартовал или предыдущий этап завершился без
+    // победителя): запускаем этап сами, как только город к этому готов.
+    return startIdleStage(world, cycle, now);
   }
 
   // --- Проверка триггеров ---
@@ -71,9 +74,8 @@ export function advanceMechanicCycle(
   }
 
   // --- Триггер достигнут: отмечаем активную завершённой ---
-  const completed = [...(cycle.completed ?? [])];
   const activeId = cycle.active!;
-  completed.push(activeId);
+  const completed = dedupe([...(cycle.completed ?? []), activeId]);
   const newCycle: ReturnType<typeof emptyMechanicCycle> = {
     ...cycle,
     active: undefined,
@@ -108,6 +110,61 @@ function remainingMechanicsPool(cycle: ReturnType<typeof emptyMechanicCycle>): M
   const completed = cycle.completed ?? [];
   const active = cycle.active ?? null;
   return MECHANIC_STAGE_POOL.filter((m) => !completed.includes(m) && m !== active);
+}
+
+/** Голосование за название города завершено (название выбрано или бюллетень city_name закрыт). */
+function cityPhaseFinished(world: World): boolean {
+  if ((world.cityName ?? '').trim()) return true;
+  const ballot = world.voting.ballot;
+  return ballot?.kind === 'city_name' && ballot.status === 'closed';
+}
+
+/** Проектный бюллетень, в котором голосовали за механики (опции с механикой или узнаваемой меткой). */
+function isMechanicsBallot(ballot: Ballot | undefined): boolean {
+  if (!ballot || ballot.kind !== 'project') return false;
+  return ballot.options.some(
+    (o) => o.mechanic !== undefined || inferMechanicFromLabel(o.label) !== undefined,
+  );
+}
+
+/**
+ * Старт этапа, когда цикл простаивает (`active` не задан).
+ *
+ * Запускаем сами, только если город готов: ратуша построена, голосование за
+ * название завершено (cityName выбран или бюллетень city_name закрыт), нет
+ * открытого бюллетеня. Если закрытое голосование по механикам только что
+ * провалилось (0 голосов, победителя нет) — не перезапускаем его каждый тик.
+ *  - >= 2 оставшихся механик → новый бюллетень (`createNextBallot`);
+ *  - 1 оставшаяся → авто-разблокировка (active + completed + новость);
+ *  - 0 → цикл завершён.
+ */
+function startIdleStage(
+  world: World,
+  cycle: ReturnType<typeof emptyMechanicCycle>,
+  now: number,
+): CycleAdvanceResult {
+  const idle: CycleAdvanceResult = { mechanicCycle: cycle, ballot: null, newsText: null };
+  if (!isTownHallCompleted(world.constructions)) return idle;
+  if (!cityPhaseFinished(world)) return idle;
+  const ballot = world.voting.ballot;
+  if (ballot?.status === 'open') return idle;
+  if (ballot?.status === 'closed' && isMechanicsBallot(ballot)) return idle;
+
+  const remainingPool = remainingMechanicsPool(cycle);
+  if (remainingPool.length >= 2) {
+    return createNextBallot(cycle, remainingPool, now);
+  }
+  if (remainingPool.length === 1) {
+    const last = remainingPool[0];
+    const newCycle: ReturnType<typeof emptyMechanicCycle> = {
+      ...cycle,
+      active: last,
+      completed: dedupe([...(cycle.completed ?? []), last]),
+    };
+    const newsText = mechanicUnlockedNewsText(last, now, MECHANIC_LABELS[last]);
+    return { mechanicCycle: newCycle, ballot: null, newsText };
+  }
+  return idle;
 }
 
 /**

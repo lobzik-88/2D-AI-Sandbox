@@ -384,3 +384,143 @@ describe('processBallotResult — closed project ballot', () => {
     expect(result.ballot).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// advanceMechanicCycle — авто-старт этапа в простаивающем цикле (24.12.2026)
+// ---------------------------------------------------------------------------
+
+describe('advanceMechanicCycle — idle auto-start', () => {
+  const townHallDone = [{
+    id: 'town_hall', kind: 'town_hall', name: 'Ратуша', x: 0, y: 0,
+    width: 2, height: 2, status: 'completed', cost: 0, durationMs: 0,
+    storage: { sticks: 0, stones: 0, gold: 0 },
+    contributions: [], progressMs: 0,
+  }] as unknown as CS[];
+  const townHallBuilding = [{
+    ...(townHallDone[0] as any), status: 'building', progressMs: 0,
+  }] as unknown as CS[];
+
+  function closedCityVoting(): VotingState {
+    const ballot = createBallot({
+      id: 'city1', kind: 'city_name', question: 'Как назвать город?',
+      options: ['А', 'Б'], now: NOW,
+    });
+    ballot.votes = [{ playerId: 'p1', optionId: 'o1', at: NOW }];
+    const closed = closeBallot({ enabled: true, ballot }, NOW + 100, 1);
+    if (!closed.ok || closed.runoff) throw new Error('closeBallot failed');
+    return { enabled: true, ballot: { ...closed.voting.ballot!, winnerOptionId: 'o1' } };
+  }
+
+  it('после ратуши и голосования за название → бюллетень boards/mill/lands', () => {
+    const w = makeWorld({
+      constructions: townHallDone,
+      voting: closedCityVoting(),
+      cityName: 'Тестоград',
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).not.toBeNull();
+    const ballot = result.ballot as Ballot;
+    expect(ballot.kind).toBe('project');
+    expect(ballot.status).toBe('open');
+    expect(ballot.options.map((o) => o.mechanic)).toEqual(['boards', 'mill', 'lands']);
+    expect(ballot.id).toBe('ballot__boards-mill-lands');
+    expect(result.newsText).toContain('Началось голосование');
+    expect(result.mechanicCycle.active).toBeUndefined();
+    expect(result.mechanicCycle.completed).toEqual([]);
+  });
+
+  it('закрытый бюллетень city_name без cityName тоже открывает этап механик', () => {
+    const w = makeWorld({
+      constructions: townHallDone,
+      voting: closedCityVoting(),
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).not.toBeNull();
+    expect(result.ballot!.options.map((o) => o.mechanic)).toEqual(['boards', 'mill', 'lands']);
+  });
+
+  it('cityName задан, бюллетеня нет → этап механик стартует', () => {
+    const w = makeWorld({ constructions: townHallDone, cityName: 'Тестоград' });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).not.toBeNull();
+    expect(result.ballot!.options).toHaveLength(3);
+  });
+
+  it('ратуша ещё строится → этап механик не стартует', () => {
+    const w = makeWorld({
+      constructions: townHallBuilding,
+      voting: closedCityVoting(),
+      cityName: 'Тестоград',
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.mechanicCycle.active).toBeUndefined();
+    expect(result.ballot).toBeNull();
+    expect(result.newsText).toBeNull();
+  });
+
+  it('идёт голосование за название (open) → этап механик не стартует', () => {
+    const openCity = createBallot({
+      id: 'city-open', kind: 'city_name', question: 'Как назвать город?',
+      options: ['А', 'Б'], now: NOW,
+    });
+    const w = makeWorld({
+      constructions: townHallDone,
+      voting: { enabled: true, ballot: openCity },
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).toBeNull();
+    expect(result.mechanicCycle.active).toBeUndefined();
+  });
+
+  it('закрытый бюллетень по механикам без победителя не перезапускается', () => {
+    const voting = createClosedBallot(
+      [
+        { label: 'Доски объявлений', mechanic: 'boards' },
+        { label: 'Восстановить мельницу', mechanic: 'mill' },
+      ],
+      [],
+    );
+    const w = makeWorld({ constructions: townHallDone, voting, cityName: 'Тестоград' });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).toBeNull();
+    expect(result.newsText).toBeNull();
+  });
+
+  it('осталась одна механика → авто-разблокировка (lands)', () => {
+    const w = makeWorld({
+      constructions: townHallDone,
+      cityName: 'Тестоград',
+      mechanicCycle: { completed: ['boards', 'mill'] },
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).toBeNull();
+    expect(result.mechanicCycle.active).toBe('lands');
+    expect(result.mechanicCycle.completed).toEqual(['boards', 'mill', 'lands']);
+    expect(result.newsText).not.toBeNull();
+  });
+
+  it('все механики завершены → ничего не стартует', () => {
+    const w = makeWorld({
+      constructions: townHallDone,
+      cityName: 'Тестоград',
+      mechanicCycle: { completed: ['boards', 'mill', 'lands'] },
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW + 200);
+    expect(result.ballot).toBeNull();
+    expect(result.newsText).toBeNull();
+  });
+
+  it('completed не дублируется при завершении активной механики (победитель уже в completed)', () => {
+    const w = makeWorld({
+      mechanicCycle: {
+        active: 'boards',
+        completed: ['boards'],
+        boardsBuiltAt: NOW - 20 * 60 * 1000 - 1,
+      },
+    });
+    const result = advanceMechanicCycle(w, { housesBuilt: 0, flourMilled: 0 }, NOW);
+    expect(result.mechanicCycle.completed).toEqual(['boards']);
+    expect(result.ballot).not.toBeNull();
+    expect(result.ballot!.options.map((o) => o.mechanic)).toEqual(['mill', 'lands']);
+  });
+});

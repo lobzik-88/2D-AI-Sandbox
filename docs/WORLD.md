@@ -206,7 +206,8 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   isNew`) видны всегда, а **текст записки (`text`) только при `inReach=true`**; `newCount` — число
   непрочитанных. Словарь агента: `read_note {noteId}` (идёт к ближайшей доске, `nearBoard`, activity
   «читает записку…», событие `note_read`, сбрасывает `isNew` через `lastBoardReadAt`), `post_note` и
-  `remove_note` (только свои). `lastBoardReadAt` обновляется только успешным `read_note`, не решением
+  `remove_note` (снимать можно любую записку — свою или чужую, 24.12.2026; раньше — только свои).
+  `lastBoardReadAt` обновляется только успешным `read_note`, не решением
   рядом с доской. Промпт запрещает выдумывать другие действия для доски. Доска — **объявления**, а не только база рецептов: `post_note` уместен для наблюдений, просьб, новостей и советов; промпт прямо говорит, что повод не обязан быть рецептом (21.12.2026, по замечанию владельца «это же доска объявлений, а не доска предложений КБ!»).
 - События: `logEvent(now, player.id, 'note_posted'|'note_removed', {noteId})` — сигнатура `(t, actor, kind, payload)`;
   если передать меньше аргументов, `saveWorld` падает на валидации события и движок встаёт (было 21.12, исправлено).
@@ -616,3 +617,20 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - Закрытие — как и раньше: `autoAdvanceVoting` на тике (все проголосовали или `now >= endsAt`), при отсутствии явного лидера — 2-й тур; `cityName` пишется после финального тура. Ручной `admin:startCityNameVote`/`admin:closeVote` и кнопка «Инициировать голосование» в панели остаются (для своих вопросов — `kind:'project'`).
 - **Живая проверка (24.12.2026 09:52:40 UTC / 12:52 МСК):** после деплоя `convex dev --once` тик живого мира сам создал `ballot_1798105960737` (`city_name`, round 1, open, 8 названий, `endsAt` 25.12.2026 12:52:40 МСК), `voting.enabled=true`, новость и событие `vote_started` на месте.
 - Тесты: `voting.test.ts` (+7: старт после ратуши/8 названий/24 ч, не стартует без ратуши, при выбранном `cityName`, поверх открытого бюллетеня, повторно после закрытого 1-го/2-го тура, идемпотентность, после project-голосования), `news.test.ts` (+1 текст новости). Полный прогон: 69 сьютов / 1573 теста; `tsc` и `npm run build` чистые.
+
+## Авто-старт цикла механик (24.12.2026)
+
+Раньше цикл голосований за механики (`world.mechanicCycle`: `boards` / `mill` / `lands`) сам не начинался: `advanceMechanicCycle` выходил сразу, если `cycle.active` не задан, а `active` ставился только `processBallotResult` по закрытому project-бюллетеню. В чистом мире (после вайпа и голосования за название) механики не начинали голосоваться сами — `nextStageDecision` (startBallot/autoUnlock) в проде не вызывался.
+
+- `convex/aiTown/mechanicCycleTick.ts`: `advanceMechanicCycle` при пустом `active` вызывает `startIdleStage(world, cycle, now)`. Этап стартует сам, только если: ратуша `completed` (`isTownHallCompleted`); голосование за название завершено (`world.cityName` задан ИЛИ текущий бюллетень — `city_name` со `status='closed'`, включая случай «0 голосов — победителя нет»); нет открытого бюллетеня; закрытое project-голосование по механикам без победителя не перезапускается (`isMechanicsBallot`: опции с `mechanic` или узнаваемой меткой). Дальше: ≥2 оставшихся механики → новый бюллетень (`createNextBallot`: id `ballot_<completed>_<remaining>`, вопрос «Голосование по механикам», опции `opt_<mech>`, таймер 24 ч, новость «Началось голосование по механикам: …»); 1 оставшаяся → авто-разблокировка (`active` + `completed` + `mechanicUnlockedNewsText`); 0 → ничего.
+- Порядок в `Game.tick`: `autoStartCityNameVote` → `autoAdvanceVoting` (закрывает голосование за название и пишет `cityName`) → `processBallotResult` (если закрылся project-бюллетень с победителем-механикой) → `advanceMechanicCycle` (в том же тике стартует бюллетень по механикам). `admin.closeVote` на паузе по-прежнему только закрывает тур; механики стартуют на первом тике после `testing:resume`.
+- Заодно устранён дубль в `completed`: при завершении активной механики `completed = dedupe([...completed, activeId])` — победитель уже лежит в `completed` после `processBallotResult`, раньше он добавлялся второй раз (и id следующего бюллетеня был `ballot_boards-boards_…`).
+- Тесты: `mechanicCycleTick.test.ts` (+9: старт после ратуши + закрытого голосования за название (3 механики), cityName без бюллетеня, ратуша строится → нет, открытый city-бюллетень → нет, закрытый бюллетень механик без победителя не перезапускается, 1 оставшаяся → авто-разблокировка, все завершены → нет, без дубля `completed`); полный прогон **69 сьютов / 1582 теста**, `tsc`/`build` чистые; deploy `convex dev --once` 10:07:44 UTC. Живой мир: идёт голосование за название (`ballot_1798105960737`, 4/7 голосов), `mechanicCycle = {completed: []}`, `unlockedMechanics = []` — преждевременно ничего не стартовало; механики откроются в том же тике, когда закроется голосование за название.
+
+## Доска: `remove_note` любой записки (24.12.2026)
+
+По слову владельца снято ограничение R2D-21/22 «NPC снимает только свои записки» (`authorId === self` → `authorId === any`): на доске много спама, а убирать его могли только человек или автор.
+
+- `convex/aiTown/agentActions.ts` (`validateAgentActions`, `case 'remove_note'`): проверка `note.authorId !== perception.self.id` удалена; осталась только проверка, что `noteId` есть в `boards[].notes` (иначе `remove_note: unknown noteId`). Движковый хендлер `itemInputs.ts:removeNote` и раньше не проверял автора (только `nearBoard`), `humanRemoveNote`/UI `BoardPanel` — тоже.
+- `convex/aiTown/agentPrompt.ts`: строка действия `remove_note` — «снять записку с доски (можно любую — свою или чужую; NPC сам дойдёт до доски)»; правило `boards` — «remove_note — снять любую записку с доски (свою или чужую — например спам или устаревшее объявление)», убрано «чужие записки не удаляй».
+- Тесты: `boardActions.test.ts` — `remove_note` чужой `n:other` теперь `undefined` (валидна), `n:unknown` по-прежнему ошибка; `boardRead.test.ts` без изменений. Полный прогон — в составе 69 сьютов / 1582 тестов; deploy 10:07:44 UTC.

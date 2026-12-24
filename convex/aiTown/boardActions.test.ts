@@ -68,13 +68,14 @@ describe('R2D-22 board actions: post_note / remove_note', () => {
     expect(parseAgentActions(JSON.stringify([{ type: 'remove_note', noteId: '' }])).errors.length).toBeGreaterThan(0);
   });
 
-  it('validation: text limits, capacity, own notes only', () => {
+  it('validation: text limits, capacity, remove_note any note', () => {
     const p = basePerception({ boards: boardsWithNotes });
     expect(validateAgentAction({ type: 'post_note', text: 'Рецепт хлеба: мука + вода' }, p)).toBeUndefined();
     expect(validateAgentAction({ type: 'post_note', text: '' }, p)).toBeDefined();
     expect(validateAgentAction({ type: 'post_note', text: Array(51).fill('слово').join(' ') }, p)).toContain('Слишком длинно');
     expect(validateAgentAction({ type: 'remove_note', noteId: 'n:mine' }, p)).toBeUndefined();
-    expect(validateAgentAction({ type: 'remove_note', noteId: 'n:other' }, p)).toContain('только свои');
+    // 24.12.2026: снимать можно любую записку (свою или чужую) — чистим доску от спама.
+    expect(validateAgentAction({ type: 'remove_note', noteId: 'n:other' }, p)).toBeUndefined();
     expect(validateAgentAction({ type: 'remove_note', noteId: 'n:unknown' }, p)).toContain('unknown noteId');
     const full = basePerception({
       boards: [{ ...boardsWithNotes[0], notes: Array.from({ length: 12 }, (_, i) => ({

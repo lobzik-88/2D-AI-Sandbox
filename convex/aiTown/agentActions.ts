@@ -792,7 +792,7 @@ export function validateAgentAction(
       const notes = (perception.boards ?? []).flatMap((b) => b.notes);
       const note = notes.find((n) => n.id === action.noteId);
       if (!note) return 'remove_note: unknown noteId';
-      if (note.authorId !== perception.self.id) return 'remove_note: можно убирать только свои записки';
+      // Снимать можно любую записку (свою или чужую) — доска расчищается от спама (24.12.2026).
       return undefined;
     }
 
