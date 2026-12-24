@@ -238,10 +238,6 @@ export default function ConstructionPanel({
   const needSticks = Math.max(0, quotas.sticks - accepted.sticks);
   const needStones = Math.max(0, quotas.stones - accepted.stones);
   const needGold = constructionCapacityLeft(site);
-  const goldQuota = Math.max(
-    0,
-    site.cost - quotas.sticks * CONSTRUCTION_STICK_VALUE - quotas.stones * CONSTRUCTION_STONE_VALUE,
-  );
   const paidValue = Math.max(0, site.cost - needGold);
   const totals = site.contributions.reduce(
     (acc, c) => ({
@@ -763,14 +759,15 @@ export default function ConstructionPanel({
                   {isHouse ? '🏠 Чтобы построить дом' : '🏗 Чтобы завершить стройку'}
                 </div>
                 <div>
-                  Цена: <span className="font-semibold">{site.cost} 🪙</span>. Нужно всего:{' '}
-                  <span className="font-semibold">🪵 {quotas.sticks} палок</span> +{' '}
-                  <span className="font-semibold">🪨 {quotas.stones} камней</span> +{' '}
-                  <span className="font-semibold">🪙 {goldQuota} золота</span>.
+                  Цена: <span className="font-semibold">{site.cost} 🪙</span>. Лимиты по квоте:{' '}
+                  <span className="font-semibold">до 🪵 {quotas.sticks} палок</span> и{' '}
+                  <span className="font-semibold">до 🪨 {quotas.stones} камней</span> (каждый предмет
+                  закрывает 10 🪙 стоимости); всё остальное можно внести золотом — вплоть до полной
+                  оплаты {site.cost} 🪙.
                 </div>
                 <div className="text-brown-300 mt-1">
-                  Можно оплатить полностью золотом — {site.cost} 🪙. Внесено по стоимости:{' '}
-                  {paidValue} / {site.cost} 🪙; осталось {needGold} 🪙 (золотом или ресурсами).
+                  Внесено по стоимости: {paidValue} / {site.cost} 🪙; осталось {needGold} 🪙
+                  (золотом или ресурсами).
                 </div>
               </div>
             )}
@@ -786,16 +783,20 @@ export default function ConstructionPanel({
                 <div className="text-base font-semibold">🪨 {needStones}</div>
               </div>
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Осталось по стоимости</div>
+                <div className="text-brown-300">Осталось по стоимости (золотом или ресурсами)</div>
                 <div className="text-base font-semibold">🪙 {needGold}</div>
               </div>
             </div>
 
             {/* Storage */}
             <div className="text-xs mb-3 text-brown-300">
-              На складе: палок {site.storage.sticks} · камней {site.storage.stones} · золота{' '}
-              {site.storage.gold} (всего внесено: палок {totals.sticks} · камней {totals.stones} ·
-              золота {totals.gold})
+              На складе (ещё не потрачено): палок {site.storage.sticks} · камней {site.storage.stones} · золота{' '}
+              {site.storage.gold}. Всего внесено за всё время: палок {totals.sticks} · камней {totals.stones} ·
+              золота {totals.gold}.
+              <div className="mt-1 opacity-80">
+                Внесённое стройка сама расходует на прогресс, поэтому склад может быть пуст, хотя
+                вклады уже дали построенное.
+              </div>
             </div>
 
             {/* Contribution form */}

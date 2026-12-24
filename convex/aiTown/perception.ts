@@ -109,9 +109,19 @@ export interface PerceptionConstruction {
   kind: string;
   status: 'building' | 'completed';
   progressPct: number;
+  /** Остаток на складе: что ещё НЕ потрачено стройкой. */
   storage: { sticks: number; stones: number; gold: number };
+  /** Всего внесено за всё время (включая уже израсходованное). */
   accepted: { sticks: number; stones: number; gold: number };
-  // Публичный журнал вкладов: по игрокам, отсортирован по ценности вклада (лидер сверху).
+  /** Сколько из внесённого уже израсходовано на progressPct. */
+  spent: { sticks: number; stones: number; gold: number };
+  /** Ценность всего внесённого (золотой эквивалент: палка/камень = 10, золото = 1). */
+  acceptedValue: number;
+  /** Ценность уже израсходованного (то, что превратилось в progressPct). */
+  spentValue: number;
+  /** Сколько ценности осталось внести до завершения; закрывается палками/камнями/золотом. */
+  remainingValue: number;
+  // Публичный журнал вкладов: кто сколько ДАЛ стройке, отсортирован по ценности вклада (лидер сверху).
   contributions: {
     playerId: string;
     name: string;
@@ -125,7 +135,8 @@ export interface PerceptionConstruction {
     /** true для собственной строки агента (сравни playerId с self.id). */
     isSelf: boolean;
   }[];
-  need: { sticks: number; stones: number; gold: number };
+  /** Максимум палок/камней, которые ещё можно внести по квоте (необязательно). */
+  canStillContribute: { sticks: number; stones: number };
   canContribute: boolean;
   inReach: boolean;
 }
@@ -486,6 +497,15 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
             isSelf: c.playerId === self!.id,
           }));
     const completed = site.status === 'completed';
+    const valueOf = (s: { sticks: number; stones: number; gold: number }) =>
+      s.sticks * CONSTRUCTION_STICK_VALUE + s.stones * CONSTRUCTION_STONE_VALUE + s.gold;
+    const acceptedValue = valueOf(accepted);
+    const storageValue = valueOf(site.storage);
+    const spent = {
+      sticks: Math.max(0, accepted.sticks - site.storage.sticks),
+      stones: Math.max(0, accepted.stones - site.storage.stones),
+      gold: Math.max(0, accepted.gold - site.storage.gold),
+    };
     return {
       id: site.id,
       name: houseSiteDisplayName(site),
@@ -494,13 +514,16 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       progressPct: Math.floor(constructionProgressRatio(site) * 100),
       storage: { ...site.storage },
       accepted,
+      spent,
+      acceptedValue,
+      spentValue: Math.max(0, acceptedValue - storageValue),
+      remainingValue: completed ? 0 : constructionCapacityLeft(site),
       contributions,
-      need: completed
-        ? { sticks: 0, stones: 0, gold: 0 }
+      canStillContribute: completed
+        ? { sticks: 0, stones: 0 }
         : {
             sticks: Math.max(0, quotas.sticks - accepted.sticks),
             stones: Math.max(0, quotas.stones - accepted.stones),
-            gold: constructionCapacityLeft(site),
           },
       canContribute: !completed && canContributeToConstruction(site, self!.id),
       inReach: isOnConstructionInteraction(self!.position, site),
