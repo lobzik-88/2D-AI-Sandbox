@@ -92,11 +92,12 @@ export function advanceMechanicCycle(
     const last = remainingPool[0];
     newCycle.active = last;
     newCycle.completed = dedupe([...completed, last]);
+    const newsText = mechanicUnlockedNewsText(last, now, MECHANIC_LABELS[last]);
     return {
       mechanicCycle: newCycle,
       ballot: null,
-      newsText: mechanicUnlockedNewsText(last, now, MECHANIC_LABELS[last]),
-      newsCreated: true,
+      newsText,
+      newsCreated: newsText !== null,
     };
   }
 
