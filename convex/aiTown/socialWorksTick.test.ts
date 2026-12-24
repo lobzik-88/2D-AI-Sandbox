@@ -183,7 +183,8 @@ describe('socialWorks tick: site creation, treasury funding, completion hooks', 
     // Third tick — pays remaining 150
     addSocialWorkSitesForUnlocked(game, NOW + 3 * TICK);
     expect(west.storage.gold).toBe(500);
-    expect(game.world.council.gold).toBe(50);
+    expect(game.world.constructions[1].storage.gold).toBe(50);
+    expect(game.world.council.gold).toBe(0);
   });
 
   it('no negative council gold', () => {
