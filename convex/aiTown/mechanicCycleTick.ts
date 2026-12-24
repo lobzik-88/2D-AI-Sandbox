@@ -1,6 +1,6 @@
 import { World } from './world';
 import { emptyMechanicCycle, MECHANIC_STAGE_POOL } from './mechanicCycle';
-import { createBallot } from './voting';
+import { createBallot, winnerOptionId, tallyBallot } from './voting';
 import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
 import { MECHANIC_LABELS, inferMechanicFromLabel } from './mechanics';
@@ -133,7 +133,7 @@ function createNextBallot(
 
     if (runoffCandidates.length >= 2) {
       options.push(
-        ...runoffCandidates.map((o) => ({
+        ...runoffCandidates.map((o: { id: string; label: string }) => ({
           id: o.id,
           label: o.label,
         })),
@@ -162,14 +162,13 @@ function createNextBallot(
   }
 
   const now = Date.now();
-  const ballotResult = createBallot({
+  const ballot = createBallot({
     id: ballotId,
     kind: 'project',
     question,
     options: options.map((o) => ({ id: o.id, label: o.label })),
     now,
   });
-  const ballot = ballotResult.ballot as Ballot;
 
   const newsText = `Началось голосование по механизам: ${remaining.map((m) => MECHANIC_LABELS[m]).join(', ')}`;
   const newsItem = createNewsItem({ text: newsText, now });
@@ -198,19 +197,25 @@ export function processBallotResult(world: World): {
   newsCreated: boolean;
 } {
   const cycle = { ...world.mechanicCycle } as ReturnType<typeof emptyMechanicCycle>;
-  const voting = world.voting as any;
-  if (!voting.ballot || voting.ballot.status !== 'closed') {
+  if (!world.voting.ballot || world.voting.ballot.status !== 'closed') {
     return { mechanicCycle: cycle, ballot: null, newsCreated: false };
   }
 
-  const winner = voting.ballot.winner as { id: string; label: string; mechanic?: MechanicId } | undefined;
-  if (!winner) {
+  const ballot = world.voting.ballot;
+  const winId = winnerOptionId(ballot);
+  if (!winId) {
+    return { mechanicCycle: cycle, ballot: null, newsCreated: false };
+  }
+
+  const counts = tallyBallot(ballot);
+  const winOpt = ballot.options.find((o) => o.id === winId);
+  if (!winOpt) {
     return { mechanicCycle: cycle, ballot: null, newsCreated: false };
   }
 
   // Извлекаем механику из победителя (явно заданную или из подписи).
   const mechanic: MechanicId | undefined =
-    winner.mechanic ?? inferMechanicFromLabel(winner.label);
+    winOpt.mechanic ?? inferMechanicFromLabel(winOpt.label);
   if (!mechanic) {
     return { mechanicCycle: cycle, ballot: null, newsCreated: false };
   }

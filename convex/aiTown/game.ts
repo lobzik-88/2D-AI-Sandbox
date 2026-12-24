@@ -31,8 +31,7 @@ import {
 } from './socialWorks';
 import { distance } from '../util/geometry';
 import { recordEvent, eventJson } from './events';
-import {
-  AbstractGame,
+import { AbstractGame,
   EngineUpdate,
   applyEngineUpdate,
   engineUpdate,
@@ -43,6 +42,17 @@ import { HistoricalObject } from '../engine/historicalObject';
 import { AgentDescription, serializedAgentDescription } from './agentDescription';
 import { parseMap, serializeMap } from '../util/object';
 import { accountLoginFromToken, accountProfilesEqual, profileFromPlayer } from './account';
+import { winnerOptionId } from './voting';
+import type { Ballot } from './voting';
+
+/** Extract the label of the winning option from a ballot (type-safe). */
+function winnerLabel(ballot: Ballot | undefined): string | undefined {
+  if (!ballot) return undefined;
+  const winId = winnerOptionId(ballot);
+  if (!winId) return undefined;
+  const opt = ballot.options.find((o) => o.id === winId);
+  return opt?.label;
+}
 
 const gameState = v.object({
   world: v.object(serializedWorld),
@@ -340,7 +350,7 @@ export class Game extends AbstractGame {
           const text = mechanicUnlockedNewsText(
             mech,
             now,
-            this.world.voting.ballot?.kind === 'project' ? voteAdvance.voting.ballot?.winner?.label : undefined,
+            this.world.voting.ballot?.kind === 'project' ? voteAdvance.winner?.label : undefined,
           );
           if (!text) continue;
           const created = createNewsItem({
@@ -363,7 +373,7 @@ export class Game extends AbstractGame {
         reason: voteAdvance.reason,
         round: voteAdvance.voting.ballot?.round ?? 1,
         runoff: voteAdvance.runoff ?? false,
-        winner: voteAdvance.voting.ballot?.winner ?? null,
+        winner: voteAdvance.winner ?? null,
         cityName: this.world.cityName ?? null,
         unlockedMechanics: this.world.unlockedMechanics,
       });
@@ -382,7 +392,7 @@ export class Game extends AbstractGame {
             lastCompleted,
             now,
             this.world.voting.ballot?.kind === 'project'
-              ? this.world.voting.ballot.winner?.label
+              ? winnerLabel(this.world.voting.ballot)
               : undefined,
           );
           if (unlockedText) {
@@ -395,7 +405,7 @@ export class Game extends AbstractGame {
       }
     }
     if (cycleAdvance.ballot) {
-      this.world.voting = { enabled: true, ballot: cycleAdvance.ballot, previous: this.world.voting.previous ?? null };
+      this.world.voting = { enabled: true, ballot: cycleAdvance.ballot, previous: this.world.voting.previous ?? undefined };
     }
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);
