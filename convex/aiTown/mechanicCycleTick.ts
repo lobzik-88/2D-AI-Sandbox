@@ -30,7 +30,6 @@ export interface CycleAdvanceResult {
   mechanicCycle: ReturnType<typeof emptyMechanicCycle>;
   ballot: Ballot | null;
   newsText: string | null;
-  newsCreated: boolean;
 }
 
 /**
@@ -42,11 +41,11 @@ export interface CycleAdvanceResult {
 export function advanceMechanicCycle(
   world: World,
   metrics: { housesBuilt: number; flourMilled: number },
-  now = Date.now(),
+  now: number,
 ): CycleAdvanceResult {
   const cycle = { ...world.mechanicCycle } as ReturnType<typeof emptyMechanicCycle>;
   if (!cycle.active) {
-    return { mechanicCycle: cycle, ballot: null, newsText: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null };
   }
 
   // --- Проверка триггеров ---
@@ -68,7 +67,7 @@ export function advanceMechanicCycle(
   }
 
   if (!triggerMet) {
-    return { mechanicCycle: cycle, ballot: null, newsText: null, newsCreated: false };
+    return { mechanicCycle: cycle, ballot: null, newsText: null };
   }
 
   // --- Триггер достигнут: отмечаем активную завершённой ---
@@ -97,12 +96,11 @@ export function advanceMechanicCycle(
       mechanicCycle: newCycle,
       ballot: null,
       newsText,
-      newsCreated: newsText !== null,
     };
   }
 
   // 0 — цикл завершён
-  return { mechanicCycle: newCycle, ballot: null, newsText: null, newsCreated: false };
+  return { mechanicCycle: newCycle, ballot: null, newsText: null };
 }
 
 /** Механики, ещё не завершённые и не активные. */
@@ -144,7 +142,6 @@ function createNextBallot(
     mechanicCycle: cycle,
     ballot,
     newsText,
-    newsCreated: newsText !== null,
   };
 }
 
@@ -177,7 +174,7 @@ function dedupe<T>(arr: T[]): T[] {
  */
 export function processBallotResult(
   world: World,
-  now = Date.now(),
+  now: number,
 ): { mechanicCycle: ReturnType<typeof emptyMechanicCycle>; ballot: Ballot | null; newsText: string | null } {
   const cycle = { ...world.mechanicCycle } as ReturnType<typeof emptyMechanicCycle>;
   const ballot = world.voting.ballot;

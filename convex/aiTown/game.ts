@@ -18,8 +18,13 @@ import { pruneTrades, pruneInvites, TRADE_DISTANCE, TRADE_EXPIRE_MS, emptyOffer 
 import { advanceConstructions } from './construction';
 import { isTownHallCompleted } from './board';
 import { autoAdvanceVoting } from './voting';
-import { mechanicsFromVoting, mergeMechanics } from './mechanics';
+import { MECHANIC_LABELS, mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
+import {
+  advanceMechanicCycle,
+  computeTickMetrics,
+  processBallotResult,
+} from './mechanicCycleTick';
 import { ensurePrivateGardenPlots } from './house';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
@@ -366,6 +371,75 @@ export class Game extends AbstractGame {
         cityName: this.world.cityName ?? null,
         unlockedMechanics: this.world.unlockedMechanics,
       });
+    }
+
+    // === Mechanic cycle (das-172): project ballot winner + every-tick advancement ===
+    if (
+      voteAdvance.changed &&
+      voteAdvance.winner &&
+      this.world.voting.ballot?.kind === 'project'
+    ) {
+      const processed = processBallotResult(this.world, now);
+      this.world.mechanicCycle = processed.mechanicCycle;
+    }
+    const cycleAdvance = advanceMechanicCycle(
+      this.world,
+      computeTickMetrics(this.world),
+      now,
+    );
+    this.world.mechanicCycle = cycleAdvance.mechanicCycle;
+    if (cycleAdvance.ballot) {
+      this.world.voting = {
+        enabled: true,
+        ballot: cycleAdvance.ballot,
+        ...(this.world.voting.previous != null
+          ? { previous: this.world.voting.previous }
+          : {}),
+      };
+    }
+    const activeMechanic = cycleAdvance.mechanicCycle.active;
+    if (activeMechanic && !this.world.unlockedMechanics.includes(activeMechanic)) {
+      this.world.unlockedMechanics = mergeMechanics(this.world.unlockedMechanics, [
+        activeMechanic,
+      ]);
+      if (activeMechanic === 'lands' && this.world.lands.length === 0) {
+        this.world.lands = defaultLands();
+      }
+      this.logEvent(now, 'system', 'mechanic_unlock', {
+        unlockedMechanics: this.world.unlockedMechanics,
+      });
+      const text =
+        cycleAdvance.newsText ??
+        mechanicUnlockedNewsText(activeMechanic, now, MECHANIC_LABELS[activeMechanic]);
+      if (text) {
+        const created = createNewsItem({
+          text,
+          now,
+          id: `news:mechanic:${activeMechanic}:${now}`,
+        });
+        if (created.ok) {
+          this.world.news = appendNews(this.world.news ?? [], created.item);
+          this.logEvent(now, 'system', 'mechanic_news', {
+            newsId: created.item.id,
+            mechanic: activeMechanic,
+            text: created.item.text,
+          });
+        }
+      }
+    } else if (cycleAdvance.newsText && cycleAdvance.ballot) {
+      const created = createNewsItem({
+        text: cycleAdvance.newsText,
+        now,
+        id: `news:mechanic-vote:${now}`,
+      });
+      if (created.ok) {
+        this.world.news = appendNews(this.world.news ?? [], created.item);
+        this.logEvent(now, 'system', 'mechanic_news', {
+          newsId: created.item.id,
+          mechanic: null,
+          text: created.item.text,
+        });
+      }
     }
     const positions = new Map<string, { x: number; y: number }>();
     for (const p of this.world.players.values()) positions.set(p.id, p.position);

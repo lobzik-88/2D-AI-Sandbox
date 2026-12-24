@@ -14,6 +14,7 @@ import { appendNews, createNewsItem, mechanicUnlockedNewsText } from './aiTown/n
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
 import { Descriptions } from '../data/characters';
+import { processBallotResult } from './aiTown/mechanicCycleTick';
 
 // Local sandbox helper: stop the engine and wipe every table except the
 // embeddings cache. Run `convex run init` afterwards to build a fresh world.
@@ -742,6 +743,24 @@ export const closeVote = mutation({
       }
       patch.news = news;
     }
+    const worldForCycle = {
+      ...(world as any),
+      voting: res.voting,
+      mechanicCycle: (world as any).mechanicCycle ?? { completed: [] },
+    };
+    const cycleRes = processBallotResult(worldForCycle as any, now);
+    if (cycleRes.mechanicCycle) {
+      patch.mechanicCycle = cycleRes.mechanicCycle;
+    }
+    let votingForPatch: VotingState = res.voting;
+    if (cycleRes.ballot) {
+      votingForPatch = {
+        enabled: true,
+        ballot: cycleRes.ballot,
+        ...(res.voting.previous != null ? { previous: res.voting.previous } : {}),
+      };
+      patch.voting = votingForPatch;
+    }
     if (res.runoff) {
       // Автоматический второй тур уже открыт в res.voting.ballot; город ещё не назван.
       await ctx.db.patch(world._id, patch as any);
@@ -750,8 +769,8 @@ export const closeVote = mutation({
         runoff: true,
         winner: null,
         cityName: world.cityName ?? null,
-        ballot: res.voting.ballot ?? null,
-        previous: res.voting.previous ?? null,
+        ballot: votingForPatch.ballot ?? null,
+        previous: votingForPatch.previous ?? null,
         unlockedMechanics: unlocked,
       };
     }
@@ -767,8 +786,8 @@ export const closeVote = mutation({
       runoff: false,
       winner: res.winner ?? null,
       cityName: cityName ?? world.cityName ?? null,
-      ballot: res.voting.ballot ?? null,
-      previous: res.voting.previous ?? null,
+      ballot: votingForPatch.ballot ?? null,
+      previous: votingForPatch.previous ?? null,
       unlockedMechanics: unlocked,
     };
   },
