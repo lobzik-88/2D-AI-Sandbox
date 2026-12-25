@@ -1630,6 +1630,38 @@ export const itemInputs = {
     },
   },
 
+  // Записка от Создателя (вмешательство владельца, 25.12.2026): без игрока и без
+  // проверки близости к доске; в world.notes её кладёт сам движок (иначе saveDiff
+  // затрёт прямой патч БД состоянием из памяти).
+  creatorNote: {
+    args: {
+      text: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { text: string }) => {
+      const vRes = validateNoteText(args.text);
+      if (!vRes.ok) {
+        throw new Error(vRes.error);
+      }
+      const notes = game.world.notes ?? [];
+      const note: BoardNote = {
+        id: 'note:' + now + ':creator:' + Math.random().toString(36).slice(2, 8),
+        authorId: 'creator',
+        authorName: 'Создатель',
+        text: args.text.trim(),
+        createdAt: now,
+      };
+      const r = addNote(notes, note, now);
+      if (!r.ok) {
+        throw new Error(r.error);
+      }
+      game.world.notes = r.notes;
+      if ((game as any).logEvent) {
+        (game as any).logEvent(now, 'creator', 'note_posted', { noteId: note.id });
+      }
+      return null;
+    },
+  },
+
   removeNote: {
     args: {
       playerId,

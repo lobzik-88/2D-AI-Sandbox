@@ -6,7 +6,7 @@ import { getRecipe, findRecipeByInputs, bakeCraftProgress, CAMPFIRE_STATION_ERRO
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
   openTrade, setTradeOffer, confirmTrade, cancelTrade,
-  plantSeed, waterPlot, harvestPlot, stealCrop, pickApple, stealApple, collectWater, gatherNode, fish, postNote, removeNote,
+  plantSeed, waterPlot, harvestPlot, stealCrop, pickApple, stealApple, collectWater, gatherNode, fish, postNote, removeNote, creatorNote,
 } = itemInputs;
 
 interface MiniGame {
@@ -1759,6 +1759,31 @@ describe('postNote', () => {
     expect(logEvents[0].actor).toBe('p:1');
     expect(logEvents[0].kind).toBe('note_posted');
     expect(logEvents[0].payload.noteId).toMatch(/^note:/);
+  });
+});
+
+describe('creatorNote', () => {
+  it('posts a note authored by «Создатель» regardless of player position', () => {
+    const game = makeBoardGame({ x: 0, y: 0 });
+    const now = 1000000;
+    creatorNote.handler(game, now, { text: 'СЛЫШЬТЕ, ДЕТИ МОИ' });
+    expect(game.world.notes).toHaveLength(1);
+    const note = game.world.notes![0];
+    expect(note.authorId).toBe('creator');
+    expect(note.authorName).toBe('Создатель');
+    expect(note.text).toBe('СЛЫШЬТЕ, ДЕТИ МОИ');
+    expect(note.createdAt).toBe(now);
+  });
+
+  it('validates text like postNote and logs note_posted', () => {
+    const game = makeBoardGame({ x: 0, y: 0 }) as any;
+    const logEvents: any[] = [];
+    game.logEvent = (t: number, actor: string, kind: string) => logEvents.push({ actor, kind });
+    expect(() => creatorNote.handler(game, 0, { text: '' })).toThrow('Пустая записка');
+    expect(() => creatorNote.handler(game, 0, { text: Array(51).fill('w').join(' ') })).toThrow();
+    creatorNote.handler(game, 1, { text: '  ok  ' });
+    expect(game.world.notes![0].text).toBe('ok');
+    expect(logEvents).toEqual([{ actor: 'creator', kind: 'note_posted' }]);
   });
 });
 
