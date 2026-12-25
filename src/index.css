@@ -148,6 +148,22 @@ body {
   transform: translateY(-15%);
 }
 
+/* Нижние кнопки (Button.tsx): единый размер 160×58, как уменьшенная «Продолжить». */
+.footer-button {
+  width: 160px;
+  height: 58px;
+  flex: 0 0 160px;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.footer-button > div {
+  width: 100%;
+  height: 100%;
+}
+
 @media (max-width: 640px) {
   .button {
     height: 40px;

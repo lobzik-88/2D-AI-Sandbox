@@ -17,9 +17,14 @@ import FreezeButton from './components/FreezeButton.tsx';
 import LoginModal from './components/LoginModal.tsx';
 import AccountBadge from './components/AccountBadge.tsx';
 import { MAX_HUMAN_PLAYERS } from '../convex/constants.ts';
+import { useQuery } from 'convex/react';
+import { api } from '../convex/_generated/api';
 export default function Home() {
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [mapEditorOpen, setMapEditorOpen] = useState(false);
+  const worldId = useQuery(api.world.defaultWorldStatus)?.worldId;
+  const worldState = useQuery(api.world.worldState, worldId ? { worldId } : 'skip');
+  const cityName = worldState?.world?.cityName?.trim() || null;
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-between font-body game-background">
       <ReactModal
@@ -64,24 +69,26 @@ export default function Home() {
         </Unauthenticated>
       </div> */}
 
-      <div className="w-full lg:h-screen min-h-screen relative isolate overflow-hidden lg:p-3 shadow-2xl flex flex-col justify-start">
-        <h1 className="mx-auto text-4xl p-3 sm:text-8xl lg:text-8xl font-bold font-display leading-none tracking-wide game-title w-full text-left sm:text-center sm:w-auto">
+      <div className="w-full lg:h-screen min-h-screen relative isolate overflow-hidden lg:px-[10.5px] lg:pt-[9px] lg:pb-3 shadow-2xl flex flex-col justify-start">
+        <h1 className="mx-auto text-4xl p-[9px] sm:text-7xl lg:text-7xl font-bold font-display leading-none tracking-wide game-title w-full text-left sm:text-center sm:w-auto">
           2D AI Sandbox
         </h1>
 
-        <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-1 text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
-          Город, где живут и общаются ИИ-персонажи.
-          {/* <Unauthenticated>
+        {cityName && (
+          <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-[3px] text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
+            Город {cityName}, где живут и общаются ИИ-персонажи.
+          </div>
+        )}
+        {/* <Unauthenticated>
             <div className="my-1.5 sm:my-0" />
             Log in to join the town
             <br className="block sm:hidden" /> and the conversation!
           </Unauthenticated> */}
-        </div>
 
         <Game />
 
-        <footer className="justify-end bottom-0 left-0 w-full flex items-center mt-1 gap-3 p-2 flex-wrap pointer-events-none">
-          <div className="flex gap-4 flex-grow pointer-events-none">
+        <footer className="justify-end bottom-0 left-0 w-full flex items-center mt-1 gap-3 py-2 flex-wrap pointer-events-none">
+          <div className="mx-auto w-full max-w-[1684px] px-8 flex gap-4 flex-grow pointer-events-none">
             <FreezeButton />
             <MusicButton />
             <Button href="https://github.com/lobzik-88/2D-AI-Sandbox" imgUrl={starImg}>
