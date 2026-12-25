@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { addNote, validateNoteText, type BoardNote } from './aiTown/board';
 import { mutation } from './_generated/server';
 import { internal } from './_generated/api';
 import { insertInput } from './aiTown/insertInput';
@@ -1136,5 +1137,32 @@ export const migrateCharacterCastV2 = mutation({
       }
     }
     return { updated, queuedBoyle, memoriesCleared };
+  },
+});
+
+// Записка «от Создателя» на доске (вмешательство владельца в живой мир, 25.12.2026):
+// автор не игрок, поэтому пишем напрямую в world.notes тем же правилом, что и postNote.
+export const postCreatorNote = mutation({
+  args: { text: v.string(), worldId: v.optional(v.id('worlds')) },
+  handler: async (ctx, args) => {
+    const worldId = args.worldId ?? (await ctx.db.query('worlds').first())?._id;
+    if (!worldId) throw new Error('Нет мира');
+    const world = await ctx.db.get(worldId);
+    if (!world) throw new Error('Мир не найден');
+    const vRes = validateNoteText(args.text);
+    if (!vRes.ok) throw new Error(vRes.error);
+    const now = Date.now();
+    const note: BoardNote = {
+      id: 'note:' + now + ':creator',
+      authorId: 'creator',
+      authorName: 'Создатель',
+      text: args.text.trim(),
+      createdAt: now,
+    };
+    const notes: BoardNote[] = ((world as any).notes as BoardNote[] | undefined) ?? [];
+    const r = addNote(notes, note, now);
+    if (!r.ok) throw new Error(r.error);
+    await ctx.db.patch(worldId, { notes: r.notes } as any);
+    return note.id;
   },
 });
