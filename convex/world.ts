@@ -4,7 +4,8 @@ import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
 import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
 import { INVENTORY_SIZE } from './aiTown/inventory';
-import { DEFAULT_NAME, ENGINE_ACTION_DURATION, IDLE_WORLD_TIMEOUT, WORLD_HEARTBEAT_INTERVAL } from './constants';
+import { DEFAULT_NAME, ENGINE_ACTION_DURATION, WORLD_HEARTBEAT_INTERVAL } from './constants';
+import { shouldStopInactiveWorld } from './aiTown/idlePolicy';
 import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted, installedBoardIds } from './aiTown/board';
 import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
 import {
@@ -83,12 +84,14 @@ export const heartbeatWorld = mutation({
   },
 });
 
+// legacy, not scheduled: остановка по неактивности отключена (мир работает без
+// наблюдателя). Экспорт оставлен, чтобы не ломать _generated/api типы.
 export const stopInactiveWorlds = internalMutation({
   handler: async (ctx) => {
-    const cutoff = Date.now() - IDLE_WORLD_TIMEOUT;
+    const now = Date.now();
     const worlds = await ctx.db.query('worldStatus').collect();
     for (const worldStatus of worlds) {
-      if (cutoff < worldStatus.lastViewed || worldStatus.status !== 'running') {
+      if (!shouldStopInactiveWorld(worldStatus, now)) {
         continue;
       }
       console.log(`Stopping inactive world ${worldStatus._id}`);

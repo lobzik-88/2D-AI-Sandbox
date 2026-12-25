@@ -1,5 +1,5 @@
 import { cronJobs } from 'convex/server';
-import { DELETE_BATCH_SIZE, IDLE_WORLD_TIMEOUT, VACUUM_MAX_AGE } from './constants';
+import { DELETE_BATCH_SIZE, VACUUM_MAX_AGE } from './constants';
 import { internal } from './_generated/api';
 import { internalMutation } from './_generated/server';
 import { TableNames } from './_generated/dataModel';
@@ -7,11 +7,9 @@ import { v } from 'convex/values';
 
 const crons = cronJobs();
 
-crons.interval(
-  'stop inactive worlds',
-  { seconds: IDLE_WORLD_TIMEOUT / 1000 },
-  internal.world.stopInactiveWorlds,
-);
+// 'stop inactive worlds' (world.stopInactiveWorlds) снят: мир не должен
+// останавливаться без наблюдателя (наследие AI-Town). Экспорт и обработчик
+// оставлены в world.ts как legacy, not scheduled.
 
 crons.interval('restart dead worlds', { seconds: 60 }, internal.world.restartDeadWorlds);
 
