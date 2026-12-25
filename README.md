@@ -110,10 +110,11 @@ bash setup.sh
 
 - **Код и материалы AI Town** (файлы апстрима, включая изменённые производные) — **MIT**,
   `Copyright (c) 2023 a16z-infra`, см. [LICENSE](LICENSE). Список: [licenses/upstream-mit-files.txt](licenses/upstream-mit-files.txt).
-- **Оригинальные наработки 2D AI Sandbox** — **PolyForm Noncommercial 1.0.0**, `Copyright (c) 2026 lobzik-88`,
-  см. [LICENSE-NONCOMMERCIAL](LICENSE-NONCOMMERCIAL). Список: [licenses/polyform-files.txt](licenses/polyform-files.txt).
+- **Оригинальные наработки 2D AI Sandbox** — **PolyForm Noncommercial 1.0.0**,
+  `Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com)`, см. [LICENSE-NONCOMMERCIAL](LICENSE-NONCOMMERCIAL).
+  Список: [licenses/polyform-files.txt](licenses/polyform-files.txt).
 
 Бесплатно для личного использования, развлечения, хобби, исследований, учёбы и некоммерческих
 проектов — с сохранением уведомлений (`Required Notice`); форки и изменения для этих целей разрешены.
 **Коммерческое использование — только по письменному разрешению** правообладателя
-([GitHub Issues](https://github.com/lobzik-88/2D-AI-Sandbox/issues) / [@lobzik-88](https://github.com/lobzik-88)).
+([GitHub Issues](https://github.com/lobzik-88/2D-AI-Sandbox/issues), [mashkov.g.o@gmail.com](mailto:mashkov.g.o@gmail.com) или [@lobzik-88](https://github.com/lobzik-88)).

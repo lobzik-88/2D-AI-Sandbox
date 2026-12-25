@@ -14,8 +14,8 @@
 
 - Лицензия: **PolyForm Noncommercial License 1.0.0** — полный текст в
   [LICENSE-NONCOMMERCIAL](LICENSE-NONCOMMERCIAL).
-- Правообладатель: `Copyright (c) 2026 lobzik-88` (https://github.com/lobzik-88/2D-AI-Sandbox).
-- **Required Notice:** `Copyright (c) 2026 lobzik-88 (https://github.com/lobzik-88/2D-AI-Sandbox)`
+- Правообладатель: `Copyright (c) 2026 Mashkov G.O.` (mashkov.g.o@gmail.com, https://github.com/lobzik-88/2D-AI-Sandbox).
+- **Required Notice:** `Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com)`
 - Область: оригинальные файлы 2D AI Sandbox, отсутствующие в апстриме AI Town
   (механики мира, NPC-логика, стройка, голосования, хроника, карта, UI, документация, скрипты и т.д.).
 - Точный список (155 файлов): [licenses/polyform-files.txt](licenses/polyform-files.txt).
@@ -31,8 +31,8 @@
 
 **Коммерческое использование** — продажа, платные сервисы, интеграция в коммерческий
 продукт, получение дохода и иное извлечение прибыли — допускается только по отдельному
-письменному разрешению правообладателя. Запрос: [GitHub Issues](https://github.com/lobzik-88/2D-AI-Sandbox/issues)
-или владелец репозитория [@lobzik-88](https://github.com/lobzik-88).
+письменному разрешению правообладателя. Запрос: [GitHub Issues](https://github.com/lobzik-88/2D-AI-Sandbox/issues),
+[mashkov.g.o@gmail.com](mailto:mashkov.g.o@gmail.com) или [@lobzik-88](https://github.com/lobzik-88).
 
 ### Прочее
 
@@ -42,8 +42,9 @@
   условиях PolyForm Noncommercial 1.0.0.
 - Копии репозитория, уже распространённые под MIT до появления этого NOTICE, сохраняют
   условия MIT для получателей — отозвать их нельзя.
-- Название и логотип «2D AI Sandbox», а также название игрового мира «Озёрск» не лицензируются:
-  лицензии покрывают только код и материалы.
+- Название и логотип «2D AI Sandbox», а также оригинальное название мира «СНТ Рассвет 2D» не
+  лицензируются: лицензии покрывают только код и материалы. Общеупотребительные географические
+  названия (включая «Озёрск») правами проекта не являются и в лицензионные документы не входят.
 - При добавлении новых файлов в репозиторий: если файл не существует в апстриме AI Town,
   он относится к разделу 2 (PolyForm Noncommercial 1.0.0) и его следует внести в
   `licenses/polyform-files.txt`; при синхронизации с апстримом — сверять оба списка.

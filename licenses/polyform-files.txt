@@ -1,6 +1,6 @@
 # Files under the PolyForm Noncommercial License 1.0.0
-# Copyright (c) 2026 lobzik-88 (https://github.com/lobzik-88/2D-AI-Sandbox)
-# Required Notice: Copyright (c) 2026 lobzik-88 (https://github.com/lobzik-88/2D-AI-Sandbox)
+# Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com; https://github.com/lobzik-88)
+# Required Notice: Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com)
 # See LICENSE-NONCOMMERCIAL and NOTICE.md.
 # Scope: original 2D AI Sandbox files not present in upstream a16z-infra/ai-town.
 # New files added to this repository belong here too; when syncing from upstream, re-check both lists.
