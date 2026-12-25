@@ -85,7 +85,7 @@ cd 2D-AI-Sandbox
 bash setup.sh
 ```
 
-Скрипт проходит 9 этапов: префлайт (ОС, права, команды, порты, место на диске), получение кода, `docker compose up -d backend dashboard llm-proxy` + admin-ключ + `.env.local` (localhost или LAN-IP), `npm ci` и `npx convex dev --once`, `init` мира (только если мира ещё нет), выбор LLM-провайдера (локальный сервер через `llm-proxy` :8099, DeepSeek chat + локальные или свои embeddings, `custom`) с проверкой chat+embeddings через `npx convex env set`, запуск фронтенда (Vite в фоне), smoke-check и итоговая сводка. Повторный запуск безопасен.
+Скрипт проходит 9 этапов: префлайт (ОС, права, команды, порты, место на диске), получение кода, `docker compose up -d backend dashboard llm-proxy` + admin-ключ + `.env.local` (localhost или LAN-IP), `npm ci` и `npx convex dev --once`, `init` мира (только если мира ещё нет), выбор LLM-провайдера (локальный сервер через `llm-proxy` :8099, DeepSeek chat + локальные или свои embeddings, `custom`) с проверкой chat+embeddings через `npx convex env set`, запуск фронтенда (Vite в фоне), smoke-check и итоговая сводка. Повторный запуск безопасен и не трогает существующий мир. Проверено на чистой ВМ Ubuntu 22.04.5 LTS (8 ГБ / 4 vCPU, 25.12.2026): установка с нуля и повторный запуск проходят exit 0; автопроверка установщика не заменяет плейтест механик перед релизом v1.0b.
 
 Полезные флаги: `--dry-run` (только показать команды), `--yes` (без вопросов), `--dir <путь>`, `--llm local|deepseek|deepseek-cloud-emb|custom|skip`. Справка: `bash setup.sh --help`.
 

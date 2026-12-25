@@ -49,3 +49,7 @@ convex_local*
 
 # Simulation artifacts stay local (not published to GitHub)
 chronicle/
+
+# setup.sh runtime files
+/frontend.log
+/frontend.pid

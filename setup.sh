@@ -156,13 +156,19 @@ ask_secret() {
 }
 
 # confirm <вопрос> — 0 если да (в --yes всегда да)
-confirm() {
-  local prompt="$1"
-  if [ "$ASSUME_YES" = 1 ]; then return 0; fi
-  if [ ! -t 0 ]; then return 0; fi
+confirm() { # confirm <вопрос> [y|n] — 0 если да; --yes/не-TTY берут указанный дефолт (по умолчанию y)
+  local prompt="$1" def="${2:-y}"
+  if [ "$ASSUME_YES" = 1 ] || [ ! -t 0 ]; then
+    [ "$def" = "y" ] && return 0 || return 1
+  fi
   local ans=""
-  read -r -p "${prompt} [Y/n]: " ans || true
-  case "${ans:-y}" in y|Y|yes|YES|да|Да) return 0 ;; *) return 1 ;; esac
+  if [ "$def" = "n" ]; then
+    read -r -p "${prompt} [y/N]: " ans || true
+  else
+    read -r -p "${prompt} [Y/n]: " ans || true
+  fi
+  ans="${ans:-$def}"
+  case "$ans" in y|Y|yes|YES|да|Да) return 0 ;; *) return 1 ;; esac
 }
 
 # =============================================================================
@@ -289,7 +295,7 @@ ok "Префлайт пройден. Каталог установки: ${INSTAL
 step "Этап 2/9. Код: ${REPO_URL} (ветка ${BRANCH}) → ${INSTALL_DIR}"
 
 if [ -d "${INSTALL_DIR}/.git" ]; then
-  DIRTY="$(git -C "$INSTALL_DIR" status --porcelain 2>/dev/null || true)"
+  DIRTY="$(git -C "$INSTALL_DIR" status --porcelain 2>/dev/null | grep -vE '^\?\? (frontend\.log|frontend\.pid)$' || true)"
   if [ -n "$DIRTY" ]; then
     die "В ${INSTALL_DIR} есть незакоммиченные изменения — не трогаю. Закоммитьте/уберите их или укажите другой --dir."
   fi
@@ -426,18 +432,32 @@ else
   WORLD_COUNT="$(python3 -c 'import json,sys; print(len(json.loads(sys.stdin.read() or "[]")))' <<<"$WORLDS_JSON" 2>/dev/null || echo 0)"
 fi
 
+count_worlds() {
+  local json
+  json="$(npx convex data worlds --format json 2>/dev/null || echo '[]')"
+  python3 -c 'import json,sys; print(len(json.loads(sys.stdin.read() or "[]")))' <<<"$json" 2>/dev/null || echo 0
+}
+
 if [ "$WORLD_COUNT" = "0" ] || [ "$DRY_RUN" = 1 ]; then
   if [ "$DRY_RUN" = 1 ]; then
     log "${PREFIX}+ (cd ${INSTALL_DIR} && npx convex run init)"
+    ok "Мир создан."
   else
     cd_dir
     info "Мира нет — создаю (npx convex run init)…"
     run_sh "npx convex run init"
+    # Пересчитываем мир после init: раньше WORLD_COUNT оставался 0,
+    # и этап 8 (smoke) ложно писал «Мир не найден» (поймано на чистой ВМ 25.12.2026).
+    WORLD_COUNT="$(count_worlds)"
+    if [ "${WORLD_COUNT:-0}" = "0" ]; then
+      warn "Мир не появился после init — проверьте вывод выше."
+    else
+      ok "Мир создан (worlds: ${WORLD_COUNT})."
+    fi
   fi
-  ok "Мир создан."
 else
   info "Мир уже существует (${WORLD_COUNT} шт.) — не трогаю."
-  if confirm "Начать чистый мир? Это сотрёт текущий (admin:resetWorld + init)"; then
+  if confirm "Начать чистый мир? Это сотрёт текущий (admin:resetWorld + init)" n; then
     if [ "$DRY_RUN" = 1 ]; then
       log "${PREFIX}+ (cd ${INSTALL_DIR} && npx convex run admin:resetWorld && sleep 3 && npx convex run init)"
     else
@@ -445,6 +465,7 @@ else
       run_sh "npx convex run admin:resetWorld"
       sleep 3
       run_sh "npx convex run init"
+      WORLD_COUNT="$(count_worlds)"
     fi
     ok "Чистый мир создан."
   else
