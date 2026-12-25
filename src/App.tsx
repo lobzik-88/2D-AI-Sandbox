@@ -74,11 +74,11 @@ export default function Home() {
           2D AI Sandbox
         </h1>
 
-        {cityName && (
-          <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-[3px] text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
-            Город {cityName}, где живут и общаются ИИ-персонажи.
-          </div>
-        )}
+        <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-[3px] text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
+          {cityName
+            ? `Город ${cityName}, где живут и общаются ИИ-персонажи.`
+            : 'Город, где живут и общаются ИИ-персонажи.'}
+        </div>
         {/* <Unauthenticated>
             <div className="my-1.5 sm:my-0" />
             Log in to join the town
