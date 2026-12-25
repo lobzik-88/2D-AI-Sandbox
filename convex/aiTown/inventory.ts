@@ -81,10 +81,10 @@ export function canFitItems(inv: Inventory, itemType: string, count: number = 1)
   return newInv.added === count;
 }
 
-export function addItemsToInventory(
+function addItemsRaw(
   inv: Inventory,
   itemType: string,
-  count: number = 1,
+  count: number,
 ): { inventory: Inventory; added: number } {
   const result: Inventory = inv.map((cell) => (cell != null ? { ...cell } : null));
   let remaining = count;
@@ -115,6 +115,24 @@ export function addItemsToInventory(
   }
 
   return { inventory: result, added: count - remaining };
+}
+
+/**
+ * Добавить предметы в инвентарь; при нехватке места сначала пробуем дефрагментацию:
+ * слить неполные стаки одинаковых предметов (mergeInventoryStacks) и освободить клетки,
+ * и только потом считаем, что место закончилось. Так один материал, лежащий двумя
+ * неполными стаками, не приводит к ложному «инвентарь полон».
+ */
+export function addItemsToInventory(
+  inv: Inventory,
+  itemType: string,
+  count: number = 1,
+): { inventory: Inventory; added: number } {
+  const first = addItemsRaw(inv, itemType, count);
+  if (first.added === count) return first;
+  const compacted = mergeInventoryStacks(inv);
+  const second = addItemsRaw(compacted, itemType, count);
+  return second.added > first.added ? second : first;
 }
 
 /**

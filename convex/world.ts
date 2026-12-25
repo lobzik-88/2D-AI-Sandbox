@@ -256,7 +256,12 @@ export const humanPickUpItem = mutation({
 });
 
 export const humanPlantSeed = mutation({
-  args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
+  args: {
+    worldId: v.id('worlds'),
+    plotId: v.string(),
+    seedType: v.optional(v.union(v.literal('wheat'), v.literal('flax'))),
+    token: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
@@ -269,11 +274,18 @@ export const humanPlantSeed = mutation({
     if (plot.ownerId && plot.ownerId !== human.id) {
       throw new ConvexError('Чужая грядка — сажать может только владелец');
     }
+    const inv = (human as any).inventory ?? [];
+    const hasWheat = inv.some((c: any) => c?.itemType === 'wheat_seeds');
+    const hasFlax = inv.some((c: any) => c?.itemType === 'flax_seeds');
+    const seedType = args.seedType ?? (hasWheat ? 'wheat' : hasFlax ? 'flax' : undefined);
+    if (!seedType) throw new ConvexError('Нет семян пшеницы или льна');
+    if (seedType === 'wheat' && !hasWheat) throw new ConvexError('Нет семян пшеницы');
+    if (seedType === 'flax' && !hasFlax) throw new ConvexError('Нет семян льна');
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
         { kind: 'walk_to', x: plot.x, y: plot.y },
-        { kind: 'plant_seed', plotId: args.plotId },
+        { kind: 'plant_seed', plotId: args.plotId, seedType },
       ],
     });
   },
@@ -497,6 +509,10 @@ export const humanGatherNode = mutation({
     if (!human) throw new ConvexError('No human player in the world');
     const node = (world as any).nodes?.find((n: any) => n.id === args.nodeId);
     if (!node) throw new ConvexError('Здесь нечего добывать');
+    const cdUntil = (human as any).gatherCooldownUntil;
+    if (typeof cdUntil === 'number' && cdUntil > Date.now()) {
+      throw new ConvexError(`Переведите дух: ещё ${Math.ceil((cdUntil - Date.now()) / 1000)} с`);
+    }
     const tool = bestGatherTool((human as any).equipment, node.kind);
     if (!canGather(node.kind, tool)) {
       throw new ConvexError(

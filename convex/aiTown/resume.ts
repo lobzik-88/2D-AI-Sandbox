@@ -32,6 +32,7 @@ export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<
       const c = { ...p };
       if (typeof c.lastNeedsAt === 'number') c.lastNeedsAt += gapMs;
       if (typeof c.lastInput === 'number') c.lastInput += gapMs;
+      if (typeof c.gatherCooldownUntil === 'number') c.gatherCooldownUntil += gapMs;
       if (c.activity && typeof c.activity.until === 'number') {
         // Мысли (💭) и «ждёт» (⏳) — не работа, а короткая зацепка в промпте; после паузы
         // они устаревают (например, «Голоден (3/9)» при уже полном голоде) и сбивают NPC.

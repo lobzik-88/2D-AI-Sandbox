@@ -64,7 +64,7 @@ interface ItemInputsGame {
     objects?: Array<{ id: string; kind: string; position: { x: number; y: number } }>;
     shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
-    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
+    plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; crop?: 'wheat' | 'flax'; ownerId?: string; landId?: string }>;
     appleTrees?: Array<{ id: string; x: number; y: number; apples: number; nextAppleAt?: number; ownerId?: string; landId?: string }>;
     lands?: any[];
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
@@ -86,7 +86,7 @@ const playerTask = v.union(
   v.object({ kind: v.literal('walk_to'), x: v.number(), y: v.number() }),
   v.object({ kind: v.literal('pick_up'), itemId: v.string() }),
   v.object({ kind: v.literal('trade'), objectId: v.string() }),
-  v.object({ kind: v.literal('plant_seed'), plotId: v.string() }),
+  v.object({ kind: v.literal('plant_seed'), plotId: v.string(), seedType: v.optional(v.union(v.literal('wheat'), v.literal('flax'))) }),
   v.object({ kind: v.literal('water_plot'), plotId: v.string() }),
   v.object({ kind: v.literal('harvest_plot'), plotId: v.string() }),
   v.object({ kind: v.literal('steal_crop'), plotId: v.string() }),
@@ -1069,8 +1069,9 @@ export const itemInputs = {
     args: {
       playerId,
       plotId: v.string(),
+      seedType: v.optional(v.union(v.literal('wheat'), v.literal('flax'))),
     },
-    handler: (game: ItemInputsGame, now: number, args: { playerId: string; plotId: string }) => {
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; plotId: string; seedType?: 'wheat' | 'flax' }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
       if (!player) {
@@ -1096,21 +1097,33 @@ export const itemInputs = {
       if (stage !== 'empty') {
         throw new Error('Грядка занята');
       }
-      const hasSeeds = player.inventory.some((cell: any) => cell?.itemType === 'wheat_seeds');
-      if (!hasSeeds) {
+      const hasWheat = player.inventory.some((cell: any) => cell?.itemType === 'wheat_seeds');
+      const hasFlax = player.inventory.some((cell: any) => cell?.itemType === 'flax_seeds');
+      let crop: 'wheat' | 'flax';
+      if (args.seedType) {
+        crop = args.seedType;
+        if (crop === 'flax' && !hasFlax) throw new Error('Нет семян льна');
+        if (crop === 'wheat' && !hasWheat) throw new Error('Нет семян пшеницы');
+      } else if (hasWheat) {
+        crop = 'wheat';
+      } else if (hasFlax) {
+        crop = 'flax';
+      } else {
         throw new Error('Нет семян пшеницы');
       }
-      player.inventory = removeItemsFromInventory(player.inventory, 'wheat_seeds', 1).inventory;
+      const seedItem = crop === 'flax' ? 'flax_seeds' : 'wheat_seeds';
+      player.inventory = removeItemsFromInventory(player.inventory, seedItem, 1).inventory;
       const tool = bestHandTool(player.equipment, ['hoe_2', 'hoe_1', 'stick']);
       const dur = workDurationMs('plant', tool);
       player.pendingWork = {
         kind: 'plant',
         targetId: plot.id,
         tool,
+        crop,
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: 'Сажает пшеницу', emoji: '🌱', until: now + dur };
+      player.activity = { description: crop === 'flax' ? 'Сажает лён' : 'Сажает пшеницу', emoji: '🌱', until: now + dur };
       return null;
     },
   },
@@ -1403,6 +1416,10 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       assertNotCrafting(player);
+      const cdUntil = (player as any).gatherCooldownUntil;
+      if (typeof cdUntil === 'number' && now < cdUntil) {
+        throw new Error(`Переведите дух: ещё ${Math.ceil((cdUntil - now) / 1000)} с`);
+      }
       const nodes = game.world.nodes ?? [];
       const node = nodes.find((n) => n.id === args.nodeId);
       if (!node) {

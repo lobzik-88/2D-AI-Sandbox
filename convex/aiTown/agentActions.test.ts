@@ -1728,3 +1728,44 @@ describe('apple tree actions', () => {
     expect(validateAgentAction({ type: 'steal_apple', treeId: 'apple_tree_nope' }, p)).toContain('no such apple tree');
   });
 });
+
+
+describe('лён: plant_seed.seedType и plantable (25.12.2026)', () => {
+  it('parse: seedType flax принят, невалидный отклонён', () => {
+    const ok = parseAgentActions(JSON.stringify([{ type: 'plant_seed', plotId: 'plot:0', seedType: 'flax' }]));
+    expect(ok.errors).toEqual([]);
+    expect(ok.actions).toEqual([{ type: 'plant_seed', plotId: 'plot:0', seedType: 'flax' }]);
+    const bad = parseAgentActions(JSON.stringify([{ type: 'plant_seed', plotId: 'plot:0', seedType: 'rice' }]));
+    expect(bad.actions).toEqual([]);
+    expect(bad.errors.join(' ')).toContain('seedType must be');
+  });
+
+  it('validate: seedType=flax с семенами льна — ok; без семян льна — отказ', () => {
+    const p = makePerception({
+      self: { inventory: { wheat_seeds: 1, flax_seeds: 1 } },
+      visible: { items: [], agents: [], plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty', plantable: ['wheat', 'flax'] }], nodes: [] },
+    });
+    expect(validateAgentAction({ type: 'plant_seed', plotId: 'plot:0', seedType: 'flax' }, p)).toBeUndefined();
+    const pNoFlax = makePerception({
+      self: { inventory: { wheat_seeds: 1 } },
+      visible: { items: [], agents: [], plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty', plantable: ['wheat'] }], nodes: [] },
+    });
+    expect(validateAgentAction({ type: 'plant_seed', plotId: 'plot:0', seedType: 'flax' }, pNoFlax)).toContain('нет семян льна');
+  });
+
+  it('validate: только один вид семян (лён) без seedType — ok', () => {
+    const p = makePerception({
+      self: { inventory: { flax_seeds: 1 } },
+      visible: { items: [], agents: [], plots: [{ id: 'plot:0', x: 10, y: 10, stage: 'empty', plantable: ['flax'] }], nodes: [] },
+    });
+    expect(validateAgentAction({ type: 'plant_seed', plotId: 'plot:0' }, p)).toBeUndefined();
+  });
+
+  it('validate: gather_node во время ВД персонажа (gatherCooldownSec) — отказ с «переведите дух»', () => {
+    const p = makePerception({
+      self: { gatherCooldownSec: 4, equipment: [{ slot: 'rightHand', itemType: 'hammer_1', name: 'Каменный молоток', emoji: '🔨', description: 'Каменный молоток' }] },
+      visible: { items: [], agents: [], plots: [], nodes: [{ id: 'node:0', kind: 'rock', x: 10, y: 10, ready: true, canGather: false }] },
+    });
+    expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:0' }, p)).toContain('переведите дух');
+  });
+});

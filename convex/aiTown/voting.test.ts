@@ -175,14 +175,14 @@ describe('voting', () => {
     expect(one.ok).toBe(true);
     if (!one.ok) return;
     state = one.voting;
-    expect(autoAdvanceVoting(state, 2000, 2).changed).toBe(false);
+    expect(autoAdvanceVoting(state, 2000, ['p:1', 'p:2']).changed).toBe(false);
 
     // Все проголосовали (2 из 2) → авто-закрытие и победитель.
     const two = applyVote(state, 'p:2', 'b1', 'o2', 1500);
     expect(two.ok).toBe(true);
     if (!two.ok) return;
     state = two.voting;
-    const all = autoAdvanceVoting(state, 2000, 2);
+    const all = autoAdvanceVoting(state, 2000, ['p:1', 'p:2']);
     expect(all.changed).toBe(true);
     expect(all.reason).toBe('all_voted');
     expect(all.winner?.label).toBe('Второй');
@@ -192,7 +192,7 @@ describe('voting', () => {
     let partial = openVoting();
     const p1 = applyVote(partial, 'p:1', 'b1', 'o3', 1000);
     if (p1.ok) partial = p1.voting;
-    const expired = autoAdvanceVoting(partial, 1000 + VOTING_DEFAULT_DURATION_MS + 1, 2);
+    const expired = autoAdvanceVoting(partial, 1000 + VOTING_DEFAULT_DURATION_MS + 1, ['p:1', 'p:2']);
     expect(expired.changed).toBe(true);
     expect(expired.reason).toBe('timer');
     expect(expired.winner?.label).toBe('Третий');
@@ -204,7 +204,7 @@ describe('voting', () => {
     if (t1.ok) tie = t1.voting;
     const t2 = applyVote(tie, 'p:2', 'b1', 'o2', 1000);
     if (t2.ok) tie = t2.voting;
-    const runoff = autoAdvanceVoting(tie, 1000 + VOTING_DEFAULT_DURATION_MS + 1, 3);
+    const runoff = autoAdvanceVoting(tie, 1000 + VOTING_DEFAULT_DURATION_MS + 1, ['p:1', 'p:2', 'p:3']);
     expect(runoff.changed).toBe(true);
     expect(runoff.reason).toBe('timer');
     expect(runoff.runoff).toBe(true);
@@ -611,5 +611,47 @@ describe('autoStartCityNameVote', () => {
     expect(started).not.toBeNull();
     expect(started!.ballot.kind).toBe('city_name');
     expect(started!.voting.previous).toBeUndefined();
+  });
+});
+
+
+describe('all_voted: голос вышедшего учитывается, выход не закрывает голосование', () => {
+  test('голоса ушедших остаются в tally и могут быть решающими', () => {
+    let state = openVoting();
+    // p:3 проголосовал и вышел; в мире остались p:1 и p:2
+    const r = applyVote(state, 'p:3', 'b1', 'o2', 1000);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    state = r.voting;
+    // Текущие игроки еще не голосовали — выход p:3 не закрывает голосование
+    expect(autoAdvanceVoting(state, 2000, ['p:1', 'p:2']).changed).toBe(false);
+    // Таймер истёк: голос ушедшего p:3 (o2) решает исход
+    const res = autoAdvanceVoting(state, 1000 + VOTING_DEFAULT_DURATION_MS + 1, ['p:1', 'p:2']);
+    expect(res.changed).toBe(true);
+    expect(res.reason).toBe('timer');
+    expect(res.winner?.label).toBe('Второй');
+  });
+
+  test('покинувшие избиратели с голосами не считаются «все проголосовали», пока текущие молчат', () => {
+    let state = openVoting();
+    for (const who of ['p:3', 'p:4']) {
+      const r = applyVote(state, who, 'b1', 'o1', 1000);
+      if (r.ok) state = r.voting;
+    }
+    // В мире остались p:1 и p:2, оба еще не голосовали; votes.length=2 = players.size
+    expect(autoAdvanceVoting(state, 2000, ['p:1', 'p:2']).changed).toBe(false);
+  });
+
+  test('все текущие проголосовали — закрытие all_voted, даже если были голоса ушедших', () => {
+    let state = openVoting();
+    for (const who of ['p:1', 'p:2', 'p:3']) {
+      const r = applyVote(state, who, 'b1', 'o1', 1000);
+      if (r.ok) state = r.voting;
+    }
+    // p:3 вышел; p:1 и p:2 (текущие) проголосовали
+    const res = autoAdvanceVoting(state, 2000, ['p:1', 'p:2']);
+    expect(res.changed).toBe(true);
+    expect(res.reason).toBe('all_voted');
+    expect(res.winner?.label).toBe('Первый');
   });
 });

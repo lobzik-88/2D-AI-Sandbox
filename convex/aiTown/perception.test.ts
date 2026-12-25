@@ -73,7 +73,7 @@ describe('perception', () => {
     (self as any).equipment = { rightHand: 'hammer_1' };
     const result = buildPerception({ map, players, items, selfId: 'p:1', names });
     expect(result.self.equipment).toEqual([
-      { slot: 'rightHand', itemType: 'hammer_1', name: 'Молоток 1', emoji: '🔨', description: 'Каменный молоток: в руке дробит камень и даёт больше камня, нужен для муки и улучшений' },
+      { slot: 'rightHand', itemType: 'hammer_1', name: 'Каменный молоток', emoji: '🔨', description: 'Каменный молоток: в руке дробит камень и даёт больше камня, нужен для муки и улучшений' },
     ]);
     (self as any).equipment = {};
   });

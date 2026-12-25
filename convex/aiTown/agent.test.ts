@@ -266,3 +266,30 @@ describe('Agent — яблони: план → input pickApple / stealApple', ()
     expect(calls).toEqual([{ name: 'stealApple', args: { playerId: 'p:1', treeId: 'apple_tree_p1' } }]);
   });
 });
+
+
+describe('Agent — лён: plant_seed.seedType доезжает до handleInput (25.12.2026)', () => {
+  it('plant_seed {plotId, seedType:"flax"} → input plantSeed {playerId, plotId, seedType:"flax"}', () => {
+    const game = makeFakeGame();
+    (game.world as any).plots = [{ id: 'plot:0', x: 14, y: 32 }];
+    const player = new Player({
+      id: 'p:1', lastInput: 0,
+      position: { x: 14.5, y: 32.5 },
+      facing: { dx: 1, dy: 0 }, speed: 0,
+    });
+    game.world.players.set(player.id, player);
+    const calls: Array<{ name: string; args: any }> = [];
+    (game as any).handleInput = (_now: number, name: string, args: any) => {
+      calls.push({ name, args });
+      return null as any;
+    };
+    const agent = new Agent({
+      id: 'a:7' as any, playerId: 'p:1',
+      inProgressOperation: undefined, lastConversation: undefined,
+      lastInviteAttempt: undefined,
+      plan: JSON.stringify([{ type: 'plant_seed', plotId: 'plot:0', seedType: 'flax' }]),
+    });
+    agent.tick(game as any, 1000);
+    expect(calls).toEqual([{ name: 'plantSeed', args: { playerId: 'p:1', plotId: 'plot:0', seedType: 'flax' } }]);
+  });
+});

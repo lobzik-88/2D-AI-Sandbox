@@ -87,6 +87,10 @@ export interface PerceptionPlot {
   canPlant?: boolean;
   canWater?: boolean;
   canHarvest?: boolean;
+  /** Культура на грядке (пшеница по умолчанию). */
+  crop?: 'wheat' | 'flax';
+  /** Какие семена игрок может посадить на пустой грядке (с учётом владения). */
+  plantable?: ('wheat' | 'flax')[];
   /** Личная грядка дома: владелец, имя владельца, своя ли, можно ли украсть урожай. */
   ownerId?: string;
   ownerName?: string;
@@ -219,6 +223,8 @@ export interface AgentPerception {
     needs?: { hunger: { value: number; max: number; label: string } };
     // Присутствует ли в теплоте костра (warmRadius тайлы).
     warm?: boolean;
+    /** Сколько секунд ещё нельзя добывать: персонаж «переводит дух» после камня. */
+    gatherCooldownSec?: number;
   };
   map: { width: number; height: number };
   landmarks: {
@@ -336,7 +342,7 @@ type PerceptionParams = {
   trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: { itemType: string; count: number }[]; gold: number }; bOffer: { items: { itemType: string; count: number }[]; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created?: number; kind?: string }>;
   tradeInvites?: Array<{ id: string; fromId: string; toId: string; kind: string; created: number; acceptedAt?: number }>;
   now?: number;
-  plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
+  plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; crop?: 'wheat' | 'flax'; ownerId?: string; landId?: string }>;
   nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
   appleTrees?: AppleTreeState[];
   lastActionError?: string;
@@ -814,14 +820,22 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       const stage = plotStage(p, tNow);
       const isPrivate = !!p.ownerId;
       const isOwn = isPrivate && p.ownerId === selfId;
+      const canUse = !isPrivate || isOwn;
+      const plantable: ('wheat' | 'flax')[] = [];
+      if (stage === 'empty' && canUse) {
+        if ((inventory.wheat_seeds ?? 0) >= 1) plantable.push('wheat');
+        if ((inventory.flax_seeds ?? 0) >= 1) plantable.push('flax');
+      }
       const plot: PerceptionPlot = {
         id: p.id,
         x: p.x,
         y: p.y,
         stage,
-        canPlant: stage === 'empty' && (inventory.wheat_seeds ?? 0) >= 1 && (!isPrivate || isOwn),
-        canWater: stage === 'planted' && (inventory.water ?? 0) >= 1 && (!isPrivate || isOwn),
-        canHarvest: stage === 'ripe' && (!isPrivate || isOwn),
+        ...(p.crop ? { crop: p.crop } : {}),
+        ...(stage === 'empty' ? { plantable } : {}),
+        canPlant: plantable.length > 0,
+        canWater: stage === 'planted' && (inventory.water ?? 0) >= 1 && canUse,
+        canHarvest: stage === 'ripe' && canUse,
         ...(isPrivate
           ? {
               ownerId: p.ownerId,
@@ -845,13 +859,15 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const dist = distance(self.position, { x: n.x + 0.5, y: n.y + 0.5 });
     if (dist <= radius) {
       const ready = nodeReady(n, tNow);
+      const recoveryActive =
+        typeof self.gatherCooldownUntil === 'number' && self.gatherCooldownUntil > tNow;
       const node: PerceptionNode = {
         id: n.id,
         kind: n.kind,
         x: n.x,
         y: n.y,
         ready,
-        canGather: canGather(n.kind as any, rightHandItemType),
+        canGather: canGather(n.kind as any, rightHandItemType) && !recoveryActive,
         ...(n.kind === 'rock' ? { neededTool: 'палка или молоток' } : {}),
       };
       if (!ready && n.depletedUntil !== undefined) {
@@ -1050,6 +1066,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         return { hunger: { value: h, max: HUNGER_MAX, label: hungerLabel(h) } };
       })(),
       warm: inCampfireWarmth(self.position),
+      ...(typeof self.gatherCooldownUntil === 'number' && self.gatherCooldownUntil > tNow
+        ? { gatherCooldownSec: Math.ceil((self.gatherCooldownUntil - tNow) / 1000) }
+        : {}),
       ...(lastError !== undefined ? { lastError } : {}),
       ...(params.approach ? { approach: params.approach } : {}),
     },

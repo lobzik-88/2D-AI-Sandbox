@@ -172,6 +172,10 @@ export const RECIPES: CraftRecipe[] = [
   { id: 'sharpened_stick:full', output: 'sharpened_stick', method: 'full', inputs: [
     { itemType: 'stick', count: 1 },
   ], needsHammer: false, needsKnife: true },
+  // Full craft — without station: 2 волокна льна → 1 верёвка (25.12.2026)
+  { id: 'rope', output: 'rope', method: 'full', inputs: [
+    { itemType: 'flax', count: 2 },
+  ], needsHammer: false },
   // Full crafts — hand tool (no station: anywhere, any hand tool)
   { id: 'flour', output: 'flour', method: 'full', inputs: [
     { itemType: 'wheat_seeds', count: 3 },

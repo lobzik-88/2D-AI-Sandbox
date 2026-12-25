@@ -49,9 +49,13 @@ export const COLLECT_WATER_MS = 5_000;
 // 21.12.2026 (владелец): палки и камень восстанавливаются за 10 с.
 export const NODE_RESPAWN_MS = 10_000;
 export const ROCK_RESPAWN_MS = 10_000;
+/** КД персонажа «перевести дух» после добычи камня (25.12.2026); сам камень не исчезает. */
+export const GATHER_RECOVERY_MS = 5_000;
 
 export function nodeRespawnMs(nodeKind: NodeKind): number {
-  return nodeKind === 'rock' ? ROCK_RESPAWN_MS : NODE_RESPAWN_MS;
+  // Камни не уходят на КД (25.12.2026): камень лежит — лупят, пока не переведёшь дух.
+  // Ветки/кусты пока сохраняют прежний короткий КД (позже — как у яблони/рыбного места).
+  return nodeKind === 'rock' ? 0 : NODE_RESPAWN_MS;
 }
 
 export interface RockBonusChances {
@@ -68,9 +72,30 @@ export function rockBonusChances(handItemType: string | undefined): RockBonusCha
   return { gem: 0, extraStone: 0 };
 }
 
-// ── Yield ─────────────────────────────────────────────────────────────────────
+// ── Crop types & yield ────────────────────────────────────────────────────────
 
+export type CropType = 'wheat' | 'flax';
+export const CROP_TYPES: readonly CropType[] = ['wheat', 'flax'];
+
+/** Урожай пшеницы при сборе: 10 семян пшеницы. */
 export const HARVEST_YIELD = 10;
+/** Урожай льна при сборе (25.12.2026): 3 семечки льна + 4 волокна льна. */
+export const FLAX_SEEDS_YIELD = 3;
+export const FLAX_YIELD = 4;
+
+export function cropName(crop: CropType): string {
+  return crop === 'flax' ? 'лён' : 'пшеницу';
+}
+
+export function cropHarvestYields(crop: CropType | undefined): { itemType: string; count: number }[] {
+  if (crop === 'flax') {
+    return [
+      { itemType: 'flax_seeds', count: FLAX_SEEDS_YIELD },
+      { itemType: 'flax', count: FLAX_YIELD },
+    ];
+  }
+  return [{ itemType: 'wheat_seeds', count: HARVEST_YIELD }];
+}
 
 // ── Work kind ─────────────────────────────────────────────────────────────────
 

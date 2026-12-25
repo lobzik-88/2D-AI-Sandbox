@@ -247,7 +247,7 @@ describe('addItemsToInventory', () => {
   it('returns added < count when inventory full', () => {
     const inv = emptyInventory();
     for (let i = 0; i < INVENTORY_SIZE; i++) {
-      inv[i] = { itemType: 'apple', count: 1 };
+      inv[i] = { itemType: 'apple', count: 10 };
     }
     const result = addItemsToInventory(inv, 'bread', 5);
     expect(result.added).toBe(0);
@@ -543,7 +543,7 @@ describe('unequipSlot', () => {
     const inv = emptyInventory();
     // Fill all cells
     for (let i = 0; i < INVENTORY_SIZE; i++) {
-      inv[i] = { itemType: 'bread', count: 1 };
+      inv[i] = { itemType: 'bread', count: 10 };
     }
     const result = unequipSlot(equipment as any, inv, 'hat');
     expect(result.ok).toBe(false);
@@ -672,7 +672,7 @@ describe('placeCapsule', () => {
   it('returns -1 and unchanged inventory when full', () => {
     const inv = emptyInventory();
     for (let i = 0; i < INVENTORY_SIZE; i++) {
-      inv[i] = { itemType: 'bread', count: 1 };
+      inv[i] = { itemType: 'bread', count: 10 };
     }
     const capsule: any = { recipeId: 'nope', progressMs: 0, durationMs: 0, materials: [] };
     const result = placeCapsule(inv, capsule);
@@ -688,5 +688,26 @@ describe('placeCapsule', () => {
     expect(result.cellIndex).toBe(1);
     expect(inv[0]).toEqual({ itemType: 'bread', count: 2 }); // unchanged
     expect(inv[1]).toBeNull(); // original unchanged
+  });
+});
+
+
+describe('дефрагментация стаков при переполнении (25.12.2026)', () => {
+  it('полный рюкзак: неполные стаки сливаются, освобождают клетку и новый предмет помещается', () => {
+    const inv = emptyInventory();
+    for (let i = 0; i < 34; i++) inv[i] = { itemType: 'bread', count: 10 };
+    inv[34] = { itemType: 'stone', count: 3 };
+    inv[35] = { itemType: 'stone', count: 4 };
+    const r = addItemsToInventory(inv, 'rope', 1);
+    expect(r.added).toBe(1);
+    expect(r.inventory.filter((c) => c?.itemType === 'stone')).toHaveLength(1);
+    expect(r.inventory.find((c) => c?.itemType === 'rope')?.count).toBe(1);
+  });
+
+  it('если дефрагментация не помогает (все клетки — полные стаки) — added = 0', () => {
+    const inv = emptyInventory();
+    for (let i = 0; i < 36; i++) inv[i] = { itemType: 'bread', count: 10 };
+    const r = addItemsToInventory(inv, 'rope', 1);
+    expect(r.added).toBe(0);
   });
 });

@@ -160,6 +160,7 @@ export default function Game() {
 
   // What the character can interact with right now: fishing spot > plot/node in reach > water at the bank.
   let interaction: { label: string; run: () => Promise<unknown> } | null = null;
+  let extraInteraction: { label: string; run: () => Promise<unknown> } | null = null;
   const human = [...game.world.players.values()].find((p) => p.human === (humanToken ?? null));
   if (human) {
     const px = human.position.x;
@@ -179,9 +180,15 @@ export default function Game() {
       const spotId = fishSpot.id;
       interaction = { label: '🤝 Взаимодействовать: рыбачить', run: () => mFish({ worldId, spotId }) };
     }
-    // 2) Nearest plot / node within reach (server checks distToTile <= 1.5).
+    // 2) Nearest plot / apple tree / node within reach (server checks distToTile <= 1.5).
     if (!interaction) {
-      let best: { d: number; label: string; run: () => Promise<unknown> } | null = null;
+      type Act = { label: string; run: () => Promise<unknown> };
+      let best: { d: number; primary: Act; extra?: Act } | null = null;
+      const countItem = (type: string): number =>
+        (human.inventory ?? []).reduce(
+          (sum, c) => sum + (c && c.itemType === type ? c.count : 0),
+          0,
+        );
       for (const pl of game.world.plots ?? []) {
         const d = Math.hypot(px - (pl.x + 0.5), py - (pl.y + 0.5));
         if (d > 1.5 || (best && d >= best.d)) continue;
@@ -191,16 +198,24 @@ export default function Game() {
         if (isPrivate && !isOwn) {
           if (stage === 'ripe') {
             const ownerName = game.playerDescriptions.get(pl.ownerId as any)?.name ?? pl.ownerId;
-            best = { d, label: `🤝 Взаимодействовать: украсть урожай ${ownerName}`, run: () => mStealCrop({ worldId, plotId: pl.id }) };
+            best = { d, primary: { label: `🤝 Взаимодействовать: украсть урожай ${ownerName}`, run: () => mStealCrop({ worldId, plotId: pl.id }) } };
           }
           continue;
         }
         if (stage === 'empty') {
-          best = { d, label: '🤝 Взаимодействовать: посадить семена', run: () => mPlantSeed({ worldId, plotId: pl.id }) };
+          const choices: { label: string; seedType: 'wheat' | 'flax' }[] = [];
+          if (countItem('wheat_seeds') > 0) choices.push({ label: 'посадить пшеницу', seedType: 'wheat' });
+          if (countItem('flax_seeds') > 0) choices.push({ label: 'посадить лён', seedType: 'flax' });
+          if (choices.length === 0) continue;
+          const mk = (c: { label: string; seedType: 'wheat' | 'flax' }): Act => ({
+            label: `🤝 Взаимодействовать: ${c.label}`,
+            run: () => mPlantSeed({ worldId, plotId: pl.id, seedType: c.seedType }),
+          });
+          best = { d, primary: mk(choices[0]), ...(choices[1] ? { extra: mk(choices[1]) } : {}) };
         } else if (stage === 'planted') {
-          best = { d, label: '🤝 Взаимодействовать: полить', run: () => mWaterPlot({ worldId, plotId: pl.id }) };
+          best = { d, primary: { label: '🤝 Взаимодействовать: полить', run: () => mWaterPlot({ worldId, plotId: pl.id }) } };
         } else if (stage === 'ripe') {
-          best = { d, label: '🤝 Взаимодействовать: собрать урожай', run: () => mHarvestPlot({ worldId, plotId: pl.id }) };
+          best = { d, primary: { label: '🤝 Взаимодействовать: собрать урожай', run: () => mHarvestPlot({ worldId, plotId: pl.id }) } };
         }
       }
       for (const tr of game.world.appleTrees ?? []) {
@@ -210,18 +225,26 @@ export default function Game() {
         const isForeign = !!tr.ownerId && tr.ownerId !== human.id;
         if (isForeign) {
           const ownerName = game.playerDescriptions.get(tr.ownerId as any)?.name ?? tr.ownerId;
-          best = { d, label: `🤝 Взаимодействовать: украсть яблоко у ${ownerName}`, run: () => mStealApple({ worldId, treeId: tr.id }) };
+          best = { d, primary: { label: `🤝 Взаимодействовать: украсть яблоко у ${ownerName}`, run: () => mStealApple({ worldId, treeId: tr.id }) } };
         } else {
-          best = { d, label: '🤝 Взаимодействовать: сорвать яблоко', run: () => mPickApple({ worldId, treeId: tr.id }) };
+          best = { d, primary: { label: '🤝 Взаимодействовать: сорвать яблоко', run: () => mPickApple({ worldId, treeId: tr.id }) } };
         }
       }
-      for (const nd of game.world.nodes ?? []) {
-        const d = Math.hypot(px - (nd.x + 0.5), py - (nd.y + 0.5));
-        if (d > 1.5 || (best && d >= best.d)) continue;
-        if (!nodeReady(nd, now)) continue;
-        best = { d, label: '🤝 Взаимодействовать: собрать', run: () => mGatherNode({ worldId, nodeId: nd.id }) };
+      const recoveryUntil = (human as any).gatherCooldownUntil ?? 0;
+      if (now < recoveryUntil) {
+        // Персонаж переводит дух после добычи камня — кнопку добычи не показываем.
+      } else {
+        for (const nd of game.world.nodes ?? []) {
+          const d = Math.hypot(px - (nd.x + 0.5), py - (nd.y + 0.5));
+          if (d > 1.5 || (best && d >= best.d)) continue;
+          if (!nodeReady(nd, now)) continue;
+          best = { d, primary: { label: '🤝 Взаимодействовать: собрать', run: () => mGatherNode({ worldId, nodeId: nd.id }) } };
+        }
       }
-      if (best) interaction = { label: best.label, run: best.run };
+      if (best) {
+        interaction = best.primary;
+        extraInteraction = best.extra ?? null;
+      }
     }
     // 3) Construction site: can contribute from the ring tiles (south/west/east).
     if (!interaction) {
@@ -309,15 +332,20 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
             </div>
           </div>
           {/* Context action button: appears when the character stands next to something interactive (water, fishing spot, plot, node). */}
-          {interaction && (
-            <button
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded bg-brown-700 hover:bg-brown-600 text-white border border-brown-900 text-sm shadow-lg cursor-pointer whitespace-nowrap"
-              onClick={() => {
-                void toastOnError(interaction!.run());
-              }}
-            >
-              {interaction.label}
-            </button>
+          {(interaction || extraInteraction) && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex gap-2 items-center">
+              {[interaction, extraInteraction].filter(Boolean).map((act, i) => (
+                <button
+                  key={i}
+                  className="px-4 py-2 rounded bg-brown-700 hover:bg-brown-600 text-white border border-brown-900 text-sm shadow-lg cursor-pointer whitespace-nowrap"
+                  onClick={() => {
+                    void toastOnError(act!.run());
+                  }}
+                >
+                  {act!.label}
+                </button>
+              ))}
+            </div>
           )}
           {/* Overlay for ground-item selection — rendered on top of the canvas */}
           {selectedGroundItem && (

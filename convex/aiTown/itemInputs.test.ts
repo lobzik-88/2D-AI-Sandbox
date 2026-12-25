@@ -842,6 +842,7 @@ describe('plantSeed', () => {
       kind: 'plant',
       targetId: 'plot:0',
       tool: undefined,
+      crop: 'wheat',
       startedAt: now,
       until: now + 25000,
     });
@@ -1401,7 +1402,7 @@ describe('craft — interruption and continuation for every recipe class', () =>
 
     player.equipment = { ...player.equipment, rightHand: undefined };
     expect(() => craft.handler(game, T0 + 5000, { playerId: 'p:1', recipeId: 'flour' }))
-      .toThrow('Нужен инструмент в руке (Молоток 1 или Молоток 2)');
+      .toThrow('Нужен инструмент в руке (Каменный молоток или Крепкий каменный молоток)');
     expect(player.pendingCraft).toBeUndefined();
 
     player.equipment = { ...player.equipment, rightHand: 'hammer_1' };
@@ -2055,5 +2056,64 @@ describe('gatherNode — молоток в левой руке работает'
     player.equipment = { rightHand: 'hoe_1', leftHand: 'fishing_rod_1' };
     expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:3' }))
       .toThrow('Голыми руками камень не взять');
+  });
+});
+
+
+describe('лён и КД камня (25.12.2026)', () => {
+  it('plantSeed seedType=flax: сажает лён, списывает flax_seeds', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'flax_seeds', 1);
+    const now = 1_000_000;
+    plantSeed.handler(game, now, { playerId: 'p:1', plotId: 'plot:0', seedType: 'flax' });
+    expect(player.pendingWork).toMatchObject({ kind: 'plant', targetId: 'plot:0', crop: 'flax' });
+    expect(player.activity?.description).toBe('Сажает лён');
+    expect(player.inventory[0]).toBeNull();
+  });
+
+  it('plantSeed: при обоих видах семян без seedType сажает пшеницу; seedType=flax без семян льна — ошибка', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'wheat_seeds', 1);
+    fillCell(player, 1, 'flax_seeds', 1);
+    plantSeed.handler(game, 1_000_000, { playerId: 'p:1', plotId: 'plot:0' });
+    expect(player.pendingWork?.crop).toBe('wheat');
+    const game2 = makeGardenGame();
+    const player2 = game2.world.players.get('p:1')!;
+    fillCell(player2, 0, 'wheat_seeds', 1);
+    expect(() => plantSeed.handler(game2, 1_000_000, { playerId: 'p:1', plotId: 'plot:0', seedType: 'flax' }))
+      .toThrow('Нет семян льна');
+  });
+
+  it('craft rope: 2 flax → 1 rope, обычный крафт (капсула), без костра', () => {
+    const player = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 2, y: 2 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0,
+      knownRecipes: ['rope'],
+    });
+    const players = new Map(); players.set(player.id, player);
+    const game: MiniGame = {
+      world: { players, items: [], objects: [], shops: [], trades: [], plots: [], nodes: [], notes: [] },
+      worldMap: { getZoneAt: () => ({ kind: 'forest' }) },
+      allocId: () => 'i:99',
+    };
+    fillCell(player, 0, 'flax', 2);
+    expect(() => craft.handler(game, 0, { playerId: 'p:1', recipeId: 'rope' })).not.toThrow();
+    const capsuleCell = player.inventory.find((c: any) => c?.capsule?.recipeId === 'rope');
+    expect(capsuleCell).toBeDefined();
+    expect(player.inventory.some((c) => c?.itemType === 'flax')).toBe(false);
+  });
+
+  it('gatherNode на камне во время КД персонажа — «Переведите дух»', () => {
+    const game = makeGardenGame();
+    const player = game.world.players.get('p:1')!;
+    game.world.nodes = [{ id: 'node:3', kind: 'rock', x: 14, y: 32 }];
+    game.worldMap = { getZoneAt: () => ({ kind: 'mining' }) };
+    player.equipment = { rightHand: 'hammer_1' };
+    player.gatherCooldownUntil = 1_000_000 + 2500;
+    expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:3' }))
+      .toThrow('Переведите дух: ещё 3 с');
+    // после КД — можно
+    expect(() => gatherNode.handler(game, 1_002_500, { playerId: 'p:1', nodeId: 'node:3' })).not.toThrow();
   });
 });

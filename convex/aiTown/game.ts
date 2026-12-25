@@ -359,7 +359,7 @@ export class Game extends AbstractGame {
       });
     }
     // Голосование: авто-закрытие по явке всех жителей или по таймеру.
-    const voteAdvance = autoAdvanceVoting(this.world.voting, now, this.world.players.size);
+    const voteAdvance = autoAdvanceVoting(this.world.voting, now, [...this.world.players.keys()]);
     if (voteAdvance.changed) {
       this.world.voting = voteAdvance.voting;
       if (voteAdvance.winner && voteAdvance.voting.ballot?.kind === 'city_name') {

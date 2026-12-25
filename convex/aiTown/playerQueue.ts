@@ -2,7 +2,7 @@ export type PlayerTask =
   | { kind: 'walk_to'; x: number; y: number }
   | { kind: 'pick_up'; itemId: string }
   | { kind: 'trade'; objectId: string }
-  | { kind: 'plant_seed'; plotId: string }
+  | { kind: 'plant_seed'; plotId: string; seedType?: 'wheat' | 'flax' }
   | { kind: 'water_plot'; plotId: string }
   | { kind: 'harvest_plot'; plotId: string }
   | { kind: 'steal_crop'; plotId: string }
@@ -48,7 +48,13 @@ export function isValidTask(raw: unknown): raw is PlayerTask {
     return typeof obj.objectId === 'string' && obj.objectId.length > 0;
   }
 
-  if (kind === 'plant_seed' || kind === 'water_plot' || kind === 'harvest_plot' || kind === 'steal_crop') {
+  if (kind === 'plant_seed') {
+    if (typeof obj.plotId !== 'string' || obj.plotId.length === 0) return false;
+    if (obj.seedType !== undefined && obj.seedType !== 'wheat' && obj.seedType !== 'flax') return false;
+    return true;
+  }
+
+  if (kind === 'water_plot' || kind === 'harvest_plot' || kind === 'steal_crop') {
     return typeof obj.plotId === 'string' && obj.plotId.length > 0;
   }
 

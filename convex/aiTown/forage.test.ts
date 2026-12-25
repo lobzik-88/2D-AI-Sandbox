@@ -28,6 +28,8 @@ import {
   WorkKind,
   FISH_MESSAGES,
   pickFishMessage,
+  GATHER_RECOVERY_MS,
+  cropHarvestYields,
 } from './forage';
 import { ZONES, findZoneAt } from '../../data/zones';
 import { objmap } from '../../data/gentle.js';
@@ -443,11 +445,12 @@ describe('pickFishMessage', () => {
 
 
 describe('rock respawn & bonus chances', () => {
-  it('all nodes respawn in 10 s (branches and rock alike)', () => {
+  it('камни без КД (0), ветки/кусты пока 10 с; КД персонажа 5 с', () => {
     expect(ROCK_RESPAWN_MS).toBe(10_000);
-    expect(nodeRespawnMs('rock')).toBe(10_000);
+    expect(nodeRespawnMs('rock')).toBe(0);
     expect(nodeRespawnMs('bush')).toBe(10_000);
     expect(nodeRespawnMs('tree')).toBe(10_000);
+    expect(GATHER_RECOVERY_MS).toBe(5_000);
   });
 
   it('hammer_1: gem 5%, extra stone 25%', () => {
@@ -513,5 +516,17 @@ describe('betterToolHint — подсказка про лучший инстру
   it('нет лучшего инструмента → undefined', () => {
     expect(betterToolHint('gather', 'hammer_2', [], 'rock')).toBeUndefined();
     expect(betterToolHint('gather', 'stick', ['hammer_1'], 'tree')).toBeUndefined();
+  });
+});
+
+
+describe('cropHarvestYields (25.12.2026)', () => {
+  it('пшеница → 10 семян; лён → 3 семечки льна + 4 волокна льна; старая грядка без crop = пшеница', () => {
+    expect(cropHarvestYields(undefined)).toEqual([{ itemType: 'wheat_seeds', count: 10 }]);
+    expect(cropHarvestYields('wheat')).toEqual([{ itemType: 'wheat_seeds', count: 10 }]);
+    expect(cropHarvestYields('flax')).toEqual([
+      { itemType: 'flax_seeds', count: 3 },
+      { itemType: 'flax', count: 4 },
+    ]);
   });
 });

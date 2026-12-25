@@ -44,6 +44,8 @@ import {
   PICK_APPLE_MS,
   STEAL_APPLE_MS,
   GATHER_MS,
+  GATHER_RECOVERY_MS,
+  cropHarvestYields,
   COLLECT_WATER_MS,
   NODE_RESPAWN_MS,
   nodeRespawnMs,
@@ -121,6 +123,8 @@ export const serializedPlayer = {
     kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('steal'), v.literal('collect_water'), v.literal('gather'), v.literal('fish'), v.literal('pick_apple'), v.literal('steal_apple')),
     targetId: v.optional(v.string()),
     tool: v.optional(v.string()),
+    /** Тип культуры для pendingWork 'plant' (нет — пшеница, старые записи). */
+    crop: v.optional(v.union(v.literal('wheat'), v.literal('flax'))),
     startedAt: v.number(),
     until: v.number(),
   })),
@@ -130,8 +134,37 @@ export const serializedPlayer = {
   hunger: v.optional(v.number()),
   hungerAcc: v.optional(v.number()),
   lastNeedsAt: v.optional(v.number()),
+  /** КД персонажа «перевести дух» после добычи камня (25.12.2026). */
+  gatherCooldownUntil: v.optional(v.number()),
 };
 export type SerializedPlayer = ObjectType<typeof serializedPlayer>;
+
+
+/** Выдать предмет(ы) игроку или положить непоместившийся остаток под ноги (решение 25.12.2026). */
+export function grantOrDropItem(
+  game: any,
+  player: Player,
+  itemType: string,
+  count: number,
+): { added: number; dropped: number } {
+  const r = addItemsToInventory(player.inventory, itemType, count);
+  player.inventory = r.inventory;
+  const dropped = Math.max(0, count - r.added);
+  if (dropped > 0) {
+    const world = game?.world;
+    if (world) {
+      if (!Array.isArray(world.items)) world.items = [];
+      const id = typeof game.allocId === 'function' ? game.allocId('items') : `item:${Date.now()}:${Math.random()}`;
+      world.items.push({
+        id,
+        type: itemType,
+        position: { x: player.position.x, y: player.position.y },
+        count: dropped,
+      });
+    }
+  }
+  return { added: r.added, dropped };
+}
 
 export class Player {
   id: GameId<'players'>;
@@ -150,15 +183,17 @@ export class Player {
   gold: number;
   queue: PlayerTask[];
   pendingCraft?: PendingCraft;
-  pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number };
+  pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; crop?: 'wheat' | 'flax'; startedAt: number; until: number };
   fishByHands: number;
   knownRecipes: string[];
   hunger: number;
   hungerAcc: number;
   lastNeedsAt?: number;
+  /** КД персонажа «перевести дух» после добычи камня (25.12.2026). */
+  gatherCooldownUntil?: number;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt, gatherCooldownUntil } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -189,6 +224,7 @@ export class Player {
     this.hunger = Math.max(0, Math.min(HUNGER_MAX, hunger ?? HUNGER_START));
     this.hungerAcc = Math.max(0, hungerAcc ?? 0);
     this.lastNeedsAt = lastNeedsAt;
+    this.gatherCooldownUntil = gatherCooldownUntil;
   }
 
   tick(game: Game, now: number) {
@@ -253,7 +289,7 @@ export class Player {
     }
   }
 
-  completeWork(game: Game, w: { kind: WorkKind; targetId?: string; tool?: string; startedAt: number; until: number }, now: number) {
+  completeWork(game: Game, w: { kind: WorkKind; targetId?: string; tool?: string; crop?: 'wheat' | 'flax'; startedAt: number; until: number }, now: number) {
     // Что за инструменты есть при себе (в обеих руках и в кармане) — для подсказки после работы.
     const carriedTools: string[] = [];
     if (this.equipment?.rightHand) carriedTools.push(this.equipment.rightHand);
@@ -266,6 +302,7 @@ export class Player {
         const plot = game.world.plots.find((p) => p.id === w.targetId);
         if (plot && !plot.plantedAt && !plot.readyAt) {
           plot.plantedAt = now;
+          plot.crop = w.crop ?? 'wheat';
         }
         const plantHint = betterToolHint('plant', w.tool, carriedTools);
         this.activity = { description: `${durationFeedback(now - w.startedAt, PLANT_MS)} — семена посажены; полей грядку (water_plot), иначе рост не начнётся${plantHint ? ` ${plantHint}` : ''}`, emoji: '✅', until: now + 4000 };
@@ -282,43 +319,56 @@ export class Player {
       case 'harvest': {
         const plot = game.world.plots.find((p) => p.id === w.targetId);
         if (plot && plot.readyAt && now >= plot.readyAt) {
-          const r = addItemsToInventory(this.inventory, 'wheat_seeds', HARVEST_YIELD);
-          if (r.added === HARVEST_YIELD) {
-            this.inventory = r.inventory;
-            plot.plantedAt = undefined;
-            plot.readyAt = undefined;
-            const actualMs = now - w.startedAt;
-            const itemName = getItemType('wheat_seeds')?.name ?? 'wheat_seeds';
-            this.activity = { description: `Урожай собран: ${HARVEST_YIELD} ${itemName} — ${durationFeedback(actualMs, HARVEST_MS)}`, emoji: '✅', until: now + 4000 };
-          }
+          const crop = plot.crop ?? 'wheat';
+          const results = cropHarvestYields(crop).map((y) => ({
+            ...y,
+            ...grantOrDropItem(game, this, y.itemType, y.count),
+          }));
+          plot.plantedAt = undefined;
+          plot.readyAt = undefined;
+          plot.crop = undefined;
+          const actualMs = now - w.startedAt;
+          const parts = results.map((r) => `${r.count} ${getItemType(r.itemType)?.name ?? r.itemType}`).join(', ');
+          const dropped = results.reduce((sum, r) => sum + r.dropped, 0);
+          this.activity = {
+            description: `Урожай собран: ${parts}${dropped > 0 ? ` (${dropped} не поместилось — упало под ноги)` : ''} — ${durationFeedback(actualMs, HARVEST_MS)}`,
+            emoji: '✅',
+            until: now + 4000,
+          };
         }
         break;
       }
       case 'steal': {
         const plot = game.world.plots.find((p) => p.id === w.targetId);
         if (plot && plot.readyAt && now >= plot.readyAt && plot.ownerId && plot.ownerId !== this.id) {
-          const r = addItemsToInventory(this.inventory, 'wheat_seeds', HARVEST_YIELD);
-          if (r.added === HARVEST_YIELD) {
-            this.inventory = r.inventory;
-            plot.plantedAt = undefined;
-            plot.readyAt = undefined;
-            const ownerName =
-              (game as any).playerDescriptions?.get?.(plot.ownerId as any)?.name ?? plot.ownerId;
-            const itemName = getItemType('wheat_seeds')?.name ?? 'wheat_seeds';
-            const actualMs = now - w.startedAt;
-            this.activity = {
-              description: `Украдено: ${HARVEST_YIELD} ${itemName} у ${ownerName} — ${durationFeedback(actualMs, STEAL_MS)}`,
-              emoji: '🥷',
-              until: now + 4000,
-            };
-            (game as any).logEvent?.(now, this.id, 'crop_stolen', {
-              plotId: plot.id,
-              ownerId: plot.ownerId,
-              ownerName,
-              itemType: 'wheat_seeds',
-              count: HARVEST_YIELD,
-            });
-          }
+          const crop = plot.crop ?? 'wheat';
+          const results = cropHarvestYields(crop).map((y) => ({
+            ...y,
+            ...grantOrDropItem(game, this, y.itemType, y.count),
+          }));
+          plot.plantedAt = undefined;
+          plot.readyAt = undefined;
+          plot.crop = undefined;
+          const ownerName =
+            (game as any).playerDescriptions?.get?.(plot.ownerId as any)?.name ?? plot.ownerId;
+          const actualMs = now - w.startedAt;
+          const parts = results.map((r) => `${r.count} ${getItemType(r.itemType)?.name ?? r.itemType}`).join(', ');
+          const dropped = results.reduce((sum, r) => sum + r.dropped, 0);
+          this.activity = {
+            description: `Украдено: ${parts} у ${ownerName}${dropped > 0 ? ` (${dropped} не поместилось — упало под ноги)` : ''} — ${durationFeedback(actualMs, STEAL_MS)}`,
+            emoji: '🥷',
+            until: now + 4000,
+          };
+          (game as any).logEvent?.(now, this.id, 'crop_stolen', {
+            plotId: plot.id,
+            ownerId: plot.ownerId,
+            ownerName,
+            crop,
+            items: results.map((r) => ({ itemType: r.itemType, count: r.count })),
+            // Совместимость с прежним полем (первый предмет урожая)
+            itemType: results[0]?.itemType ?? 'wheat_seeds',
+            count: results[0]?.count ?? 0,
+          });
         }
         break;
       }
@@ -399,45 +449,38 @@ export class Player {
           // and/or an extra (third) stone (25% g1 / 50% g2).
           let bonusStone = 0;
           let bonusGem = false;
-          let gemDropped = false;
           if (kind === 'rock' && w.tool) {
             const chances = rockBonusChances(w.tool);
             if (chances.extraStone > 0 && Math.random() < chances.extraStone) bonusStone = 1;
             if (chances.gem > 0 && Math.random() < chances.gem) bonusGem = true;
           }
-          const r = addItemsToInventory(this.inventory, item, y + bonusStone);
-          if (r.added > 0) {
-            this.inventory = r.inventory;
-            if (bonusGem) {
-              const g = addItemsToInventory(this.inventory, 'gem', 1);
-              if (g.added > 0) {
-                this.inventory = g.inventory;
-              } else if (game.world.items) {
-                // No room in inventory: drop the gem at the player's feet.
-                gemDropped = true;
-                game.world.items.push({
-                  id: game.allocId('items'),
-                  type: 'gem',
-                  position: { x: this.position.x, y: this.position.y },
-                  count: 1,
-                });
-              }
-            }
-            node.depletedUntil = now + nodeRespawnMs(kind);
-            const actualMs = now - w.startedAt;
-            const itemName = getItemType(item)?.name ?? item;
-            let desc = '+' + r.added + ' ' + itemName + ' — ' + durationFeedback(actualMs, GATHER_MS);
-            let emoji = '✅';
-            if (bonusGem) {
-              desc += gemDropped
-                ? ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет — в кармане нет места, и он упал на землю у ваших ног!'
-                : ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет!';
-              emoji = '💎';
-            }
-            const gatherHint = betterToolHint('gather', w.tool, carriedTools, kind);
-            if (gatherHint) desc += ` ${gatherHint}`;
-            this.activity = { description: desc, emoji, until: now + (bonusGem ? 8000 : 4000) };
+          const main = grantOrDropItem(game, this, item, y + bonusStone);
+          let gemResult = { added: 0, dropped: 0 };
+          if (bonusGem) {
+            gemResult = grantOrDropItem(game, this, 'gem', 1);
           }
+          if (kind === 'rock') {
+            // Камню КД не нужен: камень не исчезает; «переводит дух» сам персонаж.
+            node.depletedUntil = undefined;
+            this.gatherCooldownUntil = now + GATHER_RECOVERY_MS;
+          } else {
+            node.depletedUntil = now + nodeRespawnMs(kind);
+          }
+          const actualMs = now - w.startedAt;
+          const itemName = getItemType(item)?.name ?? item;
+          let desc = '+' + main.added + ' ' + itemName + ' — ' + durationFeedback(actualMs, GATHER_MS);
+          if (main.dropped > 0) desc += ` (${main.dropped} не поместилось — упало под ноги)`;
+          let emoji = '✅';
+          if (bonusGem) {
+            desc += gemResult.added > 0
+              ? ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет!'
+              : ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет — в кармане нет места, и он упал на землю у ваших ног!';
+            emoji = '💎';
+          }
+          const gatherHint = betterToolHint('gather', w.tool, carriedTools, kind);
+          if (gatherHint) desc += ` ${gatherHint}`;
+          if (kind === 'rock') desc += ' Переводит дух: 5 с.';
+          this.activity = { description: desc, emoji, until: now + (bonusGem ? 8000 : 4000) };
         }
         break;
       }
@@ -606,7 +649,7 @@ export class Player {
         break;
       }
       case 'plant_seed': {
-        try { game.handleInput(now, 'plantSeed', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
+        try { game.handleInput(now, 'plantSeed', { playerId: this.id, plotId: task.plotId, ...(task.seedType ? { seedType: task.seedType } : {}) }); } catch { /* ignore */ }
         break;
       }
       case 'water_plot': {
@@ -817,7 +860,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt, gatherCooldownUntil } = this;
     return {
       id,
       human,
@@ -838,6 +881,7 @@ export class Player {
       hunger,
       hungerAcc,
       lastNeedsAt,
+      gatherCooldownUntil,
     };
   }
 }

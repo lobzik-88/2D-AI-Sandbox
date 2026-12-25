@@ -3,14 +3,24 @@ import { equipFromCell, emptyInventory } from './inventory';
 import { World, serializedWorldItem, SerializedWorldItem } from './world';
 
 describe('ITEM_TYPES catalog', () => {
-  it('has exactly 30 entries', () => {
-    expect(ITEM_TYPES).toHaveLength(30);
+  it('flax catalog: семена льна и волокно льна + переименованные инструменты (25.12.2026)', () => {
+    expect(getItemType('flax_seeds')?.name).toBe('Семена льна');
+    expect(getItemType('flax')?.name).toBe('Лён');
+    expect(getItemType('hammer_1')?.name).toBe('Каменный молоток');
+    expect(getItemType('hammer_2')?.name).toBe('Крепкий каменный молоток');
+    expect(getItemType('hoe_1')?.name).toBe('Примитивная мотыга');
+    expect(getItemType('hoe_2')?.name).toBe('Крепкая мотыга');
+    expect(getItemType('stone_knife_1')?.name).toBe('Каменный нож');
+    expect(getItemType('stone_knife_2')?.name).toBe('Удобный каменный нож');
+  });
+  it('has exactly 32 entries', () => {
+    expect(ITEM_TYPES).toHaveLength(32);
   });
 
   it('has unique ids', () => {
     const ids = ITEM_TYPES.map((t) => t.id);
     const unique = new Set(ids);
-    expect(unique.size).toBe(30);
+    expect(unique.size).toBe(32);
   });
 
   it('every item has non-empty name, emoji, description', () => {

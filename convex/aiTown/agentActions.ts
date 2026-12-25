@@ -88,7 +88,7 @@ export type AgentAction =
   | { type: 'trade_decline'; inviteId: string }
   | { type: 'shop'; lines: { itemType: string; qty: number }[] }
   | { type: 'craft'; recipeId: string }
-  | { type: 'plant_seed'; plotId: string }
+  | { type: 'plant_seed'; plotId: string; seedType?: 'wheat' | 'flax' }
   | { type: 'water_plot'; plotId: string }
   | { type: 'harvest_plot'; plotId: string }
   | { type: 'steal_crop'; plotId: string }
@@ -383,7 +383,11 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
       if (typeof pid !== 'string' || pid.length === 0) {
         return { ok: false, error: 'plant_seed.plotId must be a non-empty string' };
       }
-      return { ok: true, action: { type: 'plant_seed', plotId: pid } };
+      const st = obj.seedType;
+      if (st !== undefined && st !== 'wheat' && st !== 'flax') {
+        return { ok: false, error: 'plant_seed.seedType must be "wheat" or "flax"' };
+      }
+      return { ok: true, action: { type: 'plant_seed', plotId: pid, ...(st ? { seedType: st as 'wheat' | 'flax' } : {}) } };
     }
 
     case 'water_plot': {
@@ -1010,8 +1014,22 @@ export function validateAgentAction(
       if (plot.stage !== 'empty') {
         return 'plot is not free';
       }
-      if ((perception.self.inventory.wheat_seeds ?? 0) < 1) {
-        return 'plant_seed: нет семян пшеницы в инвентаре';
+      const plantable: ('wheat' | 'flax')[] =
+        plot.plantable ??
+        [
+          ...((perception.self.inventory.wheat_seeds ?? 0) >= 1 ? (['wheat'] as const) : []),
+          ...((perception.self.inventory.flax_seeds ?? 0) >= 1 ? (['flax'] as const) : []),
+        ];
+      if (action.seedType) {
+        if (!plantable.includes(action.seedType)) {
+          return action.seedType === 'flax'
+            ? 'plant_seed: нет семян льна в инвентаре'
+            : 'plant_seed: нет семян пшеницы в инвентаре';
+        }
+        return undefined;
+      }
+      if (plantable.length === 0) {
+        return 'plant_seed: нет семян (ни пшеницы, ни льна) в инвентаре';
       }
       return undefined;
     }
@@ -1122,6 +1140,10 @@ export function validateAgentAction(
       const node = perception.visible.nodes.find((n) => n.id === action.nodeId);
       if (!node) {
         return 'no such node nearby';
+      }
+      const cd = perception.self.gatherCooldownSec ?? 0;
+      if (cd > 0) {
+        return `gather_node: переведите дух — ещё ${cd} с`;
       }
       if (!node.ready) {
         return 'node is depleted';

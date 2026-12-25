@@ -51,14 +51,15 @@ describe('shops: zones and definitions', () => {
 });
 
 describe('Лавка (shop:0): sells base resources only; buys base + tools + clothes + gems + capsules', () => {
-  test('sells stick/stone/rope/wheat_seeds: item price +10%', () => {
+  test('sells stick/stone/rope/wheat_seeds/flax_seeds: item price +10%', () => {
     expect(shopDef('shop:0')!.sells.map((l) => l.itemType).sort()).toEqual(
-      ['rope', 'stick', 'stone', 'wheat_seeds'].sort(),
+      ['flax_seeds', 'rope', 'stick', 'stone', 'wheat_seeds'].sort(),
     );
     expect(buyPrice('stick')).toBe(11);
     expect(buyPrice('stone')).toBe(11);
     expect(buyPrice('rope')).toBe(33);
     expect(buyPrice('wheat_seeds')).toBe(22);
+    expect(buyPrice('flax_seeds')).toBe(22);
   });
 
   test('does NOT sell food, clothes, tools or gems', () => {
@@ -84,6 +85,7 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
     expect(sellPrice('fishing_rod_2')).toBe(160);
     expect(sellPrice('hat')).toBe(50);
     expect(sellPrice('sandals')).toBe(40);
+    expect(sellPrice('flax_seeds')).toBe(20);
   });
 
   test('does NOT buy food', () => {
@@ -95,9 +97,9 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
     expect(sellPrice('nope')).toBeUndefined();
   });
 
-  test('initial stock: 50 of each of the four resources', () => {
+  test('initial stock: 50 of each of the five resources', () => {
     const stock = initialShopStock('shop:0');
-    expect(stock.map((e) => e.itemType).sort()).toEqual(['rope', 'stick', 'stone', 'wheat_seeds'].sort());
+    expect(stock.map((e) => e.itemType).sort()).toEqual(['flax_seeds', 'rope', 'stick', 'stone', 'wheat_seeds'].sort());
     for (const e of stock) expect(e.count).toBe(50);
     expect(stockOf(stock, 'stick')).toBe(50);
     expect(stockOf(stock, 'bread')).toBe(0);
@@ -168,7 +170,7 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
 
   test('no inventory space for bought items', () => {
     const full = emptyInventory();
-    for (let i = 0; i < INVENTORY_SIZE; i++) full[i] = { itemType: 'gem', count: 1 };
+    for (let i = 0; i < INVENTORY_SIZE; i++) full[i] = { itemType: 'gem', count: 10 };
     const r = exchangeItems(full, 100, [{ itemType: 'stick', qty: 1 }], STOCK);
     expect(!r.ok && r.error).toBe('Нет места в инвентаре');
   });

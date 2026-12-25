@@ -34,8 +34,19 @@ const fullRecipes = RECIPES.filter((r) => r.method === 'full');
 const upgradeRecipes = RECIPES.filter((r) => r.method === 'upgrade');
 
 describe('RECIPES', () => {
-  it('has 16 recipes', () => {
-    expect(RECIPES).toHaveLength(16);
+  it('роп: 2 flax → 1 rope, full-крафт без костра/станции и без молотка', () => {
+    const rope = RECIPES.find((r) => r.output === 'rope');
+    expect(rope).toMatchObject({
+      id: 'rope',
+      output: 'rope',
+      method: 'full',
+      needsHammer: false,
+      inputs: [{ itemType: 'flax', count: 2 }],
+    });
+    expect((rope as any).station).toBeUndefined();
+  });
+  it('has 17 recipes', () => {
+    expect(RECIPES).toHaveLength(17);
   });
 
   it('all recipe IDs are unique', () => {
@@ -64,8 +75,8 @@ describe('RECIPES', () => {
     }
   });
 
-  it('12 full + 4 upgrades', () => {
-    expect(fullRecipes).toHaveLength(12);
+  it('13 full + 4 upgrades', () => {
+    expect(fullRecipes).toHaveLength(13);
     expect(upgradeRecipes).toHaveLength(4);
   });
 
@@ -295,7 +306,7 @@ describe('flour recipe', () => {
       { itemType: 'wheat_seeds', count: 3 },
       ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
     ];
-    const expected = { ok: false, error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)' };
+    const expected = { ok: false, error: 'Нужен инструмент в руке (Каменный молоток или Крепкий каменный молоток)' };
     expect(canStartCraft(inv, {}, r)).toEqual(expected);
     expect(canStartCraft(inv, { rightHand: 'stone' }, r)).toEqual(expected);
   });
@@ -309,7 +320,7 @@ describe('flour recipe', () => {
       ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
     ];
     const result = canStartCraft(inv, { rightHand: 'stick' }, r);
-    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)' });
+    expect(result).toEqual({ ok: false, error: 'Нужен инструмент в руке (Каменный молоток или Крепкий каменный молоток)' });
   });
 
   it('canStartCraft: flour ok with hammer_1 in left hand', () => {
@@ -484,11 +495,11 @@ describe('canContinueCraft', () => {
     if (!recipe) return;
     expect(canContinueCraft({}, recipe)).toEqual({
       ok: false,
-      error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)',
+      error: 'Нужен инструмент в руке (Каменный молоток или Крепкий каменный молоток)',
     });
     expect(canContinueCraft({ rightHand: 'stone' }, recipe)).toEqual({
       ok: false,
-      error: 'Нужен инструмент в руке (Молоток 1 или Молоток 2)',
+      error: 'Нужен инструмент в руке (Каменный молоток или Крепкий каменный молоток)',
     });
     expect(canContinueCraft({ leftHand: 'hammer_1' }, recipe)).toEqual({ ok: true });
   });
@@ -664,7 +675,7 @@ describe('upgrade consumes the base item (no duplication)', () => {
       ...Array<Inventory[number]>(INVENTORY_SIZE - 1).fill(null),
     ];
     const res = canStartCraft(inv, { rightHand: 'hammer_1' }, recipe);
-    expect(res).toEqual({ ok: false, error: 'Нужен Молоток 1 для улучшения' });
+    expect(res).toEqual({ ok: false, error: 'Нужен Каменный молоток для улучшения' });
   });
 
   it('canStartCraft ok with base item + material + hammer in hand', () => {

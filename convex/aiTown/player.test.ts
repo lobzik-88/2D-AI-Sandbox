@@ -337,7 +337,7 @@ describe('Player completeWork — gather', () => {
     expect(node.depletedUntil).toBe(now + NODE_RESPAWN_MS);
   });
 
-  it('gathers stone from rock with hammer_1 (no bonus rolls) → 2 stones, 30 s respawn', () => {
+  it('gathers stone from rock with hammer_1 (no bonus rolls) → 2 stones, камень без КД, персонажу 5 с отдыха', () => {
     const origRandom = Math.random; Math.random = () => 0.99;
     try {
       const now = 1000;
@@ -351,7 +351,9 @@ describe('Player completeWork — gather', () => {
       expect(p.pendingWork).toBeUndefined();
       expect(p.inventory.find(c => c?.itemType === 'stone')?.count).toBe(2);
       expect(p.inventory.find(c => c?.itemType === 'gem')).toBeUndefined();
-      expect(node.depletedUntil).toBe(now + ROCK_RESPAWN_MS);
+      expect(node.depletedUntil).toBeUndefined();
+      expect(p.gatherCooldownUntil).toBe(now + 5_000);
+      expect(p.activity?.description ?? '').toContain('Переводит дух: 5 с.');
     } finally {
       Math.random = origRandom;
     }
@@ -962,5 +964,103 @@ describe('Player completeWork — самоцвет и подсказка об и
       p.tick(game, now);
       expect(p.activity!.description).toContain('с удочкой в руках получилось бы лучше');
     } finally { Math.random = origRandom; }
+  });
+});
+
+
+describe('Player completeWork — лён, дефрагментация и дроп под ноги (25.12.2026)', () => {
+  it('лён: сбор даёт 3 flax_seeds + 4 flax и очищает грядку', () => {
+    const now = 10_000;
+    const plot: any = { id: 'plot:0', x: 14, y: 32, plantedAt: 0, readyAt: 800, crop: 'flax' };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'harvest', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.inventory.find((c) => c?.itemType === 'flax_seeds')?.count).toBe(3);
+    expect(p.inventory.find((c) => c?.itemType === 'flax')?.count).toBe(4);
+    expect(p.inventory.find((c) => c?.itemType === 'wheat_seeds')).toBeUndefined();
+    expect(plot.plantedAt).toBeUndefined();
+    expect(plot.readyAt).toBeUndefined();
+    expect(plot.crop).toBeUndefined();
+    expect(p.activity?.description ?? '').toContain('Урожай собран');
+  });
+
+  it('лён: кража даёт 3 flax_seeds + 4 flax и пишет событие crop_stolen с items/crop', () => {
+    const now = 10_000;
+    const plot: any = { id: 'garden_p1_1', x: 14, y: 32, plantedAt: 0, readyAt: 800, crop: 'flax', ownerId: 'p:2' };
+    const game = makeFakeGame([plot]);
+    const calls: any[] = [];
+    (game as any).logEvent = (...args: any[]) => calls.push(args);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'steal', targetId: 'garden_p1_1', startedAt: 0, until: now },
+    });
+    p.tick(game, now);
+    expect(p.inventory.find((c) => c?.itemType === 'flax_seeds')?.count).toBe(3);
+    expect(p.inventory.find((c) => c?.itemType === 'flax')?.count).toBe(4);
+    expect(plot.plantedAt).toBeUndefined();
+    expect(plot.crop).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe(now);
+    expect(calls[0][1]).toBe('p:1');
+    expect(calls[0][2]).toBe('crop_stolen');
+    expect(calls[0][3]).toMatchObject({ crop: 'flax', items: [{ itemType: 'flax_seeds', count: 3 }, { itemType: 'flax', count: 4 }] });
+  });
+
+  it('переполнение: сначала дефрагментация стаков — семена пшеницы помещаются', () => {
+    const now = 10_000;
+    const plot: any = { id: 'plot:0', x: 14, y: 32, plantedAt: 0, readyAt: 800 };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'harvest', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    for (let i = 0; i < 34; i++) p.inventory[i] = { itemType: 'bread', count: 10 };
+    p.inventory[34] = { itemType: 'stone', count: 3 };
+    p.inventory[35] = { itemType: 'stone', count: 4 };
+    p.tick(game, now);
+    expect(p.inventory.filter((c) => c?.itemType === 'stone')).toHaveLength(1);
+    expect(p.inventory.find((c) => c?.itemType === 'wheat_seeds')?.count).toBe(10);
+    expect((game.world as any).items ?? []).toHaveLength(0);
+  });
+
+  it('переполнение: если дефрагментация не помогла — урожай падает под ноги, грядка очищается', () => {
+    const now = 10_000;
+    const plot: any = { id: 'plot:0', x: 14, y: 32, plantedAt: 0, readyAt: 800 };
+    const game = makeFakeGame([plot]);
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 3, y: 4 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'harvest', targetId: 'plot:0', startedAt: 0, until: now },
+    });
+    for (let i = 0; i < 36; i++) p.inventory[i] = { itemType: 'bread', count: 10 };
+    p.tick(game, now);
+    expect(plot.plantedAt).toBeUndefined();
+    const dropped = ((game.world as any).items ?? []).find((it: any) => it.type === 'wheat_seeds');
+    expect(dropped).toMatchObject({ type: 'wheat_seeds', count: 10, position: { x: 3, y: 4 } });
+    expect(p.activity?.description ?? '').toContain('упало под ноги');
+  });
+
+  it('камень при полном рюкзаке: и камень, и самоцвет падают под ноги; КД персонажа ставится', () => {
+    const origRandom = Math.random; Math.random = () => 0.04;
+    try {
+      const now = 1000;
+      const node: any = { id: 'node:0', kind: 'rock', x: 1, y: 39, depletedUntil: undefined };
+      const game = makeFakeGame([], [node]);
+      const p = new Player({
+        id: 'p:1', lastInput: 0, position: { x: 2, y: 3 }, facing: { dx: 1, dy: 0 }, speed: 0,
+        pendingWork: { kind: 'gather', targetId: 'node:0', tool: 'hammer_1', startedAt: 0, until: now },
+      });
+      for (let i = 0; i < 36; i++) p.inventory[i] = { itemType: 'bread', count: 10 };
+      p.tick(game, now);
+      const items: any[] = (game.world as any).items ?? [];
+      expect(items.find((it) => it.type === 'stone')).toMatchObject({ count: 3 });
+      expect(items.find((it) => it.type === 'gem')).toMatchObject({ count: 1 });
+      expect(node.depletedUntil).toBeUndefined();
+      expect(p.gatherCooldownUntil).toBe(now + 5_000);
+    } finally {
+      Math.random = origRandom;
+    }
   });
 });

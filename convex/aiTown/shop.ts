@@ -92,9 +92,9 @@ export const SHOP_DEFS: ShopDef[] = [
     position: { x: 10, y: 8 },
     hitRect: { x1: 272, y1: 144, x2: 400, y2: 320 },
     approach: { x: SHOP_APPROACH.x, y: SHOP_APPROACH.y },
-    sells: [shopLot('stick'), shopLot('stone'), shopLot('rope'), shopLot('wheat_seeds')],
-    initialStock: { stick: 50, stone: 50, rope: 50, wheat_seeds: 50 },
-    buys: { types: ['stick', 'rope', 'stone', 'wheat_seeds', 'gem'], kinds: ['tool', 'gear'], capsules: true },
+    sells: [shopLot('stick'), shopLot('stone'), shopLot('rope'), shopLot('wheat_seeds'), shopLot('flax_seeds')],
+    initialStock: { stick: 50, stone: 50, rope: 50, wheat_seeds: 50, flax_seeds: 50 },
+    buys: { types: ['stick', 'rope', 'stone', 'wheat_seeds', 'flax_seeds', 'gem'], kinds: ['tool', 'gear'], capsules: true },
   },
   {
     id: 'shop:1',

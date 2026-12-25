@@ -272,10 +272,10 @@ describe('settleTrade', () => {
   it('recipient inventory full → "Нет места в инвентаре"', () => {
     const aInv: Inventory = emptyInventory();
     aInv[0] = { itemType: 'stick', count: 1 };
-    // b is full (36 items at limit 1 each)
+    // b is full: 36 полных клеток (дефрагментация места не освободит)
     const bInv: Inventory = emptyInventory();
     for (let i = 0; i < 36; i++) {
-      bInv[i] = { itemType: 'coin', count: 1 };
+      bInv[i] = { itemType: 'bread', count: 10 };
     }
     // A offers a stick, B offers nothing — b's inventory stays full (no removals)
     const trade: Trade = {

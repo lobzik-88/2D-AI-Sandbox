@@ -363,25 +363,30 @@ export type AutoVoteAdvance = {
 
 /**
  * Автоматическое закрытие голосования на тике мира:
- *  - проголосовали все избиратели (`eligibleVoters`) — закрываем/запускаем 2-й тур;
+ *  - проголосовали все ТЕКУЩИЕ игроки (`eligibleVoterIds`) — закрываем/запускаем 2-й тур;
  *  - истёк таймер `endsAt` — закрываем/запускаем 2-й тур.
+ * Голоса вышедших игроков остаются в `ballot.votes` и учитываются при подсчёте (могут быть
+ * решающими), но сам выход игрока никогда не закрывает голосование: «все проголосовали» =
+ * у каждого текущего игрока есть голос в бюллетене.
  * Если голосование ещё открыто и условия не выполнены — возвращает changed:false.
  * Старые бюллетени без endsAt закрываются только по явке.
  */
 export function autoAdvanceVoting(
   state: VotingState,
   now: number,
-  eligibleVoters: number,
+  eligibleVoterIds: readonly string[],
 ): AutoVoteAdvance {
   const ballot = state.ballot;
   if (!state.enabled || !ballot || ballot.status !== 'open') {
     return { changed: false, voting: state };
   }
-  const allVoted = eligibleVoters > 0 && ballot.votes.length >= eligibleVoters;
+  const votedIds = new Set(ballot.votes.map((v) => v.playerId));
+  const allVoted =
+    eligibleVoterIds.length > 0 && eligibleVoterIds.every((id) => votedIds.has(id));
   const timerExpired = typeof ballot.endsAt === 'number' && now >= ballot.endsAt;
   if (!allVoted && !timerExpired) return { changed: false, voting: state };
   const reason: 'all_voted' | 'timer' = allVoted ? 'all_voted' : 'timer';
-  const res = closeBallot(state, now, eligibleVoters);
+  const res = closeBallot(state, now, eligibleVoterIds.length);
   if (!res.ok) return { changed: false, voting: state };
   return {
     changed: true,

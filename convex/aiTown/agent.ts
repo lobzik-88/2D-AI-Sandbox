@@ -59,7 +59,7 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
     let target: any = undefined;
     if (action.type === 'plant_seed' || action.type === 'water_plot' || action.type === 'harvest_plot' || action.type === 'steal_crop') {
       const plot = (game?.world?.plots ?? []).find((p: any) => p.id === action.plotId);
-      target = plot ? { plantedAt: plot.plantedAt ?? null, readyAt: plot.readyAt ?? null, ownerId: plot.ownerId ?? null } : null;
+      target = plot ? { plantedAt: plot.plantedAt ?? null, readyAt: plot.readyAt ?? null, crop: plot.crop ?? null, ownerId: plot.ownerId ?? null } : null;
     } else if (action.type === 'pick_apple' || action.type === 'steal_apple') {
       const tree = (game?.world?.appleTrees ?? []).find((t: any) => t.id === action.treeId);
       target = tree ? { apples: tree.apples ?? 0, ownerId: tree.ownerId ?? null, nextAppleAt: tree.nextAppleAt ?? null } : null;
@@ -623,7 +623,7 @@ export class Agent {
             try { game.handleInput(now, 'craft', { playerId: player.id, recipeId: action.recipeId }); } catch { /* no capsule / busy */ }
             break;
           case 'plant_seed':
-            try { game.handleInput(now, 'plantSeed', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }
+            try { game.handleInput(now, 'plantSeed', { playerId: player.id, plotId: action.plotId, ...(action.seedType ? { seedType: action.seedType } : {}) }); } catch { /* ignore */ }
             break;
           case 'water_plot':
             try { game.handleInput(now, 'waterPlot', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }

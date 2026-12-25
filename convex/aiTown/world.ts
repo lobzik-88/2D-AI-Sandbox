@@ -65,6 +65,8 @@ export const serializedPlot = {
   y: v.number(),
   plantedAt: v.optional(v.number()),
   readyAt: v.optional(v.number()),
+  /** Культура на грядке (нет — пшеница, старые грядки/посадки). */
+  crop: v.optional(v.union(v.literal('wheat'), v.literal('flax'))),
   /** Владелец личной грядки дома (нет — общая грядка огорода). */
   ownerId: v.optional(v.string()),
   landId: v.optional(v.string()),
