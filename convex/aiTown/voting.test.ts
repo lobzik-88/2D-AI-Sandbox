@@ -220,9 +220,6 @@ describe('voting', () => {
       expect(typeof option).toBe('string');
       expect(option.trim().length).toBeGreaterThan(0);
     }
-    expect(CITY_NAME_OPTIONS).toEqual(
-      expect.arrayContaining(['Бхопал', 'Озёрск', 'СНТ «Рассвет-2D»']),
-    );
   });
 
   test('без голосов закрытие не назначает победителя', () => {

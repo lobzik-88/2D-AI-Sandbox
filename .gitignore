@@ -46,3 +46,6 @@ convex_local*
 # local GPU-window markers of the spike host
 .window-*
 .gemma-health
+
+# Simulation artifacts stay local (not published to GitHub)
+chronicle/

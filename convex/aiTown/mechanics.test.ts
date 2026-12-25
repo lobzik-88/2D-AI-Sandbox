@@ -67,7 +67,7 @@ test('инференс: "Публичный дом" → public_house', () => {
 
 test('инференс: случайные слова → undefined', () => {
   expect(inferMechanicFromLabel('Тихий городок')).toBeUndefined();
-  expect(inferMechanicFromLabel('Озёрск')).toBeUndefined();
+  expect(inferMechanicFromLabel('Тестовый город')).toBeUndefined();
   expect(inferMechanicFromLabel('Сталелитейка')).toBeUndefined();
 });
 
@@ -80,7 +80,7 @@ test('инференс: регистронезависимо', () => {
 // --- mechanicForOption ---
 
 test('explicit mechanic overrides label', () => {
-  const opt: MechanicOptionLike = { label: 'Озёрск', mechanic: 'mill' };
+  const opt: MechanicOptionLike = { label: 'Тестовый город', mechanic: 'mill' };
   expect(mechanicForOption(opt)).toBe('mill');
 });
 
@@ -126,7 +126,7 @@ test('city_name closed → empty (not project)', () => {
     kind: 'city_name',
     status: 'closed',
     winnerOptionId: 'o1',
-    options: [{ id: 'o1', label: 'Озёрск' }],
+    options: [{ id: 'o1', label: 'Тестовый город' }],
   };
   expect(mechanicsFromBallot(ballot)).toEqual([]);
 });
