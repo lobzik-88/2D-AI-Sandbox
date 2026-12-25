@@ -11,6 +11,7 @@ import {
   boardActiveTiles,
   isInstalledBoardTileBlocked,
   boardApproachTile,
+  BOARD_AWARENESS_RADIUS,
   nearBoard,
   BOARD_MAX_NOTES,
   NOTE_MAX_WORDS,
@@ -397,5 +398,14 @@ describe('das-162: installed board tiles and approach', () => {
     const tile = boardApproachTile(b2, { x: 10.5, y: 37.5 });
     expect(boardActiveTiles(b2)).toContainEqual(tile);
     expect(isInstalledBoardTileBlocked(tile.x, tile.y, west)).toBe(false);
+  });
+});
+
+
+describe('радиус видимости доски для NPC (25.12.2026)', () => {
+  test('BOARD_AWARENESS_RADIUS = 12 тайлов (меньше 1/4 карты 64×48)', () => {
+    expect(BOARD_AWARENESS_RADIUS).toBe(12);
+    expect(BOARD_AWARENESS_RADIUS * 4).toBeLessThan(64);
+    expect(Math.PI * BOARD_AWARENESS_RADIUS * BOARD_AWARENESS_RADIUS).toBeLessThan((64 * 48) / 4);
   });
 });

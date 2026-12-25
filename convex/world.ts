@@ -13,6 +13,7 @@ import {
   validateLandPurchase,
   validateHouseBuild,
   type Land,
+  secondLandPurchaseBlock,
 } from './aiTown/lands';
 import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voting';
 import { isLandsUnlocked, mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
@@ -707,6 +708,12 @@ export const humanBuyLand = mutation({
     const land = findLand(lands, args.landId);
     const chk = validateLandPurchase(land, args.landId, (human as any).gold ?? 0);
     if (!chk.ok) throw new ConvexError(chk.error);
+    const secondBlock = secondLandPurchaseBlock(
+      lands,
+      ((world as any).constructions ?? []) as { id: string; status: string }[],
+      human.id,
+    );
+    if (secondBlock) throw new ConvexError(secondBlock);
     await insertInput(ctx, args.worldId, 'buyLand', {
       playerId: human.id,
       landId: args.landId,

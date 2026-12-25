@@ -1,4 +1,4 @@
-import { buildPerception, AGENT_VISION_RADIUS, type AgentPerception, type PerceptionItem, type PerceptionAgent, type PerceptionTrade } from './perception';
+import { buildPerception, AGENT_VISION_RADIUS, goldPurseDescription, GOLD_PURSE_TIERS, visibleEquipmentOf, type AgentPerception, type PerceptionItem, type PerceptionAgent, type PerceptionTrade } from './perception';
 import { WorldMap } from './worldMap';
 import { Player } from './player';
 import { ZONES } from '../../data/zones';
@@ -937,29 +937,46 @@ describe('perception — active boards gating', () => {
   const westDone = site('social_board_west', 'board', 10, 35);
   const southDone = site('social_board_south', 'board', 52, 38);
 
-  test('default world exposes only base boards; new boards absent until works complete', () => {
-    const before = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall], notes: [note], now: 2000 });
-    expect(before.boards?.map((b) => b.id)).toEqual(['board:0', 'board:1']);
-    expect(before.boards?.some((b) => b.id === 'board:2')).toBe(false);
-    const after = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall, westDone, southDone], notes: [note], now: 2000 });
-    expect(after.boards?.map((b) => b.id)).toEqual(['board:0', 'board:1', 'board:2', 'board:3']);
+  const nearBaseBoard = makePlayer('p:1', 12.5, 13.5); // активный тайл board:0 (12,12)
+  const nearBoard2NotReach = makePlayer('p:1', 10.5, 33.5); // в радиусе 12 от board:2 (10,35), но не на активном тайле
+
+  test('в радиусе видны только близкие доски; новые доски появляются после работ', () => {
+    const atBase = buildPerception({ map, players: [nearBaseBoard], items: [], selfId: 'p:1', constructions: [townHall], notes: [note], now: 2000 });
+    expect(atBase.boards?.map((b) => b.id)).toEqual(['board:0']);
+    const atBaseAfter = buildPerception({ map, players: [nearBaseBoard], items: [], selfId: 'p:1', constructions: [townHall, westDone, southDone], notes: [note], now: 2000 });
+    expect(atBaseAfter.boards?.map((b) => b.id)).toEqual(['board:0']);
+    const atWestBefore = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall], notes: [note], now: 2000 });
+    expect(atWestBefore.boards).toEqual([]);
+    const atWestAfter = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall, westDone, southDone], notes: [note], now: 2000 });
+    expect(atWestAfter.boards?.map((b) => b.id)).toEqual(['board:2']);
   });
 
-  test('installed board:2 is in reach and shows shared notes text', () => {
+  test('installed board:2 is in reach and shows author + text; других далеких досок нет', () => {
     const res = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall, westDone], notes: [note], now: 2000 });
-    const b2 = res.boards?.find((b) => b.id === 'board:2');
+    expect(res.boards?.map((b) => b.id)).toEqual(['board:2']);
+    const b2 = res.boards?.find((b) => b.id === 'board:2')!;
+    expect(b2.inReach).toBe(true);
+    expect(b2.notes[0].text).toBe(note.text);
+    expect(b2.notes[0].authorName).toBe('Уве');
+    expect(b2.notes[0].authorId).toBe('p:2');
+  });
+
+  test('в радиусе, но не у доски: видно newCount и id/isNew, без автора и текста', () => {
+    const res = buildPerception({ map, players: [nearBoard2NotReach], items: [], selfId: 'p:1', constructions: [townHall, westDone], notes: [note], now: 2000 });
+    const b2 = res.boards?.find((b) => b.id === 'board:2')!;
     expect(b2).toBeDefined();
-    expect(b2!.inReach).toBe(true);
-    expect(b2!.notes[0].text).toBe(note.text);
-    const b0 = res.boards?.find((b) => b.id === 'board:0');
-    expect(b0?.inReach).toBe(false);
-    expect(b0?.notes[0].text).toBeUndefined();
+    expect(b2.inReach).toBe(false);
+    expect(b2.newCount).toBe(1);
+    expect(b2.notes[0]).toMatchObject({ id: 'n1', isNew: true });
+    expect(b2.notes[0].authorName).toBeUndefined();
+    expect(b2.notes[0].authorId).toBeUndefined();
+    expect(b2.notes[0].text).toBeUndefined();
   });
 
   test('inactive new board has no landmark and no note reach', () => {
     const res = buildPerception({ map, players: [selfAtWestBoard], items: [], selfId: 'p:1', constructions: [townHall], notes: [note], now: 2000 });
     expect(res.landmarks.some((l) => l.id === 'construction_social_board_west')).toBe(false);
-    expect(res.boards?.some((b) => b.inReach)).toBe(false);
+    expect(res.boards).toEqual([]);
   });
 });
 
@@ -1014,5 +1031,59 @@ describe('perception — mill state', () => {
     const res = buildPerception({ map, players: [near], items: [], selfId: 'p:1' });
     expect(res.mill).toBeUndefined();
     expect(res.landmarks.some((l) => l.id === 'mill')).toBe(false);
+  });
+});
+
+
+describe('видимость чужих игроков для NPC (25.12.2026)', () => {
+  it('кошелёк: 7 вариантов и точные границы наполненности', () => {
+    const d = (g: number) => goldPurseDescription(g);
+    expect(GOLD_PURSE_TIERS).toHaveLength(7);
+    expect(d(0)).toBe('пустой кошелёк на поясе');
+    expect(d(-5)).toBe('пустой кошелёк на поясе');
+    expect(d(1)).toContain('тощий кошелёк');
+    expect(d(49)).toContain('тощий кошелёк');
+    expect(d(50)).toContain('небольшой кошелёк');
+    expect(d(199)).toContain('небольшой кошелёк');
+    expect(d(200)).toBe('увесистый кошель с монетами');
+    expect(d(499)).toBe('увесистый кошель с монетами');
+    expect(d(500)).toContain('тугой кошель');
+    expect(d(999)).toContain('тугой кошель');
+    expect(d(1000)).toBe('огромный кошелёк, кажется, там целое состояние');
+    expect(d(1999)).toBe('огромный кошелёк, кажется, там целое состояние');
+    expect(d(2000)).toContain('распирает от золота');
+    expect(d(99999)).toContain('распирает от золота');
+  });
+
+  it('видимая экипировка: только надетое, в порядке слотов; пустые слоты пропущены', () => {
+    expect(visibleEquipmentOf(undefined)).toEqual([]);
+    expect(visibleEquipmentOf({ hat: 'hat', rightHand: 'hammer_1', leftHand: undefined })).toEqual([
+      { slot: 'hat', itemType: 'hat', name: 'Кепка' },
+      { slot: 'rightHand', itemType: 'hammer_1', name: 'Каменный молоток' },
+    ]);
+  });
+
+  it('в снимке чужого игрока: экипировка и goldPurse, но НЕ инвентарь и не точное золото', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 10, 10);
+    const other = makePlayer('p:2', 11, 10);
+    other.equipment = { rightHand: 'hammer_1', hat: 'hat' } as any;
+    other.gold = 1234;
+    other.inventory = emptyInventory();
+    other.inventory[0] = { itemType: 'apple_pie', count: 1 } as any;
+    other.inventory[1] = { itemType: 'gem', count: 1 } as any;
+    const res = buildPerception({ map, players: [self, other], items: [], selfId: 'p:1', names: { 'p:2': 'Гриша' } });
+    const seen = res.visible.agents.find((a) => a.id === 'p:2')!;
+    expect(seen.equipment).toEqual([
+      { slot: 'hat', itemType: 'hat', name: 'Кепка' },
+      { slot: 'rightHand', itemType: 'hammer_1', name: 'Каменный молоток' },
+    ]);
+    expect(seen.goldPurse).toBe('огромный кошелёк, кажется, там целое состояние');
+    const json = JSON.stringify(seen);
+    expect(json).not.toContain('inventory');
+    expect(json).not.toContain('1234');
+    expect(json).not.toContain('apple_pie');
+    expect(json).not.toContain('gem');
+    expect(json).not.toContain('Пирог');
   });
 });

@@ -222,7 +222,7 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
     expect(r4.self.lastError).toBeUndefined();
   });
 
-  it('boards carry attributed notes and isNew since last read; invite/approach pass through', () => {
+  it('boards within awareness radius carry notes; at the board author/text, outside reach no author; invite/approach pass through', () => {
     const p = makePlayer('p:1', 12, 13);
     const r = buildPerception({
       map,
@@ -238,7 +238,7 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
       conversationInvite: { playerId: 'p:2', name: 'Боб' },
       approach: { label: 'грядка', action: 'water_plot', x: 14, y: 32 },
     });
-    expect(r.boards).toHaveLength(2);
+    expect(r.boards).toHaveLength(1);
     expect(r.boards![0].inReach).toBe(true);
     expect(r.boards![0].notes.find((n) => n.id === 'n:old')!.isNew).toBe(false);
     expect(r.boards![0].notes.find((n) => n.id === 'n:new')!.isNew).toBe(true);
@@ -247,7 +247,7 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
     expect(r.self.approach).toEqual({ label: 'грядка', action: 'water_plot', x: 14, y: 32 });
 
     // Вдали текст записки скрыт, но метаданные и newCount видны — подход к доске настоящий.
-    const far = makePlayer('p:9', 2, 2);
+    const far = makePlayer('p:9', 2, 10); // в радиусе 12 от board:0, но не у доски
     const rf = buildPerception({
       map,
       players: [far],
@@ -263,6 +263,13 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
     expect(rf.boards![0].inReach).toBe(false);
     expect(rf.boards![0].newCount).toBe(1);
     expect(rf.boards![0].notes.find((n) => n.id === 'n:new')!.text).toBeUndefined();
+    expect(rf.boards![0].notes.find((n) => n.id === 'n:new')!.authorName).toBeUndefined();
+    const tooFar = makePlayer('p:8', 2, 2);
+    const rtf = buildPerception({
+      map, players: [tooFar], items: [], selfId: 'p:8', now: 100_000, lastBoardReadAt: 50_000,
+      notes: [{ id: 'n:new', authorId: 'p:3', authorName: 'Стелла', text: 'New', createdAt: 70_000 }],
+    });
+    expect(rtf.boards).toEqual([]);
     expect(r.boards![0].notes.find((n) => n.id === 'n:new')!.text).toBe('New');
     expect(r.boards![0].newCount).toBe(1);
   });

@@ -5,6 +5,7 @@ import {
   findLand,
   validateLandPurchase,
   validateHouseBuild,
+  secondLandPurchaseBlock,
   createHouseSite,
   houseModelValidator,
   HOUSE_MODEL_IDS,
@@ -46,6 +47,8 @@ export const landInputs = {
 
       const chk = validateLandPurchase(land, args.landId, player.gold ?? 0);
       if (!chk.ok) throw new Error(chk.error);
+      const secondBlock = secondLandPurchaseBlock(lands, game.world.constructions ?? [], pId);
+      if (secondBlock) throw new Error(secondBlock);
 
       player.gold = (player.gold ?? 0) - chk.price;
       game.world.council = game.world.council ?? { gold: 0 };

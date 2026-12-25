@@ -223,6 +223,31 @@ export function validateLandPurchase(
   return { ok: true, price: land.price };
 }
 
+/**
+ * Мягкое правило владельца (25.12.2026): второй участок не продаём, пока на всех
+ * уже купленных участках игрока нет достроенных домов. Возвращает текст для игрока
+ * (или undefined, если покупать второй можно). Используется в движке, humanBuyLand.
+ */
+export function secondLandPurchaseBlock(
+  lands: Land[],
+  constructions: { id: string; status: string }[],
+  playerId: string,
+): string | undefined {
+  const owned = lands.filter((l) => l.ownerId === playerId);
+  if (owned.length === 0) return undefined;
+  for (const land of owned) {
+    const label = landDisplayName(land);
+    if (!land.house) {
+      return `Сначала постройте дом на участке «${label}» — второй участок пока рано покупать.`;
+    }
+    const site = constructions.find((c) => c.id === land.house!.siteId);
+    if (!site || site.status !== 'completed') {
+      return `Дом на участке «${label}» ещё не достроен — второй участок пока рано покупать.`;
+    }
+  }
+  return undefined;
+}
+
 export function validateHouseBuild(
   land: Land | undefined,
   landId: string,

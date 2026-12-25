@@ -1,4 +1,4 @@
-import { relatedMemoriesMessages, buildConversationContext, agentPrompts } from './conversation';
+import { relatedMemoriesMessages, buildConversationContext, agentPrompts, buildOtherPlayerAppearance } from './conversation';
 
 describe('relatedMemoriesMessages', () => {
   test('keeps recalled memory out of the privileged system role', () => {
@@ -73,5 +73,53 @@ describe('talk prompt: one-sentence persona + grounded context', () => {
     expect(prompt).not.toContain('Your goal');
     expect(prompt).not.toContain('one short line');
     expect(prompt).toContain('1–3 предложениями');
+  });
+});
+
+
+describe('видимость собеседника для NPC (25.12.2026)', () => {
+  const other = {
+    name: 'Гриша',
+    gold: 1234,
+    inventory: [{ itemType: 'apple_pie', count: 1 }, { itemType: 'gem', count: 2 }],
+    equipment: { rightHand: 'hammer_1', hat: 'hat' },
+  };
+
+  test('собеседник виден снаружи: надетое и кошелёк, без инвентаря и точного золота', () => {
+    const line = buildOtherPlayerAppearance(other);
+    expect(line).toContain('Каменный молоток');
+    expect(line).toContain('Кепка');
+    expect(line).toContain('огромный кошелёк');
+    expect(line).not.toContain('1234');
+    expect(line).not.toContain('Пирог');
+    expect(line).not.toContain('Самоцвет');
+    expect(line).not.toContain('apple_pie');
+  });
+
+  test('в промпте NPC о собеседнике нет его инвентаря/точного золота, но есть описание кошелька', () => {
+    const prompt = agentPrompts(
+      { name: 'Пит', gold: 25, inventory: [{ itemType: 'stone', count: 2 }] },
+      other,
+      { identity: 'Пит — рыбак.', plan: '' },
+      null,
+      [],
+    ).join('\n');
+    expect(prompt).toContain('Каменный молоток');
+    expect(prompt).toContain('огромный кошелёк');
+    expect(prompt).not.toContain('1234');
+    expect(prompt).not.toContain('Пирог яблочный');
+    expect(prompt).not.toContain('apple_pie');
+  });
+
+  test('свой контекст NPC по-прежнему содержит его собственные золото/инвентарь', () => {
+    const prompt = agentPrompts(
+      { name: 'Пит', gold: 25, inventory: [{ itemType: 'stone', count: 2 }] },
+      other,
+      { identity: 'Пит — рыбак.', plan: '' },
+      null,
+      [],
+    ).join('\n');
+    expect(prompt).toContain('золото 25');
+    expect(prompt).toContain('Камень×2');
   });
 });

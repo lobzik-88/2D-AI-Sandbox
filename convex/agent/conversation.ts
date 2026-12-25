@@ -8,6 +8,7 @@ import * as embeddingsCache from './embeddingsCache';
 import { GameId, conversationId, playerId } from '../aiTown/ids';
 import { NUM_MEMORIES_TO_SEARCH } from '../constants';
 import { getItemType } from '../aiTown/itemTypes';
+import { goldPurseDescription, visibleEquipmentOf } from '../aiTown/perception';
 
 const selfInternal = internal.agent.conversation;
 
@@ -16,6 +17,7 @@ type ConversationPlayer = {
   gold?: number;
   hunger?: number;
   inventory?: Array<{ itemType: string; count: number } | null> | null;
+  equipment?: Record<string, string | undefined> | null;
   activity?: { description: string; until?: number } | null;
 };
 
@@ -52,6 +54,15 @@ export function buildConversationContext(
   return `Сейчас: золото ${player.gold ?? 0}, в кармане: ${
     items || 'пусто'
   }.${activity}${board ? ` На доске: ${board}.` : ''}${hungerNote}`;
+}
+
+/** Что собеседник видит снаружи: только надетое и описание кошелька (без инвентаря и точного золота). */
+export function buildOtherPlayerAppearance(otherPlayer: ConversationPlayer): string {
+  const eq = visibleEquipmentOf(otherPlayer.equipment).map(
+    (e) => `${e.name} (${e.slot === 'rightHand' ? 'в правой руке' : e.slot === 'leftHand' ? 'в левой руке' : e.slot})`,
+  );
+  const worn = eq.length > 0 ? `надето: ${eq.join(', ')}` : 'ничего не надето';
+  return `Снаружи у ${otherPlayer.name}: ${worn}; у пояса — ${goldPurseDescription(otherPlayer.gold)}.`;
 }
 
 export async function startConversationMessage(
@@ -226,7 +237,7 @@ export async function leaveConversationMessage(
 
 export function agentPrompts(
   player: ConversationPlayer,
-  otherPlayer: { name: string },
+  otherPlayer: ConversationPlayer,
   agent: { identity: string; plan: string } | null,
   otherAgent: { identity: string; plan: string } | null,
   notes: ConversationNote[] = [],
@@ -244,6 +255,7 @@ export function agentPrompts(
     prompt.push(`Собеседник: ${otherAgent.identity}`);
   }
   prompt.push(buildConversationContext(player, notes));
+  prompt.push(buildOtherPlayerAppearance(otherPlayer));
   prompt.push(
     'Веди себя как живой человек из этого мира: говори по-русски, оставайся в характере, отвечай 1–3 предложениями по делу — можешь шутить, спорить, просить, торговаться или уходить от ответа. Опирайся на то, что происходит сейчас.',
   );

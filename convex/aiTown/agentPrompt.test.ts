@@ -503,3 +503,17 @@ describe('fishing cooldown rules', () => {
     expect(prompt).toContain('Рыбные места: landmarks kind fishing');
   });
 });
+
+
+describe('правила видимости и второго участка (25.12.2026)', () => {
+  it('промпт: чужие — только equipment и goldPurse, без точной суммы/инвентаря; доски в радиусе 12 без автора; второй участок после дома', () => {
+    const prompt = buildSystemPrompt(makePerception({
+      lands: [{ id: 'p1', name: 'Южный плёс', description: '', x: 40, y: 44, width: 4, height: 4, price: 700, isOwn: false, canBuy: true }],
+    }));
+    expect(prompt).toContain('goldPurse');
+    expect(prompt).toContain('Инвентарь и точная сумма золота другого персонажа тебе не показываются');
+    expect(prompt).toContain('доски объявлений только в радиусе 12 тайлов');
+    expect(prompt).toContain('БЕЗ автора и текста');
+    expect(prompt).toContain('второй участок купить нельзя — сначала дострой дом на первом');
+  });
+});

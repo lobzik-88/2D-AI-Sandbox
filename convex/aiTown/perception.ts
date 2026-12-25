@@ -9,7 +9,7 @@ import { buyPrice, canSellToShop, sellPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
 import { getRecipe } from './crafting';
 import { plotStage, nodeReady, canGather } from './forage';
-import { activeBoards, installedBoardIds, BOARD_REACH, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
+import { activeBoards, installedBoardIds, BOARD_REACH, BOARD_AWARENESS_RADIUS, activeNotes, isOnBoardActiveTile, isStaticBoardTileBlocked, isTownHallCompleted, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START, CAMPFIRE } from '../constants';
 import { inCampfireWarmth } from './player';
 import {
@@ -39,6 +39,44 @@ import {
 
 export const AGENT_VISION_RADIUS = 12;
 
+// ── Внешний вид чужих игроков (решение владельца 25.12.2026) ──────────────────
+// NPC видят у других только надетое (одежда + инструменты) и словесное описание
+// кошелька. Инвентарь и точная сумма золота чужих игроков в снимок не попадают.
+
+export const GOLD_PURSE_TIERS: { min: number; max?: number; description: string }[] = [
+  { min: 0, max: 0, description: 'пустой кошелёк на поясе' },
+  { min: 1, max: 49, description: 'тощий кошелёк — в нём едва звенит пара монет' },
+  { min: 50, max: 199, description: 'небольшой кошелёк с монетами — на мелкие покупки хватит' },
+  { min: 200, max: 499, description: 'увесистый кошель с монетами' },
+  { min: 500, max: 999, description: 'тугой кошель — золото заметно оттягивает пояс' },
+  { min: 1000, max: 1999, description: 'огромный кошелёк, кажется, там целое состояние' },
+  { min: 2000, description: 'кошель аж распирает от золота — такое богатство не спрячешь' },
+];
+
+/** Словесное описание кошелька по золоту (0, 1–49, 50–199, 200–499, 500–999, 1000–1999, 2000+). */
+export function goldPurseDescription(gold: number | undefined | null): string {
+  const value = Math.max(0, Math.floor(Number.isFinite(Number(gold)) ? Number(gold) : 0));
+  const tier =
+    GOLD_PURSE_TIERS.find((t) => value >= t.min && (t.max === undefined || value <= t.max)) ??
+    GOLD_PURSE_TIERS[GOLD_PURSE_TIERS.length - 1];
+  return tier.description;
+}
+
+/** Видимая снаружи экипировка: только надетое (одежда, инструменты в руках). */
+export function visibleEquipmentOf(
+  equipment: Record<string, string | undefined> | null | undefined,
+): { slot: string; itemType: string; name: string }[] {
+  const out: { slot: string; itemType: string; name: string }[] = [];
+  if (!equipment) return out;
+  for (const { slot } of EQUIPMENT_SLOTS) {
+    const itemType = equipment[slot];
+    if (!itemType) continue;
+    const info = getItemType(itemType);
+    out.push({ slot, itemType, name: info?.name ?? itemType });
+  }
+  return out;
+}
+
 export function hungerLabel(value: number): string {
   if (value >= 7) return 'сыт';
   if (value >= 5) return 'нормально';
@@ -61,6 +99,10 @@ export interface PerceptionAgent {
   position: { x: number; y: number };
   distance: number;
   activity?: string;
+  /** Надетое снаружи: одежда и инструменты (не инвентарь). */
+  equipment?: { slot: string; itemType: string; name: string }[];
+  /** Словесное описание кошелька по золоту (не точная сумма). */
+  goldPurse?: string;
 }
 
 export interface PerceptionTrade {
@@ -264,7 +306,8 @@ export interface AgentPerception {
     canTake: boolean;
     canSteal: boolean;
   };
-  // Boards with attributed notes and isNew since the agent's last read.
+  // Boards within BOARD_AWARENESS_RADIUS: outside reach — only id/createdAt/isNew
+  // and newCount, WITHOUT author or text; author and text appear only at the board (inReach).
   boards?: {
     id: string;
     x: number;
@@ -275,8 +318,9 @@ export interface AgentPerception {
     newCount: number;
     notes: {
       id: string;
-      authorId: string;
-      authorName: string;
+      /** Автор и текст — только у доски (inReach=true). */
+      authorId?: string;
+      authorName?: string;
       text?: string;
       createdAt: number;
       isNew: boolean;
@@ -707,12 +751,15 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     if (p.id === selfId) continue;
     const dist = distance(self.position, p.position);
     if (dist <= radius) {
+      const eq = visibleEquipmentOf(p.equipment as Record<string, string | undefined> | undefined);
       visibleAgents.push({
         id: p.id,
         name: names?.[p.id],
         position: p.position,
         distance: Math.round(dist * 100) / 100,
         activity: p.activity?.description,
+        ...(eq.length > 0 ? { equipment: eq } : {}),
+        goldPurse: goldPurseDescription(p.gold),
       });
     }
   }
@@ -971,29 +1018,30 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const active = activeNotes(params.notes ?? [], tNow);
   const installedIds = installedBoardIds(params.constructions);
   const activeBoardDefs = activeBoards(townHallDone, installedIds).filter((b) => !b.staticText);
-  const boards: NonNullable<AgentPerception['boards']> = activeBoardDefs.map((b) => {
-    const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
-    const inReach = isOnBoardActiveTile(self!.position, b);
-    const mapped = active.map((n) => ({
-      id: n.id,
-      authorId: n.authorId,
-      authorName: n.authorName,
-      // Полный текст виден только у доски — подход к доске настоящий (read_note).
-      ...(inReach ? { text: n.text } : {}),
-      createdAt: n.createdAt,
-      isNew: n.createdAt > lastRead,
-    }));
-    return {
-      id: b.id,
-      x: b.x,
-      y: b.y,
-      approach: b.approach,
-      distance: Math.round(d * 100) / 100,
-      inReach,
-      newCount: mapped.filter((n) => n.isNew).length,
-      notes: mapped,
-    };
-  });
+  const boards: NonNullable<AgentPerception['boards']> = activeBoardDefs
+    .map((b) => {
+      const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
+      if (d > BOARD_AWARENESS_RADIUS) return null;
+      const inReach = isOnBoardActiveTile(self!.position, b);
+      const mapped = active.map((n) => ({
+        id: n.id,
+        // Вне доски автор и текст скрыты; у доски — видны (read_note).
+        ...(inReach ? { authorId: n.authorId, authorName: n.authorName, text: n.text } : {}),
+        createdAt: n.createdAt,
+        isNew: n.createdAt > lastRead,
+      }));
+      return {
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        approach: b.approach,
+        distance: Math.round(d * 100) / 100,
+        inReach,
+        newCount: mapped.filter((n) => n.isNew).length,
+        notes: mapped,
+      };
+    })
+    .filter((b): b is NonNullable<typeof b> => b !== null);
 
   // Голосование: только когда включено; выключенное не попадает в снимок и промпт.
   let votingData: PerceptionVoting | undefined;

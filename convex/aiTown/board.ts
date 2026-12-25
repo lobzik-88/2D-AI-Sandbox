@@ -207,6 +207,9 @@ export function boardDef(boardId: string | undefined, installedIds: readonly str
   return boards.find((b) => b.id === boardId) ?? BOARD_POSITIONS[0];
 }
 export const BOARD_POS = { x: BOARD_POSITIONS[0].x, y: BOARD_POSITIONS[0].y }; // legacy alias: первая доска (12,12)
+/** Радиус, с которого NPC видит доску и что на ней есть новые записки (без автора/текста).
+ *  12 тайлов ≈ 15% площади карты (меньше 1/4 карты); вне радиуса доски в снимке нет. */
+export const BOARD_AWARENESS_RADIUS = 12;
 export const BOARD_MAX_NOTES = 12;
 export const NOTE_MAX_WORDS = 50;
 /**

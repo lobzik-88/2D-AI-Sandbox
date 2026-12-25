@@ -273,3 +273,60 @@ describe('landInputs', () => {
     ).toThrow('Участок не найден');
   });
 });
+
+
+describe('второй участок только после достроенного дома (25.12.2026)', () => {
+  const makeGame = (player: any, lands: any[], constructions: any[] = []) =>
+    ({
+      world: {
+        players: new Map([['p:1', player]]),
+        lands,
+        constructions,
+        council: { gold: 0 },
+        unlockedMechanics: ['lands'],
+      },
+    }) as any;
+
+  test('без дома на первом участке второй не продаётся; после стройки — можно', () => {
+    const lands = defaultLands();
+    const player = { id: 'p:1', inventory: [], gold: 5000, activity: undefined } as any;
+    const constructions: any[] = [];
+    const game = makeGame(player, lands, constructions);
+    landInputs.buyLand.handler(game, 10_000, { playerId: 'p:1', landId: 'p1' });
+    expect(lands.find((l) => l.id === 'p1')!.ownerId).toBe('p:1');
+
+    // Второй участок без дома на первом — мягкий отказ
+    expect(() =>
+      landInputs.buyLand.handler(game, 11_000, { playerId: 'p:1', landId: 'p2' }),
+    ).toThrow('Сначала постройте дом на участке «Южный плёс» — второй участок пока рано покупать.');
+    expect(lands.find((l) => l.id === 'p2')!.ownerId).toBeUndefined();
+    const goldAfterFirst = player.gold;
+
+    // Дом строится — второй всё ещё нельзя
+    landInputs.buildHouse.handler(game, 12_000, { playerId: 'p:1', landId: 'p1' });
+    expect(() =>
+      landInputs.buyLand.handler(game, 13_000, { playerId: 'p:1', landId: 'p2' }),
+    ).toThrow('Дом на участке «Южный плёс» ещё не достроен — второй участок пока рано покупать.');
+    expect(player.gold).toBe(goldAfterFirst);
+
+    // Дом достроен — второй участок покупается
+    constructions[0].status = 'completed';
+    landInputs.buyLand.handler(game, 14_000, { playerId: 'p:1', landId: 'p2' });
+    expect(lands.find((l) => l.id === 'p2')!.ownerId).toBe('p:1');
+  });
+
+  test('другой игрок может купить второй участок, даже если у первого игрока дом не достроен', () => {
+    const lands = defaultLands();
+    const p1 = { id: 'p:1', inventory: [], gold: 5000, activity: undefined } as any;
+    const p2 = { id: 'p:2', inventory: [], gold: 5000, activity: undefined } as any;
+    const constructions: any[] = [];
+    const world: any = {
+      players: new Map([['p:1', p1], ['p:2', p2]]),
+      lands, constructions, council: { gold: 0 }, unlockedMechanics: ['lands'],
+    };
+    const game: any = { world };
+    landInputs.buyLand.handler(game, 10_000, { playerId: 'p:1', landId: 'p1' });
+    expect(() => landInputs.buyLand.handler(game, 11_000, { playerId: 'p:2', landId: 'p2' })).not.toThrow();
+    expect(lands.find((l) => l.id === 'p2')!.ownerId).toBe('p:2');
+  });
+});
