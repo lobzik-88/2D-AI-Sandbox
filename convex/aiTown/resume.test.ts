@@ -116,6 +116,22 @@ describe('пауза и рост растений', () => {
     expect(plotStage({ plantedAt, readyAt }, pauseAt + gap)).toBe('ripe');
   });
 
+  it('яблони: nextAppleAt сдвигается на паузу — на паузе яблоки не растут', () => {
+    const next = 5_000_000;
+    const gap = 3_600_000;
+    const patch: any = shiftWorldTimestampsOnResume(
+      { appleTrees: [{ id: 'apple_tree_public', x: 20, y: 29, apples: 2, nextAppleAt: next }] },
+      gap,
+    );
+    expect(patch.appleTrees[0].nextAppleAt).toBe(next + gap);
+    // Полное дерево без таймера не получает лишних полей
+    const fullPatch: any = shiftWorldTimestampsOnResume(
+      { appleTrees: [{ id: 'apple_tree_public', x: 20, y: 29, apples: 3 }] },
+      gap,
+    );
+    expect(fullPatch.appleTrees[0].nextAppleAt).toBeUndefined();
+  });
+
   it('effectiveGameNow: running → системное время; paused/inactive → pausedAt (заморозка UI)', () => {
     expect(effectiveGameNow('running', 1000, 5000)).toBe(5000);
     expect(effectiveGameNow('stoppedByDeveloper', 1000, 5000)).toBe(1000);

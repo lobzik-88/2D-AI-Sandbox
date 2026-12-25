@@ -17,6 +17,7 @@ import {
 import { applyVote, validateVoteProposal, type VotingState } from './aiTown/voting';
 import { isLandsUnlocked, mechanicsFromVoting, mergeMechanics } from './aiTown/mechanics';
 import { isHomeCookingAvailable } from './aiTown/house';
+import { appleTreeWalkTile } from './aiTown/apples';
 import { FISHING_APPROACH } from '../data/zones';
 import { fishingCooldownMessage } from './aiTown/fishing';
 import { bestGatherTool, canGather, nodeApproach, nodeReady } from './aiTown/forage';
@@ -344,6 +345,57 @@ export const humanStealCrop = mutation({
       tasks: [
         { kind: 'walk_to', x: plot.x, y: plot.y },
         { kind: 'steal_crop', plotId: args.plotId },
+      ],
+    });
+  },
+});
+
+export const humanPickApple = mutation({
+  args: { worldId: v.id('worlds'), treeId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const tree = ((world as any).appleTrees ?? []).find((t: any) => t.id === args.treeId);
+    if (!tree) throw new ConvexError('Яблоня не найдена');
+    if (tree.ownerId && tree.ownerId !== human.id) {
+      throw new ConvexError('Чужая яблоня — сорвать можно только украсть');
+    }
+    if (tree.apples <= 0) throw new ConvexError('На яблоне нет яблок');
+    const tile = appleTreeWalkTile(tree);
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: tile.x, y: tile.y },
+        { kind: 'pick_apple', treeId: args.treeId },
+      ],
+    });
+  },
+});
+
+export const humanStealApple = mutation({
+  args: { worldId: v.id('worlds'), treeId: v.string(), token: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
+    const human = args.token
+      ? world.players.find((p) => p.human === args.token)
+      : latestHumanPlayer(world);
+    if (!human) throw new ConvexError('No human player in the world');
+    const tree = ((world as any).appleTrees ?? []).find((t: any) => t.id === args.treeId);
+    if (!tree) throw new ConvexError('Яблоня не найдена');
+    if (!tree.ownerId) throw new ConvexError('Это общая яблоня — сорви яблоко сам');
+    if (tree.ownerId === human.id) throw new ConvexError('Это твоя яблоня — сорви яблоко сам');
+    if (tree.apples <= 0) throw new ConvexError('На яблоне нет яблок');
+    const tile = appleTreeWalkTile(tree);
+    return await insertInput(ctx, args.worldId, 'enqueueTasks', {
+      playerId: human.id,
+      tasks: [
+        { kind: 'walk_to', x: tile.x, y: tile.y },
+        { kind: 'steal_apple', treeId: args.treeId },
       ],
     });
   },

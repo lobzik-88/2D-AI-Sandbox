@@ -22,6 +22,7 @@ import { tallyBallot, type VotingState } from './voting';
 import { MILL_CELL_CAPACITY, millCellSummary, type MillState } from './mill';
 import { isMillRestored, isNearMill } from './millInputs';
 import { houseZonesFromWorld, isInHouseZone, canCookInHouseZone, houseRestMultiplier, HOUSE_COOK_DURATION_MULT, type HouseFeatureId } from './house';
+import { appleTreeMax, type AppleTreeState } from './apples';
 import type { NewsItem } from './news';
 import {
   canContributeToConstruction,
@@ -102,6 +103,25 @@ export interface PerceptionNode {
   backInSec?: number;
   canGather?: boolean;
   neededTool?: string;
+}
+
+export interface PerceptionAppleTree {
+  id: string;
+  x: number;
+  y: number;
+  /** public — общая яблоня в мире; personal — личная у дома. */
+  kind: 'public' | 'personal';
+  apples: number;
+  maxApples: number;
+  ownerId?: string;
+  ownerName?: string;
+  isOwn?: boolean;
+  /** Можно сорвать яблоко (дерево с яблоками и оно общее или твоё). */
+  canPick: boolean;
+  /** Можно украсть яблоко (чужая личная яблоня с яблоками). */
+  canSteal: boolean;
+  /** Через сколько секунд вырастет следующее яблоко (если таймер запущен). */
+  nextAppleInSec?: number;
 }
 
 export interface PerceptionConstruction {
@@ -221,6 +241,7 @@ export interface AgentPerception {
     agents: PerceptionAgent[];
     plots: PerceptionPlot[];
     nodes: PerceptionNode[];
+    appleTrees: PerceptionAppleTree[];
   };
   myTrades: PerceptionTrade[];
   tradeInvites: { id: string; fromId: string; fromName: string; kind: string }[];
@@ -317,6 +338,7 @@ type PerceptionParams = {
   now?: number;
   plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
   nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+  appleTrees?: AppleTreeState[];
   lastActionError?: string;
   conversationInvite?: { playerId: string; name?: string };
   notes?: BoardNote[];
@@ -840,6 +862,39 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
   }
 
+  // Visible apple trees: public tree + personal trees of houses within vision radius.
+  const visibleAppleTrees: PerceptionAppleTree[] = [];
+  for (const tr of params.appleTrees ?? []) {
+    const dist = distance(self.position, { x: tr.x + 0.5, y: tr.y + 0.5 });
+    if (dist > radius) continue;
+    const isPersonal = !!tr.ownerId;
+    const isOwn = isPersonal && tr.ownerId === selfId;
+    const maxApples = appleTreeMax(tr);
+    const canPick = tr.apples > 0 && (!isPersonal || isOwn);
+    const canSteal = tr.apples > 0 && isPersonal && !isOwn;
+    const entry: PerceptionAppleTree = {
+      id: tr.id,
+      x: tr.x,
+      y: tr.y,
+      kind: isPersonal ? 'personal' : 'public',
+      apples: tr.apples,
+      maxApples,
+      canPick,
+      canSteal,
+      ...(isPersonal
+        ? {
+            ownerId: tr.ownerId,
+            ownerName: names?.[tr.ownerId!] ?? tr.ownerId,
+            isOwn,
+          }
+        : {}),
+    };
+    if (tr.nextAppleAt !== undefined && tr.nextAppleAt > tNow && tr.apples < maxApples) {
+      entry.nextAppleInSec = Math.ceil((tr.nextAppleAt - tNow) / 1000);
+    }
+    visibleAppleTrees.push(entry);
+  }
+
   // Last action error formatted for LLM.
   let lastError: string | undefined;
   if (params.lastActionError) {
@@ -1006,6 +1061,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       agents: visibleAgents,
       plots: visiblePlots,
       nodes: visibleNodes,
+      appleTrees: visibleAppleTrees,
     },
     myTrades,
     tradeInvites,

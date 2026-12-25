@@ -8,10 +8,6 @@
 LICENSE-NONCOMMERCIAL
 NOTICE.md
 assets/map.svg
-chronicle/README.md
-chronicle/simulation-1/chapter-01.md
-chronicle/simulation-1/chapter-02.md
-chronicle/simulation-1/state.json
 convex/accounts.ts
 convex/admin.ts
 convex/agent/memory.test.ts
@@ -30,6 +26,8 @@ convex/aiTown/agentPlan.test.ts
 convex/aiTown/agentPlan.ts
 convex/aiTown/agentPrompt.test.ts
 convex/aiTown/agentPrompt.ts
+convex/aiTown/apples.test.ts
+convex/aiTown/apples.ts
 convex/aiTown/board.test.ts
 convex/aiTown/board.ts
 convex/aiTown/boardActions.test.ts
@@ -133,6 +131,7 @@ licenses/polyform-files.txt
 licenses/upstream-mit-files.txt
 llm-proxy.conf
 public/assets/belltower.png
+public/assets/spritesheets/apple_tree.png
 public/assets/spritesheets/cottage.png
 public/assets/spritesheets/cottage_1.png
 public/assets/spritesheets/cottage_2.png
@@ -143,6 +142,7 @@ public/assets/spritesheets/weapon_shop.png
 scripts/chronicle.py
 setup.sh
 src/components/AccountBadge.tsx
+src/components/AppleTreeLayer.tsx
 src/components/BoardPanel.tsx
 src/components/ConstructionLayer.tsx
 src/components/ConstructionPanel.tsx

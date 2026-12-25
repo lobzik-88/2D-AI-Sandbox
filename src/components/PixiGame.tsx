@@ -24,6 +24,7 @@ import { getPlayerToken } from '../playerToken';
 import { SHOP_DEFS } from '../../convex/aiTown/shop';
 import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
+import { AppleTreeLayer } from './AppleTreeLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
 import { activeBoards, boardAtOrActiveTile, installedBoardIds, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
@@ -448,6 +449,8 @@ export const PixiGame = (props: {
           }
         />
       )}
+      {/* Apple trees — above characters: tree crown overlaps the hero, while the tile stays walkable. */}
+      <AppleTreeLayer trees={props.game.world.appleTrees ?? []} />
       {/* Big buildings (map sprites with layer >= 3) — above characters, so walking behind a house is occluded. */}
       <PixiOverheadSprites key={`overhead:${millRestored ? 1 : 0}`} map={props.game.worldMap} millRestored={millRestored} />
     </PixiViewport>

@@ -101,6 +101,10 @@ function describeAction(
       return { emoji: '💧', text: 'поливает грядку', kind: 'action' };
     case 'harvest_plot':
       return { emoji: '🌾', text: 'собирает урожай', kind: 'action' };
+    case 'pick_apple':
+      return { emoji: '🍎', text: 'срывает яблоко', kind: 'action' };
+    case 'steal_apple':
+      return { emoji: '🥷', text: 'крадёт яблоко', kind: 'action' };
     case 'gather_node':
       return { emoji: '⛏️', text: 'добывает ресурс', kind: 'action' };
     case 'fish':

@@ -798,6 +798,72 @@ describe('Player completeWork — steal', () => {
   });
 });
 
+// ── Player completeWork — яблони (25.12.2026) ────────────────────────────────
+
+describe('Player completeWork — pick_apple и steal_apple', () => {
+  it('pick_apple: +1 яблоко, apples−1, таймер запускается, activity', () => {
+    const now = 20_000;
+    const game = makeFakeGame();
+    (game.world as any).appleTrees = [
+      { id: 'apple_tree_public', x: 20, y: 29, apples: 3 },
+    ];
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'pick_apple', targetId: 'apple_tree_public', startedAt: now - 4000, until: now },
+    });
+    p.tick(game, now);
+    expect(p.inventory.some((c) => c?.itemType === 'apple' && c?.count === 1)).toBe(true);
+    const tree = (game.world as any).appleTrees[0];
+    expect(tree.apples).toBe(2);
+    expect(tree.nextAppleAt).toBe(now + 60 * 60 * 1000);
+    expect(p.activity?.description).toContain('Сорвано');
+    expect(p.activity?.emoji).toBe('✅');
+  });
+
+  it('steal_apple: чужое личное дерево — +1 яблоко, событие apple_stolen с владельцем', () => {
+    const now = 30_000;
+    const game = makeFakeGame();
+    (game.world as any).appleTrees = [
+      { id: 'apple_tree_p4', x: 30, y: 4, apples: 2, ownerId: 'p:0', landId: 'p4' },
+    ];
+    game.playerDescriptions.set('p:0' as any, { name: 'Боб' } as any);
+    const logCalls: any[] = [];
+    (game as any).logEvent = (...args: any[]) => { logCalls.push(args); };
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'steal_apple', targetId: 'apple_tree_p4', startedAt: now - 5000, until: now },
+    });
+    p.tick(game, now);
+    expect(p.inventory.some((c) => c?.itemType === 'apple' && c?.count === 1)).toBe(true);
+    const tree = (game.world as any).appleTrees[0];
+    expect(tree.apples).toBe(1);
+    expect(tree.nextAppleAt).toBe(now + 180 * 60 * 1000);
+    expect(p.activity?.description).toContain('у Боб');
+    expect(p.activity?.emoji).toBe('🥷');
+    expect(logCalls).toHaveLength(1);
+    expect(logCalls[0][2]).toBe('apple_stolen');
+    expect(logCalls[0][3]).toEqual(
+      expect.objectContaining({ treeId: 'apple_tree_p4', ownerId: 'p:0', ownerName: 'Боб', count: 1 }),
+    );
+  });
+
+  it('steal_apple не трогает своё или общее дерево и не выдаёт яблоко с пустого', () => {
+    const now = 30_000;
+    const game = makeFakeGame();
+    (game.world as any).appleTrees = [
+      { id: 'apple_tree_public', x: 20, y: 29, apples: 2 },
+      { id: 'apple_tree_p1', x: 44, y: 43, apples: 2, ownerId: 'p:1', landId: 'p1' },
+    ];
+    const p = new Player({
+      id: 'p:1', lastInput: 0, position: { x: 0, y: 0 }, facing: { dx: 1, dy: 0 }, speed: 0,
+      pendingWork: { kind: 'steal_apple', targetId: 'apple_tree_p1', startedAt: now - 5000, until: now },
+    });
+    p.tick(game, now);
+    expect((game.world as any).appleTrees[1].apples).toBe(2);
+    expect(p.inventory.some((c) => c?.itemType === 'apple')).toBe(false);
+  });
+});
+
 // ── Player.join — возврат в своего персонажа после перелогина ────────────────
 
 describe('Player.join — preferredPlayerId и ротация токена', () => {

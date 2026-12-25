@@ -60,6 +60,9 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
     if (action.type === 'plant_seed' || action.type === 'water_plot' || action.type === 'harvest_plot' || action.type === 'steal_crop') {
       const plot = (game?.world?.plots ?? []).find((p: any) => p.id === action.plotId);
       target = plot ? { plantedAt: plot.plantedAt ?? null, readyAt: plot.readyAt ?? null, ownerId: plot.ownerId ?? null } : null;
+    } else if (action.type === 'pick_apple' || action.type === 'steal_apple') {
+      const tree = (game?.world?.appleTrees ?? []).find((t: any) => t.id === action.treeId);
+      target = tree ? { apples: tree.apples ?? 0, ownerId: tree.ownerId ?? null, nextAppleAt: tree.nextAppleAt ?? null } : null;
     } else if (action.type === 'mill_load' || action.type === 'mill_take' || action.type === 'mill_steal') {
       const mill = game?.world?.mill;
       const cell = mill?.cells?.[player.id];
@@ -130,6 +133,8 @@ function approachLabelFor(action: AgentAction): string {
     case 'water_plot':
     case 'harvest_plot':
     case 'steal_crop': return 'грядка';
+    case 'pick_apple':
+    case 'steal_apple': return 'яблоня';
     case 'mill_load':
     case 'mill_take':
     case 'mill_steal': return 'мельница';
@@ -307,6 +312,7 @@ export class Agent {
       shops: game.world.shops ?? [],
       plots: game.world.plots ?? [],
       nodes: game.world.nodes ?? [],
+      appleTrees: (game.world as any).appleTrees ?? [],
       notes: (game.world as any).notes ?? [],
       constructions: game.world.constructions ?? [],
       mill: game.world.mill,
@@ -627,6 +633,12 @@ export class Agent {
             break;
           case 'steal_crop':
             try { game.handleInput(now, 'stealCrop', { playerId: player.id, plotId: action.plotId }); } catch { /* ignore */ }
+            break;
+          case 'pick_apple':
+            try { game.handleInput(now, 'pickApple', { playerId: player.id, treeId: action.treeId }); } catch { /* ignore */ }
+            break;
+          case 'steal_apple':
+            try { game.handleInput(now, 'stealApple', { playerId: player.id, treeId: action.treeId }); } catch { /* ignore */ }
             break;
           case 'mill_load':
             try { game.handleInput(now, 'millLoad', { playerId: player.id, count: action.count }); } catch { /* ignore */ }

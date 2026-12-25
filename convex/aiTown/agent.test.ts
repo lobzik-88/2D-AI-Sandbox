@@ -224,3 +224,45 @@ describe('Agent — AI покупает участок и начинает ст�
     }]);
   });
 });
+
+
+describe('Agent — яблони: план → input pickApple / stealApple', () => {
+  function makeAppleGame() {
+    const game = makeFakeGame();
+    (game.world as any).appleTrees = [
+      { id: 'apple_tree_public', x: 20, y: 29, apples: 3 },
+      { id: 'apple_tree_p1', x: 44, y: 43, apples: 2, ownerId: 'p:2', landId: 'p1' },
+    ];
+    const player = new Player({
+      id: 'p:1', lastInput: 0,
+      position: { x: 20.5, y: 30.2 },
+      facing: { dx: 1, dy: 0 }, speed: 0,
+    });
+    game.world.players.set(player.id, player);
+    const calls: Array<{ name: string; args: any }> = [];
+    (game as any).handleInput = (_now: number, name: string, args: any) => {
+      calls.push({ name, args });
+      return null as any;
+    };
+    return { game, calls };
+  }
+  function runPlan(game: any, plan: string) {
+    const agent = new Agent({
+      id: 'a:6' as any, playerId: 'p:1',
+      inProgressOperation: undefined, lastConversation: undefined,
+      lastInviteAttempt: undefined, plan,
+    });
+    agent.tick(game, 1000);
+  }
+  it('pick_apple → input pickApple {playerId, treeId}', () => {
+    const { game, calls } = makeAppleGame();
+    runPlan(game, JSON.stringify([{ type: 'pick_apple', treeId: 'apple_tree_public' }]));
+    expect(calls).toEqual([{ name: 'pickApple', args: { playerId: 'p:1', treeId: 'apple_tree_public' } }]);
+  });
+  it('steal_apple → input stealApple {playerId, treeId}', () => {
+    const { game, calls } = makeAppleGame();
+    (game.world.players.get('p:1') as any).position = { x: 44.5, y: 43.2 };
+    runPlan(game, JSON.stringify([{ type: 'steal_apple', treeId: 'apple_tree_p1' }]));
+    expect(calls).toEqual([{ name: 'stealApple', args: { playerId: 'p:1', treeId: 'apple_tree_p1' } }]);
+  });
+});

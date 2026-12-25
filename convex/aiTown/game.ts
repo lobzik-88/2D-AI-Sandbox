@@ -26,7 +26,8 @@ import {
   computeTickMetrics,
   processBallotResult,
 } from './mechanicCycleTick';
-import { ensurePrivateGardenPlots } from './house';
+import { ensurePrivateGardenPlots, pruneRetiredGardenPlots } from './house';
+import { advanceAppleTrees, ensureAppleTrees } from './apples';
 import { appendNews, cityNameVoteStartedNewsText, createNewsItem, mechanicUnlockedNewsText, millRestoredNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
 import { movePlayer, stopPlayer, blocked } from './movement';
 import {
@@ -224,8 +225,11 @@ export class Game extends AbstractGame {
   tick(now: number) {
     const townHallWasCompleted = isTownHallCompleted(this.world.constructions);
     advanceConstructions(this.world.constructions, now);
-    // Дом достроился — его личные грядки появляются в мире (идемпотентно).
+    // Дом достроился — его личные грядки и яблоня появляются в мире (идемпотентно).
+    pruneRetiredGardenPlots(this.world);
     ensurePrivateGardenPlots(this.world);
+    ensureAppleTrees(this.world);
+    advanceAppleTrees(this.world.appleTrees, now);
 
     // === Social works: add sites for unlocked mechanics ===
     const checkAndAddSites = (mechanic: 'boards') => {

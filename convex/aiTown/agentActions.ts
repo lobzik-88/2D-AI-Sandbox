@@ -92,6 +92,8 @@ export type AgentAction =
   | { type: 'water_plot'; plotId: string }
   | { type: 'harvest_plot'; plotId: string }
   | { type: 'steal_crop'; plotId: string }
+  | { type: 'pick_apple'; treeId: string }
+  | { type: 'steal_apple'; treeId: string }
   | { type: 'mill_load'; count: number }
   | { type: 'mill_take' }
   | { type: 'mill_steal'; ownerId: string }
@@ -132,6 +134,8 @@ export const AGENT_ACTION_TYPES = [
   'water_plot',
   'harvest_plot',
   'steal_crop',
+  'pick_apple',
+  'steal_apple',
   'mill_load',
   'mill_take',
   'mill_steal',
@@ -404,6 +408,22 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         return { ok: false, error: 'steal_crop.plotId must be a non-empty string' };
       }
       return { ok: true, action: { type: 'steal_crop', plotId: pid } };
+    }
+
+    case 'pick_apple': {
+      const tid = obj.treeId;
+      if (typeof tid !== 'string' || tid.length === 0) {
+        return { ok: false, error: 'pick_apple.treeId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'pick_apple', treeId: tid } };
+    }
+
+    case 'steal_apple': {
+      const tid = obj.treeId;
+      if (typeof tid !== 'string' || tid.length === 0) {
+        return { ok: false, error: 'steal_apple.treeId must be a non-empty string' };
+      }
+      return { ok: true, action: { type: 'steal_apple', treeId: tid } };
     }
 
     case 'mill_load': {
@@ -1034,6 +1054,31 @@ export function validateAgentAction(
       }
       if (!plot.canSteal) {
         return 'steal_crop: можно только с чужой спелой грядки (canSteal=true)';
+      }
+      return undefined;
+    }
+
+    case 'pick_apple': {
+      const tree = (perception.visible.appleTrees ?? []).find((t) => t.id === action.treeId);
+      if (!tree) {
+        return 'no such apple tree nearby';
+      }
+      if (!tree.canPick) {
+        if (tree.ownerId && tree.ownerId !== perception.self.id) {
+          return 'pick_apple: чужая яблоня — можно только steal_apple (canSteal=true)';
+        }
+        return 'pick_apple: на яблоне нет яблок (canPick=false)';
+      }
+      return undefined;
+    }
+
+    case 'steal_apple': {
+      const tree = (perception.visible.appleTrees ?? []).find((t) => t.id === action.treeId);
+      if (!tree) {
+        return 'no such apple tree nearby';
+      }
+      if (!tree.canSteal) {
+        return 'steal_apple: можно только с чужой личной яблони с яблоками (canSteal=true)';
       }
       return undefined;
     }

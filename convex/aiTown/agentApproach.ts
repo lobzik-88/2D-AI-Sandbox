@@ -1,6 +1,7 @@
 // Pure helpers for auto-approach: walk to the target before executing a plan action.
 import { SHOP_DEFS, shopByZone, canSellToShop, type ShopDef } from './shop';
 import { nodeApproach } from './forage';
+import { PUBLIC_APPLE_TREE_APPROACH, PUBLIC_APPLE_TREE_APPROACHES } from './apples';
 import { FISHING_APPROACH } from '../../data/zones';
 import { distance } from '../util/geometry';
 import { isOnConstructionInteraction, constructionInteractionTiles } from './construction';
@@ -85,6 +86,38 @@ export function approachForAction(
         { x: plot.x + 1, y: plot.y + 1 },
       ].filter((c) => !occupied(c.x, c.y));
       if (candidates.length === 0) return { x: plot.x, y: plot.y };
+      candidates.sort(
+        (a, b) =>
+          distance(player.position, { x: a.x + 0.5, y: a.y + 0.5 }) -
+          distance(player.position, { x: b.x + 0.5, y: b.y + 0.5 }),
+      );
+      return candidates[0];
+    }
+    case 'pick_apple':
+    case 'steal_apple': {
+      const tree = (game?.world?.appleTrees ?? []).find((t: any) => t.id === action.treeId);
+      if (!tree) return undefined;
+      const d = distance(player.position, { x: tree.x + 0.5, y: tree.y + 0.5 });
+      if (d <= 1.4) return undefined;
+      const occupied = (x: number, y: number): boolean => {
+        for (const p of game?.world?.players?.values?.() ?? []) {
+          if (p.id === player.id) continue;
+          if (Math.floor(p.position.x) === x && Math.floor(p.position.y) === y) return true;
+        }
+        return false;
+      };
+      const candidates = (tree.ownerId
+        ? [
+            { x: tree.x, y: tree.y },
+            { x: tree.x + 1, y: tree.y },
+            { x: tree.x, y: tree.y + 1 },
+            { x: tree.x + 1, y: tree.y + 1 },
+          ]
+        : PUBLIC_APPLE_TREE_APPROACHES.map((c) => ({ x: c.x, y: c.y }))
+      ).filter((c) => !occupied(c.x, c.y));
+      if (candidates.length === 0) {
+        return tree.ownerId ? { x: tree.x, y: tree.y } : { x: PUBLIC_APPLE_TREE_APPROACH.x, y: PUBLIC_APPLE_TREE_APPROACH.y };
+      }
       candidates.sort(
         (a, b) =>
           distance(player.position, { x: a.x + 0.5, y: a.y + 0.5 }) -

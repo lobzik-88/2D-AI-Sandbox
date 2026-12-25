@@ -39,6 +39,9 @@ export const PLANT_MS = 25_000;
 export const WATER_PLOT_MS = 5_000;
 export const HARVEST_MS = 10_000;
 export const STEAL_MS = 5_000;
+/** Сбор яблока с яблони — 4 с; кража яблока с чужой личной яблони — 5 с (25.12.2026). */
+export const PICK_APPLE_MS = 4_000;
+export const STEAL_APPLE_MS = 5_000;
 export const GROW_MS = 300_000;
 export const FISH_MS = 25_000;
 export const GATHER_MS = 25_000;
@@ -78,7 +81,9 @@ export type WorkKind =
   | 'steal'
   | 'collect_water'
   | 'gather'
-  | 'fish';
+  | 'fish'
+  | 'pick_apple'
+  | 'steal_apple';
 
 // ── Duration lookup ───────────────────────────────────────────────────────────
 
@@ -90,6 +95,8 @@ const BASE_DURATIONS: Record<WorkKind, number> = {
   collect_water: COLLECT_WATER_MS,
   gather: GATHER_MS,
   fish: FISH_MS,
+  pick_apple: PICK_APPLE_MS,
+  steal_apple: STEAL_APPLE_MS,
 };
 
 export function workDurationMs(
@@ -99,7 +106,7 @@ export function workDurationMs(
 ): number {
   const base = BASE_DURATIONS[kind];
 
-  if (kind === 'water' || kind === 'harvest' || kind === 'steal' || kind === 'collect_water') {
+  if (kind === 'water' || kind === 'harvest' || kind === 'steal' || kind === 'collect_water' || kind === 'pick_apple' || kind === 'steal_apple') {
     return base;
   }
 

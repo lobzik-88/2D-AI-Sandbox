@@ -18,7 +18,8 @@ import {
 } from './mechanicCycle';
 import { millStateValidator, emptyMillState, type MillState } from './mill';
 import { type FishingSpotsState } from './fishing';
-import { ensurePrivateGardenPlots } from './house';
+import { ensurePrivateGardenPlots, pruneRetiredGardenPlots } from './house';
+import { ensureAppleTrees, type AppleTreeState } from './apples';
 import { Conversation, serializedConversation } from './conversation';
 import { Player, serializedPlayer } from './player';
 import { Agent, serializedAgent } from './agent';
@@ -79,6 +80,19 @@ export const serializedNode = {
 };
 export type SerializedNode = ObjectType<typeof serializedNode>;
 
+export const serializedAppleTree = {
+  id: v.string(),
+  x: v.number(),
+  y: v.number(),
+  apples: v.number(),
+  /** Когда вырастет следующее яблоко; нет — дерево полно или таймер ещё не запущен. */
+  nextAppleAt: v.optional(v.number()),
+  /** Владелец личной яблони; нет — публичная яблоня. */
+  ownerId: v.optional(v.string()),
+  landId: v.optional(v.string()),
+};
+export type SerializedAppleTree = ObjectType<typeof serializedAppleTree>;
+
 export const serializedNote = {
   id: v.string(),
   authorId: v.string(),
@@ -133,6 +147,8 @@ export const serializedWorld = {
   shops: v.optional(v.array(v.object(serializedShop))),
   plots: v.optional(v.array(v.object(serializedPlot))),
   nodes: v.optional(v.array(v.object(serializedNode))),
+  /** Яблони: публичная + личные у завершённых домов; старые миры получают при загрузке. */
+  appleTrees: v.optional(v.array(v.object(serializedAppleTree))),
   trades: v.optional(v.array(v.object(serializedTrade))),
   tradeInvites: v.optional(v.array(v.object(serializedTradeInvite))),
   notes: v.optional(v.array(v.object(serializedNote))),
@@ -170,6 +186,7 @@ export class World {
   shops: SerializedShop[];
   plots: SerializedPlot[];
   nodes: SerializedNode[];
+  appleTrees: AppleTreeState[];
   trades: SerializedTrade[];
   tradeInvites: SerializedTradeInvite[];
   notes: SerializedNote[];
@@ -217,8 +234,11 @@ export class World {
         : this.unlockedMechanics.includes('lands')
           ? defaultLands()
           : [];
-    // Завершённые дома получают 3 личные грядки (если их ещё нет).
+    // Завершённые дома получают 2 личные грядки и личную яблоню; устаревшие третьи грядки убираем.
+    pruneRetiredGardenPlots(this);
     ensurePrivateGardenPlots(this);
+    this.appleTrees = (serialized.appleTrees ?? []) as AppleTreeState[];
+    ensureAppleTrees(this);
 
     // --- mechanicCycle: мигрируй из unlockedMechanics, если поля нет ---
     this.mechanicCycle = serialized.mechanicCycle
@@ -257,6 +277,7 @@ export class World {
       shops: this.shops,
       plots: this.plots,
       nodes: this.nodes,
+      appleTrees: this.appleTrees,
       trades: this.trades,
       tradeInvites: this.tradeInvites,
       notes: this.notes,

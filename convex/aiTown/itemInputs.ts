@@ -46,6 +46,15 @@ function isPlotOccupied(game: ItemInputsGame, plotId: string): boolean {
   return false;
 }
 
+function isAppleTreeOccupied(game: ItemInputsGame, treeId: string): boolean {
+  for (const p of game.world.players.values()) {
+    if (p.pendingWork?.targetId === treeId) {
+      return true;
+    }
+  }
+  return false;
+}
+
 interface ItemInputsGame {
   scheduleOperation?: (name: string, args: unknown) => void;
   world: {
@@ -56,6 +65,7 @@ interface ItemInputsGame {
     shops?: Array<{ id: string; zoneId?: string; stock: Array<{ itemType: string; count: number }> }>;
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
+    appleTrees?: Array<{ id: string; x: number; y: number; apples: number; nextAppleAt?: number; ownerId?: string; landId?: string }>;
     lands?: any[];
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
     fishingSpots?: Record<string, { streak: number; lastCatchAt: number; cooldownUntil?: number }>;
@@ -80,6 +90,8 @@ const playerTask = v.union(
   v.object({ kind: v.literal('water_plot'), plotId: v.string() }),
   v.object({ kind: v.literal('harvest_plot'), plotId: v.string() }),
   v.object({ kind: v.literal('steal_crop'), plotId: v.string() }),
+  v.object({ kind: v.literal('pick_apple'), treeId: v.string() }),
+  v.object({ kind: v.literal('steal_apple'), treeId: v.string() }),
   v.object({ kind: v.literal('gather_node'), nodeId: v.string() }),
   v.object({ kind: v.literal('fish') }),
   v.object({ kind: v.literal('collect_water') }),
@@ -1246,6 +1258,101 @@ export const itemInputs = {
       // Видимая другим активность — как «Торгуется»/«Рыбачит»/«Крафтит».
       player.activity = {
         description: `Крадёт урожай у ${ownerName}`,
+        emoji: '🥷',
+        until: now + dur,
+      };
+      return null;
+    },
+  },
+
+  pickApple: {
+    args: {
+      playerId,
+      treeId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; treeId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const tree = (game.world.appleTrees ?? []).find((t) => t.id === args.treeId);
+      if (!tree) {
+        throw new Error('Яблоня не найдена');
+      }
+      if (tree.ownerId && tree.ownerId !== pId) {
+        throw new Error('Чужая яблоня — сорвать можно только украсть (steal_apple)');
+      }
+      const d = distToTile(player, tree.x, tree.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      if (isAppleTreeOccupied(game, tree.id)) {
+        throw new Error('Занято');
+      }
+      if (tree.apples <= 0) {
+        throw new Error('На яблоне нет яблок');
+      }
+      const tool = handTool(player);
+      const dur = workDurationMs('pick_apple', tool);
+      player.pendingWork = {
+        kind: 'pick_apple',
+        targetId: tree.id,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = { description: 'Срывает яблоко', emoji: '🍎', until: now + dur };
+      return null;
+    },
+  },
+
+  stealApple: {
+    args: {
+      playerId,
+      treeId: v.string(),
+    },
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; treeId: string }) => {
+      const pId = parseGameId('players', args.playerId);
+      const player = game.world.players.get(pId);
+      if (!player) {
+        throw new Error(`Invalid player ID ${args.playerId}`);
+      }
+      assertNotCrafting(player);
+      const tree = (game.world.appleTrees ?? []).find((t) => t.id === args.treeId);
+      if (!tree) {
+        throw new Error('Яблоня не найдена');
+      }
+      if (!tree.ownerId) {
+        throw new Error('Это общая яблоня — сорви яблоко сам (pick_apple)');
+      }
+      if (tree.ownerId === pId) {
+        throw new Error('Это твоя яблоня — сорви яблоко сам');
+      }
+      const d = distToTile(player, tree.x, tree.y);
+      if (d > 1.5) {
+        throw new Error('Слишком далеко');
+      }
+      if (isAppleTreeOccupied(game, tree.id)) {
+        throw new Error('Занято');
+      }
+      if (tree.apples <= 0) {
+        throw new Error('На яблоне нет яблок');
+      }
+      const ownerName =
+        game.playerDescriptions?.get(tree.ownerId as any)?.name ?? tree.ownerId;
+      const tool = handTool(player);
+      const dur = workDurationMs('steal_apple', tool);
+      player.pendingWork = {
+        kind: 'steal_apple',
+        targetId: tree.id,
+        tool,
+        startedAt: now,
+        until: now + dur,
+      };
+      player.activity = {
+        description: `Крадёт яблоко у ${ownerName}`,
         emoji: '🥷',
         until: now + dur,
       };

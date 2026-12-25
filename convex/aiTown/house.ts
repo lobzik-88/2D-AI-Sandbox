@@ -4,7 +4,7 @@ import { v } from 'convex/values';
  * Дом и его «зона»: завершённая частная стройка + признаки (features).
  *
  * Признаки — расширяемый набор: сейчас дом даёт кухню (готовка у дома быстрее костра)
- * и личный огород (3 грядки). В будущем сюда добавляются bed (отдых дома, этап 8)
+ * и личный огород (2 грядки и личная яблоня — см. apples.ts). В будущем сюда добавляются bed (отдых дома, этап 8)
  * и chest (сундук под замком); игрок сможет покупать апгрейды, добавляющие признаки.
  * Набор проверяется `houseFeatureValidator` (Convex-валидатор) и `normalizeHouseFeatures`.
  */
@@ -53,8 +53,8 @@ export const HOUSE_COOK_DURATION_MULT = 0.7;
 export const HOUSE_REST_MULT_NO_BED = 1;
 export const HOUSE_REST_MULT_BED = 1.5;
 
-/** Личный огород дома: ровно 3 грядки с западной стороны участка. */
-export const PRIVATE_GARDEN_BEDS = 3;
+/** Личный огород дома: 2 грядки (третья упразднена 25.12.2026 — вместо неё личная яблоня, см. apples.ts). */
+export const PRIVATE_GARDEN_BEDS = 2;
 
 export function normalizeHouseFeatures(raw: readonly string[] | undefined | null): HouseFeatureId[] {
   const seen = new Set<string>();
@@ -180,18 +180,19 @@ export function isHomeCookingAvailable(
 }
 
 /**
- * Личные грядки дома: 3 штуки. Раскладка владельца (23.12.2026) — проверена:
- * все 21 клетка лежат в зоне своего дома и на свободных тайлах карты.
- * Для неизвестных участков — fallback: западная сторона (x = land.x - 1, y = land.y + i).
+ * Личные грядки дома: 2 штуки (третья упразднена 25.12.2026). У p4 обе грядки
+ * опущены на 1 тайл вниз (25.12.2026): (32,2) и (32,4), чтобы прогресс верхней не уходил за экран.
+ * Раскладка владельца (23.12.2026) — проверена: все 14 клеток лежат в зоне своего дома
+ * и на свободных тайлах карты. Для неизвестных участков — fallback: западная сторона.
  */
 export const PRIVATE_GARDEN_LAYOUT: Record<string, Array<{ x: number; y: number }>> = {
-  p1: [{ x: 44, y: 47 }, { x: 44, y: 45 }, { x: 44, y: 43 }],
-  p2: [{ x: 47, y: 47 }, { x: 47, y: 45 }, { x: 47, y: 43 }],
-  p3: [{ x: 55, y: 39 }, { x: 55, y: 41 }, { x: 55, y: 43 }],
-  p4: [{ x: 32, y: 1 }, { x: 32, y: 3 }, { x: 30, y: 4 }],
-  p5: [{ x: 15, y: 8 }, { x: 17, y: 8 }, { x: 19, y: 8 }],
-  p6: [{ x: 32, y: 19 }, { x: 32, y: 21 }, { x: 32, y: 23 }],
-  p7: [{ x: 8, y: 16 }, { x: 8, y: 14 }, { x: 8, y: 12 }],
+  p1: [{ x: 44, y: 47 }, { x: 44, y: 45 }],
+  p2: [{ x: 47, y: 47 }, { x: 47, y: 45 }],
+  p3: [{ x: 55, y: 39 }, { x: 55, y: 41 }],
+  p4: [{ x: 32, y: 2 }, { x: 32, y: 4 }],
+  p5: [{ x: 15, y: 8 }, { x: 17, y: 8 }],
+  p6: [{ x: 32, y: 19 }, { x: 32, y: 21 }],
+  p7: [{ x: 8, y: 16 }, { x: 8, y: 14 }],
 };
 
 export function privateGardenSlots(land: { id: string; x: number; y: number }): Array<{
@@ -238,4 +239,22 @@ export function ensurePrivateGardenPlots(world: {
     }
   }
   return added;
+}
+
+/**
+ * Убирает устаревшие третьи личные грядки (`garden_pX_3`), упразднённые 25.12.2026:
+ * на их месте у p1/p4/p5 теперь яблоня. Пустые грядки удаляются; если на третьей
+ * грядке остался посаженный урожай — не трогаем (чтобы не потерять посадки).
+ */
+export function pruneRetiredGardenPlots(world: {
+  plots?: Array<{ id: string; plantedAt?: number; readyAt?: number }>;
+}): number {
+  if (!Array.isArray(world.plots)) return 0;
+  const before = world.plots.length;
+  world.plots = world.plots.filter((p) => {
+    const retired = /^garden_p\d+_3$/.test(p.id);
+    if (!retired) return true;
+    return p.plantedAt !== undefined || p.readyAt !== undefined;
+  });
+  return before - world.plots.length;
 }

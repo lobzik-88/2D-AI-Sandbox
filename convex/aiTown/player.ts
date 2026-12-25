@@ -27,6 +27,7 @@ import { addItemsToInventory, mergeInventoryStacks, Inventory, Equipment, normal
 import { getItemType, stackLimitFor, StatName } from './itemTypes';
 import { fishingCooldownMessage, registerFishCatch } from './fishing';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
+import { takeAppleFromTree } from './apples';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
 import { getRecipe, hammerGradeInHand, bakeCraftProgress, capsuleDataValidator, BASE_TIME_SEC, type PendingCraft } from './crafting';
 import { accountProfileValidator, type AccountProfile } from './account';
@@ -40,6 +41,8 @@ import {
   HARVEST_MS,
   HARVEST_YIELD,
   STEAL_MS,
+  PICK_APPLE_MS,
+  STEAL_APPLE_MS,
   GATHER_MS,
   COLLECT_WATER_MS,
   NODE_RESPAWN_MS,
@@ -115,7 +118,7 @@ export const serializedPlayer = {
   gold: v.optional(v.number()),
   pendingCraft: v.optional(v.object({ recipeId: v.string(), cellIndex: v.number(), startedAt: v.number() })),
   pendingWork: v.optional(v.object({
-    kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('steal'), v.literal('collect_water'), v.literal('gather'), v.literal('fish')),
+    kind: v.union(v.literal('plant'), v.literal('water'), v.literal('harvest'), v.literal('steal'), v.literal('collect_water'), v.literal('gather'), v.literal('fish'), v.literal('pick_apple'), v.literal('steal_apple')),
     targetId: v.optional(v.string()),
     tool: v.optional(v.string()),
     startedAt: v.number(),
@@ -315,6 +318,65 @@ export class Player {
               itemType: 'wheat_seeds',
               count: HARVEST_YIELD,
             });
+          }
+        }
+        break;
+      }
+      case 'pick_apple': {
+        const tree = (game.world as any).appleTrees?.find((t: any) => t.id === w.targetId);
+        if (tree && tree.apples > 0) {
+          const r = addItemsToInventory(this.inventory, 'apple', 1);
+          if (r.added === 1) {
+            this.inventory = r.inventory;
+            takeAppleFromTree(tree, now);
+            const itemName = getItemType('apple')?.name ?? 'apple';
+            const actualMs = now - w.startedAt;
+            this.activity = {
+              description: `🍎 Сорвано: ${itemName} — ${durationFeedback(actualMs, PICK_APPLE_MS)}`,
+              emoji: '✅',
+              until: now + 4000,
+            };
+          } else {
+            this.activity = {
+              description: '💡 В кармане нет места для яблока',
+              emoji: '💡',
+              until: now + 4000,
+            };
+          }
+        }
+        break;
+      }
+      case 'steal_apple': {
+        const tree = (game.world as any).appleTrees?.find((t: any) => t.id === w.targetId);
+        if (tree && tree.ownerId && tree.ownerId !== this.id && tree.apples > 0) {
+          const r = addItemsToInventory(this.inventory, 'apple', 1);
+          if (r.added === 1) {
+            this.inventory = r.inventory;
+            takeAppleFromTree(tree, now);
+            const ownerName =
+              (game as any).playerDescriptions?.get?.(tree.ownerId as any)?.name ?? tree.ownerId;
+            const itemName = getItemType('apple')?.name ?? 'apple';
+            const actualMs = now - w.startedAt;
+            this.activity = {
+              description: `Украдено: 1 ${itemName} у ${ownerName} — ${durationFeedback(actualMs, STEAL_APPLE_MS)}`,
+              emoji: '🥷',
+              until: now + 4000,
+            };
+            (game as any).logEvent?.(now, this.id, 'apple_stolen', {
+              treeId: tree.id,
+              x: tree.x,
+              y: tree.y,
+              ownerId: tree.ownerId,
+              ownerName,
+              itemType: 'apple',
+              count: 1,
+            });
+          } else {
+            this.activity = {
+              description: '💡 В кармане нет места для яблока',
+              emoji: '💡',
+              until: now + 4000,
+            };
           }
         }
         break;
@@ -557,6 +619,14 @@ export class Player {
       }
       case 'steal_crop': {
         try { game.handleInput(now, 'stealCrop', { playerId: this.id, plotId: task.plotId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'pick_apple': {
+        try { game.handleInput(now, 'pickApple', { playerId: this.id, treeId: task.treeId }); } catch { /* ignore */ }
+        break;
+      }
+      case 'steal_apple': {
+        try { game.handleInput(now, 'stealApple', { playerId: this.id, treeId: task.treeId }); } catch { /* ignore */ }
         break;
       }
       case 'gather_node': {

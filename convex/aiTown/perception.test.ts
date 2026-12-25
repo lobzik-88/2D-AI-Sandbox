@@ -742,6 +742,97 @@ describe('perception — private garden and thief visibility', () => {
 });
 
 
+describe('perception — яблони (25.12.2026)', () => {
+  it('публичная яблоня видна: canPick=true при яблоках, canSteal=false, kind=public', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 20, 30);
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:1',
+      appleTrees: [{ id: 'apple_tree_public', x: 20, y: 29, apples: 3 }],
+    });
+    expect(res.visible.appleTrees).toHaveLength(1);
+    expect(res.visible.appleTrees[0]).toMatchObject({
+      id: 'apple_tree_public',
+      x: 20,
+      y: 29,
+      kind: 'public',
+      apples: 3,
+      maxApples: 3,
+      canPick: true,
+      canSteal: false,
+    });
+    expect(res.visible.appleTrees[0].ownerId).toBeUndefined();
+  });
+
+  it('чужая личная яблоня: canPick=false, canSteal=true, ownerName и nextAppleInSec', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 30, 5);
+    const owner = makePlayer('p:2', 31, 5);
+    const now = 1_000_000;
+    const res = buildPerception({
+      map,
+      players: [self, owner],
+      items: [],
+      selfId: 'p:1',
+      names: { 'p:2': 'Боб' },
+      now,
+      appleTrees: [{ id: 'apple_tree_p4', x: 30, y: 4, apples: 1, nextAppleAt: now + 600_000, ownerId: 'p:2', landId: 'p4' }],
+    });
+    const tree = res.visible.appleTrees.find((t) => t.id === 'apple_tree_p4')!;
+    expect(tree).toMatchObject({
+      kind: 'personal',
+      apples: 1,
+      maxApples: 2,
+      ownerId: 'p:2',
+      ownerName: 'Боб',
+      isOwn: false,
+      canPick: false,
+      canSteal: true,
+      nextAppleInSec: 600,
+    });
+  });
+
+  it('своя личная яблоня: isOwn=true, canPick при яблоках=true, canSteal=false', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:2', 30, 5);
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:2',
+      names: { 'p:2': 'Боб' },
+      appleTrees: [{ id: 'apple_tree_p4', x: 30, y: 4, apples: 2, ownerId: 'p:2', landId: 'p4' }],
+    });
+    const tree = res.visible.appleTrees[0];
+    expect(tree.isOwn).toBe(true);
+    expect(tree.canPick).toBe(true);
+    expect(tree.canSteal).toBe(false);
+    // Полное дерево — таймер не показывается
+    expect(tree.nextAppleInSec).toBeUndefined();
+  });
+
+  it('пустая яблоня и яблоня вне радиуса зрения: без флагов / скрыта', () => {
+    const map = new WorldMap(makeSerializedWorldMap());
+    const self = makePlayer('p:1', 20, 30);
+    const res = buildPerception({
+      map,
+      players: [self],
+      items: [],
+      selfId: 'p:1',
+      appleTrees: [
+        { id: 'apple_tree_public', x: 20, y: 29, apples: 0 },
+        { id: 'apple_tree_p4', x: 30, y: 4, apples: 1, ownerId: 'p:2', landId: 'p4' },
+      ],
+    });
+    expect(res.visible.appleTrees).toHaveLength(1);
+    expect(res.visible.appleTrees[0].canPick).toBe(false);
+    expect(res.visible.appleTrees[0].canSteal).toBe(false);
+  });
+});
+
 describe('perception — указатель участка убран при стройке дома', () => {
   it('plot_sign_p1 исчезает, если на p1 есть house (стройка/дом); остальные остаются', () => {
     const map = new WorldMap(makeSerializedWorldMap());

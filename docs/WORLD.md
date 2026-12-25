@@ -267,7 +267,7 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   появилось `myHouse` (landId/siteId/model/features/x,y,w,h/inZone/canCookHere/cookDurationMult/restMultiplier/gardenBeds);
   в промпте — нейтральное правило про зону и признак kitchen.
 - **Личный огород:** после завершения дома `ensurePrivateGardenPlots` (в `World` и на тике `Game`) идемпотентно добавляет
-  **3 личные грядки**: обычно с западной стороны участка (`x = land.x - 1`, `y = land.y + 0..2`), но у p4 «Северный исток» — справа от дома: `x = 32`, `y = 0..2` (`PRIVATE_GARDEN_OVERRIDES`); id `garden_<landId>_1..3`,
+  **2 личные грядки** (`garden_<landId>_1..2`; третья упразднена 25.12.2026, вместо неё яблоня): раскладка `PRIVATE_GARDEN_LAYOUT`; у p4 «Северный исток» — справа от дома: `(32,2)` и `(32,4)` (обе опущены на 1 тайл вниз 25.12.2026, чтобы прогресс верхней грядки не уходил за экран),
   поля `ownerId`/`landId` в `world.plots` (публичные 4 грядки огорода без `ownerId` не меняются). Сажать/поливать/собирать
   на личной грядке может только владелец; чужим вводы возвращают ошибку «Чужая грядка…» / «Чужой урожай…».
   Если у дома нет признака `garden`, грядки не создаются.
@@ -763,3 +763,52 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 - `src/App.tsx`: кнопка «Звезда» (starImg) на стартовом экране ведёт на `https://github.com/lobzik-88/2D-AI-Sandbox` (было — на апстрим a16z-infra/ai-town).
 - `setup.sh` (в корне репо, chmod +x): установщик на чистую Linux/WSL2-машину, 9 этапов — префлайт (Linux, не root, git/node>=22/npm/docker+docker compose/curl/python3, `git ls-remote` репо, диск >=5 ГБ, порты 3210/3211/6791/5173/8099 с распознаванием своих контейнеров/фронтенда/llm-proxy), clone/pull репо (`lobzik-88/2D-AI-Sandbox`, main, проверка чистоты), `docker compose up -d backend dashboard llm-proxy` + ожидание `/version` + admin-ключ (`generate_admin_key.sh`) + `.env.local` (600; `VITE_CONVEX_URL` localhost или LAN-IP), `npm ci` + `npx convex dev --once`, `npx convex run init` только при отсутствии мира (иначе вопрос о чистом мире через `admin:resetWorld`), меню LLM (local :8099 / deepseek chat + local embeddings / deepseek chat + свои embeddings / custom / skip) с `npx convex env set` и проверкой chat+embeddings (с хоста `host.docker.internal` заменяется на 127.0.0.1), запуск Vite в фоне (`frontend.pid`, `frontend.log`), smoke-check и итоговая сводка. Флаги: `--dir`, `--repo`, `--branch`, `--llm`, `--dry-run`, `--yes`, `--help`; логи в `~/2d-ai-sandbox-setup-*.log`.
 - Проверено: `bash -n`, `--help`, `--dry-run -y` для веток LLM local/deepseek/skip, идемпотентное распознавание занятых портов; tsc/build чисты. Прогон на чистой ВМ не выполнялся.
+
+
+## Яблони: публичная и личные у домов (25.12.2026, вариант A)
+
+**Что сделано.** В мире есть одна **публичная яблоня** и **личные яблони** у завершённых частных домов с признаком `garden`; третья личная грядка упразднена (`PRIVATE_GARDEN_BEDS = 2`), вместо неё — яблоня. Спрайт — `tree_round.png` из пака Pixel Village Pack v1 by lazydev (CC0 1.0), скопирован в `public/assets/spritesheets/apple_tree.png` (32×48). Яблоки — предмет `apple` (value 20, +4 голода).
+
+### Координаты
+
+- **Публичная яблоня:** `x20, y28–30` (владелец, 25.12.2026). Интерактивный тайл — **(20, 29)**; коллизия существующих тайлов дерева `(20,28)` и `(20,29)` в `data/gentle.js` сохраняется (это непроходимая зона), проходимый подход — **(20, 30)**. Спрайт 32×48 рисуется с якорем «низ-центр» в точке `(20.5, 30)` и накрывает кроной тайлы 28–29; новых коллизий не добавлено.
+- **Личные яблони** (`PRIVATE_APPLE_TREE_LAYOUT`, `convex/aiTown/apples.ts`; проверено: все 7 в зоне своего дома, на свободных проходимых тайлах, вне footprint дома и не на грядках):
+
+| Участок | Дом (footprint) | Зона дома | Яблоня |
+|---|---|---|---|
+| p1 | x39..42, y44..47 | x39..44, y43..48 | **x44, y43** |
+| p2 | x48..51, y44..47 | x47..52, y43..48 | **x52, y43** |
+| p3 | x56..59, y40..43 | x55..60, y39..44 | **x59, y39** |
+| p4 | x26..29, y0..3 | x25..32, y-1..4 | **x30, y4** |
+| p5 | x15..18, y3..6 | x15..20, y3..8 | **x19, y8** |
+| p6 | x27..30, y20..23 | x27..32, y19..24 | **x27, y24** |
+| p7 | x3..6, y13..16 | x3..8, y11..16 | **x3, y11** |
+
+Проходимость личной яблони — как у грядки (тайл проходим, препятствия в pathfinding нет), но слой отрисовки `AppleTreeLayer` рисуется **поверх персонажей**, поэтому крона визуально перекрывает героя. У p1/p4/p5 яблоня стоит на бывшем тайле третьей грядки; у p2/p3/p6/p7 — отдельная точка в зоне дома (третья грядка убрана).
+
+### Баланс плодоношения (вариант A, утверждён владельцем)
+
+| Дерево | Яблок максимум | Прирост | Старт | Таймер |
+|---|---|---|---|---|
+| Публичная | 3 | +1 каждые **60 мин** | 3 (полная) | накопительный; на полной стоит, запускается после снятия первого яблока |
+| Личная | 2 | +1 каждые **180 мин** | 1 | то же; таймер стартует на первом тике |
+
+- Расчёт: 6 NPC съедают ~180 яблок/сутки (голод −1/12 мин, яблоко +4); вариант A даёт публичная 72/сутки + 7 личных по 16 = 112, итого **184/сутки** — примерно равно потребности без сверхприбыли. Исходные 3/30 (144 + 1008 = 1152/сутки) отвергнуты как абьюз (≈23 000 зол./сутки при сбыте в таверну).
+- Числа — константы `apples.ts`: `PUBLIC_APPLE_*`, `PRIVATE_APPLE_*`; после плейтеста легко подкрутить.
+
+### Механика
+
+- **Сбор (`pick_apple` / input `pickApple` / `humanPickApple`):** только с общей или своей личной яблони; 4 с (`PICK_APPLE_MS`); один сбор = одно яблоко; нужен тайл в пределах 1.5 тайла от `(x,y)`; для публичной человек идёт на подход `(20,30)`; занятое дерево (у кого-то `pendingWork` на нём) — «Занято».
+- **Кража (`steal_apple` / input `stealApple` / `humanStealApple`):** только с чужой личной яблони с яблоками; 5 с (`STEAL_APPLE_MS`); activity «Крадёт яблоко у <имя>» (🥷) видна NPC в радиусе зрения; событие `apple_stolen` с payload `{treeId, x, y, ownerId, ownerName, itemType:'apple', count:1}`; таймер плодоношения не сбрасывает. С общей яблони красть нельзя (только `pick_apple`); со своей — тоже.
+- **Тик:** `Game.tick` вызывает `ensureAppleTrees` (идемпотентно добавляет публичную и личные деревья новым домам) и `advanceAppleTrees(..., now)`; полное дерево сбрасывает `nextAppleAt`.
+- **Пауза:** `resume.ts` сдвигает `appleTrees[].nextAppleAt` на `gapMs` — на паузе яблоки не растут.
+- **Хранение:** `world.appleTrees: {id,x,y,apples,nextAppleAt?,ownerId?,landId?}[]` (`serializedAppleTree` в `world.ts`); старые миры получают деревья при загрузке; третьи грядки с посадками не удаляются, пустые — чистятся (`pruneRetiredGardenPlots`).
+- **ИИ:** в снимке `visible.appleTrees[]` (`id,x,y,kind:'public'|'personal',apples,maxApples,ownerId?,ownerName?,isOwn?,canPick,canSteal,nextAppleInSec?`); словарь действий пополнен `pick_apple {treeId}` и `steal_apple {treeId}`; валидатор проверяет `canPick`/`canSteal`; auto-approach в `agentApproach.ts` (для публичной — ближайший свободный проходимый сосед из `PUBLIC_APPLE_TREE_APPROACHES`, для личной — тайл дерева/сосед). Промпт: нейтральные правила и схемы действий, без поведенческих пинков.
+- **UI:** `AppleTreeLayer` (спрайт + подпись `🍎 N` над кроной при `apples > 0`) рисуется поверх персонажей; нижняя кнопка «🤝 Взаимодействовать»: «сорвать яблоко» (общая/своя) или «украсть яблоко у <имя>» (чужая). Кликов по карте у яблонь нет (как у грядок/узлов).
+- **Живой мир:** на паузе — `testing:stop` → `admin:applyAppleTrees` (убирает пустые `garden_pX_3`, добавляет деревья, в т.ч. `apple_tree_p4`) → проверка → `testing:resume` (капсулу GPU поднимать перед resume).
+- **Файлы:** `convex/aiTown/apples.ts` (+`apples.test.ts`), `house.ts` (2 грядки, `pruneRetiredGardenPlots`), `world.ts`, `game.ts`, `player.ts`, `playerQueue.ts`, `itemInputs.ts`, `convex/world.ts`, `resume.ts`, `perception.ts`, `agentActions.ts`, `agentOperations.ts`, `agent.ts`, `agentApproach.ts`, `agentPrompt.ts`, `agent.test.ts`, `src/components/AppleTreeLayer.tsx`, `PixiGame.tsx`, `Game.tsx`, `playerRecent.ts`. Списки лицензий: новые файлы добавлены в `licenses/polyform-files.txt` (155), из списка убраны 4 удалённых файла `chronicle/` (хвост чистки лора); `NOTICE.md` — CC0-атрибуция спрайта.
+
+
+## 25.12.2026: грядки p4 опущены на 1 тайл (слово владельца)
+
+Обе личные грядки p4 «Северный исток» перенесены вниз на 1 тайл: `garden_p4_1` (32,1)→**(32,2)**, `garden_p4_2` (32,3)→**(32,4)** — у верхней грядки прогресс-бар/таймер вылезал за верхний край экрана. `PRIVATE_GARDEN_LAYOUT.p4` обновлён; `admin:applyPlannedLayout` теперь двигает p4-грядки на (32,2)/(32,4) с сохранением посадок; тесты `house.test` обновлены. Живой мир — pause-only `testing:stop → admin:applyPlannedLayout → testing:resume`.

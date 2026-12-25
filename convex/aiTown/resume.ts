@@ -112,6 +112,14 @@ export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<
     });
   }
 
+  if (Array.isArray(world.appleTrees)) {
+    patch.appleTrees = world.appleTrees.map((t: any) => {
+      const c = { ...t };
+      if (typeof c.nextAppleAt === 'number') c.nextAppleAt += gapMs;
+      return c;
+    });
+  }
+
   if (Array.isArray(world.notes)) {
     patch.notes = world.notes.map((n: any) => {
       const c = { ...n };

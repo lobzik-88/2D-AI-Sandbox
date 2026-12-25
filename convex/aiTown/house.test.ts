@@ -3,6 +3,7 @@ import {
   HOUSE_REST_MULT_BED,
   HOUSE_REST_MULT_NO_BED,
   PRIVATE_GARDEN_BEDS,
+  pruneRetiredGardenPlots,
   canCookInHouseZone,
   ensurePrivateGardenPlots,
   hasHouseFeature,
@@ -134,29 +135,27 @@ describe('домашняя готовка', () => {
   });
 });
 
-describe('личный огород дома — 3 грядки', () => {
+describe('личный огород дома — 2 грядки (третья упразднена 25.12.2026)', () => {
   it('слоты: плановая раскладка p1 и p4 (23.12.2026), fallback запад для неизвестного участка', () => {
-    expect(PRIVATE_GARDEN_BEDS).toBe(3);
+    expect(PRIVATE_GARDEN_BEDS).toBe(2);
     const slots = privateGardenSlots({ id: 'p1', x: 40, y: 44 });
     expect(slots).toEqual([
       { id: 'garden_p1_1', x: 44, y: 47 },
       { id: 'garden_p1_2', x: 44, y: 45 },
-      { id: 'garden_p1_3', x: 44, y: 43 },
     ]);
     const p4 = privateGardenSlots({ id: 'p4', x: 26, y: 0 });
     expect(p4).toEqual([
-      { id: 'garden_p4_1', x: 32, y: 1 },
-      { id: 'garden_p4_2', x: 32, y: 3 },
-      { id: 'garden_p4_3', x: 30, y: 4 },
+      { id: 'garden_p4_1', x: 32, y: 2 },
+      { id: 'garden_p4_2', x: 32, y: 4 },
     ]);
     const unknown = privateGardenSlots({ id: 'p99', x: 10, y: 20 });
     expect(unknown[0]).toMatchObject({ x: 9, y: 20 });
   });
 
-  it('ensurePrivateGardenPlots добавляет 3 грядки владельцу после завершения дома и идемпотентна', () => {
+  it('ensurePrivateGardenPlots добавляет 2 грядки владельцу после завершения дома и идемпотентна', () => {
     const world: any = { lands: [LAND], constructions: [SITE], plots: [] };
-    expect(ensurePrivateGardenPlots(world)).toBe(3);
-    expect(world.plots).toHaveLength(3);
+    expect(ensurePrivateGardenPlots(world)).toBe(2);
+    expect(world.plots).toHaveLength(2);
     expect(world.plots[0]).toMatchObject({
       id: 'garden_p1_1',
       x: 44,
@@ -165,7 +164,7 @@ describe('личный огород дома — 3 грядки', () => {
       landId: 'p1',
     });
     expect(ensurePrivateGardenPlots(world)).toBe(0);
-    expect(world.plots).toHaveLength(3);
+    expect(world.plots).toHaveLength(2);
   });
 
   it('не добавляет грядки недостроенному дому или без признака garden', () => {
@@ -181,5 +180,24 @@ describe('личный огород дома — 3 грядки', () => {
       plots: [],
     };
     expect(ensurePrivateGardenPlots(noGarden)).toBe(0);
+  });
+
+  it('pruneRetiredGardenPlots убирает пустые третьи грядки, но не трогает грядки с посадками', () => {
+    const world: any = {
+      plots: [
+        { id: 'garden_p4_1', ownerId: 'p:0', landId: 'p4', plantedAt: 1 },
+        { id: 'garden_p4_2', ownerId: 'p:0', landId: 'p4' },
+        { id: 'garden_p4_3', ownerId: 'p:0', landId: 'p4' },
+        { id: 'garden_p1_3', ownerId: 'p:1', landId: 'p1', plantedAt: 1 },
+        { id: 'plot:0' },
+      ],
+    };
+    expect(pruneRetiredGardenPlots(world)).toBe(1);
+    expect(world.plots.map((p: any) => p.id)).toEqual([
+      'garden_p4_1',
+      'garden_p4_2',
+      'garden_p1_3',
+      'plot:0',
+    ]);
   });
 });

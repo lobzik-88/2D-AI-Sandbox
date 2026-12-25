@@ -6,6 +6,8 @@ export type PlayerTask =
   | { kind: 'water_plot'; plotId: string }
   | { kind: 'harvest_plot'; plotId: string }
   | { kind: 'steal_crop'; plotId: string }
+  | { kind: 'pick_apple'; treeId: string }
+  | { kind: 'steal_apple'; treeId: string }
   | { kind: 'gather_node'; nodeId: string }
   | { kind: 'fish' }
   | { kind: 'collect_water' }
@@ -17,7 +19,7 @@ export type PlayerTask =
 
 export const MAX_QUEUE_LENGTH = 16;
 
-const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade', 'plant_seed', 'water_plot', 'harvest_plot', 'steal_crop', 'gather_node', 'fish', 'collect_water', 'post_note', 'remove_note', 'mill_load', 'mill_take', 'mill_steal']);
+const VALID_KINDS = new Set(['walk_to', 'pick_up', 'trade', 'plant_seed', 'water_plot', 'harvest_plot', 'steal_crop', 'pick_apple', 'steal_apple', 'gather_node', 'fish', 'collect_water', 'post_note', 'remove_note', 'mill_load', 'mill_take', 'mill_steal']);
 
 export function isValidTask(raw: unknown): raw is PlayerTask {
   if (typeof raw !== 'object' || raw === null) {
@@ -48,6 +50,10 @@ export function isValidTask(raw: unknown): raw is PlayerTask {
 
   if (kind === 'plant_seed' || kind === 'water_plot' || kind === 'harvest_plot' || kind === 'steal_crop') {
     return typeof obj.plotId === 'string' && obj.plotId.length > 0;
+  }
+
+  if (kind === 'pick_apple' || kind === 'steal_apple') {
+    return typeof obj.treeId === 'string' && obj.treeId.length > 0;
   }
 
   if (kind === 'gather_node') {

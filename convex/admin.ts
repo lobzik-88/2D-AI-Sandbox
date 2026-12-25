@@ -6,6 +6,9 @@ import * as gentleMap from '../data/gentle';
 import { ZONES } from '../data/zones';
 import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
 import { GATHER_NODES } from './aiTown/forage';
+import { ensureAppleTrees } from './aiTown/apples';
+import { HOUSE_PRICES, houseConstructionDurationMs, houseFootprintForLand, houseSiteDisplayName } from './aiTown/lands';
+import { ensurePrivateGardenPlots } from './aiTown/house';
 import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccountPin } from './aiTown/account';
 import { HUNGER_MAX } from './constants';
 import { closeBallot, createBallot, createCityNameBallot, emptyVoting, VOTE_QUESTION_MAX, type VotingState } from './aiTown/voting';
@@ -186,9 +189,151 @@ export const refreshMap = mutation({
   },
 });
 
-// One-off helper (23.12.2026): apply the owner's planned house/garden layout to live world data.
-// House footprints/zones are code-driven (HOUSE_FOOTPRINT_POS / houseZoneRect / PRIVATE_GARDEN_LAYOUT);
-// this only moves existing p4 garden plots (with their crops) to the planned cells.
+// One-off/idempotent helper (25.12.2026): применить план яблонь к живому миру на паузе:
+// убрать пустые третьи личные грядки, добавить публичную и личные яблони завершённым домам.
+// Run with engine stopped: testing:stop -> admin:applyAppleTrees -> проверка -> testing:resume.
+export const applyAppleTrees = mutation({
+  handler: async (ctx) => {
+    const world = await pausedWorld(ctx);
+    const plots: any[] = [];
+    let removedPlots = 0;
+    for (const p of (world.plots ?? []) as any[]) {
+      const retired = /^garden_p\d+_3$/.test(p.id);
+      if (retired && p.plantedAt === undefined && p.readyAt === undefined) {
+        removedPlots += 1;
+        continue;
+      }
+      plots.push(p);
+    }
+    const state: any = {
+      lands: world.lands ?? [],
+      constructions: world.constructions ?? [],
+      appleTrees: [...((world.appleTrees ?? []) as any[])],
+    };
+    const addedTrees = ensureAppleTrees(state);
+    await ctx.db.patch(world._id, { plots, appleTrees: state.appleTrees });
+    return `apple trees applied: removedPlots=${removedPlots}, addedTrees=${addedTrees}, totalTrees=${state.appleTrees.length}`;
+  },
+});
+
+// Подготовка мира к осмотру яблонь (25.12.2026, временный помощник владельца):
+// без NPC-«болванчиков» (agents=[] и в players остаются только люди), все 7 участков
+// с завершёнными домами (владелец — человек), все постройки completed, яблони/грядки
+// достраиваются идемпотентно. Только на паузе: testing:stop -> prepareAppleInspection -> testing:resume.
+export const prepareAppleInspection = mutation({
+  args: { ownerId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const world = await pausedWorld(ctx);
+    const players = [...((world.players ?? []) as any[])];
+    const human =
+      players.find((p) => p.human && (!args.ownerId || p.id === args.ownerId)) ??
+      players.find((p) => p.human) ??
+      players.find((p) => p.id === args.ownerId);
+    if (!human) throw new Error('В мире нет человека — укажи ownerId существующего игрока');
+    const ownerId = args.ownerId ?? human.id;
+    const keptPlayers = players.filter((p) => p.id === ownerId || !!p.human);
+    const knownOwner = keptPlayers.find((p) => p.id === ownerId);
+    if (!knownOwner) throw new Error(`Игрок ${ownerId} не найден среди людей`);
+
+    const existingConstructions = [...((world.constructions ?? []) as any[])];
+    const completedHouseSample =
+      existingConstructions.find((c) => c.id === 'house_p4' && c.kind === 'house') ??
+      existingConstructions.find((c) => c.kind === 'house');
+    const now = Date.now();
+    const lands = [...((world.lands ?? []) as any[])].map((l) => {
+      const model = l.house?.model ?? 'cottage';
+      const price = HOUSE_PRICES[model as keyof typeof HOUSE_PRICES] ?? HOUSE_PRICES.cottage;
+      return {
+        ...l,
+        ownerId,
+        house: {
+          model,
+          price,
+          siteId: `house_${l.id}`,
+          features: l.house?.features ?? ['kitchen', 'garden'],
+        },
+      };
+    });
+    const constructions = [...existingConstructions];
+    for (const land of lands) {
+      const id = `house_${land.id}`;
+      const footprint = houseFootprintForLand(land);
+      const model = land.house.model;
+      const price = HOUSE_PRICES[model as keyof typeof HOUSE_PRICES] ?? HOUSE_PRICES.cottage;
+      const durationMs = houseConstructionDurationMs(price);
+      const existing = constructions.find((c) => c.id === id);
+      if (existing) {
+        existing.ownerId = ownerId;
+        existing.x = footprint.x;
+        existing.y = footprint.y;
+        existing.cost = price;
+        existing.durationMs = durationMs;
+        existing.status = 'completed';
+        existing.progressMs = durationMs;
+        existing.completedAt = existing.completedAt ?? now;
+        existing.lastTickAt = now;
+        continue;
+      }
+      constructions.push({
+        ...(completedHouseSample ?? {}),
+        id,
+        kind: 'house',
+        name: houseSiteDisplayName({ id, kind: 'house' }),
+        ownerId,
+        x: footprint.x,
+        y: footprint.y,
+        width: 4,
+        height: 4,
+        status: 'completed',
+        cost: price,
+        durationMs,
+        progressMs: durationMs,
+        carryMs: 0,
+        storage: { gold: 0, sticks: 0, stones: 0 },
+        contributions: [],
+        treasuryTaxGold: 0,
+        startedAt: now - durationMs,
+        completedAt: now,
+        lastTickAt: now,
+      });
+    }
+    for (const c of constructions) {
+      if (c.status !== 'completed') {
+        c.status = 'completed';
+        c.progressMs = c.durationMs ?? c.progressMs ?? 0;
+        c.storage = { gold: 0, sticks: 0, stones: 0 };
+        c.completedAt = c.completedAt ?? now;
+        c.lastTickAt = now;
+      }
+    }
+    const state: any = {
+      lands,
+      constructions,
+      plots: [...((world.plots ?? []) as any[])],
+      appleTrees: [...((world.appleTrees ?? []) as any[])],
+    };
+    ensurePrivateGardenPlots(state);
+    ensureAppleTrees(state);
+    await ctx.db.patch(world._id, {
+      players: keptPlayers,
+      agents: [],
+      conversations: [],
+      trades: [],
+      tradeInvites: [],
+      lands,
+      constructions,
+      plots: state.plots,
+      appleTrees: state.appleTrees,
+    });
+    return `inspection world: players=${keptPlayers.length}, agents=0, constructions=${constructions.length}, appleTrees=${state.appleTrees.length}, plots=${state.plots.length}`;
+  },
+});
+
+// One-off/idempotent helper (23.12.2026, обновлён 25.12.2026): apply the current planned
+// private-garden layout to live world data. House footprints/zones are code-driven
+// (HOUSE_FOOTPRINT_POS / houseZoneRect / PRIVATE_GARDEN_LAYOUT); this only moves existing
+// p4 garden plots (with their crops) to the planned cells. 25.12.2026: обе грядки p4
+// опущены на 1 тайл вниз — (32,2) и (32,4), чтобы прогресс верхней не уходил за экран.
 // Run with engine stopped: admin:applyPlannedLayout.
 export const applyPlannedLayout = mutation({
   handler: async (ctx) => {
@@ -200,9 +345,8 @@ export const applyPlannedLayout = mutation({
     const world = await ctx.db.get(ws.worldId);
     if (!world) throw new Error('World not found');
     const target: Record<string, { x: number; y: number }> = {
-      garden_p4_1: { x: 32, y: 1 },
-      garden_p4_2: { x: 32, y: 3 },
-      garden_p4_3: { x: 30, y: 4 },
+      garden_p4_1: { x: 32, y: 2 },
+      garden_p4_2: { x: 32, y: 4 },
     };
     const plots = ((world.plots ?? []) as any[]).map((p) => {
       const t = target[p.id];

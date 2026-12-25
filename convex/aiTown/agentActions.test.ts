@@ -42,6 +42,7 @@ function makePerception(
       agents: [],
       plots: [],
       nodes: [],
+      appleTrees: [],
       ...overrides.visible,
     },
     myTrades: overrides.myTrades ?? [],
@@ -1682,5 +1683,48 @@ describe('mill actions validate', () => {
     expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:1' }, makeP(baseMill))).toContain('самого себя');
     expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:9' }, makeP(baseMill))).toContain('нет готовой муки');
     expect(validateAgentAction({ type: 'mill_steal', ownerId: 'p:2' }, makeP({ ...baseMill, restored: false }))).toContain('не восстановлена');
+  });
+});
+
+
+// ===========================================================================
+// Apple trees: pick_apple / steal_apple
+// ===========================================================================
+
+describe('apple tree actions', () => {
+  const pub = { id: 'apple_tree_public', x: 20, y: 29, kind: 'public' as const, apples: 3, maxApples: 3, canPick: true, canSteal: false };
+  const foreign = { id: 'apple_tree_p4', x: 30, y: 4, kind: 'personal' as const, apples: 1, maxApples: 2, ownerId: 'p:2', ownerName: 'Боб', isOwn: false, canPick: false, canSteal: true };
+  const own = { id: 'apple_tree_p1', x: 44, y: 43, kind: 'personal' as const, apples: 2, maxApples: 2, ownerId: 'p:1', ownerName: 'Я', isOwn: true, canPick: true, canSteal: false };
+
+  it('parses pick_apple / steal_apple with treeId', () => {
+    const parsed = parseAgentActions(JSON.stringify([
+      { type: 'pick_apple', treeId: 'apple_tree_public' },
+      { type: 'steal_apple', treeId: 'apple_tree_p4' },
+    ]));
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.actions).toEqual([
+      { type: 'pick_apple', treeId: 'apple_tree_public' },
+      { type: 'steal_apple', treeId: 'apple_tree_p4' },
+    ]);
+    expect(parseAgentActions(JSON.stringify([{ type: 'pick_apple' }])).errors.length).toBeGreaterThan(0);
+    expect(parseAgentActions(JSON.stringify([{ type: 'steal_apple', treeId: '' }])).errors.length).toBeGreaterThan(0);
+  });
+
+  it('validates pick_apple: public/own with apples ok; foreign or empty rejected; unknown tree rejected', () => {
+    const p = makePerception({ visible: { appleTrees: [pub, foreign, own] } });
+    expect(validateAgentAction({ type: 'pick_apple', treeId: 'apple_tree_public' }, p)).toBeUndefined();
+    expect(validateAgentAction({ type: 'pick_apple', treeId: 'apple_tree_p1' }, p)).toBeUndefined();
+    expect(validateAgentAction({ type: 'pick_apple', treeId: 'apple_tree_p4' }, p)).toContain('чужая яблоня');
+    expect(validateAgentAction({ type: 'pick_apple', treeId: 'apple_tree_nope' }, p)).toContain('no such apple tree');
+    const empty = makePerception({ visible: { appleTrees: [{ ...pub, apples: 0, canPick: false }] } });
+    expect(validateAgentAction({ type: 'pick_apple', treeId: 'apple_tree_public' }, empty)).toContain('нет яблок');
+  });
+
+  it('validates steal_apple: foreign with apples ok; own or public rejected', () => {
+    const p = makePerception({ visible: { appleTrees: [pub, foreign, own] } });
+    expect(validateAgentAction({ type: 'steal_apple', treeId: 'apple_tree_p4' }, p)).toBeUndefined();
+    expect(validateAgentAction({ type: 'steal_apple', treeId: 'apple_tree_public' }, p)).toContain('canSteal=true');
+    expect(validateAgentAction({ type: 'steal_apple', treeId: 'apple_tree_p1' }, p)).toContain('canSteal=true');
+    expect(validateAgentAction({ type: 'steal_apple', treeId: 'apple_tree_nope' }, p)).toContain('no such apple tree');
   });
 });

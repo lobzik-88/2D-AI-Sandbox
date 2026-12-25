@@ -6,7 +6,7 @@ import { getRecipe, findRecipeByInputs, bakeCraftProgress, CAMPFIRE_STATION_ERRO
 const {
   pickUpItem, dropItem, dropGold, equipItem, unequipItem, enqueueTasks, trade, exchange, craft, experiment,
   openTrade, setTradeOffer, confirmTrade, cancelTrade,
-  plantSeed, waterPlot, harvestPlot, stealCrop, collectWater, gatherNode, fish, postNote, removeNote,
+  plantSeed, waterPlot, harvestPlot, stealCrop, pickApple, stealApple, collectWater, gatherNode, fish, postNote, removeNote,
 } = itemInputs;
 
 interface MiniGame {
@@ -18,6 +18,7 @@ interface MiniGame {
     trades?: Array<{ id: string; aId: string; bId: string; aOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; bOffer: { items: Array<{ itemType: string; count: number }>; gold: number }; aConfirmed: boolean; bConfirmed: boolean; created: number }>;
     plots?: Array<{ id: string; x: number; y: number; plantedAt?: number; readyAt?: number; ownerId?: string; landId?: string }>;
     nodes?: Array<{ id: string; kind: string; x: number; y: number; depletedUntil?: number }>;
+    appleTrees?: Array<{ id: string; x: number; y: number; apples: number; nextAppleAt?: number; ownerId?: string; landId?: string }>;
     fishingSpots?: Record<string, { streak: number; lastCatchAt: number; cooldownUntil?: number }>;
     notes?: Array<{ id: string; authorId: string; authorName: string; text: string; createdAt: number }>;
   };
@@ -1902,6 +1903,92 @@ describe('stealCrop — кража урожая с чужой грядки', () 
     game.world.plots![0].ownerId = undefined;
     expect(() => stealCrop.handler(game, now, { playerId: 'p:1', plotId: 'garden_p1_1' }))
       .toThrow('Это общая грядка');
+  });
+});
+
+// ── Яблони: сбор и кража ──────────────────────────────────────────────────────
+
+function makeAppleGame(playerPos: { x: number; y: number } = { x: 20.5, y: 30.2 }): MiniGame {
+  const game = makeGardenGame(playerPos);
+  game.world.appleTrees = [
+    { id: 'apple_tree_public', x: 20, y: 29, apples: 3 },
+    { id: 'apple_tree_p1', x: 44, y: 43, apples: 2, ownerId: 'p:0', landId: 'p1' },
+  ];
+  game.playerDescriptions = new Map([['p:0', { name: 'Боб' }]]);
+  return game;
+}
+
+describe('pickApple — сорвать яблоко с общей или своей яблони', () => {
+  it('на публичной яблоне ставит pendingWork pick_apple на 4 с', () => {
+    const game = makeAppleGame();
+    const player = game.world.players.get('p:1')!;
+    const now = 1_000_000;
+    pickApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_public' });
+    expect(player.pendingWork).toMatchObject({
+      kind: 'pick_apple',
+      targetId: 'apple_tree_public',
+      startedAt: now,
+      until: now + 4000,
+    });
+    expect(player.activity?.emoji).toBe('🍎');
+  });
+
+  it('на чужой личной яблоне сорвать нельзя — только украсть', () => {
+    const game = makeAppleGame({ x: 44.5, y: 43.5 });
+    const player = game.world.players.get('p:1')!;
+    expect(() => pickApple.handler(game, 1_000_000, { playerId: 'p:1', treeId: 'apple_tree_p1' }))
+      .toThrow('Чужая яблоня');
+  });
+
+  it('нельзя сорвать с пустой яблони или слишком далеко', () => {
+    const game = makeAppleGame();
+    const now = 1_000_000;
+    game.world.appleTrees![0].apples = 0;
+    expect(() => pickApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_public' }))
+      .toThrow('На яблоне нет яблок');
+    game.world.appleTrees![0].apples = 2;
+    game.world.players.get('p:1')!.position = { x: 10, y: 10 };
+    expect(() => pickApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_public' }))
+      .toThrow('Слишком далеко');
+  });
+
+  it('занятую яблоню сорвать нельзя (pendingWork другого игрока)', () => {
+    const game = makeAppleGame();
+    const player = game.world.players.get('p:1')!;
+    player.pendingWork = { kind: 'pick_apple', targetId: 'apple_tree_public', startedAt: 0, until: 999 };
+    expect(() => pickApple.handler(game, 1_000_000, { playerId: 'p:1', treeId: 'apple_tree_public' }))
+      .toThrow('Вы заняты');
+  });
+});
+
+describe('stealApple — кража яблока с чужой личной яблони', () => {
+  it('ставит pendingWork steal_apple на 5 с и activity «Крадёт яблоко у Боб»', () => {
+    const game = makeAppleGame({ x: 44.5, y: 43.5 });
+    const player = game.world.players.get('p:1')!;
+    const now = 1_000_000;
+    stealApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_p1' });
+    expect(player.pendingWork).toMatchObject({
+      kind: 'steal_apple',
+      targetId: 'apple_tree_p1',
+      startedAt: now,
+      until: now + 5000,
+    });
+    expect(player.activity?.description).toBe('Крадёт яблоко у Боб');
+    expect(player.activity?.emoji).toBe('🥷');
+  });
+
+  it('нельзя красть с общей, своей или пустой яблони', () => {
+    const game = makeAppleGame({ x: 44.5, y: 43.5 });
+    const now = 1_000_000;
+    expect(() => stealApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_public' }))
+      .toThrow('Это общая яблоня');
+    game.world.appleTrees![1].ownerId = 'p:1';
+    expect(() => stealApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_p1' }))
+      .toThrow('Это твоя яблоня');
+    game.world.appleTrees![1].ownerId = 'p:0';
+    game.world.appleTrees![1].apples = 0;
+    expect(() => stealApple.handler(game, now, { playerId: 'p:1', treeId: 'apple_tree_p1' }))
+      .toThrow('На яблоне нет яблок');
   });
 });
 

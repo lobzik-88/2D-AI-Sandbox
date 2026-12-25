@@ -83,6 +83,8 @@ export default function Game() {
   const mWaterPlot = useMutation(api.world.humanWaterPlot);
   const mHarvestPlot = useMutation(api.world.humanHarvestPlot);
   const mStealCrop = useMutation(api.world.humanStealCrop);
+  const mPickApple = useMutation(api.world.humanPickApple);
+  const mStealApple = useMutation(api.world.humanStealApple);
   const mGatherNode = useMutation(api.world.humanGatherNode);
   const mFish = useMutation(api.world.humanFish);
   const mCollectWater = useMutation(api.world.humanCollectWater);
@@ -199,6 +201,18 @@ export default function Game() {
           best = { d, label: '🤝 Взаимодействовать: полить', run: () => mWaterPlot({ worldId, plotId: pl.id }) };
         } else if (stage === 'ripe') {
           best = { d, label: '🤝 Взаимодействовать: собрать урожай', run: () => mHarvestPlot({ worldId, plotId: pl.id }) };
+        }
+      }
+      for (const tr of game.world.appleTrees ?? []) {
+        const d = Math.hypot(px - (tr.x + 0.5), py - (tr.y + 0.5));
+        if (d > 1.5 || (best && d >= best.d)) continue;
+        if (tr.apples <= 0) continue;
+        const isForeign = !!tr.ownerId && tr.ownerId !== human.id;
+        if (isForeign) {
+          const ownerName = game.playerDescriptions.get(tr.ownerId as any)?.name ?? tr.ownerId;
+          best = { d, label: `🤝 Взаимодействовать: украсть яблоко у ${ownerName}`, run: () => mStealApple({ worldId, treeId: tr.id }) };
+        } else {
+          best = { d, label: '🤝 Взаимодействовать: сорвать яблоко', run: () => mPickApple({ worldId, treeId: tr.id }) };
         }
       }
       for (const nd of game.world.nodes ?? []) {
