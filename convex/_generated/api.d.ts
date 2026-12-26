@@ -34,6 +34,7 @@ import type * as aiTown_fishing from "../aiTown/fishing.js";
 import type * as aiTown_forage from "../aiTown/forage.js";
 import type * as aiTown_game from "../aiTown/game.js";
 import type * as aiTown_house from "../aiTown/house.js";
+import type * as aiTown_idlePolicy from "../aiTown/idlePolicy.js";
 import type * as aiTown_ids from "../aiTown/ids.js";
 import type * as aiTown_inputHandler from "../aiTown/inputHandler.js";
 import type * as aiTown_inputs from "../aiTown/inputs.js";
@@ -126,6 +127,7 @@ declare const fullApi: ApiFromModules<{
   "aiTown/forage": typeof aiTown_forage;
   "aiTown/game": typeof aiTown_game;
   "aiTown/house": typeof aiTown_house;
+  "aiTown/idlePolicy": typeof aiTown_idlePolicy;
   "aiTown/ids": typeof aiTown_ids;
   "aiTown/inputHandler": typeof aiTown_inputHandler;
   "aiTown/inputs": typeof aiTown_inputs;
