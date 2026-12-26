@@ -510,6 +510,14 @@ export const agentSendMessage = internalMutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    // Поздний ответ протухшей операции (ACTION_TIMEOUT 60 с уже истёк, агент успел начать
+    // новое действие) не должен попадать в ленту: иначе дубли реплик и «фантомные» сообщения,
+    // которые не учитываются в conversation.numMessages. Сверяем operationId с живой операцией.
+    const agent = world?.agents.find((a) => a.id === args.agentId);
+    if (!agent || agent.inProgressOperation?.operationId !== args.operationId) {
+      console.debug(`drop stale agentSendMessage ${args.operationId} from ${args.agentId}`);
+      return;
+    }
     const hasConvo = world?.conversations.some((c) => c.id === args.conversationId) ?? false;
     if (hasConvo) {
       await ctx.db.insert('messages', {

@@ -104,14 +104,18 @@ export const agentInputs = {
         console.debug(`Conversation ${conversationId} is gone; dropping message from ${agentId}`);
         return null;
       }
-      if (
-        !agent.inProgressOperation ||
-        agent.inProgressOperation.operationId !== args.operationId
-      ) {
-        console.debug(`Agent ${agentId} wasn't sending a message ${args.operationId}`);
-        return null;
+      // Сообщение уже записано в таблицу `messages` — agentSendMessage сверяет operationId
+      // до вставки. Если операция успела истечь по ACTION_TIMEOUT до обработки этого input'а
+      // (operationId уже не текущий), раньше мы выходили здесь и не вызывали
+      // finishSendingMessage → conversation.numMessages не рос, лимит MAX_CONVERSATION_MESSAGES
+      // не срабатывал и разговор тянулся до 10-минутного дедлайна. Учитываем сообщение всегда,
+      // пока разговор жив; чужую/новую операцию агента не трогаем.
+      const isCurrent = agent.inProgressOperation?.operationId === args.operationId;
+      if (isCurrent) {
+        delete agent.inProgressOperation;
+      } else {
+        console.debug(`Agent ${agentId} wasn't sending a message ${args.operationId} (counting it anyway)`);
       }
-      delete agent.inProgressOperation;
       conversationInputs.finishSendingMessage.handler(game, now, {
         playerId: agent.playerId,
         conversationId: args.conversationId,
