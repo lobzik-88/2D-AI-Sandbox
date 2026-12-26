@@ -389,6 +389,12 @@ const OFFER_LABELS: Record<keyof ConstructionStorage, string> = {
   gold: 'Золота',
 };
 
+const NOMINAL_LABELS: Record<keyof ConstructionStorage, string> = {
+  sticks: 'Палки',
+  stones: 'Камни',
+  gold: 'Золото',
+};
+
 /** «Палок столько нет: просил 105, а у тебя 40 — забрали 40» по каждому нехватившему ресурсу. */
 function shortfallMessage(
   requested: ConstructionStorage,
@@ -410,11 +416,12 @@ function depositMessage(
   accepted: ConstructionStorage,
   returned: ConstructionStorage,
   shortfall = '',
+  returnNote = '',
 ): string {
   let msg = `Принято: ${describeStorage(accepted)}`;
   const ret = describeStorage(returned);
   if (ret.length > 0) {
-    msg += `. Возвращено: ${ret} — больше в склад не помещается`;
+    msg += `. Возвращено: ${ret} — ${returnNote || 'больше в склад не помещается'}`;
   }
   if (shortfall) msg = `${shortfall}. ${msg}`;
   return msg;
@@ -516,7 +523,33 @@ export function depositConstruction(
     if (capacity <= 0) {
       return { ok: false, error: 'Стройка уже полностью обеспечена — вносить больше нечего' };
     }
-    return { ok: false, error: 'Склад не принял ни одного предмета — не хватает места' };
+    // Квота ресурса набрана (например, все 125 палок уже внесены) — говорим прямо об этом и
+    // подсказываем, что стройке ещё нужно. Раньше было «не хватает места», и агенты решали
+    // «склад полон» и бросали помогать, хотя камни и золото ещё принимаются (26.12.2026).
+    const reasons: string[] = [];
+    for (const key of ['sticks', 'stones'] as const) {
+      if (offered[key] <= 0) continue;
+      const total = acceptedTotals[key];
+      const quota = quotas[key];
+      if (total >= quota) {
+        reasons.push(
+          `${NOMINAL_LABELS[key]} не приняты: квота ${OFFER_LABELS[key].toLowerCase()} уже набрана (${total} из ${quota})`,
+        );
+      } else {
+        reasons.push(`${NOMINAL_LABELS[key]} не приняты: больше в склад не помещается`);
+      }
+    }
+    const whatLeft: string[] = [];
+    const sticksLeft = Math.max(0, quotas.sticks - acceptedTotals.sticks);
+    const stonesLeft = Math.max(0, quotas.stones - acceptedTotals.stones);
+    if (sticksLeft > 0) whatLeft.push(`палки (до ${sticksLeft} шт.)`);
+    if (stonesLeft > 0) whatLeft.push(`камни (до ${stonesLeft} шт.)`);
+    if (capacity > 0) whatLeft.push(`золото (до ${capacity})`);
+    const head = reasons.length > 0 ? reasons.join('; ') : 'Вклад не принят';
+    return {
+      ok: false,
+      error: whatLeft.length > 0 ? `${head}. Стройке ещё нужно: ${whatLeft.join(', ')}.` : `${head}.`,
+    };
   }
 
   const returned: ConstructionStorage = {
@@ -553,6 +586,22 @@ export function depositConstruction(
   }
   if (site.startedAt === undefined) site.startedAt = now;
 
+  const returnNotes: string[] = [];
+  for (const key of ['sticks', 'stones'] as const) {
+    if (returned[key] > 0) {
+      const total = acceptedTotals[key] + accepted[key];
+      if (total >= quotas[key]) {
+        returnNotes.push(`квота ${OFFER_LABELS[key].toLowerCase()} уже набрана (${total} из ${quotas[key]})`);
+      }
+    }
+  }
+  const returnNote = returnNotes.length > 0 ? returnNotes.join('; ') : '';
   const shortfall = available ? shortfallMessage(requested, have, accepted) : '';
-  return { ok: true, accepted, returned, message: depositMessage(accepted, returned, shortfall), tax };
+  return {
+    ok: true,
+    accepted,
+    returned,
+    message: depositMessage(accepted, returned, shortfall, returnNote),
+    tax,
+  };
 }

@@ -396,3 +396,30 @@ describe('isCompletedFunctionalSite: достроенные доска/мель�
     expect(isCompletedFunctionalSite({ kind: 'house', status: 'building' })).toBe(false);
   });
 });
+
+describe('depositConstruction: понятное сообщение при исчерпанной квоте (26.12.2026)', () => {
+  it('палки не приняты из-за квоты — сообщение говорит про квоту и что ещё нужно стройке', () => {
+    const site = createTownHallSite();
+    expect(depositConstruction(site, { id: 'p:1' }, { sticks: 125 }, 1_000).ok).toBe(true);
+    const res = depositConstruction(site, { id: 'p:2' }, { sticks: 10 }, 2_000);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain('Палки не приняты: квота палок уже набрана (125 из 125)');
+      expect(res.error).toContain('Стройке ещё нужно: камни (до 125 шт.), золото (до 3750)');
+      expect(res.error).not.toContain('не хватает места');
+    }
+    expect(site.storage.sticks).toBe(125);
+  });
+
+  it('палки не приняты, но камни из той же заявки приняты — возврат с пояснением про квоту', () => {
+    const site = createTownHallSite();
+    expect(depositConstruction(site, { id: 'p:1' }, { sticks: 125 }, 1_000).ok).toBe(true);
+    const res = depositConstruction(site, { id: 'p:2' }, { sticks: 5, stones: 3 }, 2_000);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.accepted).toEqual({ sticks: 0, stones: 3, gold: 0 });
+      expect(res.returned).toEqual({ sticks: 5, stones: 0, gold: 0 });
+      expect(res.message).toMatch(/Возвращено: палок 5 — квота палок уже набрана \(125 из 125\)/);
+    }
+  });
+});
