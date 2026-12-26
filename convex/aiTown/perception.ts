@@ -257,6 +257,8 @@ export interface AgentPerception {
     equipment: { slot: string; itemType: string; name: string; emoji: string; description: string }[];
     // Recipes discovered so far.
     knownRecipes: string[];
+    /** Последние составы неудачных experiment («камень 1 + палка 1», до 5; 26.12.2026). */
+    failedExperiments?: string[];
     // Last failed action (from Agent.lastActionError), formatted for the LLM.
     lastError?: string;
     // Current auto-walk intent: "иду к X, чтобы выполнить action".
@@ -1109,6 +1111,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       gold: self.gold,
       equipment: selfEquipment,
       knownRecipes: self.knownRecipes ?? [],
+      ...(self.failedExperiments && self.failedExperiments.length > 0
+        ? { failedExperiments: self.failedExperiments }
+        : {}),
       needs: (() => {
         const h = Math.max(0, Math.min(HUNGER_MAX, (self as any).hunger ?? HUNGER_START));
         return { hunger: { value: h, max: HUNGER_MAX, label: hungerLabel(h) } };

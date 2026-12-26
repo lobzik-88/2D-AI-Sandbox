@@ -52,6 +52,40 @@ export const agentRememberGift = internalAction({
   },
 });
 
+/** Наблюдение соседа: кто-то успешно провёл опыт (26.12.2026, аудит). Только текст, без авто-обучения. */
+export const agentRememberCraft = internalAction({
+  args: {
+    agentId,
+    playerId,
+    description: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await rememberObservation(ctx, {
+      agentId: args.agentId as GameId<'agents'>,
+      playerId: args.playerId as GameId<'players'>,
+      description: args.description,
+      kind: 'thought',
+    });
+  },
+});
+
+/** Мысль персонажа (record_thought) → память (26.12.2026, аудит): гипотезы переживают таймаут. */
+export const agentRememberThought = internalAction({
+  args: {
+    agentId,
+    playerId,
+    description: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await rememberObservation(ctx, {
+      agentId: args.agentId as GameId<'agents'>,
+      playerId: args.playerId as GameId<'players'>,
+      description: args.description,
+      kind: 'thought',
+    });
+  },
+});
+
 export const agentRememberConversation = internalAction({
   args: {
     worldId: v.id('worlds'),

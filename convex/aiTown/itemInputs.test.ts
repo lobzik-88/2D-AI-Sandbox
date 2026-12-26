@@ -2170,3 +2170,94 @@ describe('gatherNode: голод ≤1 отключает сбор палок и 
     expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:t' })).not.toThrow();
   });
 });
+
+describe('experiment: состав в ошибке, «почти» и наблюдение соседям (26.12.2026)', () => {
+  function makeExpGame(): MiniGame {
+    const player = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 2, y: 2 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      gold: 0,
+      knownRecipes: [],
+      activity: undefined,
+    });
+    const players = new Map();
+    players.set(player.id, player);
+    return {
+      world: {
+        players,
+        items: [],
+        objects: [],
+        shops: [],
+        trades: [],
+        plots: [],
+        nodes: [],
+        notes: [],
+      },
+      worldMap: { getZoneAt: () => ({ kind: 'shop' }) },
+      allocId: () => 'i:99',
+    };
+  }
+  it('no_recipe error несёт состав попытки', () => {
+    const game = makeExpGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'gem', 1);
+    fillCell(player, 1, 'flax', 1);
+    expect(() =>
+      experiment.handler(game, 0, {
+        playerId: 'p:1',
+        items: [{ itemType: 'gem', count: 1 }, { itemType: 'flax', count: 1 }],
+      }),
+    ).toThrow('Из этого ничего не выходит (лён 1 + самоцвет 1)');
+  });
+
+  it('near-miss: «один предмет в наборе лишний» + состав', () => {
+    const game = makeExpGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 2);
+    expect(() =>
+      experiment.handler(game, 0, {
+        playerId: 'p:1',
+        items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 2 }],
+      }),
+    ).toThrow('Почти: один предмет в наборе лишний. (палка 2 + камень 1)');
+  });
+
+  it('experiment_success → сосед в 12 тайлах получает наблюдение, knownRecipes у него не растёт', () => {
+    const game = makeExpGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    const other = new Player({
+      id: 'p:2',
+      lastInput: 0,
+      position: { x: 4, y: 2 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      gold: 0,
+    });
+    game.world.players.set(other.id, other);
+    (game.world as any).agents = new Map([
+      ['a:1', { id: 'a:1', playerId: 'p:1' }],
+      ['a:2', { id: 'a:2', playerId: 'p:2' }],
+    ]);
+    game.playerDescriptions = new Map([['p:1', { name: 'Гриша' }]]);
+    const ops: Array<{ name: string; args: any }> = [];
+    (game as any).scheduleOperation = (name: string, args: any) => ops.push({ name, args });
+    experiment.handler(game, 0, {
+      playerId: 'p:1',
+      items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }],
+    });
+    expect(ops).toHaveLength(1);
+    expect(ops[0].name).toBe('agentRememberCraft');
+    expect(ops[0].args).toEqual({
+      agentId: 'a:2',
+      playerId: 'p:2',
+      description: '🎉 Гриша сложил(а) палка 1 + камень 1 — получился каменный молоток.',
+    });
+    expect(other.knownRecipes).toEqual([]);
+  });
+});

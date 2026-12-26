@@ -6,7 +6,7 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, handToolOk, handToolMissingError, craftDurationMs, stationBlockingError } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, describeExperimentItems, experimentNearMiss, handToolOk, handToolMissingError, craftDurationMs, stationBlockingError } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -1013,6 +1013,13 @@ export const itemInputs = {
           });
           return null;
         }
+        // Состав попытки — в тексте ошибки (26.12.2026, аудит): так он попадает в lastError и
+        // outcome-память («🎯 experiment: … (камень 1 + палка 1)») и дедуп различает попытки.
+        const composition = describeExperimentItems(args.items);
+        if (plan.kind === 'no_recipe') {
+          const near = experimentNearMiss(args.items);
+          throw new Error(near ? `${near} (${composition})` : `${plan.message} (${composition})`);
+        }
         throw new Error(plan.message);
       }
       const recipe = plan.recipe;
@@ -1060,6 +1067,35 @@ export const itemInputs = {
         items: args.items,
         durationMs: dur,
       });
+
+      // Наблюдение соседям (26.12.2026, аудит): успешный опыт видят те, кто рядом (≤ 12 тайлов).
+      // Только текст в observations — experiment остаётся единственным способом выучить рецепт.
+      try {
+        const worldAgents = (game as any).world?.agents;
+        if (typeof (game as any).scheduleOperation === 'function' && worldAgents) {
+          const who = game.playerDescriptions?.get(pId)?.name ?? 'Сосед';
+          const fullInputs =
+            recipe.method === 'upgrade' && recipe.baseItem
+              ? [...recipe.inputs, { itemType: recipe.baseItem, count: 1 }]
+              : recipe.inputs;
+          const mats = describeExperimentItems(fullInputs);
+          const outName = (getItemType(recipe.output)?.name ?? recipe.output).toLowerCase();
+          const desc = `🎉 ${who} сложил(а) ${mats} — получился ${outName}.`;
+          for (const ag of worldAgents.values()) {
+            if (!ag || ag.playerId === player.id) continue;
+            const other = game.world.players.get(ag.playerId);
+            if (!other) continue;
+            if (distance(player.position, other.position) > 12) continue;
+            (game as any).scheduleOperation('agentRememberCraft', {
+              agentId: ag.id,
+              playerId: ag.playerId,
+              description: desc,
+            });
+          }
+        }
+      } catch {
+        /* наблюдение — не критично для крафта */
+      }
 
       return null;
     },

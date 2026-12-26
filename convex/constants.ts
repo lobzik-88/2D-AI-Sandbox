@@ -1,4 +1,6 @@
-export const ACTION_TIMEOUT = 60_000; // local LLM: decisions take seconds; 60s bounds a stuck call
+// 180 с (26.12.2026, аудит): медиана ответа glm-4.5-flash ~13 с, но хвост до 172 с — при 60 с
+// 11% решений выбрасывались (у Скарлетт 14:50:48 был точный рецепт молотка, убит таймаутом 60 с).
+export const ACTION_TIMEOUT = 180_000; // local LLM: decisions take seconds; bounds a stuck call
 // export const ACTION_TIMEOUT = 60_000;// normally fine
 
 export const IDLE_WORLD_TIMEOUT = 5 * 60 * 1000;

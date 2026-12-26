@@ -130,6 +130,8 @@ export const serializedPlayer = {
   })),
   fishByHands: v.optional(v.number()),
   knownRecipes: v.optional(v.array(v.string())),
+  /** Последние составы неудачных experiment («камень 1 + палка 1», до 5; 26.12.2026, аудит). */
+  failedExperiments: v.optional(v.array(v.string())),
   queue: v.optional(v.union(v.string(), v.array(v.any()))),
   hunger: v.optional(v.number()),
   hungerAcc: v.optional(v.number()),
@@ -186,6 +188,8 @@ export class Player {
   pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; crop?: 'wheat' | 'flax'; startedAt: number; until: number };
   fishByHands: number;
   knownRecipes: string[];
+  /** Последние составы неудачных experiment («камень 1 + палка 1», до 5; 26.12.2026, аудит). */
+  failedExperiments: string[];
   hunger: number;
   hungerAcc: number;
   lastNeedsAt?: number;
@@ -193,7 +197,7 @@ export class Player {
   gatherCooldownUntil?: number;
 
   constructor(serialized: SerializedPlayer) {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt, gatherCooldownUntil } = serialized;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, failedExperiments, hunger, hungerAcc, lastNeedsAt, gatherCooldownUntil } = serialized;
     this.id = parseGameId('players', id);
     this.human = human;
     this.pathfinding = pathfinding;
@@ -221,6 +225,7 @@ export class Player {
     this.pendingWork = pendingWork;
     this.fishByHands = fishByHands ?? 0;
     this.knownRecipes = knownRecipes ?? [];
+    this.failedExperiments = failedExperiments ?? [];
     this.hunger = Math.max(0, Math.min(HUNGER_MAX, hunger ?? HUNGER_START));
     this.hungerAcc = Math.max(0, hungerAcc ?? 0);
     this.lastNeedsAt = lastNeedsAt;
@@ -860,7 +865,7 @@ export class Player {
   }
 
   serialize(): SerializedPlayer {
-    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, hunger, hungerAcc, lastNeedsAt, gatherCooldownUntil } = this;
+    const { id, human, pathfinding, activity, lastInput, position, facing, speed, inventory, equipment, gold, queue, pendingCraft, pendingWork, fishByHands, knownRecipes, failedExperiments, hunger, hungerAcc, lastNeedsAt, gatherCooldownUntil } = this;
     return {
       id,
       human,
@@ -878,6 +883,7 @@ export class Player {
       pendingWork,
       fishByHands,
       knownRecipes,
+      failedExperiments,
       hunger,
       hungerAcc,
       lastNeedsAt,

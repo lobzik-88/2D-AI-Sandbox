@@ -909,10 +909,8 @@ export function validateAgentAction(
       if (!perception.self.knownRecipes.includes(action.recipeId)) {
         return 'recipe is unknown to you';
       }
-      const capsules = perception.self.capsules ?? [];
-      if (!capsules.some((c) => c.recipeId === action.recipeId)) {
-        return `craft: у тебя нет заготовки «${action.recipeId}» (доделать можно только начатую заготовку из self.capsules)`;
-      }
+      // Заготовка не обязательна: по известному рецепту craft стартует новую капсулу
+      // (хендлер itemInputs.craft умеет; 26.12.2026, аудит — знание снова исполнимо напрямую).
       return undefined;
     }
 

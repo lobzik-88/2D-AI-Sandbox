@@ -18,6 +18,8 @@ import {
   findRecipeByInputs,
   findRecipesByInputs,
   planExperiment,
+  describeExperimentItems,
+  experimentNearMiss,
   handToolOk,
   craftDurationMs,
   CAMPFIRE_STATION_ERROR,
@@ -1047,5 +1049,40 @@ describe('Рецепт hammer_2 не пересекается с fishing_rod_2',
     expect(onlyRope.ok).toBe(true);
     if (onlyRope.ok) expect(onlyRope.recipe.id).toBe('upgrade_hammer');
     expect(findRecipesByInputs(items).map((r) => r.id)).toEqual(['upgrade_hammer']);
+  });
+});
+
+describe('experiment: состав в тексте и градиент «почти» (26.12.2026, аудит)', () => {
+  it('describeExperimentItems — «палка 1 + камень 1» (порядок по itemType)', () => {
+    expect(describeExperimentItems([{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }]))
+      .toBe('палка 1 + камень 1');
+    expect(describeExperimentItems([{ itemType: 'flax', count: 1 }])).toBe('лён 1');
+  });
+
+  it('experimentNearMiss: не хватает ровно одного предмета', () => {
+    // rope = flax 2 → не хватает одного льна
+    expect(experimentNearMiss([{ itemType: 'flax', count: 1 }])).toContain('не хватает ровно одного предмета');
+  });
+
+  it('experimentNearMiss: один предмет лишний', () => {
+    // hammer_1 = stone 1 + stick 1; лишняя вторая палка
+    expect(experimentNearMiss([{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 2 }]))
+      .toContain('один предмет в наборе лишний');
+  });
+
+  it('experimentNearMiss: далёкий состав — undefined', () => {
+    expect(experimentNearMiss([{ itemType: 'gem', count: 1 }])).toBeUndefined();
+  });
+
+  it('planExperiment materials: количественная подсказка «камень 2, у тебя 1»', () => {
+    const inv = Array<Inventory[number]>(INVENTORY_SIZE).fill(null);
+    inv[0] = { itemType: 'stone', count: 1 };
+    const res = planExperiment([{ itemType: 'stone', count: 2 }], inv, {});
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('materials');
+      expect(res.message).toContain('Не хватает материалов');
+      expect(res.message).toContain('камень 2, у тебя 1');
+    }
   });
 });

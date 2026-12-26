@@ -6,6 +6,18 @@ import { parseAgentActions, validateAgentActions } from './agentActions';
 import { ACTIVITIES } from '../constants';
 import { activityAvailable } from './agentActions';
 import { HUNGER_START } from '../constants';
+import { getRecipe } from './crafting';
+import { getItemType } from './itemTypes';
+
+/** «hammer_1: камень 1 + палка 1» — состав известного рецепта в промпт (26.12.2026, аудит). */
+function describeKnownRecipe(id: string): string {
+  const r = getRecipe(id);
+  if (!r) return id;
+  const nm = (t: string) => (getItemType(t)?.name ?? t).toLowerCase();
+  const parts = r.inputs.map((i) => `${nm(i.itemType)} ${i.count}`).join(' + ');
+  const base = r.method === 'upgrade' && r.baseItem ? `, база: ${nm(r.baseItem)}` : '';
+  return `${id}: ${parts}${base}`;
+}
 
 /** Подсказки по голоду для промпта: молчим на 6–9; ниже 6 (5 — предупреждение, ≤4 — штраф), обморок на 0. */
 export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolean): string[] {
@@ -43,7 +55,7 @@ export function buildSystemPrompt(
 ): string {
   const recipeHint =
     perception.self.knownRecipes.length > 0
-      ? `Ты знаешь рецепты: ${perception.self.knownRecipes.join(', ')}. Крафтить можно только их.`
+      ? `Ты знаешь рецепты: ${perception.self.knownRecipes.map(describeKnownRecipe).join('; ')}. Крафтить можно только их.`
       : `Ты пока не знаешь ни одного рецепта.`;
   const openBallot =
     perception.voting?.enabled && perception.voting.ballot?.status === 'open'
@@ -127,7 +139,7 @@ Actions:
 {"type":"trade_cancel","tradeId":"<id from myTrades>"}
 {"type":"trade_accept","inviteId":"<id from tradeInvites>"} — accept an incoming trade/gift invite (partner walks over) / {"type":"trade_decline","inviteId":"<id from tradeInvites>"} — decline politely
 {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — qty>0: buy from shops[].items (buyPrice, stock, canAfford); qty<0: sell from shops[].buys (sellPrice, youHave, canSell)
-{"type":"craft","recipeId":"<id from self.capsules>"} — start/continue a craft capsule; инструмент должен быть уже в руке; пироги — у костра (≤2 тайлов) или в зоне своего дома с признаком kitchen (быстрее ×0.7)
+{"type":"craft","recipeId":"<id из self.knownRecipes или self.capsules>"} — start/continue: по известному рецепту (self.knownRecipes) начать новую заготовку или продолжить уже начатую (self.capsules); инструмент должен быть уже в руке; пироги — у костра (≤2 тайлов) или в зоне своего дома с признаком kitchen (быстрее ×0.7)
 {"type":"plant_seed","plotId":"<id from visible.plots>","seedType":"wheat|flax"} — empty plot; seedType — из plantable (если там только один вид, можно опустить); палка или мотыга в руке ускоряют посадку, молоток замедляет
 {"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot
 {"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot (только своя или общая: canHarvest=true)
@@ -135,7 +147,7 @@ Actions:
 ${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее; Удобный каменный нож даёт 3 палки за раз); камень — только палкой или молотком в руке (молоток даёт больше камня); при голоде 1 и ниже сбор палок и веток недоступен — сначала поешь (eat)
 {"type":"fish"} — from a bank ≤2 tiles from a landmark kind fishing (можно с пустыми руками; палка повышает шанс, заострённая палка лучше, удочка — лучший вариант; молоток для рыбалки не помощник; если у спота fishingOnCooldown=true — рыба ушла, не пытайся рыбачить здесь, дождись fishingReadyInSec или иди на другой спот)
 {"type":"collect_water"} — right beside water
-{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory; tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it
+{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory (items — непустой массив, например [{"itemType":"stick","count":1}]); tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it
 {"type":"talk","playerId":"<id from visible.agents>"}
 {"type":"talk_accept"} — accept incoming conversation invite from conversationInvite (walk over and talk) / {"type":"talk_decline"} — politely decline the incoming conversation invite
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов, слово ≤75 символов; это доска объявлений для любых коротких сообщений другим: наблюдение, просьба, новость, совет, рецепт, объявление; максимум 12 активных; живёт 10 минут; автор и время видны другим)
@@ -148,6 +160,7 @@ Rules:
 - Use only ids/types/names from the snapshot; anything absent is unavailable. visible.* lists only entities within visionRadius. Land zones in landmarks have an integer center tile: if a needed spot is not in visible, move exactly to that landmark's center (garden → plots, mine → rocks, shop/tavern → counter, campfire → костёр/пироги); ${constructionNav} trees for палки are at x45 y36-40 (stand at x46,y), fishing spots are 1-tile landmarks kind fishing (stand on the bank ≤2 tiles away).${constructionRule}${multipleActiveSitesHint}${newsRule}${votingRule}${landsRule}${houseRule}${privatePlotRule}${plotsPlantRule}${appleRule}${millRule}
 - Инструмент помогает только надетым в руку (equip); пока предмет лежит в кармане, он не работает (кроме ингредиентов). Надевай инструмент перед работой.
 - Если self.activity содержит «💡 Кажется, с <инструментом> в руках получилось бы лучше» — значит, в руках не тот инструмент: возьми из self.inventory тот, что назван (удочка, молоток, мотыга, нож, палка, заострённая палка), надень его действием equip и повтори ту же работу (gather_node / fish / plant_seed — можно в том же плане: сначала equip, потом работа). Если в activity «💡 Неплохо, но кажется, у Вас в рюкзаке есть инструмент получше» — в руках тот же тип, но хуже: надень из self.inventory улучшенный вариант (fishing_rod_2 вместо fishing_rod_1, hammer_2 вместо hammer_1, hoe_2 вместо hoe_1, stone_knife_2 вместо stone_knife_1) и повтори работу. Подсказка приходит в activity после работы — выполняй её в следующем же решении.
+- self.failedExperiments (если есть) — составы, которые ты уже пробовал(а) и они не дали результата; не повторяй их (попробуй другой состав или измени количество).
 - visible.agents[]: у других персонажей видны только name, activity, equipment (что надето снаружи — одежда и инструменты в руках) и goldPurse (словесное описание кошелька: «пустой кошелёк на поясе», «увесистый кошель с монетами» и т.п.; это не точная сумма). Инвентарь и точная сумма золота другого персонажа тебе не показываются — не придумывай их.
 - Reach: plots/nodes/apple trees ≤1.5 tiles from their x,y (if the tile is blocked, move to a walkable adjacent tile); fish from a bank ≤2 tiles from a fishing landmark; water right at the shore.
 - self.gatherCooldownSec (если есть) — персонаж переводит дух после добычи камня; gather_node недоступен ещё столько секунд. Камень не исчезает после добычи (КД у камня нет); ветки/кусты пока требуют короткого восстановления.

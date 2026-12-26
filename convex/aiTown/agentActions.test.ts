@@ -848,7 +848,7 @@ describe('craft action (finish a capsule)', () => {
     expect(reason).toContain('unknown to you');
   });
 
-  it('validate: known recipe but no capsule → rejected with hint', () => {
+  it('validate: known recipe without capsule → ok (craft starts a new capsule; 26.12.2026)', () => {
     const p = makePerception({
       self: {
         ...makePerception().self,
@@ -856,9 +856,7 @@ describe('craft action (finish a capsule)', () => {
         capsules: [],
       } as any,
     });
-    const reason = validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p);
-    expect(reason).toBeDefined();
-    expect(reason).toContain('нет заготовки');
+    expect(validateAgentAction({ type: 'craft', recipeId: 'fishing_rod_1' }, p)).toBeUndefined();
   });
 
   it('validate: known recipe + capsule present → ok', () => {

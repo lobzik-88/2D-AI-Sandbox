@@ -108,6 +108,50 @@ export type ExperimentPlan =
   | { ok: true; recipe: CraftRecipe }
   | { ok: false; kind: 'no_recipe' | 'hint' | 'materials'; message: string };
 
+/** Имя предмета в строчном виде для текстов («камень», «палка»). */
+function itemDisplayName(itemType: string): string {
+  const nm = getItemType(itemType)?.name ?? itemType;
+  return nm.charAt(0).toLowerCase() + nm.slice(1);
+}
+
+/** «камень 1 + палка 1» — состав попытки для текста ошибки/памяти (26.12.2026, аудит). */
+export function describeExperimentItems(items: { itemType: string; count: number }[]): string {
+  return normalizeItems(items)
+    .map((i) => `${itemDisplayName(i.itemType)} ${i.count}`)
+    .join(' + ');
+}
+
+/**
+ * Структурный «почти»-хинт для несовпавшего состава (26.12.2026, аудит): говорит только
+ * «не хватает ровно одного предмета» / «один предмет лишний», не называя рецепт и ингредиент —
+ * это информация, а не решение (различия моделей сохраняются).
+ */
+export function experimentNearMiss(items: { itemType: string; count: number }[]): string | undefined {
+  const offered = new Map(normalizeItems(items).map((i) => [i.itemType, i.count] as const));
+  for (const recipe of RECIPES) {
+    const full =
+      recipe.method === 'upgrade' && recipe.baseItem
+        ? [...recipe.inputs, { itemType: recipe.baseItem, count: 1 }]
+        : recipe.inputs;
+    const need = new Map(normalizeItems(full).map((i) => [i.itemType, i.count] as const));
+    const types = new Set<string>([...offered.keys(), ...need.keys()]);
+    let missing = 0;
+    let extra = 0;
+    for (const t of types) {
+      const have = offered.get(t) ?? 0;
+      const want = need.get(t) ?? 0;
+      if (have < want) missing += want - have;
+      else extra += have - want;
+    }
+    if (missing + extra === 1) {
+      return missing === 1
+        ? 'Почти: не хватает ровно одного предмета.'
+        : 'Почти: один предмет в наборе лишний.';
+    }
+  }
+  return undefined;
+}
+
 /**
  * Resolve what an experiment attempt means for this player:
  *  - pick a matching recipe whose requirements (hand tool / base item) are satisfied;
@@ -133,8 +177,13 @@ export function planExperiment(
       return { ok: false, kind: 'hint', message: 'Уже есть заготовка этого предмета — продолжи крафт' };
     }
     for (const input of recipe.inputs) {
-      if (totalItemCount(inv, input.itemType) < input.count) {
-        return { ok: false, kind: 'materials', message: 'Не хватает материалов' };
+      const have = totalItemCount(inv, input.itemType);
+      if (have < input.count) {
+        return {
+          ok: false,
+          kind: 'materials',
+          message: `Не хватает материалов: ${itemDisplayName(input.itemType)} ${input.count}, у тебя ${have}`,
+        };
       }
     }
     return { ok: true, recipe };

@@ -22,7 +22,7 @@ import { internal } from '../_generated/api';
 import { movePlayer, stopPlayer } from './movement';
 import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
 import { getItemType } from './itemTypes';
-import { getRecipe } from './crafting';
+import { getRecipe, describeExperimentItems } from './crafting';
 import { AGENT_VISION_RADIUS } from './perception';
 import type { Player } from './player';
 import type { AgentAction } from './agentActions';
@@ -584,13 +584,22 @@ export class Agent {
           case 'unequip':
             try { game.handleInput(now, 'unequipItem', { playerId: player.id, slot: action.slot }); } catch { /* ignore */ }
             break;
-          case 'record_thought':
+          case 'record_thought': {
             player.activity = {
               description: shortThought(action.text),
               emoji: '💭',
               until: now + 5000,
             };
+            // Мысль → память (26.12.2026, аудит): гипотезы («попробую два камня») переживают таймаут.
+            if (typeof (game as any).scheduleOperation === 'function' && action.text && action.text.trim()) {
+              (game as any).scheduleOperation('agentRememberThought', {
+                agentId: this.id,
+                playerId: player.id,
+                description: action.text,
+              });
+            }
             break;
+          }
           case 'activity': {
             const a = ACTIVITIES[action.index];
             if (a && a.active !== false) {
@@ -738,6 +747,17 @@ export class Agent {
             attempts: 0,
             at: now,
           });
+          // Неудачный experiment: помним состав («камень 1 + палка 1») для perception.failedExperiments
+          // (26.12.2026, аудит: иначе модель не видит, что уже пробовала; outcome-память с дедупом — нет).
+          if (action.type === 'experiment' && Array.isArray(action.items) && action.items.length > 0) {
+            try {
+              const label = describeExperimentItems(action.items);
+              const prev = player.failedExperiments ?? [];
+              player.failedExperiments = [...prev.filter((x) => x !== label), label].slice(-5);
+            } catch {
+              /* ignore */
+            }
+          }
         } else if (lastInputOk) {
           const prev = parseLastActionError(this.lastActionError);
           if (prev && prev.signature === JSON.stringify(action)) {
@@ -978,6 +998,12 @@ export async function runAgentOperation(ctx: MutationCtx, operation: string, arg
   switch (operation) {
     case 'agentRememberGift':
       reference = internal.aiTown.agentOperations.agentRememberGift;
+      break;
+    case 'agentRememberCraft':
+      reference = internal.aiTown.agentOperations.agentRememberCraft;
+      break;
+    case 'agentRememberThought':
+      reference = internal.aiTown.agentOperations.agentRememberThought;
       break;
     case 'agentRememberConversation':
       reference = internal.aiTown.agentOperations.agentRememberConversation;
