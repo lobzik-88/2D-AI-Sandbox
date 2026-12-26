@@ -897,3 +897,23 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 
 Тесты: 73 сьюта / 1689 шт. (в т.ч. `conversationLateReply.test.ts`, `crafting.test.ts` +5, `itemInputs.test.ts` +3,
 `agentActions.test.ts` +1, `board.test.ts` +1).
+
+
+## 26.12.2026 (вечер): фризы движка — «догон» тиков и OCC-шторм
+
+Симптом: мир на секунды замирает (лаг `now − engine.currentTime` 3–13 с, простой query `worldState` 5 мс → 1–3.5 с),
+в логе backend — `Optimistic concurrency control failed` (inputs/worlds/engines/worldStatus) и
+`System error executing job ... restart dead worlds`.
+
+- **`runStep` (`convex/aiTown/main.ts`):** если движок отстал от стены больше `MAX_SIMULATION_LAG_MS` (2500 мс,
+  `constants.ts`) — часы движка прыгают вперёд без симуляции пропуска (warn `Engine is ... behind — skipping ahead`).
+  Раньше шаг догонял время тик-за-тиком (до 600 тиков = 9.6 с симуляции, ~7–8 мс CPU на тик → секунды CPU на шаг →
+  новый лаг → каскад).
+- **`Game.maxTicksPerStep` 600 → 160** — потолок симуляции за шаг.
+- **`restartDeadWorlds`:** `internalMutation` → `internalAction` (`worldsForRestartCheck` query + `kickDeadWorld`
+  mutation) — прежняя мутация раз в минуту читала engines у всех running-миров и конфликтовала с ежесекундной
+  перезаписью engine от `saveWorld`.
+- **Ops:** qemu-диски ВМ (`night-local.qcow2`, `night-ext.qcow2`) перенесены с системного SSD `sda` на
+  `/archive/vm-disks/` (sdc), юнитам добавлен `IOSchedulingClass=idle` — именно их запись насыщала SSD
+  (weighted-ms 300–6000 %, PSI io 15–24 %) и тормозила хост-Convex. После переноса: `sda` 3 %, lag p50 0.64 с, max 1.3 с
+  (2-минутный замер), 0 OCC и 0 skip в логах.
