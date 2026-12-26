@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { internalMutation, mutation, query } from './_generated/server';
+import { internalMutation, mutation, query, internalAction, internalQuery } from './_generated/server';
+import { internal } from './_generated/api';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
 import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
@@ -101,24 +102,56 @@ export const stopInactiveWorlds = internalMutation({
   },
 });
 
-export const restartDeadWorlds = internalMutation({
+// 26.12.2026 (OCC-шторм): раньше это была одна мутация, которая читала engines у всех
+// running-миров. Шаг движка перезаписывает engine каждую секунду, поэтому мутация
+// почти каждый запуск падала с OCC («System error executing job ... restart dead worlds»)
+// и ретраилась. Теперь: query даёт снимок (OCC не участвует), action решает, а mutation
+// вызывается только когда движок действительно мёртв (окно чтения крошечное).
+export const worldsForRestartCheck = internalQuery({
+  handler: async (ctx) => {
+    const worlds = await ctx.db.query('worldStatus').collect();
+    const out = [];
+    for (const worldStatus of worlds) {
+      if (worldStatus.status !== 'running') continue;
+      const engine = await ctx.db.get(worldStatus.engineId);
+      if (!engine) continue;
+      out.push({
+        worldId: worldStatus.worldId,
+        engineId: worldStatus.engineId,
+        currentTime: engine.currentTime ?? 0,
+      });
+    }
+    return out;
+  },
+});
+
+export const kickDeadWorld = internalMutation({
+  args: { worldId: v.id('worlds') },
+  handler: async (ctx, args) => {
+    const worldStatus = await ctx.db
+      .query('worldStatus')
+      .withIndex('worldId', (q) => q.eq('worldId', args.worldId))
+      .first();
+    if (!worldStatus || worldStatus.status !== 'running') return;
+    const engine = await ctx.db.get(worldStatus.engineId);
+    if (!engine) return;
+    const engineTimeout = Date.now() - ENGINE_ACTION_DURATION * 2;
+    if (engine.currentTime && engine.currentTime < engineTimeout) {
+      console.warn(`Restarting dead engine ${engine._id}...`);
+      await kickEngine(ctx, worldStatus.worldId);
+    }
+  },
+});
+
+export const restartDeadWorlds = internalAction({
   handler: async (ctx) => {
     const now = Date.now();
-
     // Restart an engine if it hasn't run for 2x its action duration.
     const engineTimeout = now - ENGINE_ACTION_DURATION * 2;
-    const worlds = await ctx.db.query('worldStatus').collect();
-    for (const worldStatus of worlds) {
-      if (worldStatus.status !== 'running') {
-        continue;
-      }
-      const engine = await ctx.db.get(worldStatus.engineId);
-      if (!engine) {
-        throw new Error(`Invalid engine ID: ${worldStatus.engineId}`);
-      }
-      if (engine.currentTime && engine.currentTime < engineTimeout) {
-        console.warn(`Restarting dead engine ${engine._id}...`);
-        await kickEngine(ctx, worldStatus.worldId);
+    const engines = await ctx.runQuery(internal.world.worldsForRestartCheck, {});
+    for (const e of engines) {
+      if (e.currentTime && e.currentTime < engineTimeout) {
+        await ctx.runMutation(internal.world.kickDeadWorld, { worldId: e.worldId });
       }
     }
   },

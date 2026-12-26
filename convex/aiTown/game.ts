@@ -71,7 +71,7 @@ type GameStateDiff = Infer<typeof gameStateDiff>;
 export class Game extends AbstractGame {
   tickDuration = 16;
   stepDuration = 1000;
-  maxTicksPerStep = 600;
+  maxTicksPerStep = 160;
   maxInputsPerStep = 32;
 
   world: World;

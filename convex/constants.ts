@@ -10,6 +10,12 @@ export const MAX_STEP = 10 * 60 * 1000;
 export const TICK = 16;
 export const STEP_INTERVAL = 1000;
 
+// 26.12.2026 (фризы): один тик мира ≈7–8 мс CPU, поэтому «догон» пропущенного времени пачкой
+// тиков (до 600 = 9.6 с симуляции) занимал секунды CPU и запускал каскад отставания.
+// Если движок отстал от стены больше порога — прыгаем часами вперёд без симуляции пропуска
+// (как при resume после паузы), а не догоняем.
+export const MAX_SIMULATION_LAG_MS = 2500;
+
 export const PATHFINDING_TIMEOUT = 60 * 1000;
 export const PATHFINDING_BACKOFF = 1000;
 export const CONVERSATION_DISTANCE = 1.3;

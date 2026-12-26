@@ -5,7 +5,7 @@ import { Game } from './game';
 import { internal } from '../_generated/api';
 import { sleep } from '../util/sleep';
 import { Id } from '../_generated/dataModel';
-import { ENGINE_ACTION_DURATION } from '../constants';
+import { ENGINE_ACTION_DURATION, MAX_SIMULATION_LAG_MS } from '../constants';
 import { shiftWorldTimestampsOnResume } from './resume';
 
 export async function createEngine(ctx: MutationCtx) {
@@ -135,6 +135,16 @@ export const runStep = internalAction({
       let now = Date.now();
       const deadline = now + args.maxDuration;
       while (now < deadline) {
+        // 26.12.2026: если движок отстал (затык, OCC-ретрай, тяжёлый шаг) — не догоняем
+        // пропущенное время тик-за-тиком (это секунды CPU и новый каскад), а прыгаем
+        // часами вперёд: теряем пару секунд симуляции, но сохраняем секундный ритм шагов.
+        const engineTime = game.engine.currentTime;
+        if (typeof engineTime === 'number' && now - engineTime > MAX_SIMULATION_LAG_MS) {
+          console.warn(
+            `Engine is ${now - engineTime}ms behind — skipping ahead without simulation`,
+          );
+          game.engine.currentTime = now;
+        }
         await game.runStep(ctx, now);
         const sleepUntil = Math.min(now + game.stepDuration, deadline);
         await sleep(sleepUntil - now);
