@@ -200,6 +200,19 @@ describe('activeNotes', () => {
     };
     expect(activeNotes([note], now)).toEqual([]);
   });
+
+  test('TTL записки — 10 минут (26.12.2026, слово владельца: было 24 ч), 9 минут жива, 11 — нет', () => {
+    expect(NOTE_TTL_MS).toBe(10 * 60 * 1000);
+    const mk = (ageMs: number) => ({
+      id: 'n-ttl',
+      authorId: 'u1',
+      authorName: 'Eve',
+      text: 'ttl',
+      createdAt: now - ageMs,
+    });
+    expect(activeNotes([mk(9 * 60 * 1000)], now)).toHaveLength(1);
+    expect(activeNotes([mk(11 * 60 * 1000)], now)).toHaveLength(0);
+  });
 });
 
 // ---------------------------------------------------------------------------

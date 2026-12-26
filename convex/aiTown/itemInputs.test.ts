@@ -1790,14 +1790,14 @@ describe('creatorNote', () => {
 describe('removeNote', () => {
   it('removes a note when player is at the board', () => {
     const game = makeBoardGame({ x: 12.5, y: 13.5 });
+    const now = 1000000;
     game.world.notes!.push({
       id: 'note:100:abc',
       authorId: 'p:1',
       authorName: 'TestPlayer',
       text: 'to remove',
-      createdAt: 100,
+      createdAt: now - 1000, // свежая: TTL записки — 10 минут (с 26.12.2026)
     });
-    const now = 1000000;
     removeNote.handler(game, now, { playerId: 'p:1', noteId: 'note:100:abc' });
     expect(game.world.notes).toHaveLength(0);
   });

@@ -201,7 +201,7 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
   (convex/world.ts) принимают `boardId` и ставят `walk_to` на approach выбранной доски.
 - Взаимодействие: `nearBoard(pos)` — расстояние ≤ `BOARD_REACH = 1.5` от центра тайла доски; проверяется
   в `postNote`/`removeNote`/`readNote` (convex/aiTown/itemInputs.ts) и на клиенте перед открытием панели
-  (иначе тост «Слишком далеко — подойди к доске»). Доска общая: `world.notes`, ≤12 записок, ≤50 слов, TTL 24 ч.
+  (иначе тост «Слишком далеко — подойди к доске»). Доска общая: `world.notes`, ≤12 записок, ≤50 слов, TTL 10 мин (с 26.12.2026; было 24 ч).
 - **AI-чтение (das-119, 21.12.2026; радиус 25.12.2026):** доска попадает в снимок `boards[]` только в радиусе **`BOARD_AWARENESS_RADIUS = 12` тайлов** (≈15% площади карты, меньше 1/4); дальше — о доске и новых записках NPC не знает. В радиусе, но не у доски: видны `newCount` и `notes[{id, createdAt, isNew}]` **без автора и текста**; **автор (`authorId`/`authorName`) и текст (`text`) — только при `inReach=true`**. `newCount` — число непрочитанных. Словарь агента: `read_note {noteId}` (идёт к ближайшей доске, `nearBoard`, activity
   «читает записку…», событие `note_read`, сбрасывает `isNew` через `lastBoardReadAt`), `post_note` и
   `remove_note` (снимать можно любую записку — свою или чужую, 24.12.2026; раньше — только свои).
