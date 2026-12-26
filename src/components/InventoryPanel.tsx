@@ -99,6 +99,9 @@ export default function InventoryPanel({
   const [experimentQty, setExperimentQty] = useState<Record<string, number>>({});
   const [experimentError, setExperimentError] = useState<string | null>(null);
 
+  // --- Hover-подсказка с названием предмета у курсора (у льна и палки один эмодзи 🌿) ---
+  const [itemTip, setItemTip] = useState<{ text: string; x: number; y: number } | null>(null);
+
   const startRename = useCallback(() => {
     const name =
       currentPlayerId != null
@@ -285,6 +288,13 @@ export default function InventoryPanel({
   }
 
   const player = currentPlayer;
+
+  // --- Подсказка у курсора для ячеек инвентаря ---
+  const showItemTip = (e: React.MouseEvent, text: string) =>
+    setItemTip({ text, x: e.clientX, y: e.clientY });
+  const moveItemTip = (e: React.MouseEvent) =>
+    setItemTip((t) => (t ? { text: t.text, x: e.clientX, y: e.clientY } : null));
+  const hideItemTip = () => setItemTip((t) => (t ? null : t));
 
   // Aggregate inventory by itemType for experiment panel (skip capsules)
   const experimentItems = (() => {
@@ -498,11 +508,21 @@ export default function InventoryPanel({
           const emoji = itemType?.emoji ?? cell.itemType;
           const count = cell.count;
           const isSelected = selected?.kind === 'cell' && selected.index === index;
+          // Название для подсказки; у заготовки — что именно крафтится.
+          const capRecipe = cell.capsule
+            ? RECIPES.find((r) => r.id === cell.capsule!.recipeId)
+            : undefined;
+          const tipText = cell.capsule
+            ? `Заготовка: ${getItemType(capRecipe?.output ?? '')?.name ?? 'предмет'}`
+            : (itemType?.name ?? cell.itemType);
           return (
             <div
               key={index}
               className={`${GRID_CELL} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
               onClick={() => handleCellClick(index)}
+              onMouseEnter={(e) => showItemTip(e, tipText)}
+              onMouseMove={moveItemTip}
+              onMouseLeave={hideItemTip}
             >
               <span className="text-xl sm:text-2xl">{emoji}</span>
               {count > 1 && (
@@ -754,6 +774,20 @@ export default function InventoryPanel({
             Попробовать
           </button>
           {experimentError != null && <p className="text-amber-400 text-xs mt-2">{experimentError}</p>}
+        </div>
+      )}
+
+      {/* Подсказка с названием предмета у курсора */}
+      {itemTip && (
+        <div
+          className="fixed z-[1000] pointer-events-none px-2 py-1 rounded bg-brown-900 text-brown-100 border border-amber-600 text-xs sm:text-sm whitespace-nowrap shadow-lg"
+          style={{
+            left: Math.min(itemTip.x + 14, window.innerWidth - 8),
+            top: itemTip.y + 18,
+            transform: itemTip.x > window.innerWidth - 180 ? 'translateX(-100%)' : undefined,
+          }}
+        >
+          {itemTip.text}
         </div>
       )}
     </div>
