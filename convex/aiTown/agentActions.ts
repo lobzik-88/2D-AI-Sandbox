@@ -1141,6 +1141,15 @@ export function validateAgentAction(
       if (!node) {
         return 'no such node nearby';
       }
+      const hunger = perception.self.needs?.hunger?.value;
+      if (
+        hunger !== undefined &&
+        hunger <= 1 &&
+        (node.kind === 'bush' || node.kind === 'tree')
+      ) {
+        // Голод ≤1: работа с ветками и палками отключается — сначала поешь (слово владельца 26.12.2026).
+        return 'gather_node: голод 1 — на сбор палок и веток нет сил. Сначала поешь (eat)';
+      }
       const cd = perception.self.gatherCooldownSec ?? 0;
       if (cd > 0) {
         return `gather_node: переведите дух — ещё ${cd} с`;

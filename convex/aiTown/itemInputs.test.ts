@@ -2142,3 +2142,31 @@ describe('лён и КД камня (25.12.2026)', () => {
     expect(() => gatherNode.handler(game, 1_002_500, { playerId: 'p:1', nodeId: 'node:3' })).not.toThrow();
   });
 });
+
+describe('gatherNode: голод ≤1 отключает сбор палок и веток (26.12.2026, слово владельца)', () => {
+  it('голод 1: дерево/куст — отказ «Сначала поешь», камень — можно', () => {
+    const game = makeGardenGame({ x: 14, y: 32 });
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { rightHand: 'stick' };
+    player.hunger = 1;
+    game.world.nodes = [{ id: 'node:t', kind: 'tree', x: 14, y: 32 }];
+    expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:t' }))
+      .toThrow('Голод 1 — на сбор палок и веток нет сил. Сначала поешь');
+    game.world.nodes = [{ id: 'node:b', kind: 'bush', x: 14, y: 32 }];
+    expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:b' }))
+      .toThrow('Сначала поешь');
+    // Камень (руда) при голоде 1 разрешён
+    game.world.nodes = [{ id: 'node:r', kind: 'rock', x: 14, y: 32 }];
+    game.worldMap = { getZoneAt: () => ({ kind: 'mining' }) };
+    expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:r' })).not.toThrow();
+  });
+
+  it('голод 2: дерево собирается как раньше', () => {
+    const game = makeGardenGame({ x: 14, y: 32 });
+    const player = game.world.players.get('p:1')!;
+    player.equipment = { rightHand: 'stick' };
+    player.hunger = 2;
+    game.world.nodes = [{ id: 'node:t', kind: 'tree', x: 14, y: 32 }];
+    expect(() => gatherNode.handler(game, 1_000_000, { playerId: 'p:1', nodeId: 'node:t' })).not.toThrow();
+  });
+});

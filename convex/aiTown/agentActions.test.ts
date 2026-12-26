@@ -1768,4 +1768,25 @@ describe('лён: plant_seed.seedType и plantable (25.12.2026)', () => {
     });
     expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:0' }, p)).toContain('переведите дух');
   });
+
+  it('validate: голод ≤1 — gather_node по дереву/кусту отказ, по камню можно; голод 2 — можно', () => {
+    const nodes = [
+      { id: 'node:t', kind: 'tree', x: 10, y: 10, ready: true },
+      { id: 'node:b', kind: 'bush', x: 10, y: 10, ready: true },
+      { id: 'node:r', kind: 'rock', x: 10, y: 10, ready: true },
+    ];
+    const mk = (hunger: number) =>
+      makePerception({
+        self: {
+          needs: { hunger: { value: hunger, max: 9, label: 'голоден' } },
+          equipment: [{ slot: 'rightHand', itemType: 'stick', name: 'Палка', emoji: '🌿', description: 'Палка' }],
+        },
+        visible: { items: [], agents: [], plots: [], nodes },
+      });
+    const p1 = mk(1);
+    expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:t' }, p1)).toContain('голод 1');
+    expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:b' }, p1)).toContain('голод 1');
+    expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:r' }, p1)).toBeUndefined();
+    expect(validateAgentAction({ type: 'gather_node', nodeId: 'node:t' }, mk(2))).toBeUndefined();
+  });
 });

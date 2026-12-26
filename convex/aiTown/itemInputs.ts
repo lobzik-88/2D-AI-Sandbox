@@ -1425,6 +1425,12 @@ export const itemInputs = {
       if (!node) {
         throw new Error('Здесь нечего добывать');
       }
+      // Голод ≤1: сбор палок/веток недоступен (слово владельца 26.12.2026) — сначала поешь.
+      const hungerBeforeGather =
+        typeof player.hunger === 'number' ? player.hunger : HUNGER_START;
+      if (hungerBeforeGather <= 1 && node.kind !== 'rock') {
+        throw new Error('Голод 1 — на сбор палок и веток нет сил. Сначала поешь');
+      }
       const d = distToTile(player, node.x, node.y);
       if (d > 1.5) {
         throw new Error('Слишком далеко');
