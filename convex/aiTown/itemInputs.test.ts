@@ -2285,6 +2285,9 @@ describe('experiment: состав в ошибке, «почти» и наблю
       playerId: 'p:1',
       items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 }],
     });
+    // Наблюдение уходит в момент готовности вещи (завершение крафта в Player.tick), не на старте.
+    expect(ops).toHaveLength(0);
+    player.tick(game as any, 60_000);
     expect(ops).toHaveLength(1);
     expect(ops[0].name).toBe('agentRememberCraft');
     expect(ops[0].args).toEqual({
@@ -2293,5 +2296,43 @@ describe('experiment: состав в ошибке, «почти» и наблю
       description: '🎉 Гриша сложил(а) палка 1 + камень 1 — получился каменный молоток.',
     });
     expect(other.knownRecipes).toEqual([]);
+  });
+
+  it('обычный craft по известному рецепту: сосед без рецепта получает наблюдение, знающий — нет (27.12.2026)', () => {
+    const game = makeExpGame();
+    const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['hammer_1'];
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    const other = new Player({
+      id: 'p:2',
+      lastInput: 0,
+      position: { x: 4, y: 2 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      gold: 0,
+    });
+    game.world.players.set(other.id, other);
+    (game.world as any).agents = new Map([
+      ['a:1', { id: 'a:1', playerId: 'p:1' }],
+      ['a:2', { id: 'a:2', playerId: 'p:2' }],
+    ]);
+    game.playerDescriptions = new Map([['p:1', { name: 'Гриша' }]]);
+    const ops: Array<{ name: string; args: any }> = [];
+    (game as any).scheduleOperation = (name: string, args: any) => ops.push({ name, args });
+    craft.handler(game, 0, { playerId: 'p:1', recipeId: 'hammer_1' });
+    expect(ops).toHaveLength(0); // пока не готово — тишина
+    player.tick(game as any, 60_000);
+    expect(ops).toHaveLength(1);
+    expect(ops[0].args.description).toBe('🎉 Гриша сложил(а) палка 1 + камень 1 — получился каменный молоток.');
+
+    // Сосед уже знает рецепт → не уведомляем
+    other.knownRecipes = ['hammer_1'];
+    ops.length = 0;
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 1);
+    craft.handler(game, 61_000, { playerId: 'p:1', recipeId: 'hammer_1' });
+    player.tick(game as any, 120_000);
+    expect(ops).toHaveLength(0);
   });
 });

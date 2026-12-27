@@ -26,6 +26,7 @@ import { PlayerDescription } from './playerDescription';
 import { addItemsToInventory, mergeInventoryStacks, Inventory, Equipment, normalizeInventory, CAPSULE_ITEM_TYPE } from './inventory';
 import { getItemType, stackLimitFor, StatName } from './itemTypes';
 import { fishingCooldownMessage, registerFishCatch } from './fishing';
+import { notifyCraftObservation } from './craftObservation';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
 import { takeAppleFromTree } from './apples';
 import { HUMAN_STARTER_INVENTORY, HUMAN_STARTER_GOLD, type StarterItem } from './starterItems';
@@ -282,6 +283,9 @@ export class Player {
           this.pendingCraft = undefined;
           const actualMs = cap.progressMs + (now - startedAt) * craftMult;
           this.activity = { description: durationFeedback(actualMs, BASE_TIME_SEC * 1000) + ' — ' + (getItemType(recipe.output)?.name ?? recipe.output), emoji: '✅', until: now + 5000 };
+          // Готовая вещь: соседи рядом (≤12 тайлов), ещё не знающие рецепт, получают наблюдение «🎉 …»
+          // (владелец, 27.12.2026: не только после experiment, но и после обычного craft).
+          notifyCraftObservation(game, this, recipe);
         }
       } catch { /* тик не бросает */ }
     }

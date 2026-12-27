@@ -1082,35 +1082,6 @@ export const itemInputs = {
         durationMs: dur,
       });
 
-      // Наблюдение соседям (26.12.2026, аудит): успешный опыт видят те, кто рядом (≤ 12 тайлов).
-      // Только текст в observations — experiment остаётся единственным способом выучить рецепт.
-      try {
-        const worldAgents = (game as any).world?.agents;
-        if (typeof (game as any).scheduleOperation === 'function' && worldAgents) {
-          const who = game.playerDescriptions?.get(pId)?.name ?? 'Сосед';
-          const fullInputs =
-            recipe.method === 'upgrade' && recipe.baseItem
-              ? [...recipe.inputs, { itemType: recipe.baseItem, count: 1 }]
-              : recipe.inputs;
-          const mats = describeExperimentItems(fullInputs);
-          const outName = (getItemType(recipe.output)?.name ?? recipe.output).toLowerCase();
-          const desc = `🎉 ${who} сложил(а) ${mats} — получился ${outName}.`;
-          for (const ag of worldAgents.values()) {
-            if (!ag || ag.playerId === player.id) continue;
-            const other = game.world.players.get(ag.playerId);
-            if (!other) continue;
-            if (distance(player.position, other.position) > 12) continue;
-            (game as any).scheduleOperation('agentRememberCraft', {
-              agentId: ag.id,
-              playerId: ag.playerId,
-              description: desc,
-            });
-          }
-        }
-      } catch {
-        /* наблюдение — не критично для крафта */
-      }
-
       return null;
     },
   },
