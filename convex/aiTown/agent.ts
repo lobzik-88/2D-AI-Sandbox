@@ -710,6 +710,7 @@ export class Agent {
                 ...(action.sticks != null ? { sticks: action.sticks } : {}),
                 ...(action.stones != null ? { stones: action.stones } : {}),
                 ...(action.gold != null ? { gold: action.gold } : {}),
+                ...(action.items != null ? { items: action.items } : {}),
               });
             } catch { /* далеко/нет ресурсов/занят */ }
             break;

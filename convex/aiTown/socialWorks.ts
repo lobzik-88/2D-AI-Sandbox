@@ -7,6 +7,7 @@ import {
   constructionAcceptedTotals,
   constructionCapacityLeft,
   constructionSiteValidator,
+  type ConstructionToolRequirement,
 } from './construction';
 
 // ── Social work site definitions ──────────────────────────────────────────
@@ -21,6 +22,8 @@ export const SOCIAL_WORKS: ReadonlyArray<{
   width: number;
   height: number;
   cost: number;
+  /** Предметные требования (владелец, 27.12.2026): доски — ножи, мельница — верёвки. */
+  toolsRequired?: ConstructionToolRequirement[];
 }> = [
   {
     id: 'social_board_west',
@@ -31,6 +34,7 @@ export const SOCIAL_WORKS: ReadonlyArray<{
     width: 1,
     height: 1,
     cost: 500,
+    toolsRequired: [{ label: 'нож', itemTypes: ['stone_knife_1', 'stone_knife_2'], count: 1 }],
   },
   {
     id: 'social_board_south',
@@ -41,6 +45,7 @@ export const SOCIAL_WORKS: ReadonlyArray<{
     width: 1,
     height: 1,
     cost: 500,
+    toolsRequired: [{ label: 'нож', itemTypes: ['stone_knife_1', 'stone_knife_2'], count: 1 }],
   },
   {
     id: 'social_mill',
@@ -51,6 +56,7 @@ export const SOCIAL_WORKS: ReadonlyArray<{
     width: 6,
     height: 6,
     cost: 2500,
+    toolsRequired: [{ label: 'верёвка', itemTypes: ['rope'], count: 5 }],
   },
 ];
 
@@ -66,6 +72,7 @@ export function socialWorkSitesForMechanic(
   width: number;
   height: number;
   cost: number;
+  toolsRequired?: ConstructionToolRequirement[];
 }>;
 export function socialWorkSitesForMechanic(
   mechanic: 'mill',
@@ -78,12 +85,13 @@ export function socialWorkSitesForMechanic(
   width: number;
   height: number;
   cost: number;
+  toolsRequired?: ConstructionToolRequirement[];
 }>;
 export function socialWorkSitesForMechanic(
   mechanic: 'boards' | 'mill',
 ): ReadonlyArray<
-  | { id: string; kind: 'board'; name: string; x: number; y: number; width: number; height: number; cost: number }
-  | { id: string; kind: 'mill'; name: string; x: number; y: number; width: number; height: number; cost: number }
+  | { id: string; kind: 'board'; name: string; x: number; y: number; width: number; height: number; cost: number; toolsRequired?: ConstructionToolRequirement[] }
+  | { id: string; kind: 'mill'; name: string; x: number; y: number; width: number; height: number; cost: number; toolsRequired?: ConstructionToolRequirement[] }
 > {
   if (mechanic === 'boards') {
     return SOCIAL_WORKS.filter((s) => s.kind === 'board');
@@ -111,6 +119,8 @@ export function createSocialWorkSite(def: (typeof SOCIAL_WORKS)[number]): Constr
     contributions: [],
     progressMs: 0,
     treasuryTaxGold: 0,
+    toolsRequired: (def.toolsRequired ?? []).map((r) => ({ ...r, itemTypes: [...r.itemTypes] })),
+    toolsDelivered: {},
   };
 }
 

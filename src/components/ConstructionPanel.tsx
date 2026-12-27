@@ -14,8 +14,10 @@ import {
   resourceQuotasForCost,
   CONSTRUCTION_STICK_VALUE,
   CONSTRUCTION_STONE_VALUE,
+  constructionToolsStatus,
   isCompletedFunctionalSite,
 } from '../../convex/aiTown/construction.ts';
+import { getItemType } from '../../convex/aiTown/itemTypes.ts';
 import { tallyBallot } from '../../convex/aiTown/voting.ts';
 import {
   HOUSE_PRICES,
@@ -244,6 +246,9 @@ export default function ConstructionPanel({
   const needStones = Math.max(0, quotas.stones - accepted.stones);
   const needGold = constructionCapacityLeft(site);
   const paidValue = Math.max(0, site.cost - needGold);
+  // Предметные требования стройки (владелец, 27.12.2026): молотки/ножи/верёвки.
+  const toolsStatus = constructionToolsStatus(site);
+  const toolsMissing = toolsStatus.filter((t) => t.have < t.need);
   const totals = site.contributions.reduce(
     (acc, c) => ({
       sticks: acc.sticks + c.sticks,
@@ -285,6 +290,25 @@ export default function ConstructionPanel({
       setGold('');
     } catch (e: any) {
       setError(e?.data ?? e?.message ?? 'Не удалось внести вклад');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitTool = async (itemType: string) => {
+    setError(null);
+    setMessage(null);
+    setBusy(true);
+    try {
+      const res: any = await deposit({
+        worldId,
+        siteId: site.id,
+        items: [{ itemType, count: 1 }],
+        token,
+      });
+      if (res?.message) setMessage(res.message);
+    } catch (e: any) {
+      setError(e?.data ?? e?.message ?? 'Не удалось сдать предмет');
     } finally {
       setBusy(false);
     }
@@ -778,6 +802,12 @@ export default function ConstructionPanel({
                   Внесено по стоимости: {paidValue} / {site.cost} 🪙; осталось {needGold} 🪙
                   (золотом или ресурсами).
                 </div>
+                {toolsStatus.length > 0 && (
+                  <div className="text-amber-200 mt-1">
+                    ⚒ Предметы (без них стройка не завершится):{' '}
+                    {toolsStatus.map((t) => `${t.label} ${Math.min(t.have, t.need)} из ${t.need}`).join(', ')}
+                  </div>
+                )}
               </div>
             )}
 
@@ -880,6 +910,34 @@ export default function ConstructionPanel({
                         {houseBuildLabel}
                       </button>
                     </div>
+                    {toolsMissing.length > 0 && (
+                      <div className="mt-3 rounded border border-amber-700 bg-brown-700 p-2 text-xs">
+                        <div className="font-semibold mb-1">⚒ Стройке нужны предметы:</div>
+                        {toolsMissing.map((t) => {
+                          const pick = t.itemTypes.find((it) => countItem(it) > 0);
+                          return (
+                            <div key={t.label} className="flex items-center justify-between gap-2 mb-1">
+                              <span>
+                                {t.label}: сдано {t.have} из {t.need}
+                              </span>
+                              {pick ? (
+                                <button
+                                  className={`${BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                  disabled={busy}
+                                  onClick={() => submitTool(pick)}
+                                >
+                                  Сдать: {getItemType(pick)?.name ?? pick}
+                                </button>
+                              ) : (
+                                <span className="text-brown-300">
+                                  нет в инвентаре ({t.itemTypes.map((it) => getItemType(it)?.name ?? it).join(' / ')})
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </>
                 )}
                 {message && <p className="text-xs text-emerald-400 mt-2">{message}</p>}

@@ -30,6 +30,7 @@ import {
   constructionCapacityLeft,
   constructionInteractionTiles,
   constructionProgressRatio,
+  constructionToolsStatus,
   isOnConstructionInteraction,
   resourceQuotasForCost,
   CONSTRUCTION_STICK_VALUE,
@@ -206,6 +207,10 @@ export interface PerceptionConstruction {
   canStillContribute: { sticks: number; stones: number };
   canContribute: boolean;
   inReach: boolean;
+  /** Предметные требования стройки (владелец, 27.12.2026): что сдать — молотки/ножи/верёвки. */
+  toolsRequired?: { label: string; itemTypes: string[]; count: number }[];
+  /** Статус предметных требований: label, itemTypes, need, have. Пусто/нет — требований нет. */
+  toolsStatus?: { label: string; itemTypes: string[]; need: number; have: number }[];
 }
 
 export interface PerceptionLand {
@@ -615,6 +620,16 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
           },
       canContribute: !completed && canContributeToConstruction(site, self!.id),
       inReach: isOnConstructionInteraction(self!.position, site),
+      ...((site.toolsRequired ?? []).length > 0
+        ? {
+            toolsRequired: (site.toolsRequired ?? []).map((r) => ({
+              label: r.label,
+              itemTypes: [...r.itemTypes],
+              count: r.count,
+            })),
+            toolsStatus: constructionToolsStatus(site),
+          }
+        : {}),
     };
   });
   const townHallDone = isTownHallCompleted(params.constructions);
@@ -666,6 +681,10 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const contributionRule = site.ownerId
       ? 'вклад вносит только владелец дома'
       : 'вклад публичный, лишнее вернётся';
+    const toolsMissing = (data?.toolsStatus ?? [])
+      .filter((x) => x.have < x.need)
+      .map((x) => `${x.label} ${x.have} из ${x.need}`);
+    const toolsNote = toolsMissing.length > 0 ? ` Нужно сдать предметы: ${toolsMissing.join(', ')} — вкладом items.` : '';
     return {
       id: `construction_${site.id}`,
       name: displayName,
@@ -673,7 +692,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       description:
         site.status === 'completed'
           ? `${displayName}: строительство завершено. Вклады больше не принимаются.${site.kind === 'town_hall' ? ' В ратуше — городская доска новостей (news в снимке).' : ''}`
-          : `Стройка «${displayName}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); ${contributionRule}.`,
+          : `Стройка «${displayName}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); ${contributionRule}.${toolsNote}`,
       bounds: { x: site.x, y: site.y, width: site.width, height: site.height },
       ...(center ? { center } : {}),
     };

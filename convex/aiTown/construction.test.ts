@@ -17,6 +17,7 @@ import {
   constructionProgressRatio,
   createTownHallSite,
   depositConstruction,
+  depositConstructionTools,
   isCompletedFunctionalSite,
   isConstructionTileBlocked,
   resourceQuotasForCost,
@@ -25,6 +26,12 @@ import {
 import { objmap } from '../../data/gentle.js';
 
 const MIN = 60 * 1000;
+
+/** Сдать предметные требования ратуши (3 молотка; владелец, 27.12.2026) — иначе стройка не завершится. */
+function deliverTownHallTools(site: ReturnType<typeof createTownHallSite>, now: number) {
+  const r = depositConstructionTools(site, { id: 'p:1' }, [{ itemType: 'hammer_1', count: 3 }], now, { hammer_1: 3 });
+  expect(r.ok).toBe(true);
+}
 
 describe('town hall constants and placement', () => {
   it('has 5000 cost, 3×2 rect at X52-54 Y17-18, and 6 site tiles', () => {
@@ -220,7 +227,7 @@ describe('depositConstruction — partial acceptance and ledger', () => {
     expect(depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, 1_000).ok).toBe(true);
     const res = depositConstruction(site, { id: 'p:2' }, { gold: 1 }, 1_000);
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.error).toContain('полностью обеспечена');
+    if (!res.ok) expect(res.error).toContain('ждёт предметы');
     expect(site.storage.gold).toBe(5000);
   });
 
@@ -261,6 +268,7 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
 
   it('money-only 5000 finishes in exactly 30 minutes; 15 minutes = 50%', () => {
     const site = createTownHallSite();
+    deliverTownHallTools(site, NOW);
     depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
     tickConstruction(site, NOW + 15 * MIN);
     expect(constructionProgressRatio(site)).toBeCloseTo(0.5, 6);
@@ -286,6 +294,7 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
 
   it('full package finishes in 22.5 min (7.5 resources + 15 money)', () => {
     const site = createTownHallSite();
+    deliverTownHallTools(site, NOW);
     depositConstruction(site, { id: 'p:1' }, { sticks: 125, stones: 125, gold: 2500 }, NOW);
     tickConstruction(site, NOW + 7.5 * MIN);
     expect(constructionProgressRatio(site)).toBeCloseTo(0.5, 6);
@@ -301,6 +310,7 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
 
   it('one resource type: 125 sticks (25%) + 3750 money finishes in 26.25 min', () => {
     const site = createTownHallSite();
+    deliverTownHallTools(site, NOW);
     // Сначала палки, затем деньги: 1250 + 3750 = 5000.
     depositConstruction(site, { id: 'p:1' }, { sticks: 125, gold: 3750 }, NOW);
     tickConstruction(site, NOW + 3.75 * MIN);
@@ -331,6 +341,7 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
 
   it('advanceConstructions ticks all sites and handles sub-tick carry without losing time', () => {
     const site = createTownHallSite();
+    deliverTownHallTools(site, NOW);
     depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
     // 16-мс тики: через 30 минут должно быть 100% без дрейфа.
     for (let t = NOW + 16; t <= NOW + 30 * MIN; t += 16) tickConstruction(site, t);
@@ -357,6 +368,7 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
 
   it('completed site rejects further deposits and ticks', () => {
     const site = createTownHallSite();
+    deliverTownHallTools(site, NOW);
     depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
     tickConstruction(site, NOW + 30 * MIN);
     expect(site.status).toBe('completed');

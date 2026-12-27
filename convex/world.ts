@@ -8,7 +8,7 @@ import { INVENTORY_SIZE } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { shouldStopInactiveWorld } from './aiTown/idlePolicy';
 import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted, installedBoardIds } from './aiTown/board';
-import { depositConstruction, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
+import { depositConstruction, depositConstructionTools, isOnConstructionInteraction, constructionApproachTile, createTownHallSite, type ConstructionSite } from './aiTown/construction';
 import {
   defaultLands,
   findLand,
@@ -653,6 +653,7 @@ export const humanBuildDeposit = mutation({
     sticks: v.optional(v.number()),
     stones: v.optional(v.number()),
     gold: v.optional(v.number()),
+    items: v.optional(v.array(v.object({ itemType: v.string(), count: v.number() }))),
     token: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -688,25 +689,53 @@ export const humanBuildDeposit = mutation({
       stones: countItem('stone'),
       gold: Math.max(0, Math.floor((human as any).gold ?? 0)),
     };
+    // Предметные требования стройки (молотки/ножи/верёвки; владелец, 27.12.2026).
+    const items = (args.items ?? []).filter(
+      (it) => typeof it?.itemType === 'string' && it.itemType.length > 0 && Number.isInteger(it.count) && it.count > 0,
+    );
+    const moneyOffered = offered.sticks + offered.stones + offered.gold > 0;
+    if (!moneyOffered && items.length === 0) throw new ConvexError('Нечего вносить');
     // Просит больше, чем есть, — забираем всё, что есть, остальное не трогаем.
     // Проверяем на копии: реальное состояние меняет движок через input buildDeposit.
     const clone = JSON.parse(JSON.stringify(site)) as ConstructionSite;
-    const res = depositConstruction(
-      clone,
-      { id: human.id, name: 'Игрок' },
-      offered,
-      Date.now(),
-      available,
-    );
-    if (!res.ok) throw new ConvexError(res.error);
-    await insertInput(ctx, args.worldId, 'buildDeposit', {
-      playerId: human.id,
-      siteId: site.id,
-      sticks: offered.sticks,
-      stones: offered.stones,
-      gold: offered.gold,
-    });
-    return { ok: true, accepted: res.accepted, returned: res.returned, message: res.message };
+    let message = '';
+    let accepted: { sticks: number; stones: number; gold: number } = { sticks: 0, stones: 0, gold: 0 };
+    let returned: { sticks: number; stones: number; gold: number } = { sticks: 0, stones: 0, gold: 0 };
+    if (moneyOffered) {
+      const res = depositConstruction(
+        clone,
+        { id: human.id, name: 'Игрок' },
+        offered,
+        Date.now(),
+        available,
+      );
+      if (!res.ok) throw new ConvexError(res.error);
+      accepted = res.accepted;
+      returned = res.returned;
+      message = res.message;
+      await insertInput(ctx, args.worldId, 'buildDeposit', {
+        playerId: human.id,
+        siteId: site.id,
+        sticks: offered.sticks,
+        stones: offered.stones,
+        gold: offered.gold,
+      });
+    }
+    let itemsAccepted: { itemType: string; count: number }[] = [];
+    if (items.length > 0) {
+      const availItems: Record<string, number> = {};
+      for (const it of items) availItems[it.itemType] = countItem(it.itemType);
+      const tres = depositConstructionTools(clone, { id: human.id, name: 'Игрок' }, items, Date.now(), availItems);
+      if (!tres.ok) throw new ConvexError(tres.error);
+      itemsAccepted = tres.accepted;
+      message = message ? `${message} ${tres.message}` : tres.message;
+      await insertInput(ctx, args.worldId, 'buildDeposit', {
+        playerId: human.id,
+        siteId: site.id,
+        items: itemsAccepted,
+      });
+    }
+    return { ok: true, accepted, returned, message, itemsAccepted };
   },
 });
 

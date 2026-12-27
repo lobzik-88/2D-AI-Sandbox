@@ -14,7 +14,12 @@ import { TRADE_DISTANCE, TRADE_BREAK_DISTANCE, emptyOffer, setTradeOffer as setT
 import { plotStage, workDurationMs, canGather, nodeReady, bestGatherTool, bestHandTool, type NodeKind } from './forage';
 import { BOARD_MAX_NOTES, nearBoard, installedBoardIds, validateNoteText, addNote, removeNote, activeNotes, type BoardNote } from './board';
 import { HUNGER_MAX, HUNGER_START } from '../constants';
-import { depositConstruction, isOnConstructionInteraction, type ConstructionSite } from './construction';
+import {
+  depositConstruction,
+  depositConstructionTools,
+  isOnConstructionInteraction,
+  type ConstructionSite,
+} from './construction';
 import { isHomeCookingAvailable } from './house';
 import { fishingCooldownMessage } from './fishing';
 
@@ -1738,8 +1743,9 @@ export const itemInputs = {
       sticks: v.optional(v.number()),
       stones: v.optional(v.number()),
       gold: v.optional(v.number()),
+      items: v.optional(v.array(v.object({ itemType: v.string(), count: v.number() }))),
     },
-    handler: (game: ItemInputsGame, now: number, args: { playerId: string; siteId: string; sticks?: number; stones?: number; gold?: number }) => {
+    handler: (game: ItemInputsGame, now: number, args: { playerId: string; siteId: string; sticks?: number; stones?: number; gold?: number; items?: { itemType: string; count: number }[] }) => {
       const pId = parseGameId('players', args.playerId);
       const player: any = game.world.players.get(pId);
       if (!player) {
@@ -1762,46 +1768,81 @@ export const itemInputs = {
           throw new Error(`Некорректное количество ${label}`);
         }
       }
-      if (sticks + stones + gold <= 0) {
+      const items = args.items ?? [];
+      for (const it of items) {
+        if (typeof it?.itemType !== 'string' || !it.itemType || !Number.isInteger(it.count) || it.count <= 0) {
+          throw new Error('Некорректный предмет в items');
+        }
+      }
+      const moneyOffered = sticks + stones + gold > 0;
+      if (!moneyOffered && items.length === 0) {
         throw new Error('Нечего вносить');
       }
       // Просит больше, чем есть, — не отказ: заберём всё, что есть, и напишем об этом.
       // depositConstruction сам ограничит вклад наличием (available).
-      const available = {
-        sticks: totalItemCount(player.inventory, 'stick'),
-        stones: totalItemCount(player.inventory, 'stone'),
-        gold: Math.max(0, Math.floor(player.gold ?? 0)),
-      };
       const name = game.playerDescriptions?.get(pId)?.name ?? player.id;
-      const res = depositConstruction(site, { id: player.id, name }, { sticks, stones, gold }, now, available);
-      if (!res.ok) {
-        throw new Error(res.error);
+      let res: Extract<ReturnType<typeof depositConstruction>, { ok: true }> | undefined;
+      let lastMessage = '';
+      if (moneyOffered) {
+        const available = {
+          sticks: totalItemCount(player.inventory, 'stick'),
+          stones: totalItemCount(player.inventory, 'stone'),
+          gold: Math.max(0, Math.floor(player.gold ?? 0)),
+        };
+        const r = depositConstruction(site, { id: player.id, name }, { sticks, stones, gold }, now, available);
+        if (!r.ok) {
+          throw new Error(r.error);
+        }
+        res = r;
+        if (res.accepted.sticks > 0) {
+          player.inventory = removeItemsFromInventory(player.inventory, 'stick', res.accepted.sticks).inventory;
+        }
+        if (res.accepted.stones > 0) {
+          player.inventory = removeItemsFromInventory(player.inventory, 'stone', res.accepted.stones).inventory;
+        }
+        if (res.accepted.gold > 0) {
+          player.gold = (player.gold ?? 0) - res.accepted.gold;
+        }
+        lastMessage = res.message;
+        if ((game as any).logEvent) {
+          (game as any).logEvent(now, player.id, 'build_deposit', {
+            siteId: site.id,
+            accepted: res.accepted,
+            returned: res.returned,
+            progressMs: site.progressMs,
+            tax: res.tax,
+          });
+        }
       }
-      if (res.accepted.sticks > 0) {
-        player.inventory = removeItemsFromInventory(player.inventory, 'stick', res.accepted.sticks).inventory;
-      }
-      if (res.accepted.stones > 0) {
-        player.inventory = removeItemsFromInventory(player.inventory, 'stone', res.accepted.stones).inventory;
-      }
-      if (res.accepted.gold > 0) {
-        player.gold = (player.gold ?? 0) - res.accepted.gold;
+      // Предметные требования стройки (молотки/ножи/верёвки; владелец, 27.12.2026).
+      if (items.length > 0) {
+        const availableItems: Record<string, number> = {};
+        for (const it of items) availableItems[it.itemType] = totalItemCount(player.inventory, it.itemType);
+        const tres = depositConstructionTools(site, { id: player.id, name }, items, now, availableItems);
+        if (!tres.ok) {
+          throw new Error(tres.error);
+        }
+        for (const a of tres.accepted) {
+          player.inventory = removeItemsFromInventory(player.inventory, a.itemType, a.count).inventory;
+        }
+        lastMessage = lastMessage ? `${lastMessage} ${tres.message}` : tres.message;
+        if ((game as any).logEvent) {
+          (game as any).logEvent(now, player.id, 'build_deposit_tools', {
+            siteId: site.id,
+            items: tres.accepted,
+            toolsDelivered: site.toolsDelivered ?? {},
+            progressMs: site.progressMs,
+            status: site.status,
+          });
+        }
       }
       player.activity = {
-        description: res.message,
+        description: lastMessage,
         emoji: '🏗',
         until: now + 6000,
       };
-      if ((game as any).logEvent) {
-        (game as any).logEvent(now, player.id, 'build_deposit', {
-          siteId: site.id,
-          accepted: res.accepted,
-          returned: res.returned,
-          progressMs: site.progressMs,
-          tax: res.tax,
-        });
-      }
       // 10% принятого в стройку золота возвращается в городскую казну (палки/камни не облагаются).
-      if (res.tax > 0) {
+      if (res && res.tax > 0) {
         const w = game.world as any;
         w.council = w.council ?? { gold: 0 };
         w.council.gold = (w.council.gold ?? 0) + res.tax;

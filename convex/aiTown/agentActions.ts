@@ -109,7 +109,7 @@ export type AgentAction =
   | { type: 'read_note'; noteId: string }
   | { type: 'eat'; itemType: string }
   | { type: 'vote'; ballotId: string; optionId: string }
-  | { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number }
+  | { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number; items?: { itemType: string; count: number }[] }
   | { type: 'buy_land'; landId: string }
   | { type: 'build_house'; landId: string; model?: string };
 
@@ -509,7 +509,7 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
     }
 
     case 'build_deposit': {
-      const out: { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number } = {
+      const out: { type: 'build_deposit'; siteId?: string; sticks?: number; stones?: number; gold?: number; items?: { itemType: string; count: number }[] } = {
         type: 'build_deposit',
       };
       if (obj.siteId !== undefined) {
@@ -526,8 +526,30 @@ function tryParseEntry(entry: unknown): { ok: true; action: AgentAction } | { ok
         }
         if (raw > 0) out[key] = raw;
       }
-      if ((out.sticks ?? 0) + (out.stones ?? 0) + (out.gold ?? 0) <= 0) {
-        return { ok: false, error: 'build_deposit needs at least one of sticks/stones/gold > 0' };
+      // Предметные требования стройки (молотки/ножи/верёвки; владелец, 27.12.2026): items: [{itemType, count}].
+      if (obj.items !== undefined) {
+        if (!Array.isArray(obj.items)) {
+          return { ok: false, error: 'build_deposit.items must be an array' };
+        }
+        const items: { itemType: string; count: number }[] = [];
+        for (const raw of obj.items) {
+          if (!raw || typeof raw !== 'object') {
+            return { ok: false, error: 'build_deposit.items[] entries must be objects' };
+          }
+          const it = raw as { itemType?: unknown; count?: unknown };
+          if (typeof it.itemType !== 'string' || it.itemType.length === 0) {
+            return { ok: false, error: 'build_deposit.items[].itemType must be a non-empty string' };
+          }
+          if (typeof it.count !== 'number' || !Number.isInteger(it.count) || it.count <= 0) {
+            return { ok: false, error: 'build_deposit.items[].count must be a positive integer' };
+          }
+          items.push({ itemType: it.itemType, count: it.count });
+        }
+        if (items.length > 0) out.items = items;
+      }
+      const itemTotal = (out.items ?? []).reduce((n, it) => n + it.count, 0);
+      if ((out.sticks ?? 0) + (out.stones ?? 0) + (out.gold ?? 0) + itemTotal <= 0) {
+        return { ok: false, error: 'build_deposit needs at least one of sticks/stones/gold > 0 or items' };
       }
       return { ok: true, action: out };
     }
@@ -857,22 +879,13 @@ export function validateAgentAction(
       const sticks = action.sticks ?? 0;
       const stones = action.stones ?? 0;
       const gold = action.gold ?? 0;
-      if (sticks + stones + gold <= 0) {
+      const items = action.items ?? [];
+      const itemTotal = items.reduce((n, it) => n + it.count, 0);
+      const moneyTotal = sticks + stones + gold;
+      if (moneyTotal + itemTotal <= 0) {
         return 'build_deposit: нечего вносить';
       }
       const inv = perception.self.inventory ?? {};
-      // Просит больше, чем есть, — это допустимо: движок заберёт всё, что есть,
-      // и напишет «столько нет — забрали столько-то». Отклоняем только когда
-      // нечего взять вообще (ни одного запрошенного ресурса в наличии).
-      const haveSticks = inv.stick ?? 0;
-      const haveStones = inv.stone ?? 0;
-      const haveGold = perception.self.gold ?? 0;
-      const takeSticks = Math.min(sticks, haveSticks);
-      const takeStones = Math.min(stones, haveStones);
-      const takeGold = Math.min(gold, haveGold);
-      if (takeSticks + takeStones + takeGold <= 0) {
-        return `build_deposit: нечего вносить — в наличии палок ${haveSticks}, камней ${haveStones}, золота ${haveGold}`;
-      }
       const sites = perception.constructions ?? [];
       let site = action.siteId ? sites.find((s) => s.id === action.siteId) : undefined;
       if (!site && !action.siteId) {
@@ -883,6 +896,40 @@ export function validateAgentAction(
       if (!site) return 'build_deposit: стройка не найдена';
       if (site.status === 'completed') return 'build_deposit: стройка уже завершена';
       if (site.canContribute === false) return 'build_deposit: в частную стройку может вносить только владелец';
+      if (moneyTotal > 0) {
+        // Просит больше, чем есть, — это допустимо: движок заберёт всё, что есть,
+        // и напишет «столько нет — забрали столько-то». Отклоняем только когда
+        // нечего взять вообще (ни одного запрошенного ресурса в наличии).
+        const haveSticks = inv.stick ?? 0;
+        const haveStones = inv.stone ?? 0;
+        const haveGold = perception.self.gold ?? 0;
+        const takeSticks = Math.min(sticks, haveSticks);
+        const takeStones = Math.min(stones, haveStones);
+        const takeGold = Math.min(gold, haveGold);
+        if (takeSticks + takeStones + takeGold <= 0) {
+          return `build_deposit: нечего вносить — в наличии палок ${haveSticks}, камней ${haveStones}, золота ${haveGold}`;
+        }
+      }
+      if (items.length > 0) {
+        // Предметные требования: молотки/ножи/верёвки (toolsRequired в снимке стройки).
+        const reqs = site.toolsRequired ?? [];
+        if (reqs.length === 0) {
+          return 'build_deposit: эта стройка не принимает предметы (только палки/камни/золото)';
+        }
+        const missing = (site.toolsStatus ?? [])
+          .filter((r: { label: string; have: number; need: number }) => r.have < r.need)
+          .map((r: { label: string; need: number; have: number }) => `${r.label} ${r.have} из ${r.need}`)
+          .join(', ');
+        for (const it of items) {
+          const req = reqs.find((r: { itemTypes: string[] }) => r.itemTypes.includes(it.itemType));
+          if (!req) {
+            return `build_deposit: стройке не нужен «${it.itemType}» — нужны: ${reqs.map((r: { label: string }) => r.label).join(', ')}`;
+          }
+          if ((inv[it.itemType] ?? 0) <= 0) {
+            return `build_deposit: нет предмета «${it.itemType}» в инвентаре${missing ? ` (нужно сдать: ${missing})` : ''}`;
+          }
+        }
+      }
       return undefined;
     }
 

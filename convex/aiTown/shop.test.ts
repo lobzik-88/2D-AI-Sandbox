@@ -97,11 +97,12 @@ describe('Лавка (shop:0): sells base resources only; buys base + tools + cl
     expect(sellPrice('nope')).toBeUndefined();
   });
 
-  test('initial stock: 50 of each of the five resources', () => {
+  test('initial stock: 50 of each, rope — 3 (владелец, 27.12.2026)', () => {
     const stock = initialShopStock('shop:0');
     expect(stock.map((e) => e.itemType).sort()).toEqual(['flax_seeds', 'rope', 'stick', 'stone', 'wheat_seeds'].sort());
-    for (const e of stock) expect(e.count).toBe(50);
+    for (const e of stock) expect(e.count).toBe(e.itemType === 'rope' ? 3 : 50); // верёвок в лавке мало (владелец, 27.12.2026)
     expect(stockOf(stock, 'stick')).toBe(50);
+    expect(stockOf(stock, 'rope')).toBe(3);
     expect(stockOf(stock, 'bread')).toBe(0);
   });
 

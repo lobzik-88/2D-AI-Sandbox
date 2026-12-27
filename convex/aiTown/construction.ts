@@ -1,5 +1,6 @@
 import { Infer, v } from 'convex/values';
 import { isStaticBoardTileBlocked } from './board';
+import { getItemType } from './itemTypes';
 
 /**
  * Строительство общественных и частных зданий: чистые правила без привязки к движку/UI.
@@ -31,6 +32,10 @@ export const CONSTRUCTION_GOLD_TAX_RATE = 0.1;
 export const TOWN_HALL_ID = 'town_hall';
 export const TOWN_HALL_NAME = 'Ратуша';
 export const TOWN_HALL_COST = 5000;
+/** Предметные требования ратуши (владелец, 27.12.2026): помимо денег/материалов городу нужны три молотка. */
+export const TOWN_HALL_TOOLS_REQUIRED: ConstructionToolRequirement[] = [
+  { label: 'молоток', itemTypes: ['hammer_1', 'hammer_2'], count: 3 },
+];
 export const TOWN_HALL_RECT = { x: 52, y: 17, width: 3, height: 2 } as const;
 /** Тайлы стройплощадки 3×2: верхний ряд 759 760 761, нижний 805 927 929. */
 export const TOWN_HALL_SITE_TILES: readonly (readonly number[])[] = [
@@ -76,6 +81,14 @@ export const constructionStorageValidator = v.object({
 });
 export type ConstructionStorage = Infer<typeof constructionStorageValidator>;
 
+/** Предметное требование стройки: что и сколько нужно сдать помимо денег/палок/камней. */
+export const constructionToolRequirementValidator = v.object({
+  label: v.string(),
+  itemTypes: v.array(v.string()),
+  count: v.number(),
+});
+export type ConstructionToolRequirement = Infer<typeof constructionToolRequirementValidator>;
+
 export const constructionContributionValidator = v.object({
   playerId: v.string(),
   name: v.string(),
@@ -106,6 +119,10 @@ export const constructionSiteValidator = v.object({
   startedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   carryMs: v.optional(v.number()),
+  /** Предметы, которые нужно сдать стройке помимо денег/палок/камней (молотки, ножи, верёвки). */
+  toolsRequired: v.optional(v.array(constructionToolRequirementValidator)),
+  /** Сданные предметы: itemType → количество (все сданные, включая сверх required). */
+  toolsDelivered: v.optional(v.record(v.string(), v.number())),
 });
 export type ConstructionSite = Infer<typeof constructionSiteValidator>;
 
@@ -153,6 +170,8 @@ export function createTownHallSite(): ConstructionSite {
     contributions: [],
     progressMs: 0,
     carryMs: 0,
+    toolsRequired: TOWN_HALL_TOOLS_REQUIRED.map((r) => ({ ...r, itemTypes: [...r.itemTypes] })),
+    toolsDelivered: {},
   };
 }
 
@@ -191,8 +210,41 @@ export function constructionPercent(site: ConstructionSite): number {
   return Math.floor(constructionProgressRatio(site) * 100 + 1e-9);
 }
 
+/** Статус одного предметного требования: сколько нужно и сколько уже сдано (по всем допустимым типам). */
+export interface ConstructionToolStatus {
+  label: string;
+  itemTypes: string[];
+  need: number;
+  have: number;
+}
+
+/** Статус предметных требований стройки (молотки/ножи/верёвки). Пусто, если требований нет. */
+export function constructionToolsStatus(site: ConstructionSite): ConstructionToolStatus[] {
+  const delivered = site.toolsDelivered ?? {};
+  return (site.toolsRequired ?? []).map((req) => ({
+    label: req.label,
+    itemTypes: req.itemTypes,
+    need: req.count,
+    have: req.itemTypes.reduce((n, t) => n + (delivered[t] ?? 0), 0),
+  }));
+}
+
+/** Все предметные требования сданы (или их нет). */
+export function constructionToolsSatisfied(site: ConstructionSite): boolean {
+  return constructionToolsStatus(site).every((r) => r.have >= r.need);
+}
+
+/** Чего ещё не хватает из предметов: «молоток 1 из 3, нож 0 из 1»; пустая строка — всё сдано. */
+export function constructionToolsMissingText(site: ConstructionSite): string {
+  return constructionToolsStatus(site)
+    .filter((r) => r.have < r.need)
+    .map((r) => `${r.label} ${r.have} из ${r.need}`)
+    .join(', ');
+}
+
 export function isConstructionCompleted(site: ConstructionSite): boolean {
-  return site.status === 'completed' || site.progressMs >= site.durationMs;
+  if (site.status === 'completed') return true;
+  return site.progressMs >= site.durationMs && constructionToolsSatisfied(site);
 }
 
 /** Частная стройка — только владелец; общественная (`ownerId` не задан) — любой игрок. */
@@ -289,6 +341,19 @@ function completeConstruction(site: ConstructionSite, now: number): void {
 }
 
 /**
+ * Работы выполнены (progressMs = durationMs); завершаем стройку, только если сданы все
+ * предметные требования (молотки/ножи/верёвки). Пока предметов не хватает — стройка стоит
+ * на 100% и ждёт (status остаётся building).
+ */
+function completeIfToolsReady(site: ConstructionSite, now: number): boolean {
+  if (site.progressMs < site.durationMs - 1e-6) return false;
+  if (site.progressMs > site.durationMs) site.progressMs = site.durationMs;
+  if (!constructionToolsSatisfied(site)) return false;
+  completeConstruction(site, now);
+  return true;
+}
+
+/**
  * Продвинуть стройку до момента `now`. Мутирует site.
  * Таймер идёт только пока в складе есть что расходовать: сначала палки, потом камни, потом деньги.
  * Пауза (пустой склад) время не накапливает.
@@ -304,7 +369,8 @@ export function tickConstruction(site: ConstructionSite, now: number): void {
   site.lastTickAt = now;
   if (delta <= 0) return;
   if (site.progressMs >= site.durationMs) {
-    completeConstruction(site, now);
+    // Работы выполнены; стройка закрывается только когда сданы предметные требования.
+    if (constructionToolsSatisfied(site)) completeConstruction(site, now);
     return;
   }
 
@@ -348,10 +414,7 @@ export function tickConstruction(site: ConstructionSite, now: number): void {
       timeLeft -= n * realPerItem;
     }
 
-    if (site.progressMs >= site.durationMs - 1e-6) {
-      completeConstruction(site, now);
-      return;
-    }
+    if (completeIfToolsReady(site, now)) return;
 
     if (items > 0) {
       // Закончилось время тика (или упёрлись в прогресс) — остаток переносим на следующий тик.
@@ -365,9 +428,7 @@ export function tickConstruction(site: ConstructionSite, now: number): void {
   if (site.storage.sticks <= 0 && site.storage.stones <= 0 && site.storage.gold <= 0) {
     site.carryMs = 0;
   }
-  if (site.progressMs >= site.durationMs - 1e-6) {
-    completeConstruction(site, now);
-  }
+  completeIfToolsReady(site, now);
 }
 
 export function advanceConstructions(sites: readonly ConstructionSite[] | undefined, now: number): void {
@@ -521,6 +582,13 @@ export function depositConstruction(
     accepted.gold;
   if (acceptedValue <= 0) {
     if (capacity <= 0) {
+      const missingTools = constructionToolsMissingText(site);
+      if (missingTools) {
+        return {
+          ok: false,
+          error: `Стройка обеспечена деньгами и материалами, но ждёт предметы: ${missingTools}. Внеси их вкладом items (build_deposit).`,
+        };
+      }
       return { ok: false, error: 'Стройка уже полностью обеспечена — вносить больше нечего' };
     }
     // Квота ресурса набрана (например, все 125 палок уже внесены) — говорим прямо об этом и
@@ -603,5 +671,118 @@ export function depositConstruction(
     returned,
     message: depositMessage(accepted, returned, shortfall, returnNote),
     tax,
+  };
+}
+
+// ── Предметные требования стройки (молотки/ножи/верёвки; владелец, 27.12.2026) ──────────
+
+export interface ConstructionToolOfferItem {
+  itemType: string;
+  count: number;
+}
+
+export interface ConstructionToolsDepositSuccess {
+  ok: true;
+  accepted: { itemType: string; count: number }[];
+  message: string;
+}
+
+export interface ConstructionToolsDepositFailure {
+  ok: false;
+  error: string;
+}
+
+export type ConstructionToolsDepositResult = ConstructionToolsDepositSuccess | ConstructionToolsDepositFailure;
+
+/**
+ * Сдать стройке предметы из `toolsRequired` (молотки/ножи/верёвки).
+ * Атомарно: сначала вся валидация, потом мутация. `available` — сколько предметов
+ * данного типа реально есть у игрока (по инвентарю); больше, чем нужно стройке, не берём.
+ * Если работы уже на 100% и после этого вклада все предметы сданы — стройка завершается.
+ */
+export function depositConstructionTools(
+  site: ConstructionSite,
+  player: ConstructionPlayer,
+  offered: ConstructionToolOfferItem[],
+  now: number,
+  available: Record<string, number>,
+): ConstructionToolsDepositResult {
+  if (isConstructionCompleted(site)) return { ok: false, error: 'Строительство уже завершено' };
+  if (!canContributeToConstruction(site, player.id)) {
+    return { ok: false, error: 'В частную стройку может вносить только владелец' };
+  }
+  const reqs = site.toolsRequired ?? [];
+  if (reqs.length === 0) {
+    return { ok: false, error: 'Эта стройка не принимает предметы — только палки, камни или золото' };
+  }
+
+  const wanted = new Map<string, number>();
+  for (const o of offered) {
+    const itemType = typeof o?.itemType === 'string' ? o.itemType : '';
+    const count = typeof o?.count === 'number' && Number.isFinite(o.count) ? Math.floor(o.count) : 0;
+    if (!itemType || count <= 0) continue;
+    wanted.set(itemType, (wanted.get(itemType) ?? 0) + count);
+  }
+  if (wanted.size === 0) {
+    return { ok: false, error: 'Нечего сдавать: укажи items: [{"itemType":"…","count":N}]' };
+  }
+
+  const status = constructionToolsStatus(site);
+  const remainingByLabel = new Map<string, number>();
+  for (const s of status) remainingByLabel.set(s.label, Math.max(0, s.need - s.have));
+
+  for (const [itemType] of wanted) {
+    const req = reqs.find((r) => r.itemTypes.includes(itemType));
+    if (!req) {
+      const labels = reqs.map((r) => r.label).join(', ');
+      return { ok: false, error: `Стройке нужно другое: ${labels} (принимаются: ${reqs.flatMap((r) => r.itemTypes).join(', ')})` };
+    }
+  }
+
+  const accepted = new Map<string, number>();
+  for (const [itemType, count] of wanted) {
+    const req = reqs.find((r) => r.itemTypes.includes(itemType))!;
+    const rem = remainingByLabel.get(req.label) ?? 0;
+    if (rem <= 0) continue;
+    const have = Math.max(0, Math.floor(available[itemType] ?? 0));
+    const take = Math.min(count, rem, have);
+    if (take > 0) {
+      accepted.set(itemType, take);
+      remainingByLabel.set(req.label, rem - take);
+    }
+  }
+
+  const acceptedList = Array.from(accepted.entries()).map(([itemType, count]) => ({ itemType, count }));
+  if (acceptedList.length === 0) {
+    const full: string[] = [];
+    const noStock: string[] = [];
+    for (const [itemType] of wanted) {
+      const req = reqs.find((r) => r.itemTypes.includes(itemType))!;
+      if ((remainingByLabel.get(req.label) ?? 0) <= 0) full.push(req.label);
+      else noStock.push(getItemType(itemType)?.name ?? itemType);
+    }
+    const parts: string[] = [];
+    if (full.length > 0) parts.push(`${Array.from(new Set(full)).join(', ')} — уже сдано`);
+    if (noStock.length > 0) parts.push(`${noStock.join(', ')} нет в инвентаре`);
+    return { ok: false, error: `Вклад не принят: ${parts.join('; ') || 'нечего сдавать'}` };
+  }
+
+  const delivered = site.toolsDelivered ?? {};
+  for (const a of acceptedList) delivered[a.itemType] = (delivered[a.itemType] ?? 0) + a.count;
+  site.toolsDelivered = delivered;
+  if (site.startedAt === undefined) site.startedAt = now;
+
+  const finished = completeIfToolsReady(site, now);
+  const acceptedText = acceptedList
+    .map((a) => `${getItemType(a.itemType)?.name ?? a.itemType} ×${a.count}`)
+    .join(', ');
+  if (finished) {
+    return { ok: true, accepted: acceptedList, message: `Сдано: ${acceptedText}. Все предметы на месте — стройка завершена!` };
+  }
+  const left = constructionToolsMissingText(site);
+  return {
+    ok: true,
+    accepted: acceptedList,
+    message: `Сдано: ${acceptedText}. ${left ? `Стройке ещё нужны: ${left}.` : 'Предметы собраны полностью.'}`,
   };
 }
