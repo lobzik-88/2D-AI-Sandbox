@@ -2211,6 +2211,40 @@ describe('experiment: состав в ошибке, «почти» и наблю
         items: [{ itemType: 'gem', count: 1 }, { itemType: 'flax', count: 1 }],
       }),
     ).toThrow('Из этого ничего не выходит (лён 1 + самоцвет 1)');
+    // настоящий провал состава запоминается (таксономия failedExperiments)
+    expect(player.failedExperiments).toEqual(['лён 1 + самоцвет 1']);
+  });
+
+  it('«Почти» тоже запоминается; «Не хватает материалов» и прочие ошибки — НЕТ (таксономия, 27.12.2026)', () => {
+    const game = makeExpGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stone', 1);
+    fillCell(player, 1, 'stick', 2);
+    expect(() =>
+      experiment.handler(game, 0, {
+        playerId: 'p:1',
+        items: [{ itemType: 'stone', count: 1 }, { itemType: 'stick', count: 2 }],
+      }),
+    ).toThrow('Почти: один предмет в наборе лишний.');
+    expect(player.failedExperiments).toEqual(['палка 2 + камень 1']);
+
+    // «камень 2» — правильный рецепт ножа (stone_knife_1), но у игрока только 1 камень:
+    // это нехватка материалов, а не провал состава → в failedExperiments попасть НЕ должно.
+    const g2 = makeExpGame();
+    const p2 = g2.world.players.get('p:1')!;
+    fillCell(p2, 0, 'stone', 1);
+    expect(() =>
+      experiment.handler(g2, 0, { playerId: 'p:1', items: [{ itemType: 'stone', count: 2 }] }),
+    ).toThrow('Не хватает материалов: камень 2, у тебя 1');
+    expect(p2.failedExperiments).toEqual([]);
+
+    // прочие ошибки experiment (не про состав) — тоже не запоминаются
+    fillCell(p2, 1, 'flax', 1);
+    g2.world.objects = [{ id: 'obj:x' } as any];
+    expect(() =>
+      experiment.handler(g2, 0, { playerId: 'p:1', items: [] }),
+    ).toThrow('Некорректные материалы');
+    expect(p2.failedExperiments).toEqual([]);
   });
 
   it('near-miss: «один предмет в наборе лишний» + состав', () => {

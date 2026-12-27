@@ -1022,6 +1022,15 @@ export const itemInputs = {
         // outcome-память («🎯 experiment: … (камень 1 + палка 1)») и дедуп различает попытки.
         const composition = describeExperimentItems(args.items);
         if (plan.kind === 'no_recipe') {
+          // Таксономия failedExperiments (27.12.2026, аудит): запоминаем ТОЛЬКО настоящий провал состава
+          // (no_recipe / «Почти»), а не «Не хватает материалов: камень 2, у тебя 1» и не «уже крафтишь»/
+          // «нет места» — иначе правильный рецепт («камень 2» = нож) попадал в «не повторяй» и саботировался.
+          try {
+            const prevFailed = player.failedExperiments ?? [];
+            player.failedExperiments = [...prevFailed.filter((x: string) => x !== composition), composition].slice(-5);
+          } catch {
+            /* ignore */
+          }
           const near = experimentNearMiss(args.items);
           throw new Error(near ? `${near} (${composition})` : `${plan.message} (${composition})`);
         }

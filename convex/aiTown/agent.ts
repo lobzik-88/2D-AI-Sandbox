@@ -22,7 +22,7 @@ import { internal } from '../_generated/api';
 import { movePlayer, stopPlayer } from './movement';
 import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
 import { getItemType } from './itemTypes';
-import { getRecipe, describeExperimentItems } from './crafting';
+import { getRecipe } from './crafting';
 import { AGENT_VISION_RADIUS } from './perception';
 import type { Player } from './player';
 import type { AgentAction } from './agentActions';
@@ -748,17 +748,6 @@ export class Agent {
             attempts: 0,
             at: now,
           });
-          // Неудачный experiment: помним состав («камень 1 + палка 1») для perception.failedExperiments
-          // (26.12.2026, аудит: иначе модель не видит, что уже пробовала; outcome-память с дедупом — нет).
-          if (action.type === 'experiment' && Array.isArray(action.items) && action.items.length > 0) {
-            try {
-              const label = describeExperimentItems(action.items);
-              const prev = player.failedExperiments ?? [];
-              player.failedExperiments = [...prev.filter((x) => x !== label), label].slice(-5);
-            } catch {
-              /* ignore */
-            }
-          }
         } else if (lastInputOk) {
           const prev = parseLastActionError(this.lastActionError);
           if (prev && prev.signature === JSON.stringify(action)) {
