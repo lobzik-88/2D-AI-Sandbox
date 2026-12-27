@@ -39,6 +39,35 @@ describe('pickPromptMemories', () => {
     expect(result.filter((d) => d.startsWith('Свежая находка')).length).toBeLessThanOrEqual(2);
   });
 
+  // ── Forced fresh craft observation (🎉) ──────────────────────────────────
+
+  it('свежее craft-наблюдение «🎉 …» форсится в промпт (≤2 ч), даже если вытеснено свежими мыслями', () => {
+    const entries = [
+      e('Мысль 1', 'thought', 1000),
+      e('Мысль 2', 'thought', 2000),
+      e('Мысль 3', 'thought', 3000),
+      e('Мысль 4', 'thought', 4000),
+      e('Мысль 5', 'thought', 4500),
+      e('🎉 М. Купер сложил(а) палка 1 + камень 1 — получился каменный молоток.', 'thought', 5000),
+    ];
+    const result = pickPromptMemories(entries, 5, now);
+    expect(result).toContain('🎉 М. Купер сложил(а) палка 1 + камень 1 — получился каменный молоток.');
+    expect(result.length).toBeLessThanOrEqual(5);
+  });
+
+  it('старое craft-наблюдение (>2 ч) не форсится', () => {
+    const entries = [
+      e('Мысль 1', 'thought', 1000),
+      e('Мысль 2', 'thought', 2000),
+      e('Мысль 3', 'thought', 3000),
+      e('Мысль 4', 'thought', 4000),
+      e('Мысль 5', 'thought', 4500),
+      e('🎉 Старое открытие', 'thought', 3 * 60 * 60 * 1000),
+    ];
+    const result = pickPromptMemories(entries, 5, now);
+    expect(result).not.toContain('🎉 Старое открытие');
+  });
+
   // ── Stale conversation not forced ────────────────────────────────────────
 
   it('conversation >24h old is not forced', () => {

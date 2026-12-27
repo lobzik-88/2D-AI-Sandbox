@@ -154,9 +154,23 @@ export function pickPromptMemories(
     tryAdd(forcedConversation);
   }
 
+  // 4b. Свежее craft-наблюдение («🎉 … сложил(а) … — получился …», ≤ 2 ч) — форс-слот:
+  //     горизонтальный перенос должен доходить до соседа в ближайших решениях (владелец, 27.12.2026).
+  const CRAFT_OBS_WINDOW_MS = 2 * 60 * 60 * 1000;
+  let forcedCraft: PromptMemoryEntry | null = null;
+  for (const entry of unique) {
+    if (entry._creationTime > nowMs - CRAFT_OBS_WINDOW_MS && (entry.description ?? '').startsWith('🎉')) {
+      forcedCraft = entry;
+      break;
+    }
+  }
+  if (forcedCraft && forcedCraft !== forcedConversation) {
+    tryAdd(forcedCraft);
+  }
+
   // 5. Fill remaining from unique list
   for (const entry of unique) {
-    if (entry === forcedConversation) continue;
+    if (entry === forcedConversation || entry === forcedCraft) continue;
     if (result.length >= limit) break;
     tryAdd(entry);
   }
@@ -603,14 +617,28 @@ export const recentObservations = internalQuery({
   handler: async (ctx, args) => {
     const n = Math.max(1, Math.min(10, Math.floor(args.limit)));
 
-    // Fetch both observation and conversation types
-    const observations = await ctx.db
+    // Fetch both observation and conversation types.
+    // Глубокий срез observations (60): ищем свежее craft-наблюдение «🎉 …» (горизонтальный перенос),
+    // даже если оно уже вытеснено из последних n мыслей (27.12.2026, владелец).
+    const observationsAll = await ctx.db
       .query('memories')
       .withIndex('playerId_type', (q: any) =>
         q.eq('playerId', args.playerId as any).eq('data.type', 'observation'),
       )
       .order('desc')
-      .take(n);
+      .take(Math.max(n, 60));
+    const observations = observationsAll.slice(0, n);
+    const freshCraftCutoff = Date.now() - 2 * 60 * 60 * 1000;
+    for (const m of observationsAll.slice(n)) {
+      if (
+        m._creationTime > freshCraftCutoff &&
+        typeof m.description === 'string' &&
+        m.description.startsWith('🎉')
+      ) {
+        observations.push(m);
+        break;
+      }
+    }
 
     const conversations = await ctx.db
       .query('memories')
