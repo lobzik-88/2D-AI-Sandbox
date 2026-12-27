@@ -1,4 +1,5 @@
 import { ConvexError, v } from 'convex/values';
+import { t } from './i18n';
 import { internalMutation, mutation, query, internalAction, internalQuery } from './_generated/server';
 import { internal } from './_generated/api';
 import { characters } from '../data/characters';
@@ -1353,6 +1354,30 @@ export const humanSetName = mutation({
       }
     }
     return name;
+  },
+});
+
+/**
+ * Сменить язык мира. Разрешено только при остановленном движке: язык меняют
+ * между прогонами, чтобы один прогон шёл целиком на одном языке.
+ */
+export const humanSetLocale = mutation({
+  args: { worldId: v.id('worlds'), locale: v.union(v.literal('ru'), v.literal('en')) },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) {
+      throw new ConvexError('Invalid world ID');
+    }
+    const worldStatus = await ctx.db
+      .query('worldStatus')
+      .withIndex('worldId', (q) => q.eq('worldId', args.worldId))
+      .unique();
+    const currentLocale = (world as { locale?: string }).locale === 'en' ? 'en' : 'ru';
+    if (worldStatus?.status === 'running') {
+      throw new ConvexError(t(currentLocale, 'server.locale.lockedWhileRunning'));
+    }
+    await ctx.db.patch(args.worldId, { locale: args.locale } as any);
+    return args.locale;
   },
 });
 

@@ -8,7 +8,7 @@ import MapEditorModal from './components/MapEditorModal.tsx';
 // import { UserButton } from '@clerk/clerk-react';
 // import { Authenticated, Unauthenticated } from 'convex/react';
 // import LoginButton from './components/buttons/LoginButton.tsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ReactModal from 'react-modal';
 import MusicButton from './components/buttons/MusicButton.tsx';
 import Button from './components/buttons/Button.tsx';
@@ -16,7 +16,10 @@ import InteractButton from './components/buttons/InteractButton.tsx';
 import FreezeButton from './components/FreezeButton.tsx';
 import LoginModal from './components/LoginModal.tsx';
 import AccountBadge from './components/AccountBadge.tsx';
-import { MAX_HUMAN_PLAYERS } from '../convex/constants.ts';
+import { HUMAN_IDLE_TOO_LONG, MAX_HUMAN_PLAYERS } from '../convex/constants.ts';
+import { t } from '../convex/i18n';
+import { useLocale } from './locale.ts';
+import LanguageToggle from './components/buttons/LanguageToggle.tsx';
 import { useQuery } from 'convex/react';
 import { api } from '../convex/_generated/api';
 export default function Home() {
@@ -25,37 +28,37 @@ export default function Home() {
   const worldId = useQuery(api.world.defaultWorldStatus)?.worldId;
   const worldState = useQuery(api.world.worldState, worldId ? { worldId } : 'skip');
   const cityName = worldState?.world?.cityName?.trim() || null;
+  const lang = useLocale();
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  const idleMinutes = Math.round(HUMAN_IDLE_TOO_LONG / 60000);
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-between font-body game-background">
       <ReactModal
         isOpen={helpModalOpen}
         onRequestClose={() => setHelpModalOpen(false)}
         style={modalStyles}
-        contentLabel="Help modal"
+        contentLabel={t(lang, 'app.help.title')}
         ariaHideApp={false}
       >
         <div className="font-body">
-          <h1 className="text-center text-6xl font-bold font-display game-title">Справка</h1>
+          <h1 className="text-center text-6xl font-bold font-display game-title">
+            {t(lang, 'app.help.title')}
+          </h1>
           <p>
-            Добро пожаловать в 2D AI Sandbox. Здесь можно <i>наблюдать</i> или <i>участвовать</i>.
+            {t(lang, 'app.help.welcome')} <i>{t(lang, 'app.help.observe')}</i>{' '}
+            {t(lang, 'app.help.or')} <i>{t(lang, 'app.help.participate')}</i>.
           </p>
-          <h2 className="text-4xl mt-4">Наблюдение</h2>
-          <p>
-            Кликай и тяни, чтобы двигаться по городку; колесо — зум. Клик по персонажу — история его чата.
-          </p>
-          <h2 className="text-4xl mt-4">Участие</h2>
-          <p>
-            Войди по логину (4+ символа) и PIN (4 цифры) в окне входа — прогресс (инвентарь,
-            золото, рецепты) сохраняется за логином. Потом нажми «Войти» — твой персонаж
-            появится на карте (под ним подсвеченный круг).
-          </p>
-          <p className="text-2xl mt-2">Управление:</p>
-          <p className="mt-4">Клик по карте — идти в эту точку.</p>
+          <h2 className="text-4xl mt-4">{t(lang, 'app.help.section.observe')}</h2>
+          <p>{t(lang, 'app.help.observe.text')}</p>
+          <h2 className="text-4xl mt-4">{t(lang, 'app.help.section.participate')}</h2>
+          <p>{t(lang, 'app.help.participate.text')}</p>
+          <p className="text-2xl mt-2">{t(lang, 'app.help.controls')}</p>
+          <p className="mt-4">{t(lang, 'app.help.controls.click')}</p>
+          <p className="mt-4">{t(lang, 'app.help.controls.talk')}</p>
           <p className="mt-4">
-            Чтобы заговорить с персонажем, кликни по нему и нажми «Начать разговор» — он подойдёт. Когда он рядом, разговор начнётся и можно писать. Выйти можно кнопкой «Выйти из разговора». Персонажи тоже могут предложить разговор — в панели появится кнопка «Принять».
-          </p>
-          <p className="mt-4">
-            Одновременно в городке может быть до {MAX_HUMAN_PLAYERS} человек. Если не двигаться пять минут, тебя уберут из симуляции.
+            {t(lang, 'app.help.limit', { max: MAX_HUMAN_PLAYERS, min: idleMinutes })}
           </p>
         </div>
       </ReactModal>
@@ -76,8 +79,8 @@ export default function Home() {
 
         <div className="max-w-xs md:max-w-xl lg:max-w-none mx-auto lg:text-xl my-[3px] text-center text-base sm:text-xl md:text-2xl text-white leading-tight shadow-solid">
           {cityName
-            ? `Город ${cityName}, где живут и общаются ИИ-персонажи.`
-            : 'Город, где живут и общаются ИИ-персонажи.'}
+            ? t(lang, 'app.subtitle.city', { city: cityName })
+            : t(lang, 'app.subtitle.noCity')}
         </div>
         {/* <Unauthenticated>
             <div className="my-1.5 sm:my-0" />
@@ -92,15 +95,16 @@ export default function Home() {
             <FreezeButton />
             <MusicButton />
             <Button href="https://github.com/lobzik-88/2D-AI-Sandbox" imgUrl={starImg}>
-              Звезда
+              {t(lang, 'footer.star')}
             </Button>
             <InteractButton />
             <Button imgUrl={helpImg} onClick={() => setHelpModalOpen(true)}>
-              Справка
+              {t(lang, 'footer.help')}
             </Button>
-            <Button imgUrl={mapImg} onClick={() => setMapEditorOpen(true)} title="Рисовать карту">
-              Карта
+            <Button imgUrl={mapImg} onClick={() => setMapEditorOpen(true)} title={t(lang, 'footer.map.title')}>
+              {t(lang, 'footer.map')}
             </Button>
+            <LanguageToggle />
           </div>
         </footer>
         <MapEditorModal open={mapEditorOpen} onClose={() => setMapEditorOpen(false)} />

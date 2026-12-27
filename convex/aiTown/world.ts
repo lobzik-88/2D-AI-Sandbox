@@ -26,6 +26,7 @@ import { Agent, serializedAgent } from './agent';
 import { GameId, parseGameId, playerId } from './ids';
 import { parseMap } from '../util/object';
 import { point } from '../util/types';
+import type { Locale } from '../i18n';
 
 export const historicalLocations = v.array(
   v.object({
@@ -174,6 +175,8 @@ export const serializedWorld = {
   mill: v.optional(millStateValidator),
   /** КД рыбных мест (spotId → серия/КД). Старые миры получают {}. */
   fishingSpots: v.optional(fishingSpotsValidator),
+  /** Язык мира ('ru' | 'en'). Старые миры без поля считаются русскими. */
+  locale: v.optional(v.union(v.literal('ru'), v.literal('en'))),
 };
 export type SerializedWorld = ObjectType<typeof serializedWorld>;
 
@@ -202,6 +205,7 @@ export class World {
   mechanicCycle: MechanicCycleState;
   mill: MillState;
   fishingSpots: FishingSpotsState;
+  locale: Locale;
 
   constructor(serialized: SerializedWorld) {
     const { nextId, historicalLocations } = serialized;
@@ -216,6 +220,8 @@ export class World {
     this.plots = serialized.plots ?? [];
     this.nodes = serialized.nodes ?? [];
     this.fishingSpots = (serialized.fishingSpots ?? {}) as FishingSpotsState;
+    // Миры до появления поля locale хранят русский контент.
+    this.locale = serialized.locale === 'en' ? 'en' : 'ru';
     this.trades = serialized.trades ?? [];
     this.tradeInvites = serialized.tradeInvites ?? [];
     this.notes = serialized.notes ?? [];
@@ -293,6 +299,7 @@ export class World {
       mechanicCycle: this.mechanicCycle,
       mill: this.mill,
       fishingSpots: this.fishingSpots,
+      locale: this.locale,
     };
   }
 }

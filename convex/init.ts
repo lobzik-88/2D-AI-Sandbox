@@ -16,6 +16,7 @@ import { emptyMechanicCycle } from './aiTown/mechanicCycle';
 import { emptyMillState } from './aiTown/mill';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
+import { defaultNewWorldLocale } from './i18n';
 
 const init = mutation({
   args: {
@@ -87,6 +88,7 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     unlockedMechanics: [],
     mechanicCycle: emptyMechanicCycle(),
     mill: emptyMillState(),
+    locale: defaultNewWorldLocale(),
   });
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,

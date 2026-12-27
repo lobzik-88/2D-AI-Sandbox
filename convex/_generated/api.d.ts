@@ -75,6 +75,7 @@ import type * as engine_abstractGame from "../engine/abstractGame.js";
 import type * as engine_historicalObject from "../engine/historicalObject.js";
 import type * as engine_queries from "../engine/queries.js";
 import type * as http from "../http.js";
+import type * as i18n_index from "../i18n/index.js";
 import type * as init from "../init.js";
 import type * as mapDrafts from "../mapDrafts.js";
 import type * as messages from "../messages.js";
@@ -169,6 +170,7 @@ declare const fullApi: ApiFromModules<{
   "engine/historicalObject": typeof engine_historicalObject;
   "engine/queries": typeof engine_queries;
   http: typeof http;
+  "i18n/index": typeof i18n_index;
   init: typeof init;
   mapDrafts: typeof mapDrafts;
   messages: typeof messages;
