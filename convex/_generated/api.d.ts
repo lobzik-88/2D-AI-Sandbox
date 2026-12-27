@@ -28,6 +28,7 @@ import type * as aiTown_construction from "../aiTown/construction.js";
 import type * as aiTown_conversation from "../aiTown/conversation.js";
 import type * as aiTown_conversationMembership from "../aiTown/conversationMembership.js";
 import type * as aiTown_council from "../aiTown/council.js";
+import type * as aiTown_craftObservation from "../aiTown/craftObservation.js";
 import type * as aiTown_crafting from "../aiTown/crafting.js";
 import type * as aiTown_events from "../aiTown/events.js";
 import type * as aiTown_fishing from "../aiTown/fishing.js";
@@ -121,6 +122,7 @@ declare const fullApi: ApiFromModules<{
   "aiTown/conversation": typeof aiTown_conversation;
   "aiTown/conversationMembership": typeof aiTown_conversationMembership;
   "aiTown/council": typeof aiTown_council;
+  "aiTown/craftObservation": typeof aiTown_craftObservation;
   "aiTown/crafting": typeof aiTown_crafting;
   "aiTown/events": typeof aiTown_events;
   "aiTown/fishing": typeof aiTown_fishing;
