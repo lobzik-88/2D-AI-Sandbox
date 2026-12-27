@@ -99,3 +99,17 @@ LLM_EMBEDDING_MODEL=bge-m3
   отвечает без reasoning.
 - Облачные эмбеддинги возможны только если провайдер даёт вектор dim 1024 (сейчас
   `EMBEDDING_DIMENSION=1024`); по умолчанию память остаётся на локальном `bge-m3`.
+
+## Проверено в живом мире (27.12.2026)
+
+- **DeepSeek (chat):** `LLM_CHAT_PROVIDER=deepseek`, `LLM_CHAT_URL=https://api.deepseek.com`,
+  `LLM_CHAT_MODEL=deepseek-chat`, `LLM_CHAT_API_KEY` — host-мир, 2,29 ч: 835 решений, latency p50 1,07 с,
+  fallback 1,56 %, `decision_err` 0. `deepseek-chat` отвечает без `reasoning_content` (в `/models` значатся
+  `deepseek-flash`, `deepseek-v4-pro` — reasoning-модели); embeddings остались локальные
+  (`LLM_API_URL=http://host.docker.internal:8099` → `bge-m3` :8083).
+- **Локальный chat (custom) в ВМ:** `LLM_CHAT_URL=http://10.0.2.2:8089` (профиль `game_qwen35`,
+  `qwen3.6-35b-a3b`); при холодном mmap-кэше весов — `LLM_TIMEOUT_MS=180000` (дефолтные 45 с дают
+  3 `AbortError` → авто-пауза).
+- **GLM через прокси :8096:** `LLM_CHAT_PROVIDER=custom`, `LLM_CHAT_URL=http://10.0.2.2:8096` (Z.ai),
+  `LLM_CHAT_MODEL=glm-4.5-flash` — работает, но у бесплатного Z.ai p95 бывает 60–70 с (авто-пауза после
+  3 таймаутов лечится `testing:resume`; сторож `ai-town-glm-guard.service`).
