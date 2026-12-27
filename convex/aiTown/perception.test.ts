@@ -128,7 +128,7 @@ describe('perception', () => {
       expect(sign.bounds.width).toBe(1);
     }
     expect(signs.find((s) => s.id === 'plot_sign_mill')?.description).toContain(
-      'Заброшенная мельница, скоро в продаже',
+      'Заброшенная мельница: восстановить можно будет после постройки ратуши',
     );
     const zoneIds = result.landmarks.map((l) => l.id);
     expect(zoneIds).toContain('garden');
@@ -151,14 +151,14 @@ describe('perception', () => {
     const nearPlot = makePlayer('p:9', 40, 43);
     const resPlot = buildPerception({ map, players: [nearPlot], items: [], selfId: 'p:9' });
     const p1 = resPlot.landmarks.find((l) => l.id === 'plot_sign_p1');
-    expect(p1?.description).toContain('Участок скоро можно будет купить');
+    expect(p1?.description).toContain('Участок: продажа откроется после постройки ратуши');
     // a far signpost is still present as metadata only
     expect(resPlot.landmarks.find((l) => l.id === 'plot_sign_mill')?.description).toBeUndefined();
 
     const nearMill = makePlayer('p:10', 5, 34);
     const resMill = buildPerception({ map, players: [nearMill], items: [], selfId: 'p:10' });
     const mill = resMill.landmarks.find((l) => l.id === 'plot_sign_mill');
-    expect(mill?.description).toContain('Заброшенная мельница, скоро в продаже');
+    expect(mill?.description).toContain('Заброшенная мельница: восстановить можно будет после постройки ратуши');
   });
 
   it('mill signpost hidden while mill is under construction; restored text after completion', () => {

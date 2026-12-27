@@ -137,4 +137,16 @@ describe('предметные требования стройки (владел
     const wrong = validateAgentActions([{ type: 'build_deposit', siteId: 'town_hall', items: [{ itemType: 'rope', count: 1 }] }] as any, r);
     expect(wrong.valid).toHaveLength(0);
   });
+  it('объявление о стройке (статичная доска у ратуши) видно агентам в boards[].staticText', () => {
+    const site = createTownHallSite();
+    const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
+    const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
+    const th = (r.boards ?? []).find((b) => b.id === 'board:town_hall');
+    expect(th).toBeDefined();
+    expect(th?.staticText).toContain('После завершения строительства');
+    expect(th?.staticText).toContain('земельный участок');
+    expect(th?.notes).toEqual([]);
+    const prompt = buildSystemPrompt(r);
+    expect(prompt).toContain('staticText');
+  });
 });

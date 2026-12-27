@@ -323,6 +323,8 @@ export interface AgentPerception {
     distance: number;
     inReach: boolean;
     newCount: number;
+    /** Постоянное объявление на доске (staticText, напр. объявление о стройке ратуши) — видно в радиусе осведомлённости. */
+    staticText?: string;
     notes: {
       id: string;
       /** Автор и текст — только у доски (inReach=true). */
@@ -1038,13 +1040,15 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   const lastRead = params.lastBoardReadAt ?? 0;
   const active = activeNotes(params.notes ?? [], tNow);
   const installedIds = installedBoardIds(params.constructions);
-  const activeBoardDefs = activeBoards(townHallDone, installedIds).filter((b) => !b.staticText);
+  // Статичные доски (объявление о стройке ратуши) тоже попадают в снимок — их постоянный текст
+  // (staticText) агент читает, как только доска в радиусе осведомлённости (владелец, 27.12.2026).
+  const activeBoardDefs = activeBoards(townHallDone, installedIds);
   const boards: NonNullable<AgentPerception['boards']> = activeBoardDefs
     .map((b) => {
       const d = distance(self!.position, { x: b.x + 0.5, y: b.y + 0.5 });
       if (d > BOARD_AWARENESS_RADIUS) return null;
       const inReach = isOnBoardActiveTile(self!.position, b);
-      const mapped = active.map((n) => ({
+      const mapped = b.staticText ? [] : active.map((n) => ({
         id: n.id,
         // Вне доски автор и текст скрыты; у доски — видны (read_note).
         ...(inReach ? { authorId: n.authorId, authorName: n.authorName, text: n.text } : {}),
@@ -1058,6 +1062,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         approach: b.approach,
         distance: Math.round(d * 100) / 100,
         inReach,
+        ...(b.staticText ? { staticText: b.staticText } : {}),
         newCount: mapped.filter((n) => n.isNew).length,
         notes: mapped,
       };
