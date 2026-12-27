@@ -1,3 +1,5 @@
+import { lookupMessage, t, type Locale } from '../convex/i18n';
+
 // Pure data helpers for the in-game map paint editor. Kept separate from the React
 // component so layer/resize behaviour can be unit-tested without a DOM.
 
@@ -43,10 +45,10 @@ export interface LayerMeta {
 // These are the real layers of the game's map document (`maps.bgTiles` + `maps.objectTiles`),
 // so a saved draft can be promoted to a real map without remapping tile data.
 export const LAYER_META: LayerMeta[] = [
-  { label: 'Земля', hint: 'фон, проходимо', blocked: false },
-  { label: 'Декор', hint: 'поверх земли, проходимо', blocked: false },
-  { label: 'Объекты', hint: 'непроходимо', blocked: true },
-  { label: 'Объекты 2', hint: 'непроходимо', blocked: true },
+  { label: t('ru', 'ui.editor.layer.ground.label'), hint: t('ru', 'ui.editor.layer.ground.hint'), blocked: false },
+  { label: t('ru', 'ui.editor.layer.decor.label'), hint: t('ru', 'ui.editor.layer.decor.hint'), blocked: false },
+  { label: t('ru', 'ui.editor.layer.objects.label'), hint: t('ru', 'ui.editor.layer.objects.hint'), blocked: true },
+  { label: t('ru', 'ui.editor.layer.objects2.label'), hint: t('ru', 'ui.editor.layer.objects2.hint'), blocked: true },
 ];
 
 export function emptyLayer(width: number, height: number, fill = -1): TileLayer {
@@ -200,4 +202,22 @@ export function resizeMapData(data: MapEditorData, newWidth: number, newHeight: 
     objectTiles: copyLayers(data.objectTiles),
     animatedSprites: data.animatedSprites.map((s) => ({ ...s })),
   };
+}
+
+const LAYER_KEYS = ['ground', 'decor', 'objects', 'objects2'] as const;
+
+/** Localized layer label for the map editor. */
+export function layerLabel(index: number, lang: Locale = 'ru'): string {
+  const key = LAYER_KEYS[index];
+  return key ? lookupMessageSafe(lang, `ui.editor.layer.${key}.label`) : '';
+}
+
+/** Localized layer hint for the map editor. */
+export function layerHint(index: number, lang: Locale = 'ru'): string {
+  const key = LAYER_KEYS[index];
+  return key ? lookupMessageSafe(lang, `ui.editor.layer.${key}.hint`) : '';
+}
+
+function lookupMessageSafe(lang: Locale, key: string): string {
+  return lookupMessage(lang, key) ?? '';
 }

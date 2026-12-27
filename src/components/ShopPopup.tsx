@@ -2,7 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
-import { getItemType } from '../../convex/aiTown/itemTypes';
+import { getItemType, itemTypeName } from '../../convex/aiTown/itemTypes';
+import { t as tr } from '../../convex/i18n';
+import { useLocale } from '../locale';
 import { SHOP_DEFS, shopDef, shopByZone, buyPrice, sellPrice, exchangeItems, stockOf } from '../../convex/aiTown/shop';
 import { getPlayerToken } from '../playerToken';
 import { ZONES, findZoneAt } from '../../data/zones';
@@ -34,6 +36,7 @@ export default function ShopPopup({
   shopId?: string;
   onWalkingToShop?: (shopId: string) => void;
 }) {
+  const lang = useLocale();
   const exchange = useMutation(api.world.humanExchange);
   const trade = useMutation(api.world.humanTrade);
 
@@ -120,7 +123,7 @@ export default function ShopPopup({
   // canStep(t, +1/-1) → {ok:true} | {ok:false; error:string}
   const canStep = (t: string, delta: 1 | -1): { ok: true } | { ok: false; error: string } => {
     const info = getItemType(t);
-    if (!info) return { ok: false, error: 'Нет такого предмета' };
+    if (!info) return { ok: false, error: tr(lang, 'ui.shop.noSuchItem') };
 
     const current = qty[t] ?? 0;
     const next = current + delta;
@@ -130,9 +133,9 @@ export default function ShopPopup({
     if (next < 0) {
       // Selling: must be sellable to this shop (capsules: only if the shop buys them)
       const sellable = t === 'under_crafting' ? def.buys.capsules : sellPrice(t, def.id) !== undefined;
-      if (!sellable) return { ok: false, error: 'Не продаётся' };
+      if (!sellable) return { ok: false, error: tr(lang, 'ui.shop.notSellable') };
       // Must have enough
-      if (next < -owned(t)) return { ok: false, error: 'У вас столько нет' };
+      if (next < -owned(t)) return { ok: false, error: tr(lang, 'ui.shop.notEnough') };
     }
 
     // Simulate the full exchange to check stock/gold/space
@@ -169,7 +172,7 @@ export default function ShopPopup({
   const renderItemCard = (itemType: string) => {
     const info = getItemType(itemType);
     const emoji = info?.emoji ?? itemType;
-    const name = info?.name ?? itemType;
+    const name = itemTypeName(itemType, lang);
 
     const isCapsule = itemType === 'under_crafting';
     const buy = isCapsule ? undefined : buyPrice(itemType, def.id);
@@ -241,7 +244,7 @@ export default function ShopPopup({
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-2xl tracking-wider">{def.name}</h2>
               <div className="flex items-center gap-2">
-                <span className="text-sm">Ваше золото: {player.gold} 🪙</span>
+                <span className="text-sm">{tr(lang, 'ui.shop.yourGold', { gold: player.gold })}</span>
                 <button
                   className="text-brown-300 hover:text-brown-100 cursor-pointer"
                   onClick={onClose}
@@ -255,7 +258,7 @@ export default function ShopPopup({
             {!inShop ? (
               <>
                 <div className="text-center text-brown-300 py-4">
-                  Подойди к этому зданию и нажми «Торговать»
+                  {tr(lang, 'ui.shop.approachHint')}
                 </div>
                 <button
                   className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
@@ -265,11 +268,11 @@ export default function ShopPopup({
                       await trade({ worldId, token: getPlayerToken(), shopId: def.id });
                       onWalkingToShop?.(def.id);
                     } catch (err: unknown) {
-                      setError(err instanceof Error ? err.message : 'Нельзя торговать');
+                      setError(err instanceof Error ? err.message : tr(lang, 'ui.shop.cannotTrade'));
                     }
                   }}
                 >
-                  Торговать
+                  {tr(lang, 'ui.shop.trade')}
                 </button>
                 {error && (
                   <div className="mt-2 text-sm text-amber-400">{error}</div>
@@ -288,7 +291,7 @@ export default function ShopPopup({
                     disabled={!preview || !preview.ok}
                     title={
                       lines.length === 0
-                        ? 'Ничего не выбрано'
+                        ? tr(lang, 'ui.shop.nothingSelected')
                         : (preview && !preview.ok && preview.error) || undefined
                     }
                     onClick={() => {
@@ -300,12 +303,12 @@ export default function ShopPopup({
                           setQty({});
                           setError(null);
                         } catch (err: unknown) {
-                          setError(err instanceof Error ? err.message : 'Торговля не удалась');
+                          setError(err instanceof Error ? err.message : tr(lang, 'ui.shop.tradeFailed'));
                         }
                       })();
                     }}
                   >
-                    Торговать
+                    {tr(lang, 'ui.shop.trade')}
                   </button>
                   {preview && preview.ok && (
                     <span className="text-sm">

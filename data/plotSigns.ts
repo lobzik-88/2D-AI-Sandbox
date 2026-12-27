@@ -1,5 +1,8 @@
-// Участки под дома (этап 9) и указатели на карте. На каждом участке (левый верхний тайл) и у мельницы —
-// signpost.png (16×32, проходимый спрайт). Текст показывается подсказкой при наведении; AI видят landmarks.
+// Plot signs (stage 9) and signposts on the map. Each plot (top-left tile) and the mill
+// carry a signpost sprite (16×32, walkable). The text is shown as a hover tooltip; AI agents
+// see signs as landmarks.
+import { t, type Locale } from '../convex/i18n';
+
 export interface PlotSign {
   id: string;
   x: number;
@@ -7,28 +10,32 @@ export interface PlotSign {
   text: string;
 }
 
-export const PLOT_SIGN_TEXT = 'Участок: продажа откроется после постройки ратуши';
-export const PLOT_SIGN_FOR_SALE_TEXT = 'продаётся, купить можно в ратуше';
-export const PLOT_SIGN_OWNED_TEXT = 'уже куплен';
-export const MILL_SIGN_TEXT = 'Заброшенная мельница: восстановить можно будет после постройки ратуши — если горожане проголосуют';
-export const MILL_RESTORED_SIGN_TEXT = 'Мельница восстановлена: мельница мелет муку';
+export const PLOT_SIGN_TEXT = t('ru', 'sign.plot.before');
+export const PLOT_SIGN_FOR_SALE_TEXT = t('ru', 'sign.plot.forSale');
+export const PLOT_SIGN_OWNED_TEXT = t('ru', 'sign.plot.owned');
+export const MILL_SIGN_TEXT = t('ru', 'sign.mill.abandoned');
+export const MILL_RESTORED_SIGN_TEXT = t('ru', 'sign.mill.restored');
 
 /**
- * Текст таблички участка:
- * - до открытия механики голосованием — старая нейтральная надпись;
- * - после открытия: свободный — «Участок «Имя» продаётся, купить можно в ратуше»;
- * - купленный без стройки — «Участок «Имя» уже куплен» (при начале стройки табличку убираем).
+ * Plot sign text:
+ * - before the mechanics is unlocked by vote — the old neutral sign;
+ * - once unlocked: a free plot — «Plot "Name" is for sale — buy it at the town hall»;
+ * - an owned plot without a house — «Plot "Name" is already owned» (hidden once construction starts).
  */
 export function plotSignText(
   landName: string,
   unlocked: boolean,
   owned: boolean,
   ownerName?: string,
+  lang: Locale = 'ru',
 ): string {
-  if (!unlocked) return PLOT_SIGN_TEXT;
-  return owned
-    ? `Участок «${landName}» ${PLOT_SIGN_OWNED_TEXT}${ownerName ? `: ${ownerName}` : ''}`
-    : `Участок «${landName}» ${PLOT_SIGN_FOR_SALE_TEXT}`;
+  if (!unlocked) return t(lang, 'sign.plot.before');
+  if (owned) {
+    return ownerName
+      ? t(lang, 'sign.plot.ownedBy', { name: landName, owner: ownerName })
+      : t(lang, 'sign.plot.ownedFull', { name: landName });
+  }
+  return t(lang, 'sign.plot.forSaleFull', { name: landName });
 }
 
 export const PLOT_SIGNS: PlotSign[] = [
@@ -46,11 +53,11 @@ export const MILL_SIGN: PlotSign = { id: 'mill', x: 5, y: 35, text: MILL_SIGN_TE
 export const ALL_SIGNS: PlotSign[] = [...PLOT_SIGNS, MILL_SIGN];
 
 /**
- * Состояние таблички у мельницы по стройкам/восстановлению:
- *  - 'restored' — мельница восстановлена → текст MILL_RESTORED_SIGN_TEXT;
- *  - 'hidden' — идёт восстановление (`social_mill` в стройке): табличку «скоро в продаже» не показываем
- *    (24.12.2026, замечание владельца: на стройплощадке мельницы оставалась старая табличка);
- *  - 'abandoned' — заброшена → MILL_SIGN_TEXT.
+ * Mill sign state:
+ *  - 'restored' — the mill is restored → MILL_RESTORED_SIGN_TEXT;
+ *  - 'hidden' — restoration is in progress (`social_mill` under construction): the
+ *    "coming soon" sign is not shown;
+ *  - 'abandoned' — abandoned → MILL_SIGN_TEXT.
  */
 export function millSignState(
   constructions: readonly { id?: string; kind?: string; status?: string }[] | undefined,

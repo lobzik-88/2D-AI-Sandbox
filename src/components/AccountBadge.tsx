@@ -1,8 +1,11 @@
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { accountLoginFromClientToken, clearPlayerToken, getPlayerToken } from '../playerToken';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 export default function AccountBadge() {
+  const lang = useLocale();
   const token = getPlayerToken();
   const login = accountLoginFromClientToken(token);
   const worldId = useQuery(api.world.defaultWorldStatus)?.worldId;
@@ -21,7 +24,7 @@ export default function AccountBadge() {
           window.location.reload();
         }}
       >
-        Выйти из аккаунта
+        {t(lang, 'ui.account.signOut')}
       </button>
     </div>
   );

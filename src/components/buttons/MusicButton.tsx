@@ -4,9 +4,12 @@ import { sound } from '@pixi/sound';
 import Button from './Button';
 import { useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { t } from '../../../convex/i18n';
+import { useLocale } from '../../locale';
 
 export default function MusicButton() {
   const musicUrl = useQuery(api.music.getBackgroundMusic);
+  const lang = useLocale();
   const [isPlaying, setPlaying] = useState(false);
 
   useEffect(() => {
@@ -43,10 +46,10 @@ export default function MusicButton() {
       <Button
         onClick={() => void flipSwitch()}
         className="hidden lg:block"
-        title="Play AI generated music (press m to play/mute)"
+        title={t(lang, 'ui.footer.music.title')}
         imgUrl={volumeImg}
       >
-        {isPlaying ? 'Тишина' : 'Музыка'}
+        {isPlaying ? t(lang, 'ui.footer.music.mute') : t(lang, 'ui.footer.music.play')}
       </Button>
     </>
   );

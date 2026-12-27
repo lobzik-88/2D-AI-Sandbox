@@ -11,6 +11,8 @@ import {
   MILL_SEEDS_PER_FLOUR,
 } from '../../convex/aiTown/mill.ts';
 import { isMillRestored, isNearMill } from '../../convex/aiTown/millInputs.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-4 font-body max-h-[90vh] overflow-y-auto';
@@ -39,6 +41,7 @@ export default function MillPanel({
   onClose: () => void;
   now: number;
 }) {
+  const lang = useLocale();
   const millLoad = useMutation(api.world.humanMillLoad);
   const millTake = useMutation(api.world.humanMillTake);
   const millSteal = useMutation(api.world.humanMillSteal);
@@ -98,7 +101,7 @@ export default function MillPanel({
       await fn();
       if (okMessage) setMessage(okMessage);
     } catch (e: any) {
-      setError(e?.data ?? e?.message ?? 'Ошибка мельницы');
+      setError(e?.data ?? e?.message ?? t(lang, 'ui.mill.error'));
     } finally {
       setBusy(null);
     }
@@ -115,7 +118,7 @@ export default function MillPanel({
         <ExpandFromCenter open={open} className="w-[560px] max-w-[95vw]">
           <div className={PANEL_CLASS}>
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-2xl tracking-wider">⚙ Мельница</h2>
+              <h2 className="font-display text-2xl tracking-wider">{t(lang, 'ui.game.tip.mill')}</h2>
               <button className="text-brown-300 hover:text-brown-100 cursor-pointer" onClick={onClose}>
                 ✕
               </button>
@@ -123,44 +126,44 @@ export default function MillPanel({
 
             {!restored && (
               <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3 text-sm text-amber-200">
-                Мельница ещё не восстановлена — жители должны завершить общественную стройку.
+                {t(lang, 'ui.mill.notRestored')}
               </div>
             )}
 
             {restored && !inReach && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3 text-sm">
-                <div className="text-brown-300 mb-2">Подойди к мельнице, чтобы загрузить семена или забрать муку.</div>
+                <div className="text-brown-300 mb-2">{t(lang, 'ui.mill.approachHint')}</div>
                 <button
                   className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white text-sm py-1 px-3 ${busy ? 'opacity-50' : ''}`}
                   disabled={!!busy}
-                  onClick={() => run('approach', () => millApproach({ worldId, token }), 'Иду к мельнице…')}
+                  onClick={() => run('approach', () => millApproach({ worldId, token }), t(lang, 'ui.mill.walking'))}
                 >
-                  {busy === 'approach' ? 'Иду…' : 'Подойти к мельнице'}
+                  {busy === 'approach' ? t(lang, 'ui.common.walking') : t(lang, 'ui.mill.approach')}
                 </button>
               </div>
             )}
 
             <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3">
               <div className="flex items-center justify-between text-sm mb-1">
-                <span>Моя ячейка: семян {myCell.seeds} · муки {myCell.flour}/{MILL_CELL_CAPACITY}</span>
-                <span className="text-xs text-brown-300">{MILL_SEEDS_PER_FLOUR} семени → 1 мука · {MILL_FLOUR_DURATION_MS / 1000} с</span>
+                <span>{t(lang, 'ui.mill.myCell', { seeds: myCell.seeds, flour: myCell.flour, cap: MILL_CELL_CAPACITY })}</span>
+                <span className="text-xs text-brown-300">{t(lang, 'ui.mill.rate', { n: MILL_SEEDS_PER_FLOUR, sec: MILL_FLOUR_DURATION_MS / 1000 })}</span>
               </div>
               <div className="h-3 w-full bg-brown-900 border border-brown-700 rounded overflow-hidden">
                 <div className="h-full bg-amber-500 transition-all duration-500" style={{ width: `${progressPct}%` }} />
               </div>
               <div className="text-xs text-brown-300 mt-1">
                 {myCell.seeds < MILL_SEEDS_PER_FLOUR
-                  ? 'Нет семян в ячейке.'
+                  ? t(lang, 'ui.mill.noSeeds')
                   : myCell.flour >= MILL_CELL_CAPACITY
-                    ? 'Ячейка полна — заберите муку.'
-                    : `Следующая мука через ~${nextSeconds} с. Всего смолото: ${mill.totalFlourMilled ?? 0}.`}
+                    ? t(lang, 'ui.mill.full')
+                    : t(lang, 'ui.mill.nextFlour', { sec: nextSeconds, total: mill.totalFlourMilled ?? 0 })}
               </div>
             </div>
 
             <div className="mb-3">
               <div className="flex items-center gap-2 mb-2">
                 <label className="text-xs text-brown-300">
-                  Семян в сумке: {seedsInBag} · загрузить:
+                  {t(lang, 'ui.mill.seedsInBag', { seeds: seedsInBag })}
                   <input
                     type="number"
                     min={1}
@@ -176,40 +179,40 @@ export default function MillPanel({
                   onClick={() => {
                     const n = Number(seedCount);
                     if (!Number.isInteger(n) || n <= 0) {
-                      setError('Введите целое положительное число семян');
+                      setError(t(lang, 'ui.mill.invalidCount'));
                       return;
                     }
                     const count = Math.min(n, seedsInBag);
-                    run('load', () => millLoad({ worldId, token, count }), `Загружено семян: ${count}`);
+                    run('load', () => millLoad({ worldId, token, count }), t(lang, 'ui.mill.loaded', { n: count }));
                   }}
                 >
-                  {busy === 'load' ? 'Загружаю…' : 'Загрузить семена'}
+                  {busy === 'load' ? t(lang, 'ui.mill.loading') : t(lang, 'ui.mill.load')}
                 </button>
               </div>
               <button
                 className={`${BTN_CLASS} text-sm py-1 px-3 ${!restored || !inReach || myCell.flour <= 0 || !!busy ? 'opacity-50' : ''}`}
                 disabled={!restored || !inReach || myCell.flour <= 0 || !!busy}
-                onClick={() => run('take', () => millTake({ worldId, token }), 'Мука забрана')}
+                onClick={() => run('take', () => millTake({ worldId, token }), t(lang, 'ui.mill.taken'))}
               >
-                {busy === 'take' ? 'Забираю…' : `Забрать муку (${myCell.flour})`}
+                {busy === 'take' ? t(lang, 'ui.mill.taking') : t(lang, 'ui.mill.take', { n: myCell.flour })}
               </button>
             </div>
 
             <div className="border-t border-brown-700 pt-3">
-              <div className="text-sm font-semibold mb-2">Чужие ячейки</div>
+              <div className="text-sm font-semibold mb-2">{t(lang, 'ui.mill.others')}</div>
               {otherCells.length === 0 ? (
-                <div className="text-xs text-brown-300">У других игроков готовой муки нет.</div>
+                <div className="text-xs text-brown-300">{t(lang, 'ui.mill.noOthers')}</div>
               ) : (
                 <div className="space-y-1">
                   {otherCells.map((c) => (
                     <div key={c.ownerId} className="flex items-center justify-between rounded border border-brown-800 bg-brown-800 p-2 text-sm">
-                      <span>{c.ownerName}: муки {c.flour}</span>
+                      <span>{t(lang, 'ui.mill.otherCell', { name: c.ownerName, n: c.flour })}</span>
                       <button
                         className={`${BTN_CLASS} text-xs py-1 px-2 ${!restored || !inReach || !!busy ? 'opacity-50' : ''}`}
                         disabled={!restored || !inReach || !!busy}
-                        onClick={() => run(`steal:${c.ownerId}`, () => millSteal({ worldId, token, ownerId: c.ownerId }), `Украдено муки: ${c.flour}`)}
+                        onClick={() => run(`steal:${c.ownerId}`, () => millSteal({ worldId, token, ownerId: c.ownerId }), t(lang, 'ui.mill.stolen', { n: c.flour }))}
                       >
-                        {busy === `steal:${c.ownerId}` ? 'Краду…' : 'Украсть муку'}
+                        {busy === `steal:${c.ownerId}` ? t(lang, 'ui.mill.stealing') : t(lang, 'ui.mill.steal')}
                       </button>
                     </div>
                   ))}

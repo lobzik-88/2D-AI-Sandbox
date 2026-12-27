@@ -17,7 +17,9 @@ import {
   constructionToolsStatus,
   isCompletedFunctionalSite,
 } from '../../convex/aiTown/construction.ts';
-import { getItemType } from '../../convex/aiTown/itemTypes.ts';
+import { getItemType, itemTypeName } from '../../convex/aiTown/itemTypes.ts';
+import { t, tPlural, type Locale } from '../../convex/i18n';
+import { useLocale } from '../locale';
 import { tallyBallot } from '../../convex/aiTown/voting.ts';
 import {
   HOUSE_PRICES,
@@ -34,31 +36,35 @@ const BTN_CLASS =
   'font-display tracking-wide text-base sm:text-lg leading-none py-2 px-4 '
   + 'text-center rounded-none bg-brown-700 border border-brown-900 hover:bg-brown-600 text-white cursor-pointer';
 
-/** Красочное описание того, что даёт частный дом (показывается в ратуше и в панели дома). */
-function HousePerks({ title = '🏡 Что даёт свой дом' }: { title?: string }) {
+/** Описание того, что даёт частный дом (показывается в ратуше и в панели дома). */
+function HousePerks({ title }: { title?: string }) {
+  const lang = useLocale();
+  const heading = title ?? t(lang, 'ui.construction.perks.title');
   return (
     <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3 text-xs space-y-1.5">
-      <div className="font-display text-base text-amber-200">{title}</div>
+      <div className="font-display text-base text-amber-200">{heading}</div>
       <div>
-        🔥 <span className="font-semibold">Уют домашнего очага:</span> в своём доме есть кухня —
-        пироги и другие блюда с костра готовятся здесь без костра, примерно в 1,4 раза быстрее,
-        чем на костре, и, конечно, по-домашнему вкуснее.
+        🔥 <span className="font-semibold">{t(lang, 'ui.construction.perks.heat.title')}</span>{' '}
+        {t(lang, 'ui.construction.perks.heat.body')}
       </div>
       <div>
-        🥕 <span className="font-semibold">Свой огород и яблоня:</span> две личные грядки и
-        яблоня у дома. Сажать, поливать, собирать урожай и яблоки можете только вы — но соседи
-        могут попробовать стащить спелый урожай или яблоко, так что приглядывайте за своими
-        грядками и деревом!
+        🥕 <span className="font-semibold">{t(lang, 'ui.construction.perks.garden.title')}</span>{' '}
+        {t(lang, 'ui.construction.perks.garden.body')}
       </div>
       <div>
-        🏠 <span className="font-semibold">Свой уголок на карте:</span> дом и участок — ваша
-        собственность, а внутри работает ваша домашняя зона с кухней и огородом.
+        🏠 <span className="font-semibold">{t(lang, 'ui.construction.perks.home.title')}</span>{' '}
+        {t(lang, 'ui.construction.perks.home.body')}
       </div>
     </div>
   );
 }
 
-function formatVoteRemaining(sec: number): string {
+function formatVoteRemaining(sec: number, lang: Locale): string {
+  if (lang === 'en') {
+    if (sec >= 3600) return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
+    if (sec >= 60) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
+    return `${sec}s`;
+  }
   if (sec >= 3600) {
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
@@ -83,6 +89,7 @@ export default function ConstructionPanel({
   onClose: () => void;
   onWalkingToConstruction?: (siteId: string) => void;
 }) {
+  const lang = useLocale();
   const deposit = useMutation(api.world.humanBuildDeposit);
   const castVote = useMutation(api.world.humanVote);
   const startVote = useMutation(api.world.humanStartVote);
@@ -147,7 +154,7 @@ export default function ConstructionPanel({
   const isHouse = site.kind === 'house';
   const siteIcon =
     isTownHall ? '🏛' : isHouse ? '🏠' : site.kind === 'board' ? '📌' : site.kind === 'mill' ? '🌾' : '🏗';
-  const houseBuildLabel = isHouse ? 'Строить свой дом' : 'Внести вклад';
+  const houseBuildLabel = isHouse ? t(lang, 'ui.game.site.buildHouse') : t(lang, 'ui.game.site.contribute');
   const treasuryGold = game.world.council?.gold ?? 0;
   const cityName = game.world.cityName;
   const voting = game.world.voting;
@@ -165,16 +172,20 @@ export default function ConstructionPanel({
   // Предпросмотр как у лавки: издалека — пустое меню и кнопка, которая ведёт персонажа к зданию.
   if (!inReach) {
     const title = completed
-      ? `${siteIcon} ${houseSiteDisplayName(site)}`
-      : `🏗 Стройка: ${houseSiteDisplayName(site)}`;
+      ? `${siteIcon} ${houseSiteDisplayName(site, lang)}`
+      : t(lang, 'ui.construction.siteTitle', { name: houseSiteDisplayName(site, lang) });
     const actionLabel =
-      isTownHall && completed ? 'Узнать новости' : isBuilding ? houseBuildLabel : 'Подойти';
+      isTownHall && completed
+        ? t(lang, 'ui.construction.learnNews')
+        : isBuilding
+          ? houseBuildLabel
+          : t(lang, 'ui.construction.approach');
     const hint =
       isTownHall && completed
-        ? 'Подойди к ратуше и нажми «Узнать новости»'
+        ? t(lang, 'ui.construction.hintTownHall')
         : isBuilding
-          ? `Подойди к стройплощадке и нажми «${houseBuildLabel}»`
-          : 'Подойди к зданию и нажми «Подойти»';
+          ? t(lang, 'ui.construction.hintSite', { action: houseBuildLabel })
+          : t(lang, 'ui.construction.hintBuilding');
     return (
       <div
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
@@ -208,13 +219,13 @@ export default function ConstructionPanel({
                       });
                       onWalkingToConstruction?.(site.id);
                     } catch (err: unknown) {
-                      setError(err instanceof Error ? err.message : 'Не получается подойти');
+                      setError(err instanceof Error ? err.message : t(lang, 'ui.board.approachFailed'));
                     } finally {
                       setApproachBusy(false);
                     }
                   }}
                 >
-                  {approachBusy ? 'Иду…' : actionLabel}
+                  {approachBusy ? t(lang, 'ui.common.walking') : actionLabel}
                 </button>
               </div>
               {error && (
@@ -265,11 +276,11 @@ export default function ConstructionPanel({
     const nStones = Number(stones || 0);
     const nGold = Number(gold || 0);
     if (![nSticks, nStones, nGold].every((n) => Number.isInteger(n) && n >= 0)) {
-      setError('Введите целые неотрицательные числа');
+      setError(t(lang, 'ui.construction.errInts'));
       return;
     }
     if (nSticks + nStones + nGold <= 0) {
-      setError('Внесите хотя бы один предмет или монеты');
+      setError(t(lang, 'ui.construction.errNothing'));
       return;
     }
     setBusy(true);
@@ -289,7 +300,7 @@ export default function ConstructionPanel({
       setStones('');
       setGold('');
     } catch (e: any) {
-      setError(e?.data ?? e?.message ?? 'Не удалось внести вклад');
+      setError(e?.data ?? e?.message ?? t(lang, 'ui.construction.errDepositFailed'));
     } finally {
       setBusy(false);
     }
@@ -308,7 +319,7 @@ export default function ConstructionPanel({
       });
       if (res?.message) setMessage(res.message);
     } catch (e: any) {
-      setError(e?.data ?? e?.message ?? 'Не удалось сдать предмет');
+      setError(e?.data ?? e?.message ?? t(lang, 'ui.construction.errToolFailed'));
     } finally {
       setBusy(false);
     }
@@ -321,9 +332,9 @@ export default function ConstructionPanel({
     setVoteBusy(true);
     try {
       const res: any = await castVote({ worldId, ballotId, optionId, token });
-      if (res?.optionLabel) setVoteMessage(`Голос засчитан: ${res.optionLabel}`);
+      if (res?.optionLabel) setVoteMessage(t(lang, 'ui.construction.voteCast', { label: res.optionLabel }));
     } catch (e: any) {
-      setVoteError(e?.data ?? e?.message ?? 'Не удалось проголосовать');
+      setVoteError(e?.data ?? e?.message ?? t(lang, 'ui.construction.errVoteFailed'));
     } finally {
       setVoteBusy(false);
     }
@@ -333,16 +344,16 @@ export default function ConstructionPanel({
     setStartVoteError(null);
     const options = voteOptions.map((s) => s.trim()).filter(Boolean);
     if (options.length < 2) {
-      setStartVoteError('Нужно минимум 2 непустых варианта — каждый в своём поле');
+      setStartVoteError(t(lang, 'ui.construction.errStartVoteFew'));
       return;
     }
     if (options.length > 8) {
-      setStartVoteError('Слишком много вариантов — не больше 8');
+      setStartVoteError(t(lang, 'ui.construction.errStartVoteMany'));
       return;
     }
     const hours = Number(voteHours);
     if (!Number.isFinite(hours) || hours < 0.02 || hours > 168) {
-      setStartVoteError('Таймер — от 1 минуты до 168 часов');
+      setStartVoteError(t(lang, 'ui.construction.errStartVoteTimer'));
       return;
     }
     setStartVoteBusy(true);
@@ -359,7 +370,7 @@ export default function ConstructionPanel({
       setVoteOptions(['', '']);
       setVoteHours('24');
     } catch (e: any) {
-      setStartVoteError(e?.data ?? e?.message ?? 'Не удалось запустить голосование');
+      setStartVoteError(e?.data ?? e?.message ?? t(lang, 'ui.construction.errStartVoteFailed'));
     } finally {
       setStartVoteBusy(false);
     }
@@ -378,8 +389,8 @@ export default function ConstructionPanel({
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-2xl tracking-wider">
                 {completed
-                  ? `${siteIcon} ${houseSiteDisplayName(site)}`
-                  : `🏗 Стройка: ${houseSiteDisplayName(site)}`}
+                  ? `${siteIcon} ${houseSiteDisplayName(site, lang)}`
+                  : t(lang, 'ui.construction.siteTitle', { name: houseSiteDisplayName(site, lang) })}
               </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
@@ -392,7 +403,11 @@ export default function ConstructionPanel({
             {/* Что даёт частный дом: видно и в ратуше, и в панели своего дома */}
             {isHouse && (
               <HousePerks
-                title={completed ? '🏡 Ваш дом — что у вас есть' : '🏡 Что будет, когда дом достроится'}
+                title={
+                  completed
+                    ? t(lang, 'ui.construction.perks.titleOwned')
+                    : t(lang, 'ui.construction.perks.titlePlanned')
+                }
               />
             )}
 
@@ -400,12 +415,12 @@ export default function ConstructionPanel({
             {isTownHall && (
             <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3">
               <div className="mb-2">
-                <div className="text-xs uppercase tracking-wider text-brown-300">🏛 О городе</div>
-                <div className="text-sm text-brown-200">Город: {cityName ?? 'название ещё не выбрано'}</div>
+                <div className="text-xs uppercase tracking-wider text-brown-300">{t(lang, 'ui.construction.aboutTown')}</div>
+                <div className="text-sm text-brown-200">{t(lang, 'ui.construction.cityName', { name: cityName ?? t(lang, 'ui.construction.cityUnnamed') })}</div>
               </div>
               <div className="flex items-center justify-between">
                 <div className="text-xs text-brown-300">
-                  Казна города <span className="opacity-80">(10% с покупок и золота строек · деньги за участки)</span>
+                  {t(lang, 'ui.construction.treasury')} <span className="opacity-80">{t(lang, 'ui.construction.treasuryNote')}</span>
                 </div>
                 <div className="font-display text-2xl text-amber-300 whitespace-nowrap">🪙 {treasuryGold}</div>
               </div>
@@ -415,10 +430,10 @@ export default function ConstructionPanel({
             {/* Участки: только в построенной ратуше и после открытия голосованием */}
             {isTownHall && completed && lands.length > 0 && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
-                <div className="font-display text-base mb-2">🏞 Участки</div>
-                <HousePerks title="🏡 Что вы получите вместе с домом" />
+                <div className="font-display text-base mb-2">{t(lang, 'ui.construction.lands')}</div>
+                <HousePerks title={t(lang, 'ui.construction.perks.titleWithHouse')} />
                 {lands.length === 0 ? (
-                  <div className="text-xs text-brown-300">Нет доступных участков.</div>
+                  <div className="text-xs text-brown-300">{t(lang, 'ui.construction.noLands')}</div>
                 ) : (
                   <div className="space-y-2">
                     {lands.map((l) => {
@@ -429,12 +444,12 @@ export default function ConstructionPanel({
                         <div key={l.id} className="flex items-center justify-between rounded border border-brown-800 bg-brown-800 p-2">
                           <div className="text-sm">
                             <div>
-                              <span className="font-semibold">🏞 {landDisplayName(l)}</span>
+                              <span className="font-semibold">🏞 {landDisplayName(l, lang)}</span>
                               {' · '}{l.price} 🪙
                               {' · '}
                               {owned ? (
                                 <span>
-                                  <span className="text-emerald-400">ваш</span>
+                                  <span className="text-emerald-400">{t(lang, 'ui.construction.landYours')}</span>
                                   {l.house && (
                                     <>
                                       {' · '}🏠 {l.house.model}
@@ -443,14 +458,14 @@ export default function ConstructionPanel({
                                 </span>
                               ) : l.ownerId ? (
                                 <span className="text-amber-400">
-                                  куплен: {(l as any).ownerName ?? playerName(l.ownerId)}
+                                  {t(lang, 'ui.construction.landOwned', { owner: (l as any).ownerName ?? playerName(l.ownerId) })}
                                 </span>
                               ) : (
-                                <span className="text-brown-300">свободен</span>
+                                <span className="text-brown-300">{t(lang, 'ui.construction.landFree')}</span>
                               )}
                             </div>
                             <div className="text-[11px] text-brown-300 mt-0.5">
-                              {landDisplayDescription(l)}
+                              {landDisplayDescription(l, lang)}
                             </div>
                           </div>
                           {!l.ownerId && (
@@ -464,13 +479,13 @@ export default function ConstructionPanel({
                                 try {
                                   await buyLand({ worldId, landId: l.id, token: getPlayerToken() });
                                 } catch (e: any) {
-                                  setLandError(e?.data ?? e?.message ?? 'Не удалось купить');
+                                  setLandError(e?.data ?? e?.message ?? t(lang, 'ui.construction.errBuyFailed'));
                                 } finally {
                                   setLandBusy(null);
                                 }
                               }}
                             >
-                              {landBusy === l.id ? 'Покупаю…' : !canAfford ? 'Не хватает золота' : `Купить за ${l.price} 🪙`}
+                              {landBusy === l.id ? t(lang, 'ui.construction.buying') : !canAfford ? t(lang, 'ui.construction.notEnoughGold') : t(lang, 'ui.construction.buyFor', { price: l.price })}
                             </button>
                           )}
                           {owned && !l.house && (
@@ -503,13 +518,13 @@ export default function ConstructionPanel({
                                       token: getPlayerToken(),
                                     });
                                   } catch (e: any) {
-                                    setBuildError(e?.data ?? e?.message ?? 'Не удалось начать стройку');
+                                    setBuildError(e?.data ?? e?.message ?? t(lang, 'ui.construction.errBuildFailed'));
                                   } finally {
                                     setBuildBusy(null);
                                   }
                                 }}
                               >
-                                {buildBusy === l.id ? 'Строю…' : `Построить дом`}
+                                {buildBusy === l.id ? t(lang, 'ui.construction.building') : t(lang, 'ui.construction.buildHouse')}
                               </button>
                             </div>
                           )}
@@ -529,7 +544,7 @@ export default function ConstructionPanel({
             {/* Городские новости у ратуши (постятся владельцем через Hermes) */}
             {isTownHall && news.length > 0 && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
-                <div className="font-display text-base mb-2">📰 Новости города</div>
+                <div className="font-display text-base mb-2">{t(lang, 'ui.construction.news')}</div>
                 <div className="space-y-2 max-h-56 overflow-y-auto">
                   {[...news]
                     .sort((a, b) => b.createdAt - a.createdAt)
@@ -538,7 +553,7 @@ export default function ConstructionPanel({
                         <div className="text-sm whitespace-pre-wrap">{n.text}</div>
                         <div className="mt-1 text-[11px] text-brown-300">
                           {n.authorName} ·{' '}
-                          {new Date(n.createdAt).toLocaleString('ru-RU', {
+                          {new Date(n.createdAt).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US', {
                             timeZone: 'Europe/Moscow',
                             day: '2-digit',
                             month: '2-digit',
@@ -576,16 +591,16 @@ export default function ConstructionPanel({
                     <div className="font-display text-base">🗳 {ballot.question}</div>
                     <div className="text-xs text-brown-300">
                       {ballot.status === 'open'
-                        ? `голосование идёт${round >= 2 ? ' · 2-й тур' : ''}`
-                        : 'закрыто'}
+                        ? `${t(lang, 'ui.construction.votingOpen')}${round >= 2 ? t(lang, 'ui.construction.round2Suffix') : ''}`
+                        : t(lang, 'ui.construction.votingClosed')}
                       {ballot.status === 'open' && secLeft !== undefined
-                        ? ` · ⏱ ${secLeft > 0 ? formatVoteRemaining(secLeft) : 'время вышло'}`
+                        ? t(lang, 'ui.construction.timeLeft', { time: secLeft > 0 ? formatVoteRemaining(secLeft, lang) : t(lang, 'ui.construction.timeUp') })
                         : ''}
                     </div>
                   </div>
                   {round >= 2 && previous && previousCounts && (
                     <div className="mb-2 text-xs text-brown-300">
-                      1-й тур: {previous.options.map((o) => `${o.label} — ${previousCounts[o.id] ?? 0}`).join(' · ')}
+                      {t(lang, 'ui.construction.firstRound', { list: previous.options.map((o) => `${o.label} — ${previousCounts[o.id] ?? 0}`).join(' · ') })}
                     </div>
                   )}
                   <div className="space-y-1">
@@ -607,23 +622,23 @@ export default function ConstructionPanel({
                           }
                         >
                           <span>{mine ? '✓ ' : ''}{o.label}</span>
-                          <span className="text-xs opacity-80">{n} голос(ов)</span>
+                          <span className="text-xs opacity-80">{n} {tPlural(lang, 'ui.construction.votes', n)}</span>
                         </button>
                       );
                     })}
                   </div>
                   {ballot.status === 'closed' && winner && (
                     <div className="mt-2 text-xs text-amber-300">
-                      Итог: {winner.label} ({counts[winner.id] ?? 0} голос(ов))
+                      {t(lang, 'ui.construction.result', { label: winner.label, votes: `${counts[winner.id] ?? 0} ${tPlural(lang, 'ui.construction.votes', counts[winner.id] ?? 0)}` })}
                     </div>
                   )}
                   {voteError && <div className="mt-2 text-xs text-red-400">{voteError}</div>}
                   {voteMessage && <div className="mt-2 text-xs text-green-400">{voteMessage}</div>}
                   {ballot.status === 'open' && (
                     <div className="mt-2 text-xs text-brown-300">
-                      Один голос на жителя; до закрытия можно передумать — выбери другой вариант.
-                      {round >= 2 ? ' Идёт второй тур: в бюллетене только финалисты.' : ''}
-                      {' '}Закроется само, когда проголосуют все жители или истечёт таймер.
+                      {t(lang, 'ui.construction.voteHint')}
+                      {round >= 2 ? t(lang, 'ui.construction.voteHintRound2') : ''}
+                      {t(lang, 'ui.construction.voteHintAuto')}
                     </div>
                   )}
                 </div>
@@ -634,7 +649,7 @@ export default function ConstructionPanel({
             {isTownHall && completed && voting?.ballot?.status !== 'open' && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="font-display text-base">🗳 Городское голосование</div>
+                  <div className="font-display text-base">{t(lang, 'ui.construction.votingTitle')}</div>
                   {!showVoteForm && (
                     <button
                       type="button"
@@ -644,15 +659,13 @@ export default function ConstructionPanel({
                         setStartVoteError(null);
                       }}
                     >
-                      Инициировать голосование
+                      {t(lang, 'ui.construction.startVote')}
                     </button>
                   )}
                 </div>
                 {!showVoteForm ? (
                   <div className="text-xs text-brown-300">
-                    Запусти голосование жителей: вопрос, 2–8 вариантов и таймер. Горожане увидят
-                    бюллетень в снимке и начнут голосовать; закроется само, когда проголосуют все
-                    или истечёт время.
+                    {t(lang, 'ui.construction.startVoteHelp')}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -660,28 +673,27 @@ export default function ConstructionPanel({
                       type="text"
                       maxLength={200}
                       className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none"
-                      placeholder="Вопрос (например: Что построить из казны?)"
+                      placeholder={t(lang, 'ui.construction.questionPlaceholder')}
                       value={voteQuestion}
                       onChange={(e) => setVoteQuestion(e.target.value)}
                     />
                     <div className="text-xs text-brown-300">
-                      Каждый вариант — отдельное поле. Пробелы внутри варианта допустимы:
-                      «Сталелитейный завод» — это один вариант, а не два.
+                      {t(lang, 'ui.construction.optionsHelp')}
                     </div>
                     <div className="flex flex-col gap-1.5">
                       {voteOptions.map((val, i) => (
                         <div key={i} className="flex items-center gap-2">
-                          <span className="text-xs text-brown-300 w-20 shrink-0">Вариант {i + 1}</span>
+                          <span className="text-xs text-brown-300 w-20 shrink-0">{t(lang, 'ui.construction.optionN', { n: i + 1 })}</span>
                           <input
                             type="text"
                             maxLength={80}
                             className="flex-1 min-w-0 bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none"
                             placeholder={
                               i === 0
-                                ? 'Например: Сталелитейный завод'
+                                ? t(lang, 'ui.construction.optionExample1')
                                 : i === 1
-                                  ? 'Например: Библиотека'
-                                  : `Вариант ${i + 1}`
+                                  ? t(lang, 'ui.construction.optionExample2')
+                                  : t(lang, 'ui.construction.optionN', { n: i + 1 })
                             }
                             value={val}
                             onChange={(e) =>
@@ -693,7 +705,7 @@ export default function ConstructionPanel({
                           {voteOptions.length > 2 && (
                             <button
                               type="button"
-                              title="Убрать вариант"
+                              title={t(lang, 'ui.construction.removeOption')}
                               className="text-brown-300 hover:text-red-300 px-1 cursor-pointer"
                               onClick={() =>
                                 setVoteOptions((prev) => prev.filter((_, idx) => idx !== i))
@@ -707,7 +719,7 @@ export default function ConstructionPanel({
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs text-brown-300">
-                        Заполнено вариантов: {voteOptions.filter((v) => v.trim()).length} (от 2 до 8)
+                        {t(lang, 'ui.construction.optionsFilled', { n: voteOptions.filter((v) => v.trim()).length })}
                       </span>
                       <button
                         type="button"
@@ -717,11 +729,11 @@ export default function ConstructionPanel({
                           setVoteOptions((prev) => (prev.length < 8 ? [...prev, ''] : prev))
                         }
                       >
-                        + Добавить вариант
+                        {t(lang, 'ui.construction.addOption')}
                       </button>
                     </div>
                     <label className="text-xs text-brown-300 flex items-center gap-2">
-                      Таймер, часов:
+                      {t(lang, 'ui.construction.timerHours')}
                       <input
                         type="number"
                         min={0.02}
@@ -739,7 +751,7 @@ export default function ConstructionPanel({
                         disabled={startVoteBusy}
                         onClick={submitNewVote}
                       >
-                        {startVoteBusy ? 'Запускаю…' : 'Запустить голосование'}
+                        {startVoteBusy ? t(lang, 'ui.construction.starting') : t(lang, 'ui.construction.launchVote')}
                       </button>
                       <button
                         type="button"
@@ -750,7 +762,7 @@ export default function ConstructionPanel({
                           setStartVoteError(null);
                         }}
                       >
-                        Отмена
+                        {t(lang, 'ui.common.cancel')}
                       </button>
                     </div>
                     {startVoteError && (
@@ -768,7 +780,7 @@ export default function ConstructionPanel({
             {/* Progress */}
             <div className="mb-3">
               <div className="flex items-center justify-between text-sm mb-1">
-                <span>{completed ? 'Строительство завершено' : 'Идёт строительство'}</span>
+                <span>{completed ? t(lang, 'ui.construction.statusCompleted') : t(lang, 'ui.construction.statusBuilding')}</span>
                 <span className="font-semibold">{pct}%</span>
               </div>
               <div className="h-3 w-full bg-brown-900 border border-brown-700 rounded overflow-hidden">
@@ -779,8 +791,7 @@ export default function ConstructionPanel({
               </div>
               {!completed && (
                 <p className="text-xs text-brown-300 mt-1">
-                  Стройка идёт сама, пока на складе есть материалы или деньги. Сначала расходуются
-                  палки и камни, затем золото. С ресурсами быстрее до 25%.
+                  {t(lang, 'ui.construction.autoHelp')}
                 </p>
               )}
             </div>
@@ -789,23 +800,30 @@ export default function ConstructionPanel({
             {!completed && (
               <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3 text-xs">
                 <div className="font-semibold text-sm mb-1">
-                  {isHouse ? '🏠 Чтобы построить дом' : '🏗 Чтобы завершить стройку'}
+                  {isHouse ? t(lang, 'ui.construction.needHouse') : t(lang, 'ui.construction.needSite')}
                 </div>
                 <div>
-                  Цена: <span className="font-semibold">{site.cost} 🪙</span>. Лимиты по квоте:{' '}
-                  <span className="font-semibold">до 🪵 {quotas.sticks} палок</span> и{' '}
-                  <span className="font-semibold">до 🪨 {quotas.stones} камней</span> (каждый предмет
-                  закрывает 10 🪙 стоимости); всё остальное можно внести золотом — вплоть до полной
-                  оплаты {site.cost} 🪙.
+                  {t(lang, 'ui.construction.costPrefix')}
+                  <span className="font-semibold">{site.cost} 🪙</span>.{' '}
+                  {t(lang, 'ui.construction.costLimits')}
+                  <span className="font-semibold">
+                    {t(lang, 'ui.construction.costSticksQuota', { n: quotas.sticks })}
+                  </span>{' '}
+                  {t(lang, 'ui.construction.and')}{' '}
+                  <span className="font-semibold">
+                    {t(lang, 'ui.construction.costStonesQuota', { n: quotas.stones })}
+                  </span>
+                  {t(lang, 'ui.construction.costTail', { cost: site.cost })}
                 </div>
                 <div className="text-brown-300 mt-1">
-                  Внесено по стоимости: {paidValue} / {site.cost} 🪙; осталось {needGold} 🪙
-                  (золотом или ресурсами).
+                  {t(lang, 'ui.construction.paidLine', { paid: paidValue, cost: site.cost, need: needGold })}
                 </div>
                 {toolsStatus.length > 0 && (
                   <div className="text-amber-200 mt-1">
-                    ⚒ Предметы (без них стройка не завершится):{' '}
-                    {toolsStatus.map((t) => `${t.label} ${Math.min(t.have, t.need)} из ${t.need}`).join(', ')}
+                    {t(lang, 'ui.construction.toolsNeeded')}{' '}
+                    {toolsStatus
+                      .map((tl) => t(lang, 'ui.construction.toolItemCount', { label: tl.label, have: Math.min(tl.have, tl.need), need: tl.need }))
+                      .join(', ')}
                   </div>
                 )}
               </div>
@@ -814,28 +832,30 @@ export default function ConstructionPanel({
             {/* Need / remaining */}
             <div className="grid grid-cols-3 gap-2 mb-3 text-xs">
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Осталось палок</div>
+                <div className="text-brown-300">{t(lang, 'ui.construction.leftSticks')}</div>
                 <div className="text-base font-semibold">🪵 {needSticks}</div>
               </div>
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Осталось камней</div>
+                <div className="text-brown-300">{t(lang, 'ui.construction.leftStones')}</div>
                 <div className="text-base font-semibold">🪨 {needStones}</div>
               </div>
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
-                <div className="text-brown-300">Осталось по стоимости (золотом или ресурсами)</div>
+                <div className="text-brown-300">{t(lang, 'ui.construction.leftValue')}</div>
                 <div className="text-base font-semibold">🪙 {needGold}</div>
               </div>
             </div>
 
             {/* Storage */}
             <div className="text-xs mb-3 text-brown-300">
-              На складе (ещё не потрачено): палок {site.storage.sticks} · камней {site.storage.stones} · золота{' '}
-              {site.storage.gold}. Всего внесено за всё время: палок {totals.sticks} · камней {totals.stones} ·
-              золота {totals.gold}.
-              <div className="mt-1 opacity-80">
-                Внесённое стройка сама расходует на прогресс, поэтому склад может быть пуст, хотя
-                вклады уже дали построенное.
-              </div>
+              {t(lang, 'ui.construction.storageLine', {
+                ss: site.storage.sticks,
+                st: site.storage.stones,
+                sg: site.storage.gold,
+                ts: totals.sticks,
+                tt: totals.stones,
+                tg: totals.gold,
+              })}
+              <div className="mt-1 opacity-80">{t(lang, 'ui.construction.storageHint')}</div>
             </div>
             </>
             )}
@@ -845,7 +865,7 @@ export default function ConstructionPanel({
               <div className="mb-3 border-t border-brown-700 pt-3">
                 {!canContribute && (
                   <p className="text-xs text-amber-400">
-                    В частную стройку может вносить только владелец.
+                    {t(lang, 'ui.construction.ownerOnly')}
                   </p>
                 )}
                 {canContribute && (
@@ -853,7 +873,7 @@ export default function ConstructionPanel({
                     <div className="grid grid-cols-3 gap-2 mb-2">
                       <label className="text-xs">
                         <span className="block mb-1">
-                          Палки (всего нужно {quotas.sticks}, в кармане: {haveSticks})
+                          {t(lang, 'ui.construction.fieldSticks', { need: quotas.sticks, have: haveSticks })}
                         </span>
                         <input
                           type="number"
@@ -867,7 +887,7 @@ export default function ConstructionPanel({
                       </label>
                       <label className="text-xs">
                         <span className="block mb-1">
-                          Камни (всего нужно {quotas.stones}, в кармане: {haveStones})
+                          {t(lang, 'ui.construction.fieldStones', { need: quotas.stones, have: haveStones })}
                         </span>
                         <input
                           type="number"
@@ -881,7 +901,7 @@ export default function ConstructionPanel({
                       </label>
                       <label className="text-xs">
                         <span className="block mb-1">
-                          Золото (осталось {needGold}, в кошельке: {haveGold})
+                          {t(lang, 'ui.construction.fieldGold', { need: needGold, have: haveGold })}
                         </span>
                         <input
                           type="number"
@@ -898,9 +918,9 @@ export default function ConstructionPanel({
                       <span className="text-xs text-brown-300">
                         {site.ownerId
                           ? isHouse
-                            ? 'Вы строите свой дом: вносите палки, камни или золото. Лишнее вернётся в карман с сообщением.'
-                            : 'Вклад вносит только владелец дома. Лишнее вернётся в карман с сообщением.'
-                          : 'Вклад публичный. Лишнее вернётся в карман с сообщением.'}
+                            ? t(lang, 'ui.construction.contributeNoteHouse')
+                            : t(lang, 'ui.construction.contributeNoteOwner')
+                          : t(lang, 'ui.construction.contributeNotePublic')}
                       </span>
                       <button
                         className={`${BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
@@ -912,13 +932,13 @@ export default function ConstructionPanel({
                     </div>
                     {toolsMissing.length > 0 && (
                       <div className="mt-3 rounded border border-amber-700 bg-brown-700 p-2 text-xs">
-                        <div className="font-semibold mb-1">⚒ Стройке нужны предметы:</div>
-                        {toolsMissing.map((t) => {
-                          const pick = t.itemTypes.find((it) => countItem(it) > 0);
+                        <div className="font-semibold mb-1">{t(lang, 'ui.construction.toolsMissingTitle')}</div>
+                        {toolsMissing.map((tl) => {
+                          const pick = tl.itemTypes.find((it) => countItem(it) > 0);
                           return (
-                            <div key={t.label} className="flex items-center justify-between gap-2 mb-1">
+                            <div key={tl.label} className="flex items-center justify-between gap-2 mb-1">
                               <span>
-                                {t.label}: сдано {t.have} из {t.need}
+                                {t(lang, 'ui.construction.toolStatus', { label: tl.label, have: tl.have, need: tl.need })}
                               </span>
                               {pick ? (
                                 <button
@@ -926,11 +946,11 @@ export default function ConstructionPanel({
                                   disabled={busy}
                                   onClick={() => submitTool(pick)}
                                 >
-                                  Сдать: {getItemType(pick)?.name ?? pick}
+                                  {t(lang, 'ui.construction.handOver', { name: itemTypeName(pick, lang) })}
                                 </button>
                               ) : (
                                 <span className="text-brown-300">
-                                  нет в инвентаре ({t.itemTypes.map((it) => getItemType(it)?.name ?? it).join(' / ')})
+                                  {t(lang, 'ui.construction.noneInInventory', { items: tl.itemTypes.map((it) => itemTypeName(it, lang)).join(' / ') })}
                                 </span>
                               )}
                             </div>
@@ -948,17 +968,17 @@ export default function ConstructionPanel({
             {/* Public ledger — только пока стройка идёт (после завершения вклады не показываем) */}
             {!completed && site.ownerId === undefined && (
             <div className="border-t border-brown-700 pt-3">
-              <div className="text-sm font-semibold mb-2">Публичный журнал вкладов</div>
+              <div className="text-sm font-semibold mb-2">{t(lang, 'ui.construction.ledger')}</div>
               <div className="max-h-[180px] overflow-y-auto">
                 {site.contributions.length === 0 && (
-                  <p className="text-xs text-brown-300">Пока никто не вносил вклад.</p>
+                  <p className="text-xs text-brown-300">{t(lang, 'ui.construction.ledgerEmpty')}</p>
                 )}
                 {[...site.contributions]
                   .map((c) => ({
                     ...c,
                     value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
                   }))
-                  .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru') || a.playerId.localeCompare(b.playerId))
+                  .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, lang === 'ru' ? 'ru' : 'en') || a.playerId.localeCompare(b.playerId))
                   .map((c, index) => (
                   <div
                     key={c.playerId}
@@ -968,9 +988,9 @@ export default function ConstructionPanel({
                       {index + 1}. {c.name}
                     </span>
                     <span className="text-brown-300">
-                      {c.sticks > 0 && <>палки {c.sticks} </>}
-                      {c.stones > 0 && <>камни {c.stones} </>}
-                      {c.gold > 0 && <>золото {c.gold}</>}
+                      {c.sticks > 0 && <>{t(lang, 'ui.construction.ledgerSticks', { n: c.sticks })} </>}
+                      {c.stones > 0 && <>{t(lang, 'ui.construction.ledgerStones', { n: c.stones })} </>}
+                      {c.gold > 0 && <>{t(lang, 'ui.construction.ledgerGold', { n: c.gold })}</>}
                       {c.sticks === 0 && c.stones === 0 && c.gold === 0 && '—'}
                     </span>
                   </div>

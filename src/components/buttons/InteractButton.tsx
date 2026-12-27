@@ -3,6 +3,8 @@ import { toast } from 'react-toastify';
 import interactImg from '../../../assets/interact.svg';
 import { useConvex, useMutation, useQuery } from 'convex/react';
 import { api } from '../../../convex/_generated/api';
+import { t } from '../../../convex/i18n';
+import { useLocale } from '../../locale';
 // import { SignInButton } from '@clerk/clerk-react';
 import { ConvexError } from 'convex/values';
 import { Id } from '../../../convex/_generated/dataModel';
@@ -13,6 +15,7 @@ import { clearPlayerToken, getPlayerToken, isLoggedIn } from '../../playerToken'
 
 export default function InteractButton() {
   // const { isAuthenticated } = useConvexAuth();
+  const lang = useLocale();
   const worldStatus = useQuery(api.world.defaultWorldStatus);
   const worldId = worldStatus?.worldId;
   const game = useServerGame(worldId);
@@ -82,7 +85,7 @@ export default function InteractButton() {
   // }
   return (
     <Button imgUrl={interactImg} onClick={joinOrLeaveGame}>
-      {isPlaying ? 'Выйти' : 'Войти' }
+      {isPlaying ? t(lang, 'ui.footer.leave') : t(lang, 'ui.footer.join')}
     </Button>
   );
 }

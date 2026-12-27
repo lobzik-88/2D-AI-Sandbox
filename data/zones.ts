@@ -1,3 +1,4 @@
+import { lookupMessage, t, type Locale } from '../convex/i18n';
 // Named landmark zones on the map (tile coordinates, inclusive bounds).
 // No Convex imports — pure data + lookup utility.
 
@@ -59,86 +60,96 @@ export const ZONES: Zone[] = [
   // collecting water works anywhere right at the bank.
   {
     id: 'fishing_1',
-    name: 'Рыбное место — верхний плёс',
-    description: 'Омут на верховье реки: рыбка плещется здесь. Рыбачить — с берега (до 2 тайлов); воду можно набрать у воды.',
+    name: t('ru', 'zone.fishing_1.name'),
+    description: t('ru', 'zone.fishing_1.desc'),
     kind: 'fishing',
     bounds: { x: 22, y: 6, width: 0, height: 0 },
   },
   {
     id: 'fishing_2',
-    name: 'Рыбное место — тихий омут',
-    description: 'Заводь на середине реки: рыбка плещется здесь. Рыбачить — с берега (до 2 тайлов); воду можно набрать у воды.',
+    name: t('ru', 'zone.fishing_2.name'),
+    description: t('ru', 'zone.fishing_2.desc'),
     kind: 'fishing',
     bounds: { x: 28, y: 18, width: 0, height: 0 },
   },
   {
     id: 'fishing_3',
-    name: 'Рыбное место — у входа в пруд',
-    description: 'Устье реки перед прудом: рыбка плещется здесь. Рыбачить — с берега (до 2 тайлов); воду можно набрать у воды.',
+    name: t('ru', 'zone.fishing_3.name'),
+    description: t('ru', 'zone.fishing_3.desc'),
     kind: 'fishing',
     bounds: { x: 28, y: 31, width: 0, height: 0 },
   },
   {
     id: 'fishing_4',
-    name: 'Рыбное место — северный берег пруда',
-    description: 'Северный берег пруда: рыбка плещется здесь. Рыбачить — с берега (до 2 тайлов); воду можно набрать у воды.',
+    name: t('ru', 'zone.fishing_4.name'),
+    description: t('ru', 'zone.fishing_4.desc'),
     kind: 'fishing',
     bounds: { x: 32, y: 35, width: 0, height: 0 },
   },
   {
     id: 'fishing_5',
-    name: 'Рыбное место — восточный берег пруда',
-    description: 'Восточный берег пруда: рыбка плещется здесь. Рыбачить — с берега (до 2 тайлов); воду можно набрать у воды.',
+    name: t('ru', 'zone.fishing_5.name'),
+    description: t('ru', 'zone.fishing_5.desc'),
     kind: 'fishing',
     bounds: { x: 36, y: 35, width: 0, height: 0 },
   },
   {
     id: 'garden',
-    name: 'Огород',
-    description: 'Небольшой огород, где жители выращивают овощи.',
+    name: t('ru', 'zone.garden.name'),
+    description: t('ru', 'zone.garden.desc'),
     kind: 'garden',
     bounds: { x: 12, y: 28, width: 9, height: 8 },
   },
   {
     id: 'pond',
-    name: 'Пруд',
-    description: 'Тихий пруд: здесь можно набрать воды, а рыбачить — только в рыбных местах у берега.',
+    name: t('ru', 'zone.pond.name'),
+    description: t('ru', 'zone.pond.desc'),
     kind: 'water',
     bounds: { x: 27, y: 31, width: 11, height: 8 },
   },
   {
     id: 'river',
-    name: 'Река (верховье)',
-    description: 'Горная река: здесь можно набрать воды, но рыба клюёт только в рыбных местах.',
+    name: t('ru', 'zone.river.name'),
+    description: t('ru', 'zone.river.desc'),
     kind: 'water',
     bounds: { x: 20, y: 0, width: 17, height: 27 },
   },
   {
     id: 'river_lower',
-    name: 'Река (низовье)',
-    description: 'Устье реки перед прудом: вода и рыбные места у берега.',
+    name: t('ru', 'zone.river_lower.name'),
+    description: t('ru', 'zone.river_lower.desc'),
     kind: 'water',
     bounds: { x: 24, y: 28, width: 8, height: 2 },
   },
   {
     id: 'mine',
-    name: 'Каменоломня',
-    description: 'Залежи камня: здесь добывают камень (нужна палка или молоток).',
+    name: t('ru', 'zone.mine.name'),
+    description: t('ru', 'zone.mine.desc'),
     kind: 'mining',
     bounds: { x: 0, y: 37, width: 4, height: 4 },
   },
   {
     id: 'shop',
-    name: 'Лавка',
-    description: 'Лавка в палатке у леса, где жители могут обменяться товарами.',
+    name: t('ru', 'zone.shop.name'),
+    description: t('ru', 'zone.shop.desc'),
     kind: 'shop',
     bounds: { x: 8, y: 4, width: 6, height: 7 },
   },
   {
     id: 'tavern',
-    name: 'Таверна',
-    description: 'Деревенская таверна: здесь продают еду и покупают добычу.',
+    name: t('ru', 'zone.tavern.name'),
+    description: t('ru', 'zone.tavern.desc'),
     kind: 'shop',
     bounds: { x: 42, y: 10, width: 6, height: 2 },
   },
 ];
+
+/** Localized zone name, by zone id. */
+export function zoneName(zoneId: string, lang: Locale = 'ru'): string {
+  return lookupMessage(lang, `zone.${zoneId}.name`) ?? ZONES.find((z) => z.id === zoneId)?.name ?? zoneId;
+}
+
+/** Localized zone description, by zone id. */
+export function zoneDescription(zoneId: string, lang: Locale = 'ru'): string {
+  return lookupMessage(lang, `zone.${zoneId}.desc`) ?? ZONES.find((z) => z.id === zoneId)?.description ?? '';
+}

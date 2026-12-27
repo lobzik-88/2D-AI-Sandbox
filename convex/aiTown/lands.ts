@@ -1,4 +1,5 @@
 import { Infer, v } from 'convex/values';
+import { lookupMessage, t, type Locale } from '../i18n';
 import { houseFeatureValidator } from './house';
 import {
   CONSTRUCTION_BASE_DURATION_MS,
@@ -119,74 +120,89 @@ export const LAND_DEFS: {
 }[] = [
   {
     id: 'p1', x: 40, y: 44, price: 700,
-    name: 'Южный плёс',
-    description: 'Тихий участок на юге, недалеко от пруда и рыбных мест: вода рядом, а до ратуши — прямая дорога.',
+    name: t('ru', 'land.p1.name'),
+    description: t('ru', 'land.p1.desc'),
   },
   {
     id: 'p2', x: 48, y: 44, price: 700,
-    name: 'Солнечный юг',
-    description: 'Открытая поляна на юго-востоке: много света и простора, хорошее место для большого семейного дома.',
+    name: t('ru', 'land.p2.name'),
+    description: t('ru', 'land.p2.desc'),
   },
   {
     id: 'p3', x: 56, y: 40, price: 750,
-    name: 'Восточный рассвет',
-    description: 'Крайний восточный участок на самом краю карты: первым встречает рассвет, соседей мало.',
+    name: t('ru', 'land.p3.name'),
+    description: t('ru', 'land.p3.desc'),
   },
   {
     id: 'p4', x: 26, y: 0, price: 1000,
-    name: 'Северный исток',
-    description: 'Домик у реки на севере: с крыльца видно исток и слышно, как журчит вода.',
+    name: t('ru', 'land.p4.name'),
+    description: t('ru', 'land.p4.desc'),
   },
   {
     id: 'p5', x: 16, y: 4, price: 1000,
-    name: 'Лесная лавка',
-    description: 'Поляна в северо-западном лесу, в двух шагах от торговой лавки: всё нужное под рукой.',
+    name: t('ru', 'land.p5.name'),
+    description: t('ru', 'land.p5.desc'),
   },
   {
     id: 'p6', x: 28, y: 20, price: 850,
-    name: 'Тихий брод',
-    description: 'Участок у середины реки, в стороне от городской суеты: вода рядом, до центра — короткая прогулка.',
+    name: t('ru', 'land.p6.name'),
+    description: t('ru', 'land.p6.desc'),
   },
   {
     id: 'p7', x: 4, y: 12, price: 900,
-    name: 'Западная опушка',
-    description: 'Уединённый уголок на западной опушке леса: тишина, деревья и место для спокойной жизни.',
+    name: t('ru', 'land.p7.name'),
+    description: t('ru', 'land.p7.desc'),
   },
 ];
 
-export function defaultLands(): Land[] {
-  return LAND_DEFS.map(def => ({
+export function defaultLands(lang: Locale = 'ru'): Land[] {
+  return LAND_DEFS.map((def) => ({
     id: def.id,
     x: def.x,
     y: def.y,
     width: LAND_SIZE,
     height: LAND_SIZE,
     price: def.price,
-    name: def.name,
-    description: def.description,
+    name: lookupMessage(lang, `land.${def.id}.name`) ?? def.name,
+    description: lookupMessage(lang, `land.${def.id}.desc`) ?? def.description,
   }));
 }
 
 /** Название участка: из land.name, иначе из LAND_DEFS, иначе id. */
-export function landDisplayName(landOrId: { id: string; name?: string } | string): string {
+export function landDisplayName(
+  landOrId: { id: string; name?: string } | string,
+  lang: Locale = 'ru',
+): string {
   const id = typeof landOrId === 'string' ? landOrId : landOrId.id;
-  if (typeof landOrId !== 'string' && landOrId.name) return landOrId.name;
-  return LAND_DEFS.find((d) => d.id === id)?.name ?? id;
+  const stored = typeof landOrId === 'string' ? undefined : landOrId.name;
+  const localized = lookupMessage(lang, `land.${id}.name`);
+  const base = lookupMessage('ru', `land.${id}.name`);
+  // A custom (non-default) stored name wins; otherwise use the localized one.
+  if (stored && stored !== base) return stored;
+  return localized ?? stored ?? LAND_DEFS.find((d) => d.id === id)?.name ?? id;
 }
 
 /** Описание участка: из land.description, иначе из LAND_DEFS. */
 export function landDisplayDescription(
   landOrId: { id: string; description?: string } | string,
+  lang: Locale = 'ru',
 ): string {
   const id = typeof landOrId === 'string' ? landOrId : landOrId.id;
-  if (typeof landOrId !== 'string' && landOrId.description) return landOrId.description;
-  return LAND_DEFS.find((d) => d.id === id)?.description ?? '';
+  const stored = typeof landOrId === 'string' ? undefined : landOrId.description;
+  const localized = lookupMessage(lang, `land.${id}.desc`);
+  const base = lookupMessage('ru', `land.${id}.desc`);
+  if (stored && stored !== base) return stored;
+  return localized ?? stored ?? LAND_DEFS.find((d) => d.id === id)?.description ?? '';
 }
 
 /** Название стройки для UI/ИИ: у дома — «Дом «<название участка>»», а не «Дом p4». */
-export function houseSiteDisplayName(site: { id: string; kind?: string; name?: string }): string {
+export function houseSiteDisplayName(
+  site: { id: string; kind?: string; name?: string },
+  lang: Locale = 'ru',
+): string {
   if (site.kind === 'house' && site.id.startsWith('house_')) {
-    return `Дом «${landDisplayName(site.id.slice('house_'.length))}»`;
+    const name = landDisplayName(site.id.slice('house_'.length), lang);
+    return lookupMessage(lang, 'land.houseTitle')?.replace('{name}', name) ?? `Дом «${name}»`;
   }
   return site.name ?? site.id;
 }

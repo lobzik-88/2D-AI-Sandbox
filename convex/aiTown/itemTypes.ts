@@ -1,3 +1,4 @@
+import { lookupMessage, t, type Locale } from '../i18n';
 export type ItemKind = 'food' | 'tool' | 'material' | 'treasure' | 'gear';
 
 export type EquipmentSlot = 'hat' | 'outfit' | 'sandals' | 'leftHand' | 'rightHand' | 'mittens';
@@ -22,12 +23,12 @@ export interface ItemType {
 }
 
 export const EQUIPMENT_SLOTS: { slot: EquipmentSlot; name: string; emoji: string }[] = [
-  { slot: 'hat', name: 'Голова', emoji: '🧢' },
-  { slot: 'outfit', name: 'Тело', emoji: '👕' },
-  { slot: 'sandals', name: 'Ноги', emoji: '🩴' },
-  { slot: 'leftHand', name: 'Левая рука', emoji: '🤚' },
-  { slot: 'rightHand', name: 'Правая рука', emoji: '✋' },
-  { slot: 'mittens', name: 'Кисти', emoji: '🧤' },
+  { slot: 'hat', name: t('ru', 'slot.hat'), emoji: '🧢' },
+  { slot: 'outfit', name: t('ru', 'slot.outfit'), emoji: '👕' },
+  { slot: 'sandals', name: t('ru', 'slot.sandals'), emoji: '🩴' },
+  { slot: 'leftHand', name: t('ru', 'slot.leftHand'), emoji: '🤚' },
+  { slot: 'rightHand', name: t('ru', 'slot.rightHand'), emoji: '✋' },
+  { slot: 'mittens', name: t('ru', 'slot.mittens'), emoji: '🧤' },
 ];
 
 export const DEFAULT_STACK_LIMIT = 10;
@@ -39,40 +40,55 @@ export function stackLimitFor(itemType: ItemType | undefined): number {
 }
 
 export const ITEM_TYPES: ItemType[] = [
-  { id: 'bread', name: 'Хлеб', kind: 'food', emoji: '🍞', description: 'Свежий ломоть хлеба', value: 30, hungerRestore: 6 },
-  { id: 'apple', name: 'Яблоко', kind: 'food', emoji: '🍎', description: 'Красное наливное яблоко', value: 20, hungerRestore: 4 },
-  { id: 'apple_pie', name: 'Пирог яблочный', kind: 'food', emoji: '🥧', description: 'Тёплый яблочный пирог', value: 60, hungerRestore: 8 },
-  { id: 'fish_pie', name: 'Пирог рыбный', kind: 'food', emoji: '🥧', description: 'Сытный рыбный пирог', value: 60, hungerRestore: 8 },
-  { id: 'fish', name: 'Рыба', kind: 'food', emoji: '🐟', description: 'Свежепойманная рыба', value: 40, hungerRestore: 2 },
-  { id: 'wheat_seeds', name: 'Семена пшеницы', kind: 'material', emoji: '🌾', description: 'Мешочек семян пшеницы', value: 20, hungerRestore: 0 },
-  { id: 'flax_seeds', name: 'Семена льна', kind: 'material', emoji: '🌱', description: 'Мешочек семян льна', value: 20, hungerRestore: 0 },
-  { id: 'flax', name: 'Лён', kind: 'material', emoji: '🌿', description: 'Волокно льна: два волокна можно свить в верёвку', value: 10 },
-  { id: 'flour', name: 'Мука', kind: 'food', emoji: '🥣', description: 'Молотая мука из семян пшеницы', value: 70, hungerRestore: 2 },
-  { id: 'water', name: 'Вода', kind: 'material', emoji: '💧', description: 'Свежая вода', value: 0, stackLimit: 10 },
-  { id: 'sharpened_stick', name: 'Заострённая палка', kind: 'tool', emoji: '🗡️', description: 'Заострённая палка: в руке повышает шанс поймать рыбу по сравнению с обычной палкой', value: 30, equipSlot: 'rightHand', stackLimit: 1 },
-  { id: 'flower', name: 'Цветок', kind: 'material', emoji: '🌸', description: 'Полевой цветок', value: 10 },
-  { id: 'book', name: 'Книга', kind: 'material', emoji: '📖', description: 'Старая книга в кожаном переплёте', value: 50 },
-  { id: 'compass', name: 'Компас', kind: 'tool', emoji: '🧭', description: 'Латунный компас', value: 100 },
-  { id: 'gem', name: 'Самоцвет', kind: 'treasure', emoji: '💎', description: 'Сверкающий самоцвет', value: 500 },
-  { id: 'hat', name: 'Кепка', kind: 'gear', emoji: '🧢', description: 'Простая кепка', value: 50, equipSlot: 'hat' },
-  { id: 'outfit', name: 'Футболка', kind: 'gear', emoji: '👕', description: 'Простая футболка', value: 80, equipSlot: 'outfit' },
-  { id: 'sandals', name: 'Шлёпки', kind: 'gear', emoji: '🩴', description: 'Лёгкие шлёпки. Кажется, в них по земле идти быстрее, чем босиком', value: 40, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
-  { id: 'mittens', name: 'Перчатки', kind: 'gear', emoji: '🧤', description: 'Простые перчатки', value: 40, equipSlot: 'mittens' },
-  { id: 'stick', name: 'Палка', kind: 'material', emoji: '🌿', description: 'Крепкая палка: в руке помогает рыбачить, собирать палки, добывать камень и сажать семена', value: 10, equipSlot: 'rightHand' },
-  { id: 'rope', name: 'Верёвка', kind: 'material', emoji: '🪢', description: 'Кусок верёвки', value: 30 },
-  { id: 'coin', name: 'Монетка', kind: 'treasure', emoji: '🪙', description: 'Золотая монетка', value: 10, stackLimit: 100 },
-  { id: 'hammer_1', name: 'Каменный молоток', kind: 'tool', emoji: '🔨', description: 'Каменный молоток: в руке дробит камень и даёт больше камня, нужен для муки и улучшений', value: 80, grade: 1, equipSlot: 'rightHand' },
-  { id: 'hammer_2', name: 'Крепкий каменный молоток', kind: 'tool', emoji: '🔨', description: 'Крепкий каменный молоток: в руке дробит камень лучше, нужен для муки и улучшений', value: 160, grade: 2, equipSlot: 'rightHand' },
-  { id: 'stone', name: 'Камень', kind: 'material', emoji: '🪨', description: 'Гладкий камень', value: 10 },
-  { id: 'fishing_rod_1', name: 'Удочка 1', kind: 'tool', emoji: '🎣', description: 'Простая удочка: в руке заметно повышает шанс поймать рыбу', value: 80, grade: 1, equipSlot: 'rightHand' },
-  { id: 'fishing_rod_2', name: 'Удочка 2', kind: 'tool', emoji: '🎣', description: 'Крепкая удочка: в руке сильно повышает шанс поймать рыбу', value: 160, grade: 2, equipSlot: 'rightHand' },
-  { id: 'hoe_1', name: 'Примитивная мотыга', kind: 'tool', emoji: '⛏️', description: 'Примитивная мотыга: в руке ускоряет посадку семян', value: 80, grade: 1, equipSlot: 'rightHand' },
-  { id: 'hoe_2', name: 'Крепкая мотыга', kind: 'tool', emoji: '⛏️', description: 'Крепкая мотыга: в руке заметно ускоряет посадку семян', value: 160, grade: 2, equipSlot: 'rightHand' },
-  { id: 'stone_knife_1', name: 'Каменный нож', kind: 'tool', emoji: '🔪', description: 'Острый каменный нож: в руке ускоряет сбор палок, нужен для заострённой палки', value: 40, grade: 1, equipSlot: 'rightHand' },
-  { id: 'stone_knife_2', name: 'Удобный каменный нож', kind: 'tool', emoji: '🔪', description: 'Удобный каменный нож: в руке ускоряет сбор палок и даёт 3 палки за раз, нужен для заострённой палки', value: 80, grade: 2, equipSlot: 'rightHand' },
-  { id: 'under_crafting', name: 'Заготовка', kind: 'material', emoji: '🛠️', description: 'Недоделанный предмет: рецепт, материалы и прогресс внутри', value: 0, stackLimit: 1 },
+  { id: 'bread', name: t('ru', 'item.bread.name'), kind: 'food', emoji: '🍞', description: t('ru', 'item.bread.desc'), value: 30, hungerRestore: 6 },
+  { id: 'apple', name: t('ru', 'item.apple.name'), kind: 'food', emoji: '🍎', description: t('ru', 'item.apple.desc'), value: 20, hungerRestore: 4 },
+  { id: 'apple_pie', name: t('ru', 'item.apple_pie.name'), kind: 'food', emoji: '🥧', description: t('ru', 'item.apple_pie.desc'), value: 60, hungerRestore: 8 },
+  { id: 'fish_pie', name: t('ru', 'item.fish_pie.name'), kind: 'food', emoji: '🥧', description: t('ru', 'item.fish_pie.desc'), value: 60, hungerRestore: 8 },
+  { id: 'fish', name: t('ru', 'item.fish.name'), kind: 'food', emoji: '🐟', description: t('ru', 'item.fish.desc'), value: 40, hungerRestore: 2 },
+  { id: 'wheat_seeds', name: t('ru', 'item.wheat_seeds.name'), kind: 'material', emoji: '🌾', description: t('ru', 'item.wheat_seeds.desc'), value: 20, hungerRestore: 0 },
+  { id: 'flax_seeds', name: t('ru', 'item.flax_seeds.name'), kind: 'material', emoji: '🌱', description: t('ru', 'item.flax_seeds.desc'), value: 20, hungerRestore: 0 },
+  { id: 'flax', name: t('ru', 'item.flax.name'), kind: 'material', emoji: '🌿', description: t('ru', 'item.flax.desc'), value: 10 },
+  { id: 'flour', name: t('ru', 'item.flour.name'), kind: 'food', emoji: '🥣', description: t('ru', 'item.flour.desc'), value: 70, hungerRestore: 2 },
+  { id: 'water', name: t('ru', 'item.water.name'), kind: 'material', emoji: '💧', description: t('ru', 'item.water.desc'), value: 0, stackLimit: 10 },
+  { id: 'sharpened_stick', name: t('ru', 'item.sharpened_stick.name'), kind: 'tool', emoji: '🗡️', description: t('ru', 'item.sharpened_stick.desc'), value: 30, equipSlot: 'rightHand', stackLimit: 1 },
+  { id: 'flower', name: t('ru', 'item.flower.name'), kind: 'material', emoji: '🌸', description: t('ru', 'item.flower.desc'), value: 10 },
+  { id: 'book', name: t('ru', 'item.book.name'), kind: 'material', emoji: '📖', description: t('ru', 'item.book.desc'), value: 50 },
+  { id: 'compass', name: t('ru', 'item.compass.name'), kind: 'tool', emoji: '🧭', description: t('ru', 'item.compass.desc'), value: 100 },
+  { id: 'gem', name: t('ru', 'item.gem.name'), kind: 'treasure', emoji: '💎', description: t('ru', 'item.gem.desc'), value: 500 },
+  { id: 'hat', name: t('ru', 'item.hat.name'), kind: 'gear', emoji: '🧢', description: t('ru', 'item.hat.desc'), value: 50, equipSlot: 'hat' },
+  { id: 'outfit', name: t('ru', 'item.outfit.name'), kind: 'gear', emoji: '👕', description: t('ru', 'item.outfit.desc'), value: 80, equipSlot: 'outfit' },
+  { id: 'sandals', name: t('ru', 'item.sandals.name'), kind: 'gear', emoji: '🩴', description: t('ru', 'item.sandals.desc'), value: 40, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
+  { id: 'mittens', name: t('ru', 'item.mittens.name'), kind: 'gear', emoji: '🧤', description: t('ru', 'item.mittens.desc'), value: 40, equipSlot: 'mittens' },
+  { id: 'stick', name: t('ru', 'item.stick.name'), kind: 'material', emoji: '🌿', description: t('ru', 'item.stick.desc'), value: 10, equipSlot: 'rightHand' },
+  { id: 'rope', name: t('ru', 'item.rope.name'), kind: 'material', emoji: '🪢', description: t('ru', 'item.rope.desc'), value: 30 },
+  { id: 'coin', name: t('ru', 'item.coin.name'), kind: 'treasure', emoji: '🪙', description: t('ru', 'item.coin.desc'), value: 10, stackLimit: 100 },
+  { id: 'hammer_1', name: t('ru', 'item.hammer_1.name'), kind: 'tool', emoji: '🔨', description: t('ru', 'item.hammer_1.desc'), value: 80, grade: 1, equipSlot: 'rightHand' },
+  { id: 'hammer_2', name: t('ru', 'item.hammer_2.name'), kind: 'tool', emoji: '🔨', description: t('ru', 'item.hammer_2.desc'), value: 160, grade: 2, equipSlot: 'rightHand' },
+  { id: 'stone', name: t('ru', 'item.stone.name'), kind: 'material', emoji: '🪨', description: t('ru', 'item.stone.desc'), value: 10 },
+  { id: 'fishing_rod_1', name: t('ru', 'item.fishing_rod_1.name'), kind: 'tool', emoji: '🎣', description: t('ru', 'item.fishing_rod_1.desc'), value: 80, grade: 1, equipSlot: 'rightHand' },
+  { id: 'fishing_rod_2', name: t('ru', 'item.fishing_rod_2.name'), kind: 'tool', emoji: '🎣', description: t('ru', 'item.fishing_rod_2.desc'), value: 160, grade: 2, equipSlot: 'rightHand' },
+  { id: 'hoe_1', name: t('ru', 'item.hoe_1.name'), kind: 'tool', emoji: '⛏️', description: t('ru', 'item.hoe_1.desc'), value: 80, grade: 1, equipSlot: 'rightHand' },
+  { id: 'hoe_2', name: t('ru', 'item.hoe_2.name'), kind: 'tool', emoji: '⛏️', description: t('ru', 'item.hoe_2.desc'), value: 160, grade: 2, equipSlot: 'rightHand' },
+  { id: 'stone_knife_1', name: t('ru', 'item.stone_knife_1.name'), kind: 'tool', emoji: '🔪', description: t('ru', 'item.stone_knife_1.desc'), value: 40, grade: 1, equipSlot: 'rightHand' },
+  { id: 'stone_knife_2', name: t('ru', 'item.stone_knife_2.name'), kind: 'tool', emoji: '🔪', description: t('ru', 'item.stone_knife_2.desc'), value: 80, grade: 2, equipSlot: 'rightHand' },
+  { id: 'under_crafting', name: t('ru', 'item.under_crafting.name'), kind: 'material', emoji: '🛠️', description: t('ru', 'item.under_crafting.desc'), value: 0, stackLimit: 1 },
 ];
 
 export function getItemType(id: string): ItemType | undefined {
   return ITEM_TYPES.find((item) => item.id === id);
+}
+
+/** Localized item name; falls back to the base (Russian) catalog then the id. */
+export function itemTypeName(itemType: string, lang: Locale = 'ru'): string {
+  return lookupMessage(lang, `item.${itemType}.name`) ?? getItemType(itemType)?.name ?? itemType;
+}
+
+/** Localized item description. */
+export function itemTypeDescription(itemType: string, lang: Locale = 'ru'): string {
+  return lookupMessage(lang, `item.${itemType}.desc`) ?? getItemType(itemType)?.description ?? '';
+}
+
+/** Localized equipment slot name. */
+export function slotName(slot: EquipmentSlot, lang: Locale = 'ru'): string {
+  return lookupMessage(lang, `slot.${slot}`) ?? EQUIPMENT_SLOTS.find((s) => s.slot === slot)?.name ?? slot;
 }

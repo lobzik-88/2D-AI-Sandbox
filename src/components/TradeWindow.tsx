@@ -5,7 +5,9 @@ import type { ServerGame } from '../hooks/serverGame';
 import { api } from '../../convex/_generated/api';
 import { useMutation } from 'convex/react';
 import { getPlayerToken } from '../playerToken';
-import { getItemType } from '../../convex/aiTown/itemTypes';
+import { getItemType, itemTypeName } from '../../convex/aiTown/itemTypes';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 import type { GameId } from '../../convex/aiTown/ids';
 
 interface TradeWindowProps {
@@ -59,6 +61,7 @@ type Invite = {
 };
 
 export default function TradeWindow({ worldId, game }: TradeWindowProps) {
+  const lang = useLocale();
   const { world, playerDescriptions } = game;
 
   // Plain values first — no hooks yet.
@@ -241,7 +244,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   if (!me) return null;
 
   const nameOf = (id: string) =>
-    playerDescriptions.get(id as GameId<'players'>)?.name ?? 'Сосед';
+    playerDescriptions.get(id as GameId<'players'>)?.name ?? t(lang, 'ui.trade.neighbor');
 
   // 1) Incoming invite (someone invites me).
   if (!trade && myIncoming) {
@@ -249,29 +252,29 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
     return (
       <div className="bg-gray-900/90 border border-gray-700 rounded-lg p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-yellow-400">Приглашение</h3>
+          <h3 className="text-lg font-bold text-yellow-400">{t(lang, 'ui.trade.inviteTitle')}</h3>
           <span className="text-gray-400 text-sm">{fromName}</span>
         </div>
         <div className="text-sm text-gray-200">
           {myIncoming.kind === 'gift'
-            ? `${fromName} хочет подарить тебе подарок`
-            : `${fromName} предлагает обмен`}
+            ? t(lang, 'ui.trade.inviteGift', { name: fromName })
+            : t(lang, 'ui.trade.inviteTrade', { name: fromName })}
         </div>
         {myIncoming.acceptedAt != null ? (
-          <div className="text-sm text-gray-300">Идём навстречу…</div>
+          <div className="text-sm text-gray-300">{t(lang, 'ui.trade.walkingOver')}</div>
         ) : (
           <div className="flex gap-2">
             <button
               className="flex-1 py-2 rounded text-sm font-semibold bg-green-600 hover:bg-green-700 text-white"
               onClick={handleAcceptInvite}
             >
-              Принять
+              {t(lang, 'ui.player.accept')}
             </button>
             <button
               className="flex-1 py-2 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white"
               onClick={handleDeclineInvite}
             >
-              Отказаться
+              {t(lang, 'ui.player.decline')}
             </button>
           </div>
         )}
@@ -287,21 +290,21 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
       <div className="bg-gray-900/90 border border-gray-700 rounded-lg p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-yellow-400">
-            {myOutgoing.kind === 'gift' ? 'Подарок' : 'Обмен'}
+            {myOutgoing.kind === 'gift' ? t(lang, 'ui.trade.giftTitle') : t(lang, 'ui.player.trade')}
           </h3>
           <span className="text-gray-400 text-sm">{toName}</span>
         </div>
         <div className="text-sm text-gray-200">
           {myOutgoing.acceptedAt != null
-            ? `Идём навстречу: ${toName}…`
-            : `Ждём ответа: ${toName}…`}
+            ? t(lang, 'ui.trade.walkingTo', { name: toName })
+            : t(lang, 'ui.trade.awaitingAnswer', { name: toName })}
         </div>
         <div className="flex gap-2">
           <button
             className="flex-1 py-2 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white"
             onClick={handleDeclineInvite}
           >
-            Отменить
+            {t(lang, 'ui.trade.cancel')}
           </button>
         </div>
         {invErr && <div className="text-amber-400 text-xs">{invErr}</div>}
@@ -327,32 +330,32 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
   // Status message
   let status: string;
   if (!canSetOffer && partnerHasOffer) {
-    status = `${partnerName} дарит тебе подарок — прими, чтобы забрать`;
+    status = t(lang, 'ui.trade.statusGiftIncoming', { name: partnerName });
   } else if (mine === 'a' ? trade.bConfirmed : trade.aConfirmed) {
-    status = `${partnerName} подтвердил`;
+    status = t(lang, 'ui.trade.statusPartnerConfirmed', { name: partnerName });
   } else if (mine === 'a' ? trade.aConfirmed : trade.bConfirmed) {
-    status = 'Ты подтвердил, ждём ' + partnerName.toLowerCase();
+    status = t(lang, 'ui.trade.statusYouConfirmed', { name: partnerName.toLowerCase() });
   } else {
-    status = 'Обсудите условия и подтвердите';
+    status = t(lang, 'ui.trade.statusDiscuss');
   }
 
   const myConfirmed = mine === 'a' ? trade.aConfirmed : trade.bConfirmed;
   const showConfirm = !myConfirmed && (mySentNonEmpty || partnerHasOffer);
-  const confirmLabel = partnerHasOffer && !mySentNonEmpty ? 'Принять' : 'Подтвердить';
+  const confirmLabel = partnerHasOffer && !mySentNonEmpty ? t(lang, 'ui.player.accept') : t(lang, 'ui.trade.confirm');
 
   return (
     <div className="bg-gray-900/90 border border-gray-700 rounded-lg p-4 space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-bold text-yellow-400">Обмен</h3>
-        <span className="text-gray-400 text-sm">с {partnerName}</span>
+        <h3 className="text-lg font-bold text-yellow-400">{t(lang, 'ui.player.trade')}</h3>
+        <span className="text-gray-400 text-sm">{t(lang, 'ui.trade.with', { name: partnerName })}</span>
       </div>
 
       {/* Columns */}
       <div className="flex gap-4">
         {/* My column (editable) */}
         <div className="flex-1 space-y-1">
-          <div className="text-sm font-semibold text-green-400 mb-1">Ваш оффер</div>
+          <div className="text-sm font-semibold text-green-400 mb-1">{t(lang, 'ui.trade.yourOffer')}</div>
           {/* Items */}
           {[...itemTypesInInv].map(itemType => {
             const info = getItemType(itemType);
@@ -366,7 +369,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
             return (
               <div key={itemType} className="flex items-center justify-between text-sm">
                 <span>
-                  {info?.emoji ?? ''} {info?.name ?? itemType}
+                  {info?.emoji ?? ''} {itemTypeName(itemType, lang)}
                 </span>
                 <span className="flex items-center gap-1">
                   <button
@@ -397,7 +400,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
           })}
           {/* Gold */}
           <div className="flex items-center justify-between text-sm mt-2">
-            <span>🪙 Золото</span>
+            <span>{t(lang, 'ui.trade.gold')}</span>
             <span className="flex items-center gap-1">
               <button
                 className="px-1.5 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-xs touch-none select-none"
@@ -435,7 +438,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
             return (
               <div key={idx} className="flex items-center justify-between text-sm">
                 <span>
-                  {info?.emoji ?? ''} {info?.name ?? it.itemType}
+                  {info?.emoji ?? ''} {itemTypeName(it.itemType, lang)}
                 </span>
                 <span className="text-gray-300">×{it.count}</span>
               </div>
@@ -443,12 +446,12 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
           })}
           {partnerOffer.gold > 0 && (
             <div className="flex items-center justify-between text-sm mt-2">
-              <span>🪙 Золото</span>
+              <span>{t(lang, 'ui.trade.gold')}</span>
               <span className="text-gray-300">{partnerOffer.gold}</span>
             </div>
           )}
           {partnerOffer.items.length === 0 && partnerOffer.gold === 0 && (
-            <div className="text-sm text-gray-500">(пусто)</div>
+            <div className="text-sm text-gray-500">{t(lang, 'ui.trade.empty')}</div>
           )}
         </div>
       </div>
@@ -467,7 +470,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
       )}
       {myConfirmed && (
         <div className="w-full py-2 rounded text-sm font-semibold bg-green-600 text-white text-center">
-          ✓ Ты подтвердил
+          {t(lang, 'ui.trade.youConfirmed')}
         </div>
       )}
 
@@ -482,7 +485,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
           disabled={!canSetOffer}
           onClick={handleSetOffer}
         >
-          Предложить
+          {t(lang, 'ui.trade.propose')}
         </button>
         <button
           className={`flex-1 py-2 rounded text-sm font-semibold ${
@@ -493,13 +496,13 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
           disabled={!canSetOffer}
           onClick={handleGift}
         >
-          Подарить
+          {t(lang, 'ui.player.gift')}
         </button>
         <button
           className="flex-1 py-2 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white"
           onClick={handleCancel}
         >
-          Отменить
+          {t(lang, 'ui.trade.cancel')}
         </button>
       </div>
       {setErr && <div className="text-amber-400 text-xs">{setErr}</div>}

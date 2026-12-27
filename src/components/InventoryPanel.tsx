@@ -4,7 +4,7 @@ import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { GameId } from '../../convex/aiTown/ids';
-import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot } from '../../convex/aiTown/itemTypes';
+import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot, itemTypeName, slotName } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 import type { Player } from '../../convex/aiTown/player';
 import type { InventoryCell } from '../../convex/aiTown/inventory';
@@ -13,6 +13,8 @@ import { RECIPES, canStartCraft, canContinueCraft, hammerGradeInHand, findCapsul
 import { findCapsuleCell } from '../../convex/aiTown/inventory';
 import { isHomeCookingAvailable } from '../../convex/aiTown/house';
 import { serverNow } from '../serverClock.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 // ------------------------------------------------------------------
 // Types
@@ -61,6 +63,7 @@ export default function InventoryPanel({
   selectedGroundItem: GroundItem | null;
   onCloseGroundItem?: () => void;
 }) {
+  const lang = useLocale();
   const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId, token: getPlayerToken() });
 
   // All hooks must run unconditionally, before any early return (React rules of hooks).
@@ -105,11 +108,11 @@ export default function InventoryPanel({
   const startRename = useCallback(() => {
     const name =
       currentPlayerId != null
-        ? (game.playerDescriptions.get(currentPlayerId)?.name ?? 'Игрок')
-        : 'Игрок';
+        ? (game.playerDescriptions.get(currentPlayerId)?.name ?? t(lang, 'ui.inventory.playerFallback'))
+        : t(lang, 'ui.inventory.playerFallback');
     setRenameValue(name);
     setRenaming(true);
-  }, [game.playerDescriptions, currentPlayerId]);
+  }, [game.playerDescriptions, currentPlayerId, lang]);
 
   const commitRename = useCallback(async () => {
     const trimmed = renameValue.trim();
@@ -208,7 +211,7 @@ export default function InventoryPanel({
     setGoldDropError('');
     const amount = Number(goldAmount);
     if (!Number.isInteger(amount) || amount < 1 || amount > player.gold) {
-      setGoldDropError(`Введите целое число от 1 до ${player.gold}`);
+      setGoldDropError(t(lang, 'ui.inventory.goldDrop.invalid', { max: player.gold }));
       return;
     }
     try {
@@ -216,7 +219,7 @@ export default function InventoryPanel({
       setGoldDropOpen(false);
       setGoldAmount('1');
     } catch (err) {
-      setGoldDropError('Не удалось выбросить золото');
+      setGoldDropError(t(lang, 'ui.inventory.goldDrop.failed'));
     }
   };
 
@@ -240,26 +243,26 @@ export default function InventoryPanel({
           className={BTN_CLASS}
           onClick={action(() => dropItem({ worldId, itemType: cell.itemType, token: getPlayerToken() }))}
         >
-          Выбросить
+          {t(lang, 'ui.inventory.drop')}
         </button>
         <button
           className={`${BTN_CLASS} ${canEquip ? '' : `${BTN_DISABLED}`}`}
           onClick={canEquip ? action(() => equipItem({ worldId, cellIndex: selected.index, token: getPlayerToken() })) : undefined}
           disabled={!canEquip}
-          title={!canEquip ? 'Не предмет экипировки' : undefined}
+          title={!canEquip ? t(lang, 'ui.inventory.notEquippable') : undefined}
         >
-          Надеть
+          {t(lang, 'ui.inventory.equip')}
         </button>
         <button
           className={`${BTN_CLASS} ${canEat ? '' : `${BTN_DISABLED}`}`}
           onClick={canEat ? action(() => eatItem({ worldId, itemType: cell.itemType, token: getPlayerToken() })) : undefined}
           disabled={!canEat}
-          title={!canEat ? 'Это нельзя съесть' : 'Съесть 1 шт.'}
+          title={!canEat ? t(lang, 'ui.inventory.notEdible') : t(lang, 'ui.inventory.eatOne')}
         >
-          Съесть
+          {t(lang, 'ui.inventory.eat')}
         </button>
-        <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title="Скоро">
-          Передать
+        <button className={`${BTN_CLASS} ${BTN_DISABLED}`} disabled title={t(lang, 'ui.common.soon')}>
+          {t(lang, 'ui.inventory.give')}
         </button>
       </div>
     );
@@ -277,7 +280,7 @@ export default function InventoryPanel({
           className={BTN_CLASS}
           onClick={action(() => unequipItem({ worldId, slot: selected.slot, token: getPlayerToken() }))}
         >
-          Снять
+          {t(lang, 'ui.inventory.unequip')}
         </button>
       </div>
     );
@@ -315,8 +318,8 @@ export default function InventoryPanel({
   // Player name for the header
   const playerName =
     currentPlayerId != null
-      ? (game.playerDescriptions.get(currentPlayerId)?.name ?? 'Игрок')
-      : 'Игрок';
+      ? (game.playerDescriptions.get(currentPlayerId)?.name ?? t(lang, 'ui.inventory.playerFallback'))
+      : t(lang, 'ui.inventory.playerFallback');
 
   // Build a map from slot to index in EQUIPMENT_SLOTS for easy lookup
   const slotIndex = new Map(EQUIPMENT_SLOTS.map((s, i) => [s.slot, i]));
@@ -329,7 +332,7 @@ export default function InventoryPanel({
         <div
           key={slot}
           className={`${SLOT_FLEX} ${SLOT_SIZE} opacity-40`}
-          title={info?.name ?? slot}
+          title={slotName(slot, lang)}
         >
           <span className="text-lg sm:text-xl">{info?.emoji ?? ''}</span>
         </div>
@@ -346,7 +349,7 @@ export default function InventoryPanel({
       <div
         key={slot}
         className={`${SLOT_FLEX} ${SLOT_SIZE} ${hasItem ? 'bg-brown-600 border-amber-600' : 'opacity-60'} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
-        title={info?.name ?? slot}
+        title={slotName(slot, lang)}
         onClick={() => handleSlotClick(slot)}
       >
         <span className="text-lg sm:text-xl">
@@ -374,20 +377,20 @@ export default function InventoryPanel({
         >
           <div className="text-sm font-semibold mb-2 flex items-center gap-1">
             <span>{getItemType(selectedGroundItem.type)?.emoji ?? '?'}</span>
-            <span>{getItemType(selectedGroundItem.type)?.name ?? selectedGroundItem.type}</span>
+            <span>{itemTypeName(selectedGroundItem.type, lang)}</span>
           </div>
           <div className="flex gap-1">
             <button
               className={`${BTN_CLASS} bg-amber-600 hover:bg-amber-500 border-amber-800 text-white`}
               onClick={handlePickUp}
             >
-              Подобрать
+              {t(lang, 'ui.inventory.pickUp')}
             </button>
             <button
               className={`${BTN_CLASS} bg-brown-600 hover:bg-brown-500 text-brown-200`}
               onClick={() => onCloseGroundItem?.()}
             >
-              Отмена
+              {t(lang, 'ui.common.cancel')}
             </button>
           </div>
         </div>
@@ -409,7 +412,7 @@ export default function InventoryPanel({
                 }}
               />
               <button className="text-sm font-display bg-amber-700 px-1 rounded hover:bg-amber-600" onClick={commitRename}>OK</button>
-              <button className="text-sm font-display bg-brown-600 px-1 rounded hover:bg-brown-500" onClick={cancelRename}>Отмена</button>
+              <button className="text-sm font-display bg-brown-600 px-1 rounded hover:bg-brown-500" onClick={cancelRename}>{t(lang, 'ui.common.cancel')}</button>
             </div>
           ) : (
             <span className="text-center">{playerName}</span>
@@ -420,16 +423,16 @@ export default function InventoryPanel({
           {!renaming && (
             <button
               className="text-brown-300 hover:text-amber-400 text-sm ml-2"
-              title="Сменить имя"
+              title={t(lang, 'ui.inventory.renameTitle')}
               onClick={() => startRename()}
             >
               ✏️
             </button>
           )}
-          <span className="text-sm">Золото: {player.gold}</span>
+          <span className="text-sm">{t(lang, 'ui.player.gold', { gold: player.gold })}</span>
           <button
             className="text-sm text-brown-300 hover:text-amber-400 ml-1"
-            title="Выбросить золото"
+            title={t(lang, 'ui.inventory.dropGold.title')}
             onClick={() => { setGoldDropOpen(true); setGoldAmount('1'); setGoldDropError(''); }}
           >
             🪙
@@ -449,17 +452,17 @@ export default function InventoryPanel({
               onChange={(e) => setGoldAmount(e.target.value)}
               className="bg-brown-800 border border-brown-500 text-brown-100 text-sm px-2 py-1 w-24 outline-none"
             />
-            <button className={BTN_CLASS} onClick={handleDropGold}>Выбросить</button>
-            <button className={BTN_CLASS} onClick={cancelGoldDrop}>Отмена</button>
+            <button className={BTN_CLASS} onClick={handleDropGold}>{t(lang, 'ui.inventory.drop')}</button>
+            <button className={BTN_CLASS} onClick={cancelGoldDrop}>{t(lang, 'ui.common.cancel')}</button>
           </div>
           {goldDropError && <p className="text-amber-400 text-xs">{goldDropError}</p>}
         </div>
       )}
 
       {/* Hunger bar */}
-      <div className="mb-3" title="Голод: ниже 5 — скорость ходьбы и крафта падает">
+      <div className="mb-3" title={t(lang, 'ui.player.hunger.title')}>
         <div className="flex justify-between text-xs mb-1">
-          <span>Голод</span>
+          <span>{t(lang, 'ui.player.hunger')}</span>
           <span>{player.hunger ?? 8}/9</span>
         </div>
         <div className="h-2 rounded bg-brown-900 overflow-hidden">
@@ -485,7 +488,7 @@ export default function InventoryPanel({
         {/* Centre cell — outfit slot with emoji portrait */}
         <div
           className={`${CENTRE_CELL} ${isCentreSelected ? 'ring-2 ring-amber-500' : ''}`}
-          title="Тело"
+          title={slotName('outfit', lang)}
           onClick={() => handleSlotClick('outfit')}
         >
           <span className="text-4xl sm:text-5xl">{outfitEquipped ? '🕴' : '🧍'}</span>
@@ -513,8 +516,12 @@ export default function InventoryPanel({
             ? RECIPES.find((r) => r.id === cell.capsule!.recipeId)
             : undefined;
           const tipText = cell.capsule
-            ? `Заготовка: ${getItemType(capRecipe?.output ?? '')?.name ?? 'предмет'}`
-            : (itemType?.name ?? cell.itemType);
+            ? t(lang, 'ui.inventory.capsuleTip', {
+                name: capRecipe?.output
+                  ? itemTypeName(capRecipe.output, lang)
+                  : t(lang, 'ui.common.itemFallback'),
+              })
+            : itemTypeName(cell.itemType, lang);
           return (
             <div
               key={index}
@@ -542,7 +549,7 @@ export default function InventoryPanel({
         className={BTN_CLASS}
         onClick={() => { setCraftOpen((v) => !v); setCraftError(null); }}
       >
-        Крафт
+        {t(lang, 'ui.inventory.craft')}
       </button>
 
       {/* Experiment button */}
@@ -550,23 +557,23 @@ export default function InventoryPanel({
         className={BTN_CLASS}
         onClick={() => { setExperimentOpen((v) => !v); setExperimentError(null); }}
       >
-        Эксперимент
+        {t(lang, 'ui.inventory.experiment')}
       </button>
 
       {/* Craft panel */}
       {craftOpen && (
         <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
           <div className="flex items-center gap-2 mb-2">
-            <span className="font-display text-base">Крафт</span>
+            <span className="font-display text-base">{t(lang, 'ui.inventory.craft')}</span>
             {player.pendingCraft != null && (
-              <span className="text-xs text-amber-400">Вы заняты крафтом</span>
+              <span className="text-xs text-amber-400">{t(lang, 'ui.inventory.busyCrafting')}</span>
             )}
           </div>
 
           <div className="max-h-64 overflow-y-auto">
             {visibleRecipes.length === 0 && (
               <p className="text-xs text-brown-300">
-                Ты пока не знаешь ни одного рецепта. Попробуй поэкспериментировать.
+                {t(lang, 'ui.inventory.noRecipes')}
               </p>
             )}
             {visibleRecipes.map((recipe) => {
@@ -604,8 +611,8 @@ export default function InventoryPanel({
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold flex items-center gap-1">
                       <span>{outputType?.emoji ?? recipe.output}</span>
-                      <span>{outputType?.name ?? recipe.output}</span>
-                      {isUpgrade && <span className="text-xs text-brown-300">(улучш.)</span>}
+                      <span>{itemTypeName(recipe.output, lang)}</span>
+                      {isUpgrade && <span className="text-xs text-brown-300">{t(lang, 'ui.inventory.upgradeTag')}</span>}
                     </div>
                     <div className="text-xs text-brown-300 flex flex-wrap gap-1 mt-0.5">
                       {recipe.inputs.map((inp) => {
@@ -620,15 +627,15 @@ export default function InventoryPanel({
                             className={`${have < need ? 'text-amber-400' : ''}`}
                           >
                             {inpType?.emoji ?? inp.itemType} {have}/{need}
-                            {recipe.needsHammer && !hammerInHand ? ' 🔨 в руке' : ''}
+                            {recipe.needsHammer && !hammerInHand ? t(lang, 'ui.inventory.hammerInHand') : ''}
                           </span>
                         );
                       })}
                     </div>
                     {hasCap && cell?.capsule != null && (
                       <div className="text-xs text-emerald-300 mt-0.5">
-                        Заготовка: {Math.round(100 * capProgressMs / cell.capsule.durationMs)}%
-                        {capRemainSec > 0 ? ` · осталось ${capRemainSec} с` : ' · готово'}
+                        {t(lang, 'ui.inventory.capsuleProgress', { percent: Math.round(100 * capProgressMs / cell.capsule.durationMs) })}
+                        {capRemainSec > 0 ? t(lang, 'ui.inventory.capsuleRemaining', { n: capRemainSec }) : t(lang, 'ui.inventory.capsuleReady')}
                       </div>
                     )}
                     {hasCap && !r.ok && (
@@ -653,12 +660,12 @@ export default function InventoryPanel({
                             ? String(err.data)
                             : err instanceof Error
                               ? err.message
-                              : 'Нельзя скрафтить',
+                              : t(lang, 'ui.inventory.craftFailed'),
                         );
                       }
                     }}
                   >
-                    {hasCap ? 'Продолжить' : 'Сделать'}
+                    {hasCap ? t(lang, 'ui.inventory.continue') : t(lang, 'ui.inventory.make')}
                   </button>
                 </div>
               );
@@ -673,26 +680,22 @@ export default function InventoryPanel({
       {experimentOpen && (
         <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
           <div className="flex items-center gap-2 mb-2">
-            <span className="font-display text-base">Эксперимент</span>
+            <span className="font-display text-base">{t(lang, 'ui.inventory.experiment')}</span>
           </div>
-          <p className="text-[11px] text-brown-300 mb-2">
-            Материалы берутся из инвентаря. Инструмент (нож, молоток) должен быть в руке — экипируйте
-            его перед попыткой. Для улучшения выбирайте сам инструмент из инвентаря и материал
-            апгрейда (например, «Каменный молоток» + «Верёвка»); молоток для работы при этом должен быть в руке.
-          </p>
+          <p className="text-[11px] text-brown-300 mb-2">{t(lang, 'ui.inventory.experiment.help')}</p>
 
           {experimentItems.length === 0 && (
-            <p className="text-xs text-brown-300 mb-2">Нет предметов для экспериментов.</p>
+            <p className="text-xs text-brown-300 mb-2">{t(lang, 'ui.inventory.experiment.empty')}</p>
           )}
           {experimentItems.map((it) => {
-            const t = getItemType(it.itemType);
+            const itType = getItemType(it.itemType);
             const qty = experimentQty[it.itemType] ?? 0;
             return (
               <div key={it.itemType} className="flex items-center gap-2 mb-1 pb-1 border-b border-brown-600 last:border-0">
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold flex items-center gap-1">
-                    <span>{t?.emoji ?? it.itemType}</span>
-                    <span>{t?.name ?? it.itemType}</span>
+                    <span>{itType?.emoji ?? it.itemType}</span>
+                    <span>{itemTypeName(it.itemType, lang)}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
@@ -745,11 +748,11 @@ export default function InventoryPanel({
             }
             title={
               Object.values(experimentQty).reduce((s, c) => s + c, 0) === 0
-                ? 'Выберите предметы'
+                ? t(lang, 'ui.inventory.experiment.selectItems')
                 : player.pendingCraft != null
-                  ? 'Вы заняты крафтом'
+                  ? t(lang, 'ui.inventory.busyCrafting')
                   : player.pendingWork != null
-                    ? 'Вы заняты работой'
+                    ? t(lang, 'ui.inventory.busyWorking')
                     : ''
             }
             onClick={async () => {
@@ -766,12 +769,12 @@ export default function InventoryPanel({
                     ? String(err.data)
                     : err instanceof Error
                       ? err.message
-                      : 'Не удалось';
+                      : t(lang, 'ui.inventory.experiment.failed');
                 setExperimentError(msg);
               }
             }}
           >
-            Попробовать
+            {t(lang, 'ui.inventory.experiment.try')}
           </button>
           {experimentError != null && <p className="text-amber-400 text-xs mt-2">{experimentError}</p>}
         </div>

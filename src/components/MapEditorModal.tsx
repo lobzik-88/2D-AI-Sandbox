@@ -21,10 +21,14 @@ import {
   paintTile,
   pickTileAt,
   resizeMapData,
+  layerLabel,
+  layerHint,
   type MapEditorData,
   type MapSprite,
   type TileLayer,
 } from '../mapEditorUtils.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 import * as campfire from '../../data/animations/campfire.json';
 import * as gentlesparkle from '../../data/animations/gentlesparkle.json';
@@ -132,9 +136,9 @@ function normalizeMapData(raw: any): MapEditorData {
   };
 }
 
-function formatUpdatedAt(ms: number): string {
+function formatUpdatedAt(ms: number, lang: 'ru' | 'en'): string {
   try {
-    return new Date(ms).toLocaleString('ru-RU', {
+    return new Date(ms).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US', {
       day: '2-digit',
       month: '2-digit',
       hour: '2-digit',
@@ -150,6 +154,7 @@ const PALETTE_SWATCH = 36;
 const ALL_TILE_IDS = Array.from({ length: TILE_COUNT }, (_, i) => i);
 
 export default function MapEditorModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const lang = useLocale();
   const convex = useConvex();
   const draftsQuery = useQuery(api.mapDrafts.listMapDrafts, open ? {} : 'skip');
   const drafts = (draftsQuery ?? []) as DraftSummary[];
@@ -204,8 +209,8 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
   }, []);
 
   const confirmDiscard = useCallback(() => {
-    return !dirty || window.confirm('Несохранённые изменения будут потеряны. Продолжить?');
-  }, [dirty]);
+    return !dirty || window.confirm(t(lang, 'ui.editor.confirmDiscard'));
+  }, [dirty, lang]);
 
   const resetToBlank = useCallback(() => {
     const data = createBlankMapData();
@@ -504,7 +509,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
         if (visibleTiles && !visibleTiles.includes(picked.tile)) {
           setIncludeEmptyTiles(true);
         }
-        setStatus(`Пипетка: слой «${LAYER_META[picked.layerIndex]?.label}», тайл #${picked.tile}`);
+        setStatus(t(lang, 'ui.editor.status.eyedropper', { layer: layerLabel(picked.layerIndex, lang), tile: picked.tile }));
       }
       return;
     }
@@ -551,7 +556,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     if (id !== undefined) {
       setSelectedTile(id);
       if (tool === 'eraser') setTool('brush');
-      setStatus(`Выбран тайл #${id}`);
+      setStatus(t(lang, 'ui.editor.status.tileSelected', { id }));
     }
   };
 
@@ -559,7 +564,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     const rawW = Number(sizeW);
     const rawH = Number(sizeH);
     if (!Number.isFinite(rawW) || !Number.isFinite(rawH)) {
-      toast.error(`Размер должен быть числом от ${MIN_MAP_SIZE} до ${MAX_MAP_SIZE}`);
+      toast.error(t(lang, 'ui.editor.errSizeNumber', { min: MIN_MAP_SIZE, max: MAX_MAP_SIZE }));
       return;
     }
     const w = clampSize(rawW);
@@ -571,7 +576,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
       const outside = countTilesOutside(mapData, w, h);
       if (
         outside > 0 &&
-        !window.confirm(`За пределами нового размера останется ${outside} тайлов — они будут обрезаны. Продолжить?`)
+        !window.confirm(t(lang, 'ui.editor.confirmResize', { n: outside }))
       ) {
         setSizeW(String(mapData.width));
         setSizeH(String(mapData.height));
@@ -583,7 +588,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     setMapData(next);
     mapDataRef.current = next;
     setDirty(true);
-    setStatus(`Размер: ${w}×${h}`);
+    setStatus(t(lang, 'ui.editor.status.size', { w, h }));
   };
 
   const handleNewBlank = () => {
@@ -597,7 +602,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     try {
       const src: any = await convex.query(api.mapDrafts.currentMapForDraft, {});
       if (!src) {
-        toast.error('Не нашёл текущую карту мира');
+        toast.error(t(lang, 'ui.editor.errNoWorldMap'));
         return;
       }
       const data = normalizeMapData(src);
@@ -614,9 +619,9 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
       setHistory([]);
       setFuture([]);
       setShowDrafts(false);
-      setStatus('Копия текущего мира — можно рисовать и сохранить черновик');
+      setStatus(t(lang, 'ui.editor.status.copiedWorld'));
     } catch (e) {
-      toast.error(`Не удалось загрузить карту мира: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(t(lang, 'ui.editor.errLoadWorld', { err: e instanceof Error ? e.message : String(e) }));
     } finally {
       setLoadingCopy(false);
     }
@@ -637,7 +642,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
           animatedSprites: data.animatedSprites,
         });
         setDraftName(res.name);
-        setStatus(`Сохранено: «${res.name}»`);
+        setStatus(t(lang, 'ui.editor.status.savedName', { name: res.name }));
       } else {
         const res = await createDraft({
           width: data.width,
@@ -648,12 +653,12 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
         });
         setDraftId(res.id);
         setDraftName(res.name);
-        setStatus(`Сохранено как «${res.name}»`);
+        setStatus(t(lang, 'ui.editor.status.savedAs', { name: res.name }));
       }
       setDirty(false);
-      toast.success('Черновик сохранён');
+      toast.success(t(lang, 'ui.editor.toast.saved'));
     } catch (e) {
-      toast.error(`Не удалось сохранить: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(t(lang, 'ui.editor.errSave', { err: e instanceof Error ? e.message : String(e) }));
     } finally {
       setSaving(false);
     }
@@ -664,7 +669,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
     try {
       const doc: any = await convex.query(api.mapDrafts.getMapDraft, { id: id as any });
       if (!doc) {
-        toast.error('Черновик не найден');
+        toast.error(t(lang, 'ui.editor.errDraftNotFound'));
         return;
       }
       const data = normalizeMapData(doc);
@@ -681,14 +686,14 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
       setHistory([]);
       setFuture([]);
       setShowDrafts(false);
-      setStatus(`Открыт «${doc.name}»`);
+      setStatus(t(lang, 'ui.editor.status.opened', { name: doc.name }));
     } catch (e) {
-      toast.error(`Не удалось открыть черновик: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(t(lang, 'ui.editor.errOpenDraft', { err: e instanceof Error ? e.message : String(e) }));
     }
   };
 
   const handleDeleteDraft = async (draft: DraftSummary) => {
-    if (!window.confirm(`Удалить черновик «${draft.name}»?`)) return;
+    if (!window.confirm(t(lang, 'ui.editor.confirmDeleteDraft', { name: draft.name }))) return;
     try {
       await removeDraft({ id: draft._id as any });
       if (draftId === draft._id) {
@@ -696,9 +701,9 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
         setDraftName(null);
         setDirty(true);
       }
-      toast.success('Черновик удалён');
+      toast.success(t(lang, 'ui.editor.toast.deleted'));
     } catch (e) {
-      toast.error(`Не удалось удалить: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(t(lang, 'ui.editor.errDelete', { err: e instanceof Error ? e.message : String(e) }));
     }
   };
 
@@ -714,11 +719,11 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
   const draftList = (
     <div className="flex h-full flex-col">
       <div className="p-4 border-b border-brown-700 flex items-center gap-3">
-        <h3 className="text-2xl font-display text-brown-200">Черновики</h3>
-        <span className="text-brown-300 text-sm">все под общим именем, без входа</span>
+        <h3 className="text-2xl font-display text-brown-200">{t(lang, 'ui.editor.drafts')}</h3>
+        <span className="text-brown-300 text-sm">{t(lang, 'ui.editor.draftsNote')}</span>
       </div>
       <div className="flex-1 overflow-auto p-4 space-y-2">
-        {drafts.length === 0 && <div className="text-brown-300">Пока нет сохранённых черновиков.</div>}
+        {drafts.length === 0 && <div className="text-brown-300">{t(lang, 'ui.editor.noDrafts')}</div>}
         {drafts.map((d) => (
           <div
             key={d._id}
@@ -727,7 +732,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
             <div>
               <div className="font-bold text-brown-100">{d.name}</div>
               <div className="text-xs text-brown-300">
-                {d.width}×{d.height} тайлов · изменён {formatUpdatedAt(d.updatedAt)}
+                {t(lang, 'ui.editor.draftMeta', { w: d.width, h: d.height, time: formatUpdatedAt(d.updatedAt, lang) })}
               </div>
             </div>
             <div className="flex gap-2">
@@ -735,13 +740,13 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                 className="px-3 py-1 rounded bg-clay-700 hover:bg-clay-500 text-white text-sm"
                 onClick={() => handleOpenDraft(d._id)}
               >
-                Открыть
+                {t(lang, 'ui.editor.open')}
               </button>
               <button
                 className="px-3 py-1 rounded bg-red-800 hover:bg-red-700 text-white text-sm"
                 onClick={() => handleDeleteDraft(d)}
               >
-                Удалить
+                {t(lang, 'ui.editor.delete')}
               </button>
             </div>
           </div>
@@ -755,7 +760,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
       isOpen={open}
       onRequestClose={handleClose}
       ariaHideApp={false}
-      contentLabel="Редактор карты"
+      contentLabel={t(lang, 'ui.editor.titleAria')}
       style={{
         overlay: { backgroundColor: 'rgba(0,0,0,0.82)', zIndex: 60 },
         content: {
@@ -775,43 +780,47 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
       <div className="flex h-full min-h-0 flex-col bg-brown-900 text-brown-100">
         {/* Header */}
         <div className="flex items-center gap-2 flex-wrap border-b border-brown-700 bg-brown-800 px-3 py-2">
-          <div className="text-xl font-display text-brown-200 mr-2">🎨 Карта</div>
+          <div className="text-xl font-display text-brown-200 mr-2">{t(lang, 'ui.editor.titleShort')}</div>
           <div className="text-sm text-brown-300 mr-auto">
-            {draftName ? `Черновик: ${draftName}` : 'Новый черновик'}
-            {dirty ? ' • не сохранён' : ''}
+            {draftName ? t(lang, 'ui.editor.currentDraft', { name: draftName }) : t(lang, 'ui.editor.newDraft')}
+            {dirty ? t(lang, 'ui.editor.unsaved') : ''}
           </div>
           <button
             className="px-3 py-1 rounded bg-clay-700 hover:bg-clay-500 disabled:opacity-50 text-sm"
             onClick={handleNewBlank}
-            title="Новая пустая карта 10×10"
+            title={t(lang, 'ui.editor.newMapTitle')}
           >
-            Новая карта
+            {t(lang, 'ui.editor.newMap')}
           </button>
           <button
             className="px-3 py-1 rounded bg-clay-700 hover:bg-clay-500 disabled:opacity-50 text-sm"
             onClick={handleCopyWorld}
             disabled={loadingCopy}
-            title="Взять текущую карту мира как основу"
+            title={t(lang, 'ui.editor.copyWorldTitle')}
           >
-            {loadingCopy ? 'Загружаю…' : 'Копия мира'}
+            {loadingCopy ? t(lang, 'ui.editor.loading') : t(lang, 'ui.editor.copyWorld')}
           </button>
           <button
             className="px-3 py-1 rounded bg-clay-700 hover:bg-clay-500 text-sm"
             onClick={() => setShowDrafts((v) => !v)}
           >
-            {showDrafts ? 'К рисованию' : `Черновики…${drafts.length ? ` (${drafts.length})` : ''}`}
+            {showDrafts
+              ? t(lang, 'ui.editor.backToDrawing')
+              : drafts.length
+                ? t(lang, 'ui.editor.draftsWithCount', { n: drafts.length })
+                : t(lang, 'ui.editor.draftsEllipsis')}
           </button>
           <button
             className="px-3 py-1 rounded bg-green-800 hover:bg-green-700 disabled:opacity-50 text-sm font-bold"
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? 'Сохраняю…' : 'Сохранить черновик'}
+            {saving ? t(lang, 'ui.editor.saving') : t(lang, 'ui.editor.saveDraft')}
           </button>
           <button
             className="px-3 py-1 rounded bg-brown-700 hover:bg-brown-600 text-lg leading-none"
             onClick={handleClose}
-            title="Закрыть"
+            title={t(lang, 'ui.common.close')}
           >
             ×
           </button>
@@ -824,12 +833,12 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
             <div className="flex flex-1 min-h-0">
               {/* Left toolbar */}
               <div className="w-40 shrink-0 border-r border-brown-700 bg-brown-800 p-2 flex flex-col gap-2">
-                <div className="text-xs text-brown-300 uppercase tracking-wide">Инструменты</div>
+                <div className="text-xs text-brown-300 uppercase tracking-wide">{t(lang, 'ui.editor.tools')}</div>
                 {(
                   [
-                    ['brush', 'Кисть'],
-                    ['eraser', 'Ластик'],
-                    ['eyedropper', 'Пипетка'],
+                    ['brush', t(lang, 'ui.editor.tool.brush')],
+                    ['eraser', t(lang, 'ui.editor.tool.eraser')],
+                    ['eyedropper', t(lang, 'ui.editor.tool.eyedropper')],
                   ] as [Tool, string][]
                 ).map(([t, label]) => (
                   <button
@@ -845,21 +854,21 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                   </button>
                 ))}
                 <div className="text-xs text-brown-300 mt-2">
-                  Кисть ставит выбранный тайл из палитры.
+                  {t(lang, 'ui.editor.toolHint')}
                 </div>
                 <button
                   className="px-2 py-1.5 rounded text-sm bg-brown-700 hover:bg-brown-600 disabled:opacity-40"
                   onClick={undo}
                   disabled={history.length === 0}
                 >
-                  ↩ Отмена
+                  {t(lang, 'ui.editor.undo')}
                 </button>
                 <button
                   className="px-2 py-1.5 rounded text-sm bg-brown-700 hover:bg-brown-600 disabled:opacity-40"
                   onClick={redo}
                   disabled={future.length === 0}
                 >
-                  ↪ Повтор
+                  {t(lang, 'ui.editor.redo')}
                 </button>
                 <label className="flex items-center gap-2 text-sm mt-2 cursor-pointer">
                   <input
@@ -867,9 +876,9 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                     checked={showGrid}
                     onChange={(e) => setShowGrid(e.target.checked)}
                   />
-                  Сетка
+                  {t(lang, 'ui.editor.grid')}
                 </label>
-                <div className="mt-2 text-xs text-brown-300">Зум</div>
+                <div className="mt-2 text-xs text-brown-300">{t(lang, 'ui.editor.zoom')}</div>
                 <div className="flex items-center gap-1">
                   <button
                     className="px-2 py-1 rounded bg-brown-700 hover:bg-brown-600 text-sm"
@@ -917,10 +926,10 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                     style={{ width: 48, height: 48, imageRendering: 'pixelated' }}
                   />
                   <div>
-                    <div className="text-lg font-display text-brown-200">Палитра</div>
+                    <div className="text-lg font-display text-brown-200">{t(lang, 'ui.editor.palette')}</div>
                     <div className="text-xs text-brown-300">
-                      Выбран тайл #{selectedTile}
-                      {visibleTiles ? ` · видимых ${visibleTiles.length} из ${TILE_COUNT}` : ''}
+                      {t(lang, 'ui.editor.selectedTile', { id: selectedTile })}
+                      {visibleTiles ? t(lang, 'ui.editor.visibleCount', { n: visibleTiles.length, total: TILE_COUNT }) : ''}
                     </div>
                     <label className="flex items-center gap-1.5 text-[11px] text-brown-300 cursor-pointer mt-1">
                       <input
@@ -928,7 +937,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                         checked={includeEmptyTiles}
                         onChange={(e) => setIncludeEmptyTiles(e.target.checked)}
                       />
-                      Пустые (невидимые) тайлы
+                      {t(lang, 'ui.editor.emptyTiles')}
                     </label>
                   </div>
                 </div>
@@ -945,7 +954,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
             {/* Footer: layers, collision, size */}
             <div className="border-t border-brown-700 bg-brown-800 px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               <div className="flex items-center gap-1 flex-wrap">
-                <span className="text-brown-300 mr-1">Слой:</span>
+                <span className="text-brown-300 mr-1">{t(lang, 'ui.editor.layer')}</span>
                 {LAYER_META.map((meta, idx) => (
                   <button
                     key={meta.label}
@@ -955,9 +964,9 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                         : 'bg-clay-700 border-clay-900 hover:bg-clay-500'
                     }`}
                     onClick={() => setActiveLayer(idx)}
-                    title={meta.hint}
+                    title={layerHint(idx, lang)}
                   >
-                    {idx} {meta.label}
+                    {idx} {layerLabel(idx, lang)}
                     {meta.blocked ? ' ⛔' : ''}
                   </button>
                 ))}
@@ -969,11 +978,11 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                   checked={showBlocked}
                   onChange={(e) => setShowBlocked(e.target.checked)}
                 />
-                Показать непроходимые
+                {t(lang, 'ui.editor.showBlocked')}
               </label>
 
               <div className="flex items-center gap-1">
-                <span className="text-brown-300">Размер:</span>
+                <span className="text-brown-300">{t(lang, 'ui.editor.size')}</span>
                 <input
                   type="number"
                   min={MIN_MAP_SIZE}
@@ -991,12 +1000,12 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
                   onChange={(e) => setSizeH(e.target.value)}
                   className="w-14 px-1 py-0.5 rounded bg-brown-900 border border-brown-600 text-white text-sm"
                 />
-                <span className="text-brown-300">тайлов</span>
+                <span className="text-brown-300">{t(lang, 'ui.editor.tiles')}</span>
                 <button
                   className="ml-1 px-2 py-1 rounded bg-clay-700 hover:bg-clay-500 text-xs"
                   onClick={applyResize}
                 >
-                  Изменить размер
+                  {t(lang, 'ui.editor.resize')}
                 </button>
               </div>
 

@@ -6,6 +6,8 @@ import type { ServerGame } from '../hooks/serverGame.ts';
 import type { SerializedPlot, SerializedNode } from '../../convex/aiTown/world.ts';
 import type { Player } from '../../convex/aiTown/player.ts';
 import { serverNow } from '../serverClock.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale.ts';
 
 const VIEWPORT_RADIUS = 12;
 const BAR_HEIGHT = 5;
@@ -27,8 +29,8 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function formatSec(sec: number): string {
-  return `${Math.ceil(sec)} с`;
+function formatSec(sec: number, lang: 'ru' | 'en'): string {
+  return t(lang, 'ui.common.seconds', { n: Math.ceil(sec) });
 }
 
 /* ------------------------------------------------------------------ */
@@ -53,6 +55,7 @@ export function ForageLayer({
   onPlotClick?: (plotId: string, screenX: number, screenY: number) => void;
   onNodeClick?: (nodeId: string, screenX: number, screenY: number) => void;
 }): JSX.Element | null {
+  const lang = useLocale();
   const plots = game.world.plots ?? [];
   const nodes = game.world.nodes ?? [];
   const now = gameNowProp ?? serverNow();
@@ -115,7 +118,7 @@ export function ForageLayer({
       emoji,
       progress,
       action: stage === 'planted' && !progress ? 'water' : undefined,
-      text: stage === 'planted' && !progress ? '\u{1F4A7}' : progress ? formatSec(progress.remainingMs / 1000) : undefined,
+      text: stage === 'planted' && !progress ? '\u{1F4A7}' : progress ? formatSec(progress.remainingMs / 1000, lang) : undefined,
       onClick: onPlotClick ? () => onPlotClick(plot.id, worldX, worldY) : undefined,
     });
   }
@@ -148,7 +151,7 @@ export function ForageLayer({
       emoji,
       progress,
       action: ready ? 'gather' : undefined,
-      text: progress ? formatSec(progress.remainingMs / 1000) : undefined,
+      text: progress ? formatSec(progress.remainingMs / 1000, lang) : undefined,
       onClick: onNodeClick ? () => onNodeClick(node.id, worldX, worldY) : undefined,
     });
   }
@@ -198,7 +201,7 @@ export function ForageLayer({
           emoji: '',
           progress: pbar,
           action: paction,
-          text: formatSec(pbar.remainingMs / 1000),
+          text: formatSec(pbar.remainingMs / 1000, lang),
         });
       }
     }

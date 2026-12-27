@@ -9,14 +9,20 @@ import { toastOnError } from '../toasts';
 import { useSendInput } from '../hooks/sendInput';
 import { Player } from '../../convex/aiTown/player';
 import { GameId } from '../../convex/aiTown/ids';
-import { ITEM_TYPES } from '../../convex/aiTown/itemTypes';
+import { ITEM_TYPES, itemTypeName } from '../../convex/aiTown/itemTypes';
 import { ServerGame } from '../hooks/serverGame';
 import { useState } from 'react';
 import { serverNow } from '../serverClock.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
-function recentTime(at: number): string {
+function recentTime(at: number, lang: 'ru' | 'en'): string {
   const d = new Date(at);
-  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 }
 
 export default function PlayerDetails({
@@ -34,6 +40,7 @@ export default function PlayerDetails({
   setSelectedElement: SelectElement;
   scrollViewRef: React.RefObject<HTMLDivElement>;
 }) {
+  const lang = useLocale();
   const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId, token: getPlayerToken() });
   // All hooks must run unconditionally, before any early return (React rules of hooks).
   const [tradeErr, setTradeErr] = useState<string | null>(null);
@@ -72,7 +79,7 @@ export default function PlayerDetails({
   if (!playerId) {
     return (
       <div className="h-full text-xl flex text-center items-center p-4">
-        Кликни по персонажу на карте, чтобы посмотреть историю чата.
+        {t(lang, 'ui.player.hint')}
       </div>
     );
   }
@@ -188,9 +195,9 @@ export default function PlayerDetails({
         </a>
       </div>
       {/* Hunger bar (NPC / other players) */}
-      <div className="mt-3" title="Голод: ниже 5 — скорость ходьбы и крафта падает">
+      <div className="mt-3" title={t(lang, 'ui.player.hunger.title')}>
         <div className="flex justify-between text-xs mb-1">
-          <span>Голод</span>
+          <span>{t(lang, 'ui.player.hunger')}</span>
           <span>{player.hunger ?? 8}/9</span>
         </div>
         <div className="h-2 rounded bg-brown-900 overflow-hidden">
@@ -212,21 +219,21 @@ export default function PlayerDetails({
           onClick={onStartConversation}
         >
           <div className="h-full bg-clay-700 text-center">
-            <span>Начать разговор</span>
+            <span>{t(lang, 'ui.player.startTalk')}</span>
           </div>
         </a>
       )}
       {waitingForAccept && (
         <a className="mt-6 button text-white shadow-solid text-xl cursor-pointer pointer-events-auto opacity-50">
           <div className="h-full bg-clay-700 text-center">
-            <span>Ждём ответа...</span>
+            <span>{t(lang, 'ui.player.awaitingReply')}</span>
           </div>
         </a>
       )}
       {waitingForNearby && (
         <a className="mt-6 button text-white shadow-solid text-xl cursor-pointer pointer-events-auto opacity-50">
           <div className="h-full bg-clay-700 text-center">
-            <span>Идёт к тебе...</span>
+            <span>{t(lang, 'ui.player.walkingOver')}</span>
           </div>
         </a>
       )}
@@ -239,7 +246,7 @@ export default function PlayerDetails({
           onClick={onLeaveConversation}
         >
           <div className="h-full bg-clay-700 text-center">
-            <span>Выйти из разговора</span>
+            <span>{t(lang, 'ui.player.leaveTalk')}</span>
           </div>
         </a>
       )}
@@ -253,7 +260,7 @@ export default function PlayerDetails({
             onClick={onAcceptInvite}
           >
             <div className="h-full bg-clay-700 text-center">
-              <span>Принять</span>
+              <span>{t(lang, 'ui.player.accept')}</span>
             </div>
           </a>
           <a
@@ -264,7 +271,7 @@ export default function PlayerDetails({
             onClick={onRejectInvite}
           >
             <div className="h-full bg-clay-700 text-center">
-              <span>Отказаться</span>
+              <span>{t(lang, 'ui.player.decline')}</span>
             </div>
           </a>
         </>
@@ -276,7 +283,7 @@ export default function PlayerDetails({
             onClick={() => onStartTrade('trade')}
           >
             <div className="h-full bg-clay-700 text-center">
-              <span>Обмен</span>
+              <span>{t(lang, 'ui.player.trade')}</span>
             </div>
           </a>
           <a
@@ -284,7 +291,7 @@ export default function PlayerDetails({
             onClick={() => onStartTrade('gift')}
           >
             <div className="h-full bg-clay-700 text-center">
-              <span>Подарить</span>
+              <span>{t(lang, 'ui.player.gift')}</span>
             </div>
           </a>
         </div>
@@ -300,11 +307,11 @@ export default function PlayerDetails({
       <div className="desc my-6">
         <p className="leading-tight -m-4 bg-brown-700 text-base sm:text-sm">
           {!isMe && playerDescription?.description}
-          {isMe && <i>Это ты!</i>}
+          {isMe && <i>{t(lang, 'ui.player.thisIsYou')}</i>}
           {!isMe && inConversationWithMe && (
             <>
               <br />
-              <br />(<i>Разговаривает с тобой!</i>)
+              <br />(<i>{t(lang, 'ui.player.talkingToYou')}</i>)
             </>
           )}
         </p>
@@ -312,12 +319,12 @@ export default function PlayerDetails({
       {recentLog && recentLog.length > 0 && (
         <details className="desc my-4">
           <summary className="leading-tight -m-4 bg-brown-700 p-4 text-base sm:text-sm cursor-pointer select-none">
-            💭 Последние мысли и действия <span className="opacity-60">({recentLog.length})</span>
+            {t(lang, 'ui.player.recentThoughts')} <span className="opacity-60">({recentLog.length})</span>
           </summary>
           <ul className="leading-tight -m-4 bg-brown-700 px-4 pb-4 text-base sm:text-sm space-y-1">
             {recentLog.map((entry, idx) => (
               <li key={`${entry.at}-${idx}`} className="flex gap-2">
-                <span className="opacity-60 shrink-0">{recentTime(entry.at)}</span>
+                <span className="opacity-60 shrink-0">{recentTime(entry.at, lang)}</span>
                 <span>
                   {entry.emoji} {entry.text}
                 </span>
@@ -328,7 +335,7 @@ export default function PlayerDetails({
       )}
       {player.gold > 0 && (
         <div className="desc my-2">
-          <p>Золото: {player.gold}</p>
+          <p>{t(lang, 'ui.player.gold', { gold: player.gold })}</p>
         </div>
       )}
       {player.inventory.some(cell => cell != null) && (
@@ -339,7 +346,7 @@ export default function PlayerDetails({
               .map((cell) => {
                 const itemType = ITEM_TYPES.find((it) => it.id === cell.itemType);
                 const emoji = itemType?.emoji ?? cell.itemType;
-                const name = itemType?.name ?? cell.itemType;
+                const name = itemTypeName(cell.itemType, lang);
                 return (
                   <li key={cell.itemType} className="leading-tight">
                     {emoji} {name} ×{cell.count}
@@ -362,7 +369,7 @@ export default function PlayerDetails({
       {!playerConversation && previousConversation && (
         <>
           <div className="box flex-grow">
-            <h2 className="bg-brown-700 text-lg text-center">Прошлый разговор</h2>
+            <h2 className="bg-brown-700 text-lg text-center">{t(lang, 'ui.player.previousTalk')}</h2>
           </div>
           <Messages
             worldId={worldId}

@@ -30,8 +30,10 @@ import { activeBoards, boardAtOrActiveTile, installedBoardIds, isTownHallComplet
 import { constructionPercent } from '../../convex/aiTown/construction';
 import { isCompletedFunctionalSite } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
-import { ALL_SIGNS, MILL_RESTORED_SIGN_TEXT, millSignState, PLOT_SIGN_TEXT, plotSignText } from '../../data/plotSigns.ts';
+import { ALL_SIGNS, millSignState, plotSignText } from '../../data/plotSigns.ts';
 import { landDisplayName, houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
+import { t as tr } from '../../convex/i18n';
+import { useLocale } from '../locale';
 type HoverTip = { x: number; y: number; text: string };
 
 export const PixiGame = (props: {
@@ -51,6 +53,7 @@ export const PixiGame = (props: {
   onMillClick?: () => void;
 }) => {
   // PIXI setup.
+  const lang = useLocale();
   const pixiApp = useApp();
   const viewportRef = useRef<Viewport | undefined>();
 
@@ -226,16 +229,16 @@ export const PixiGame = (props: {
       const sp = hitSign(wp);
       if (sp) {
         const def = ALL_SIGNS.find((s) => Math.abs(s.x * t + 8 - sp.x) < 1 && Math.abs(s.y * t - sp.y) < 1);
-        let text = def?.text ?? PLOT_SIGN_TEXT;
+        let text = tr(lang, 'sign.plot.before');
         if (def && def.id === 'mill') {
-          text = millRestored ? MILL_RESTORED_SIGN_TEXT : (def.text ?? PLOT_SIGN_TEXT);
+          text = millRestored ? tr(lang, 'sign.mill.restored') : tr(lang, 'sign.mill.abandoned');
         } else if (def) {
           const land = landMap.get(def.id);
           const ownerName = land?.ownerId
             ? ((land as any).ownerName ??
               props.game.playerDescriptions.get(land.ownerId as any)?.name)
             : undefined;
-          text = plotSignText(landDisplayName(land ?? def.id), landsOpen, !!land?.ownerId, ownerName);
+          text = plotSignText(landDisplayName(land ?? def.id, lang), landsOpen, !!land?.ownerId, ownerName, lang);
         }
         return { pointer: true, tip: { x: sp.x + sp.w / 2, y: sp.y - 4, text } };
       }
@@ -244,7 +247,7 @@ export const PixiGame = (props: {
         const mtx = Math.floor(wp.x / t);
         const mty = Math.floor(wp.y / t);
         if (mtx >= 2 && mtx <= 8 && mty >= 27 && mty <= 34) {
-          return { pointer: true, tip: { x: 5.5 * t, y: 35 * t - 4, text: '⚙ Мельница' } };
+          return { pointer: true, tip: { x: 5.5 * t, y: 35 * t - 4, text: tr(lang, 'ui.game.tip.mill') } };
         }
       }
       const boardHit = hitBoard(wp);
@@ -254,7 +257,7 @@ export const PixiGame = (props: {
           tip: {
             x: boardHit.board.x * t + t / 2,
             y: boardHit.board.y * t - 4,
-            text: boardHit.board.staticText ? '📌 Стройка ратуши' : '📌 Доска объявлений',
+            text: boardHit.board.staticText ? tr(lang, 'ui.game.board.townHallSite') : tr(lang, 'ui.game.act.board'),
           },
         };
       }
@@ -307,7 +310,7 @@ export const PixiGame = (props: {
       view.removeEventListener('pointerleave', leaveHandler);
       view.style.cursor = '';
     };
-  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey, landsKey, boardKey, millRestored]);
+  }, [pixiApp, props.game.world.objects, props.game.worldMap, props.onShopClick, tileDim, hiddenSignKey, landsKey, boardKey, millRestored, lang]);
 
   return (
     <>
@@ -376,7 +379,7 @@ export const PixiGame = (props: {
               eventMode="none"
             />
             <Text
-              text={`🏗 ${houseSiteDisplayName(s)}: ${Math.min(99, constructionPercent(s))}%`}
+              text={`🏗 ${houseSiteDisplayName(s, lang)}: ${Math.min(99, constructionPercent(s))}%`}
               x={(s.x + s.width / 2) * tileDim}
               y={s.y * tileDim - 14}
               anchor={[0.5, 1]}

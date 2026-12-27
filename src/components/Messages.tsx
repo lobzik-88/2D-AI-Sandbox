@@ -6,6 +6,8 @@ import { MessageInput } from './MessageInput';
 import { Player } from '../../convex/aiTown/player';
 import { Conversation } from '../../convex/aiTown/conversation';
 import { useEffect, useRef } from 'react';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 export function Messages({
   worldId,
@@ -24,6 +26,7 @@ export function Messages({
   humanPlayer?: Player;
   scrollViewRef: React.RefObject<HTMLDivElement>;
 }) {
+  const lang = useLocale();
   const humanPlayerId = humanPlayer?.id;
   const descriptions = useQuery(api.world.gameDescriptions, { worldId });
   const messages = useQuery(api.messages.listMessages, {
@@ -99,7 +102,7 @@ export function Messages({
         membershipNodes.push({
           node: (
             <div key={`joined-${playerId}`} className="leading-tight mb-6">
-              <p className="text-brown-700 text-center">{playerName} присоединяется к разговору.</p>
+              <p className="text-brown-700 text-center">{t(lang, 'ui.chat.joined', { name: playerName ?? '' })}</p>
             </div>
           ),
           time: started,
@@ -114,7 +117,7 @@ export function Messages({
       membershipNodes.push({
         node: (
           <div key={`joined-${playerId}`} className="leading-tight mb-6">
-            <p className="text-brown-700 text-center">{playerName} присоединяется к разговору.</p>
+            <p className="text-brown-700 text-center">{t(lang, 'ui.chat.joined', { name: playerName ?? '' })}</p>
           </div>
         ),
         time: started,
@@ -123,7 +126,7 @@ export function Messages({
       membershipNodes.push({
         node: (
           <div key={`left-${playerId}`} className="leading-tight mb-6">
-            <p className="text-brown-700 text-center">{playerName} выходит из разговора.</p>
+            <p className="text-brown-700 text-center">{t(lang, 'ui.chat.left', { name: playerName ?? '' })}</p>
           </div>
         ),
         // Always sort all "left" messages after the last message.
@@ -148,7 +151,7 @@ export function Messages({
             </div>
             <div className={clsx('bubble')}>
               <p className="bg-white -mx-3 -my-1">
-                <i>печатает...</i>
+                <i>{t(lang, 'ui.chat.typing')}</i>
               </p>
             </div>
           </div>

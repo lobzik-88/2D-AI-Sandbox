@@ -1,8 +1,11 @@
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import Button from './buttons/Button';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 export default function FreezeButton() {
+  const lang = useLocale();
   const stopAllowed = useQuery(api.testing.stopAllowed) ?? false;
   const defaultWorld = useQuery(api.world.defaultWorldStatus);
 
@@ -30,13 +33,13 @@ export default function FreezeButton() {
         title={
           frozen
             ? pauseReason
-              ? `Пауза: ${pauseReason}. Нажми «Продолжить», когда LLM снова доступна.`
-              : 'Продолжить игру'
-            : 'When freezing a world, the agents will take some time to stop what they are doing before they become frozen. '
+              ? t(lang, 'ui.footer.pause.titleReason', { reason: pauseReason })
+              : t(lang, 'ui.footer.resume.title')
+            : t(lang, 'ui.footer.pause.title')
         }
         imgUrl="/assets/star.svg"
       >
-        {frozen ? 'Продолжить' : 'Пауза'}
+        {frozen ? t(lang, 'ui.footer.resume') : t(lang, 'ui.footer.pause')}
       </Button>
     </>
   );

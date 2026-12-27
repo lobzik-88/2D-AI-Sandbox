@@ -7,6 +7,8 @@ import { BoardNote, countWords, NOTE_MAX_WORD_CHARS, NOTE_TTL_MS } from '../../c
 import ExpandFromCenter from './ExpandFromCenter.tsx';
 import { toastOnError } from '../toasts.ts';
 import { serverNow } from '../serverClock.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 // ------------------------------------------------------------------
 // Styles
@@ -43,6 +45,7 @@ export default function BoardPanel({
   inReach?: boolean;
   onWalkingToBoard?: (boardId: string) => void;
 }) {
+  const lang = useLocale();
   const [approachBusy, setApproachBusy] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +97,7 @@ export default function BoardPanel({
             <div className={PANEL_CLASS}>
               <div className="flex items-center justify-between mb-3">
                 <h2 className="font-display text-2xl tracking-wider">
-                  {readOnly ? title ?? '📌 Объявление' : '📌 Доска объявлений'}
+                  {readOnly ? title ?? t(lang, 'ui.board.readOnlyTitle') : t(lang, 'ui.board.title')}
                 </h2>
                 <button
                   className="text-brown-300 hover:text-brown-100 cursor-pointer"
@@ -104,7 +107,7 @@ export default function BoardPanel({
                 </button>
               </div>
               <div className="text-center text-brown-300 py-4">
-                Подойди к доске и нажми «Читать объявления»
+                {t(lang, 'ui.board.approachHint')}
               </div>
               <div className="flex justify-center">
                 <button
@@ -117,13 +120,13 @@ export default function BoardPanel({
                       await approachBoard({ worldId, boardId, token: getPlayerToken() });
                       onWalkingToBoard?.(boardId);
                     } catch (err: unknown) {
-                      setError(err instanceof Error ? err.message : 'Не получается подойти');
+                      setError(err instanceof Error ? err.message : t(lang, 'ui.board.approachFailed'));
                     } finally {
                       setApproachBusy(false);
                     }
                   }}
                 >
-                  {approachBusy ? 'Иду…' : 'Читать объявления'}
+                  {approachBusy ? t(lang, 'ui.common.walking') : t(lang, 'ui.board.read')}
                 </button>
               </div>
               {error && (
@@ -151,10 +154,9 @@ export default function BoardPanel({
   const formatTimeAgo = (createdAt: number): string => {
     const diffMs = serverNow() - createdAt;
     const hours = Math.floor(diffMs / (60 * 60 * 1000));
-    if (hours < 1) return 'только что';
-    if (hours === 1) return '1 ч назад';
-    if (hours < 24) return `${hours} ч назад`;
-    return '24+ ч назад';
+    if (hours < 1) return t(lang, 'ui.board.time.justNow');
+    if (hours < 24) return t(lang, 'ui.board.time.hoursAgo', { n: hours });
+    return t(lang, 'ui.board.time.overDay');
   };
 
   return (
@@ -170,7 +172,7 @@ export default function BoardPanel({
             {/* Header */}
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-2xl tracking-wider">
-                {readOnly ? title ?? '📌 Объявление' : '📌 Объявления'}
+                {readOnly ? title ?? t(lang, 'ui.board.readOnlyTitle') : t(lang, 'ui.board.titlePlural')}
               </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
@@ -189,7 +191,7 @@ export default function BoardPanel({
             {/* Notes list */}
             <div className="mb-3 max-h-[300px] overflow-y-auto">
               {notes.length === 0 && (
-                <p className="text-sm text-brown-300 py-2">Пока нет объявлений.</p>
+                <p className="text-sm text-brown-300 py-2">{t(lang, 'ui.board.empty')}</p>
               )}
               {notes.map((note) => (
                 <div
@@ -210,7 +212,7 @@ export default function BoardPanel({
                     className={`${BTN_CLASS} bg-red-700 hover:bg-red-600 border-red-900 text-sm py-1 px-2 shrink-0`}
                     onClick={() => handleRemove(note.id)}
                   >
-                    Убрать
+                    {t(lang, 'ui.board.remove')}
                   </button>
                 </div>
               ))}
@@ -221,7 +223,7 @@ export default function BoardPanel({
               <textarea
                 className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-sm rounded outline-none resize-none"
                 rows={3}
-                placeholder="Введите объявление…"
+                placeholder={t(lang, 'ui.board.placeholder')}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
@@ -231,13 +233,13 @@ export default function BoardPanel({
                 }}
               />
               <div className="flex items-center justify-between">
-                <span className={`text-xs ${maxWordLen > NOTE_MAX_WORD_CHARS ? 'text-amber-400' : 'text-brown-300'}`}>{wordCount()}/50 · слово {maxWordLen}/{NOTE_MAX_WORD_CHARS}</span>
+                <span className={`text-xs ${maxWordLen > NOTE_MAX_WORD_CHARS ? 'text-amber-400' : 'text-brown-300'}`}>{t(lang, 'ui.board.counter', { words: wordCount(), maxLen: maxWordLen, maxWord: NOTE_MAX_WORD_CHARS })}</span>
                 <button
                   className={`${BTN_CLASS} ${!postEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                   disabled={!postEnabled}
                   onClick={handlePost}
                 >
-                  Повесить
+                  {t(lang, 'ui.board.post')}
                 </button>
               </div>
               {error && <p className="text-xs text-amber-400">{error}</p>}

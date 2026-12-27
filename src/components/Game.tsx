@@ -29,12 +29,15 @@ import { houseSiteDisplayName } from '../../convex/aiTown/lands.ts';
 import { effectiveGameNow } from '../../convex/aiTown/resume.ts';
 import { clockOffsetMs } from '../../convex/aiTown/serverClock.ts';
 import { serverNow, setServerClockOffset } from '../serverClock.ts';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 export const SHOW_DEBUG_UI = !!import.meta.env.VITE_SHOW_DEBUG_UI;
 
 type GroundItem = { id: string; type: string; position: { x: number; y: number } };
 
 export default function Game() {
+  const lang = useLocale();
   const convex = useConvex();
   const [selectedElement, setSelectedElement] = useState<{
     kind: 'player';
@@ -178,7 +181,7 @@ export default function Game() {
     }
     if (fishSpot) {
       const spotId = fishSpot.id;
-      interaction = { label: '🤝 Взаимодействовать: рыбачить', run: () => mFish({ worldId, spotId }) };
+      interaction = { label: t(lang, 'ui.game.act.fish'), run: () => mFish({ worldId, spotId }) };
     }
     // 2) Nearest plot / apple tree / node within reach (server checks distToTile <= 1.5).
     if (!interaction) {
@@ -198,24 +201,24 @@ export default function Game() {
         if (isPrivate && !isOwn) {
           if (stage === 'ripe') {
             const ownerName = game.playerDescriptions.get(pl.ownerId as any)?.name ?? pl.ownerId;
-            best = { d, primary: { label: `🤝 Взаимодействовать: украсть урожай ${ownerName}`, run: () => mStealCrop({ worldId, plotId: pl.id }) } };
+            best = { d, primary: { label: t(lang, 'ui.game.act.stealCrop', { owner: ownerName ?? '' }), run: () => mStealCrop({ worldId, plotId: pl.id }) } };
           }
           continue;
         }
         if (stage === 'empty') {
           const choices: { label: string; seedType: 'wheat' | 'flax' }[] = [];
-          if (countItem('wheat_seeds') > 0) choices.push({ label: 'посадить пшеницу', seedType: 'wheat' });
-          if (countItem('flax_seeds') > 0) choices.push({ label: 'посадить лён', seedType: 'flax' });
+          if (countItem('wheat_seeds') > 0) choices.push({ label: t(lang, 'ui.game.seed.wheat'), seedType: 'wheat' });
+          if (countItem('flax_seeds') > 0) choices.push({ label: t(lang, 'ui.game.seed.flax'), seedType: 'flax' });
           if (choices.length === 0) continue;
           const mk = (c: { label: string; seedType: 'wheat' | 'flax' }): Act => ({
-            label: `🤝 Взаимодействовать: ${c.label}`,
+            label: t(lang, 'ui.game.act.prefix', { label: c.label }),
             run: () => mPlantSeed({ worldId, plotId: pl.id, seedType: c.seedType }),
           });
           best = { d, primary: mk(choices[0]), ...(choices[1] ? { extra: mk(choices[1]) } : {}) };
         } else if (stage === 'planted') {
-          best = { d, primary: { label: '🤝 Взаимодействовать: полить', run: () => mWaterPlot({ worldId, plotId: pl.id }) } };
+          best = { d, primary: { label: t(lang, 'ui.game.act.water'), run: () => mWaterPlot({ worldId, plotId: pl.id }) } };
         } else if (stage === 'ripe') {
-          best = { d, primary: { label: '🤝 Взаимодействовать: собрать урожай', run: () => mHarvestPlot({ worldId, plotId: pl.id }) } };
+          best = { d, primary: { label: t(lang, 'ui.game.act.harvest'), run: () => mHarvestPlot({ worldId, plotId: pl.id }) } };
         }
       }
       for (const tr of game.world.appleTrees ?? []) {
@@ -225,9 +228,9 @@ export default function Game() {
         const isForeign = !!tr.ownerId && tr.ownerId !== human.id;
         if (isForeign) {
           const ownerName = game.playerDescriptions.get(tr.ownerId as any)?.name ?? tr.ownerId;
-          best = { d, primary: { label: `🤝 Взаимодействовать: украсть яблоко у ${ownerName}`, run: () => mStealApple({ worldId, treeId: tr.id }) } };
+          best = { d, primary: { label: t(lang, 'ui.game.act.stealApple', { owner: ownerName ?? '' }), run: () => mStealApple({ worldId, treeId: tr.id }) } };
         } else {
-          best = { d, primary: { label: '🤝 Взаимодействовать: сорвать яблоко', run: () => mPickApple({ worldId, treeId: tr.id }) } };
+          best = { d, primary: { label: t(lang, 'ui.game.act.pickApple'), run: () => mPickApple({ worldId, treeId: tr.id }) } };
         }
       }
       const recoveryUntil = (human as any).gatherCooldownUntil ?? 0;
@@ -238,7 +241,7 @@ export default function Game() {
           const d = Math.hypot(px - (nd.x + 0.5), py - (nd.y + 0.5));
           if (d > 1.5 || (best && d >= best.d)) continue;
           if (!nodeReady(nd, now)) continue;
-          best = { d, primary: { label: '🤝 Взаимодействовать: собрать', run: () => mGatherNode({ worldId, nodeId: nd.id }) } };
+          best = { d, primary: { label: t(lang, 'ui.game.act.gather'), run: () => mGatherNode({ worldId, nodeId: nd.id }) } };
         }
       }
       if (best) {
@@ -254,14 +257,14 @@ export default function Game() {
         if (!isOnConstructionInteraction(human.position, site)) continue;
         if (site.status === 'building') {
           interaction = {
-            label: `🏗 ${site.kind === 'house' ? 'Строить свой дом' : 'Внести вклад'}: ${houseSiteDisplayName(site)} (${Math.min(99, constructionPercent(site))}%)`,
+            label: t(lang, 'ui.game.act.site', { action: site.kind === 'house' ? t(lang, 'ui.game.site.buildHouse') : t(lang, 'ui.game.site.contribute'), name: houseSiteDisplayName(site, lang), percent: Math.min(99, constructionPercent(site)) }),
             run: async () => {
               setConstructionSiteId(site.id);
             },
           };
         } else {
           interaction = {
-            label: site.kind === 'town_hall' ? `🏛 О городе · ${houseSiteDisplayName(site)}` : `🏛 ${houseSiteDisplayName(site)}`,
+            label: site.kind === 'town_hall' ? t(lang, 'ui.game.act.townHall', { name: houseSiteDisplayName(site, lang) }) : t(lang, 'ui.game.act.building', { name: houseSiteDisplayName(site, lang) }),
             run: async () => {
               setConstructionSiteId(site.id);
             },
@@ -273,7 +276,7 @@ export default function Game() {
     // 3b) Восстановленная мельница: рядом с ней — кнопка «Мельница» (открывает MillPanel).
     if (!interaction && isMillRestored(game.world) && isNearMill(human.position)) {
       interaction = {
-        label: '🌾 Мельница',
+        label: t(lang, 'ui.game.act.mill'),
         run: async () => {
           setMillOpen(true);
         },
@@ -288,7 +291,7 @@ export default function Game() {
       const b = activeBoardDefs.find((board) => isOnBoardActiveTile(human.position, board));
       if (b) {
         interaction = {
-          label: b.staticText ? '📌 Прочитать объявление о стройке' : '📌 Доска объявлений',
+          label: b.staticText ? t(lang, 'ui.game.act.readNotice') : t(lang, 'ui.game.act.board'),
           run: async () => {
             setBoardId(b.id);
           },
@@ -297,7 +300,7 @@ export default function Game() {
     }
     // 5) Water at the bank: collect water (any shore tile next to water, even outside the water zone bounds).
     if (!interaction && wm.isWaterNear(px, py)) {
-      interaction = { label: '🤝 Взаимодействовать: набрать воды', run: () => mCollectWater({ worldId }) };
+      interaction = { label: t(lang, 'ui.game.act.collectWater'), run: () => mCollectWater({ worldId }) };
     }
   }
   return (
@@ -385,7 +388,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
               open={boardOpen}
               onClose={() => setBoardId(null)}
               staticText={def.staticText}
-              title={def.staticText ? '📌 Стройка ратуши' : undefined}
+              title={def.staticText ? t(lang, 'ui.game.board.townHallSite') : undefined}
               inReach={inReach}
               onWalkingToBoard={setPendingBoardId}
             />

@@ -3,6 +3,8 @@ import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { isLoggedIn, setPlayerToken } from '../playerToken';
 import ExpandFromCenter from './ExpandFromCenter.tsx';
+import { t } from '../../convex/i18n';
+import { useLocale } from '../locale';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-5 font-body';
@@ -12,6 +14,7 @@ const BTN_CLASS =
 const LOGIN_RE = /^[a-z0-9_]{4,16}$/;
 
 export default function LoginModal() {
+  const lang = useLocale();
   const loginFn = useMutation(api.accounts.login);
   const registerFn = useMutation(api.accounts.register);
   const [open, setOpen] = useState(false);
@@ -61,7 +64,7 @@ export default function LoginModal() {
           setPlayerToken(res.token);
           setTimeout(() => window.location.reload(), 50);
         } else {
-          setError('Не удалось создать персонажа');
+          setError(t(lang, 'ui.login.registerFailed'));
         }
       } else {
         const res: any = await loginFn({ login: normalizedLogin, pin: pin.trim() });
@@ -70,11 +73,11 @@ export default function LoginModal() {
           // Если аккаунт привязан к живому игроку (rekeyHuman идёт через движок) — даём секунду.
           setTimeout(() => window.location.reload(), res.attachedPlayerId ? 1500 : 50);
         } else {
-          setError('Не удалось войти');
+          setError(t(lang, 'ui.login.loginFailed'));
         }
       }
     } catch (e: any) {
-      setError(e?.data ?? e?.message ?? (mode === 'register' ? 'Не удалось создать персонажа' : 'Не удалось войти'));
+      setError(e?.data ?? e?.message ?? t(lang, mode === 'register' ? 'ui.login.registerFailed' : 'ui.login.loginFailed'));
     } finally {
       setBusy(false);
     }
@@ -99,50 +102,50 @@ export default function LoginModal() {
           <div className={PANEL_CLASS}>
             <div className="flex items-center justify-between mb-2">
               <h2 className="font-display text-2xl tracking-wider">
-                {mode === 'login' ? '🔑 Вход в городок' : '✨ Создать персонажа'}
+                {mode === 'login' ? t(lang, 'ui.login.titleLogin') : t(lang, 'ui.login.titleRegister')}
               </h2>
               <button
                 className="text-brown-300 hover:text-brown-100 cursor-pointer"
                 onClick={() => setOpen(false)}
-                aria-label="Закрыть"
+                aria-label={t(lang, 'ui.common.close')}
               >
                 ✕
               </button>
             </div>
             <p className="text-xs text-brown-300 mb-4">
               {mode === 'login'
-                ? 'Войди в свой аккаунт по логину и PIN. Если аккаунта ещё нет — создай персонажа.'
-                : 'Придумай имя персонажа, логин и PIN. Имя и логин должны быть свободны; инвентарь, золото и рецепты сохраняются за аккаунтом.'}
+                ? t(lang, 'ui.login.hintLogin')
+                : t(lang, 'ui.login.hintRegister')}
             </p>
             <div className="flex flex-col gap-3">
               {mode === 'register' && (
                 <label className="text-xs">
-                  <span className="block mb-1">Имя персонажа (2–24 символа)</span>
+                  <span className="block mb-1">{t(lang, 'ui.login.nameLabel')}</span>
                   <input
                     className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     autoComplete="nickname"
                     maxLength={24}
-                    placeholder="например, Иван Петров"
+                    placeholder={t(lang, 'ui.login.namePlaceholder')}
                     onKeyDown={onEnter}
                   />
                 </label>
               )}
               <label className="text-xs">
-                <span className="block mb-1">Логин (4–16 символов: латиница, цифры, _)</span>
+                <span className="block mb-1">{t(lang, 'ui.login.loginLabel')}</span>
                 <input
                   className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
                   value={login}
                   onChange={(e) => setLogin(e.target.value)}
                   autoComplete="username"
                   maxLength={16}
-                  placeholder="логин"
+                  placeholder={t(lang, 'ui.login.loginPlaceholder')}
                   onKeyDown={onEnter}
                 />
               </label>
               <label className="text-xs">
-                <span className="block mb-1">PIN (4 цифры)</span>
+                <span className="block mb-1">{t(lang, 'ui.login.pinLabel')}</span>
                 <input
                   className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none tracking-widest"
                   type="password"
@@ -163,7 +166,7 @@ export default function LoginModal() {
                   disabled={busy}
                   onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
                 >
-                  {mode === 'login' ? 'Создать персонажа' : 'У меня уже есть персонаж'}
+                  {mode === 'login' ? t(lang, 'ui.login.createCharacter') : t(lang, 'ui.login.haveCharacter')}
                 </button>
                 <button
                   className={`${BTN_CLASS} ${(mode === 'login' ? !canLogin : !canRegister) ? 'opacity-50 cursor-not-allowed' : ''}`}
@@ -171,8 +174,8 @@ export default function LoginModal() {
                   onClick={submit}
                 >
                   {busy
-                    ? mode === 'register' ? 'Создаю…' : 'Вхожу…'
-                    : mode === 'register' ? 'Создать персонажа' : 'Войти'}
+                    ? mode === 'register' ? t(lang, 'ui.login.creating') : t(lang, 'ui.login.signingIn')
+                    : mode === 'register' ? t(lang, 'ui.login.createCharacter') : t(lang, 'ui.login.submitLogin')}
                 </button>
               </div>
             </div>
