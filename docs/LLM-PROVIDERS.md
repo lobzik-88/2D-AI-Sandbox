@@ -20,6 +20,13 @@ keep working unchanged.
 3. **Embedding override** — any of `LLM_EMBEDDING_PROVIDER`, `LLM_EMBEDDING_URL`,
    `LLM_EMBEDDING_MODEL`, `LLM_EMBEDDING_API_KEY` enables a separate embedding config.
    Without an override, embeddings come from the legacy base.
+4. **Per-agent chat profile** (since 28.12.2026) — optional `LLM_AGENT_PROFILES` (JSON object)
+   maps a character id (`f3`…`f8`) or a character name to its own chat profile
+   (`provider`, `url`, `model`, `apiKey` or `apiKeyEnv`, `stopWords`). Used for the NPC decision
+   call and for NPC conversation replies (start / continue / leave); memory extraction and
+   embeddings stay on the shared chat/embeddings config. Keys are matched in order (exact, then
+   trimmed lower-case); an unknown character falls back to the shared chat config. Invalid JSON,
+   a non-object profile or a missing `model` throws an explicit error.
 
 Base URLs are normalized: trailing `/` and `/v1` are stripped so that you do not end up with
 `/v1/v1/chat/completions`. The code adds `/v1/chat/completions` and `/v1/embeddings` itself.
@@ -33,6 +40,8 @@ Base URLs are normalized: trailing `/` and `/v1` are stripped so that you do not
 | `LLM_CHAT_MODEL` | chat | required for an override (if it does not match the legacy provider/URL) |
 | `LLM_CHAT_API_KEY` | chat | otherwise `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` / `TOGETHER_API_KEY` / legacy `LLM_API_KEY` when the URL is the same |
 | `LLM_CHAT_REASONING_EFFORT` | chat | optional; for `deepseek` the default is `none` (otherwise V4 spends `max_tokens` on `reasoning_content` and `content` is empty) |
+| `LLM_AGENT_PROFILES` | chat per character | optional JSON map, e.g. `{"f3":{"provider":"deepseek","model":"deepseek-chat","apiKeyEnv":"DEEPSEEK_API_KEY"},"f7":{"provider":"custom","url":"http://host.docker.internal:8090","model":"qwen3.6-35b-a3b"}}`; profile fields: `provider`, `url`, `model` (required), `apiKey` or `apiKeyEnv`, `stopWords`; unknown key → shared chat |
+| `MAX_PARALLEL_DECISIONS` | decisions | optional, default `1`; how many NPC `agentDoSomething` decisions may be in flight at once (15 s window). Raise it (e.g. `4`–`6`) for a cloud model or a local multi-slot server; keep `1` for a single-slot local model |
 | `LLM_EMBEDDING_PROVIDER` | embeddings | same as chat |
 | `LLM_EMBEDDING_URL` | embeddings | base without `/v1`; for example `http://127.0.0.1:8083` |
 | `LLM_EMBEDDING_MODEL` | embeddings | for example `bge-m3` (dim 1024) |
@@ -89,13 +98,16 @@ Keep keys only in the Convex env (`convex env set ...`), not in the nginx config
   are kept; the errors `LLM_MODEL is required` / `LLM_EMBEDDING_MODEL is required` are kept.
 - Rolling back cloud chat — remove the `LLM_CHAT_*` variables (and restore `LLM_MODEL` if it was
   changed); embeddings are not touched by that.
-- Check: `convex/util/llmProviders.test.ts` (11 tests: legacy fallback, split, DeepSeek,
-  URL normalization, keys, thinking flag, real request URLs/bodies through mock fetch).
+- Check: `convex/util/llmProviders.test.ts` (21 tests: legacy fallback, split, DeepSeek,
+  URL normalization, keys, thinking flag, real request URLs/bodies through mock fetch, and the
+  per-agent `LLM_AGENT_PROFILES` resolver: character-id lookup, `apiKeyEnv`, fallback, invalid
+  JSON / missing model errors, provider inference).
 
 ## Limitations
 
-- Per-NPC/per-world model selection is not implemented yet: one chat loop per world;
-  `chatCompletion` already accepts a `model` override — that is the point for the next stage.
+- Per-agent chat profiles are implemented for decisions and conversation replies; memory
+  extraction, reflections and embeddings still use the shared chat/embeddings config, and a
+  separate model per world is not implemented (one world uses one `LLM_AGENT_PROFILES` env).
 - `deepseek-flash`/`deepseek-v4-pro` are reasoning models: a short request produces a noticeable
   `reasoning_content`; watch the decision `max_tokens` (currently 400) and the price. `deepseek-chat`
   answers without reasoning.

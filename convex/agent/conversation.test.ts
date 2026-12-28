@@ -1,4 +1,10 @@
-import { relatedMemoriesMessages, buildConversationContext, agentPrompts, buildOtherPlayerAppearance } from './conversation';
+import {
+  relatedMemoriesMessages,
+  buildConversationContext,
+  agentPrompts,
+  buildOtherPlayerAppearance,
+  queryPromptData,
+} from './conversation';
 
 describe('relatedMemoriesMessages', () => {
   test('keeps recalled memory out of the privileged system role', () => {
@@ -121,5 +127,72 @@ describe('видимость собеседника для NPC (25.12.2026)', ()
     ).join('\n');
     expect(prompt).toContain('золото 25');
     expect(prompt).toContain('Камень×2');
+  });
+});
+
+describe('queryPromptData returns each speaker character for per-agent chat config', () => {
+  test('includes character from playerDescriptions for player and otherPlayer', async () => {
+    const world = {
+      players: [
+        { id: 'p1', name: 'Пит' },
+        { id: 'p2', name: 'Скарлетт' },
+      ],
+      conversations: [{ id: 'c1', created: 1000, participants: ['p1', 'p2'] }],
+      agents: [{ id: 'a1', playerId: 'p1' }],
+      notes: [],
+    };
+    const descriptions: Record<string, any> = {
+      playerDescriptions: {
+        p1: { worldId: 'w1', playerId: 'p1', name: 'Пит', description: '', character: 'char-pit' },
+        p2: { worldId: 'w1', playerId: 'p2', name: 'Скарлетт', description: '', character: 'char-scarlett' },
+      },
+      agentDescriptions: {
+        a1: { worldId: 'w1', agentId: 'a1', identity: 'Пит — рыбак.', plan: '' },
+      },
+    };
+    const ctx = {
+      db: {
+        get: async () => world,
+        query: (table: string) => ({
+          withIndex: (index: string, build: (q: any) => any) => {
+            const eqs: Record<string, string> = {};
+            const q = {
+              eq: (field: string, value: string) => {
+                eqs[field] = value;
+                return q;
+              },
+            };
+            build(q);
+            const key =
+              table === 'playerDescriptions'
+                ? eqs.playerId
+                : table === 'agentDescriptions'
+                  ? eqs.agentId
+                  : undefined;
+            const row = key !== undefined ? descriptions[table]?.[key] : undefined;
+            const result = {
+              order: () => result,
+              first: async () => row ?? null,
+            };
+            return result;
+          },
+        }),
+      },
+    };
+    const handler = (queryPromptData as unknown as {
+      _handler: (ctx: any, args: any) => Promise<any>;
+    })._handler;
+
+    const result = await handler(ctx, {
+      worldId: 'w1',
+      playerId: 'p1',
+      otherPlayerId: 'p2',
+      conversationId: 'c1',
+    });
+
+    expect(result.player.name).toBe('Пит');
+    expect(result.player.character).toBe('char-pit');
+    expect(result.otherPlayer.name).toBe('Скарлетт');
+    expect(result.otherPlayer.character).toBe('char-scarlett');
   });
 });

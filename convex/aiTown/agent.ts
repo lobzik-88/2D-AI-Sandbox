@@ -301,10 +301,16 @@ export class Agent {
     const agentDesc = (game as any).agentDescriptions?.get?.(this.id) as
       | { identity?: string; plan?: string }
       | undefined;
-    const decisionArgs = () => ({
+    const decisionArgs = () => {
+      const pd = (game as any).playerDescriptions?.get?.(player.id) as
+        | { character?: string; name?: string }
+        | undefined;
+      return {
       worldId: game.worldId,
       ...(agentDesc?.identity ? { identity: agentDesc.identity } : {}),
       ...(agentDesc?.plan ? { plan: agentDesc.plan } : {}),
+      ...(pd?.character ? { agentCharacter: pd.character } : {}),
+      ...(pd?.name ? { agentName: pd.name } : {}),
       player: player.serialize(),
       otherFreePlayers: [...game.world.players.values()]
         .filter((p) => p.id !== player.id)
@@ -345,7 +351,8 @@ export class Agent {
             };
           })()
         : {}),
-    });
+      };
+    };
 
     // --- En-route sighting (owner 20.12) ---
     // While walking, a NEW item in sight gives the MODEL a choice: "заметил X на (x,y) — поднять /

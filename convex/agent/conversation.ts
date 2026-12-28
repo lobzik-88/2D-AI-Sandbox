@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { Id } from '../_generated/dataModel';
 import { ActionCtx, internalQuery } from '../_generated/server';
-import { LLMMessage, chatCompletion } from '../util/llm';
+import { LLMMessage, chatCompletion, getAgentChatConfig } from '../util/llm';
 import * as memory from './memory';
 import { api, internal } from '../_generated/api';
 import * as embeddingsCache from './embeddingsCache';
@@ -16,6 +16,7 @@ const selfInternal = internal.agent.conversation;
 
 type ConversationPlayer = {
   name: string;
+  character?: string;
   gold?: number;
   hunger?: number;
   inventory?: Array<{ itemType: string; count: number } | null> | null;
@@ -127,11 +128,14 @@ export async function startConversationMessage(
     { role: 'user', content: lastPrompt },
   ];
 
-  const { content } = await chatCompletion({
-    messages,
-    max_tokens: 450,
-    stop: stopWords(otherPlayer.name, player.name),
-  });
+  const { content } = await chatCompletion(
+    {
+      messages,
+      max_tokens: 450,
+      stop: stopWords(otherPlayer.name, player.name),
+    },
+    getAgentChatConfig(player.character),
+  );
   return trimContentPrefx(content, lastPrompt);
 }
 
@@ -193,11 +197,14 @@ export async function continueConversationMessage(
   const lastPrompt = `${player.name} to ${otherPlayer.name}:`;
   llmMessages.push({ role: 'user', content: lastPrompt });
 
-  const { content } = await chatCompletion({
-    messages: llmMessages,
-    max_tokens: 450,
-    stop: stopWords(otherPlayer.name, player.name),
-  });
+  const { content } = await chatCompletion(
+    {
+      messages: llmMessages,
+      max_tokens: 450,
+      stop: stopWords(otherPlayer.name, player.name),
+    },
+    getAgentChatConfig(player.character),
+  );
   return trimContentPrefx(content, lastPrompt);
 }
 
@@ -242,11 +249,14 @@ export async function leaveConversationMessage(
   const lastPrompt = `${player.name} to ${otherPlayer.name}:`;
   llmMessages.push({ role: 'user', content: lastPrompt });
 
-  const { content } = await chatCompletion({
-    messages: llmMessages,
-    max_tokens: 300,
-    stop: stopWords(otherPlayer.name, player.name),
-  });
+  const { content } = await chatCompletion(
+    {
+      messages: llmMessages,
+      max_tokens: 300,
+      stop: stopWords(otherPlayer.name, player.name),
+    },
+    getAgentChatConfig(player.character),
+  );
   return trimContentPrefx(content, lastPrompt);
 }
 
@@ -425,8 +435,12 @@ export const queryPromptData = internalQuery({
       }
     }
     return {
-      player: { name: playerDescription.name, ...player },
-      otherPlayer: { name: otherPlayerDescription.name, ...otherPlayer },
+      player: { name: playerDescription.name, ...player, character: playerDescription.character },
+      otherPlayer: {
+        name: otherPlayerDescription.name,
+        ...otherPlayer,
+        character: otherPlayerDescription.character,
+      },
       conversation,
       agent: { identity: agentDescription.identity, plan: agentDescription.plan, ...agent },
       otherAgent: otherAgent && {

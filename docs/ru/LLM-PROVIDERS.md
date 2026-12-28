@@ -20,6 +20,14 @@ OpenAI-совместимый endpoint) или наоборот. Старые п
 3. **Embedding-override** — любая из `LLM_EMBEDDING_PROVIDER`, `LLM_EMBEDDING_URL`,
    `LLM_EMBEDDING_MODEL`, `LLM_EMBEDDING_API_KEY` включает отдельный embedding-конфиг.
    Если override нет — embeddings берутся из legacy-базы.
+4. **Профиль chat на персонажа** (с 28.12.2026) — необязательная переменная
+   `LLM_AGENT_PROFILES` (JSON-объект) сопоставляет id персонажа (`f3`…`f8`) или имя
+   персонажа с его chat-профилем (`provider`, `url`, `model`, `apiKey` или `apiKeyEnv`,
+   `stopWords`). Используется для решения NPC и реплик в разговоре (start / continue / leave);
+   извлечение памяти и embeddings остаются на общем chat/embeddings-конфиге. Ключи
+   проверяются по порядку (точное совпадение, затем trim + нижний регистр); для неизвестного
+   персонажа — общий chat-конфиг. Некорректный JSON, не-объектный профиль или пустая
+   `model` дают явную ошибку.
 
 Базовые URL нормализуются: убираются хвостовые `/` и `/v1`, чтобы не получилось
 `/v1/v1/chat/completions`. Код сам добавляет `/v1/chat/completions` и `/v1/embeddings`.
@@ -33,6 +41,8 @@ OpenAI-совместимый endpoint) или наоборот. Старые п
 | `LLM_CHAT_MODEL` | chat | обязательна для override (если не совпадает с legacy-провайдером/URL) |
 | `LLM_CHAT_API_KEY` | chat | иначе `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` / `TOGETHER_API_KEY` / legacy `LLM_API_KEY` при том же URL |
 | `LLM_CHAT_REASONING_EFFORT` | chat | опционально; для `deepseek` по умолчанию `none` (иначе V4 тратит `max_tokens` на `reasoning_content` и `content` пустой) |
+| `LLM_AGENT_PROFILES` | chat на персонажа | опциональная JSON-карта, напр. `{"f3":{"provider":"deepseek","model":"deepseek-chat","apiKeyEnv":"DEEPSEEK_API_KEY"},"f7":{"provider":"custom","url":"http://host.docker.internal:8090","model":"qwen3.6-35b-a3b"}}`; поля профиля: `provider`, `url`, `model` (обязательно), `apiKey` или `apiKeyEnv`, `stopWords`; неизвестный ключ → общий chat |
+| `MAX_PARALLEL_DECISIONS` | решения | опционально, по умолчанию `1`; сколько решений `agentDoSomething` NPC могут идти одновременно (окно 15 с). Поднимать (напр. `4`–`6`) для облачной модели или локального сервера с несколькими слотами; `1` — для локальной модели с одним слотом |
 | `LLM_EMBEDDING_PROVIDER` | embeddings | аналогично chat |
 | `LLM_EMBEDDING_URL` | embeddings | база без `/v1`; например `http://127.0.0.1:8083` |
 | `LLM_EMBEDDING_MODEL` | embeddings | например `bge-m3` (dim 1024) |
@@ -89,13 +99,16 @@ LLM_EMBEDDING_MODEL=bge-m3
   сохранены; ошибки `LLM_MODEL is required` / `LLM_EMBEDDING_MODEL is required` сохранены.
 - Откат облачного chat — удалить `LLM_CHAT_*` переменные (и вернуть `LLM_MODEL`, если
   менялся); embeddings при этом не трогаются.
-- Проверка: `convex/util/llmProviders.test.ts` (11 тестов: legacy-fallback, split, DeepSeek,
-  нормализация URL, ключи, thinking-флаг, реальные URL/тела запросов через mock fetch).
+- Проверка: `convex/util/llmProviders.test.ts` (21 тест: legacy-fallback, split, DeepSeek,
+  нормализация URL, ключи, thinking-флаг, реальные URL/тела запросов через mock fetch и
+  резолвер per-agent `LLM_AGENT_PROFILES`: поиск по id персонажа, `apiKeyEnv`, fallback,
+  ошибки некорректного JSON / пустой модели, вывод провайдера по URL).
 
 ## Ограничения
 
-- Выбор модели на конкретного NPC/мир пока не реализован: один chat-контур на мир;
-  `chatCompletion` уже принимает `model` override — это точка для следующего этапа.
+- Профили chat на персонажа реализованы для решений и реплик в разговоре; извлечение
+  памяти, рефлексии и embeddings пока используют общий chat/embeddings-конфиг, а выбор
+  модели на мир не реализован (один мир — одна переменная `LLM_AGENT_PROFILES`).
 - `deepseek-flash`/`deepseek-v4-pro` — reasoning-модели: на короткий запрос уходит заметный
   `reasoning_content`; следите за `max_tokens` решений (сейчас 400) и ценой. `deepseek-chat`
   отвечает без reasoning.

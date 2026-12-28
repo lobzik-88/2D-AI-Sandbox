@@ -36,7 +36,7 @@ import type { Locale } from '../i18n';
 import { stFor } from '../i18n/server';
 import { eventJson } from './events';
 import { serializePlan } from './agentPlan';
-import { chatCompletion, getLLMConfig } from '../util/llm';
+import { chatCompletion, getAgentChatConfig } from '../util/llm';
 import { pickPromptMemories } from '../agent/memory';
 
 export const agentRememberGift = internalAction({
@@ -187,6 +187,8 @@ export const agentDoSomething = internalAction({
     worldId: v.id('worlds'),
     identity: v.optional(v.string()),
     plan: v.optional(v.string()),
+    agentCharacter: v.optional(v.string()),
+    agentName: v.optional(v.string()),
     player: v.object(serializedPlayer),
     agent: v.object(serializedAgent),
     map: v.object(serializedWorldMap),
@@ -261,6 +263,7 @@ export const agentDoSomething = internalAction({
   handler: async (ctx, args) => {
     const { player, agent } = args;
     const lang: Locale = ((await ctx.runQuery(internal.world.worldLocale, { worldId: args.worldId })) ?? 'ru') as Locale;
+    const agentChat = getAgentChatConfig(args.agentCharacter, args.agentName);
     const map = new WorldMap(args.map);
     const now = Date.now();
     // Don't try to start a new conversation if we were just in one.
@@ -428,7 +431,7 @@ export const agentDoSomething = internalAction({
             ...(process.env.LLM_DECISION_THINKING === '1'
               ? { chat_template_kwargs: { enable_thinking: true } }
               : {}),
-          });
+          }, agentChat);
           content = res.content as string;
           try {
             await ctx.runMutation(internal.aiTown.llmHealth.recordLlmSuccess, { worldId: args.worldId });
@@ -452,7 +455,7 @@ export const agentDoSomething = internalAction({
             kind: 'decision',
             payload: eventJson({
               agentId: agent.id,
-              model: getLLMConfig().chat.model,
+              model: agentChat.model,
               promptChars: JSON.stringify(messagesForLlm).length,
               latencyMs,
               rawReply: safeSlice(String(content ?? ''), 2000),
