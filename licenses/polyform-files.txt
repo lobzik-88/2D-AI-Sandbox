@@ -35,6 +35,8 @@ convex/aiTown/board.test.ts
 convex/aiTown/board.ts
 convex/aiTown/boardActions.test.ts
 convex/aiTown/boardRead.test.ts
+convex/aiTown/chronicle.test.ts
+convex/aiTown/chronicle.ts
 convex/aiTown/construction.test.ts
 convex/aiTown/construction.ts
 convex/aiTown/constructionActions.test.ts
@@ -96,6 +98,8 @@ convex/aiTown/playerRecent.test.ts
 convex/aiTown/playerRecent.ts
 convex/aiTown/resume.test.ts
 convex/aiTown/resume.ts
+convex/aiTown/runReport.test.ts
+convex/aiTown/runReport.ts
 convex/aiTown/serverClock.test.ts
 convex/aiTown/serverClock.ts
 convex/aiTown/shop.test.ts
@@ -112,6 +116,7 @@ convex/aiTown/voting.ts
 convex/aiTown/worldMechanicCycle.test.ts
 convex/aiTown/zones.test.ts
 convex/constants.test.ts
+convex/exports.ts
 convex/i18n/catalog.en.ts
 convex/i18n/catalog.ru.ts
 convex/i18n/i18n.test.ts
@@ -125,6 +130,8 @@ convex/util/llmProviders.test.ts
 convex/util/text.test.ts
 convex/util/text.ts
 convex/world.test.ts
+convex/worldLifecycle.test.ts
+convex/worldLifecycle.ts
 data/animations/cottage.json
 data/animations/cottage_1.json
 data/animations/cottage_2.json
@@ -171,10 +178,14 @@ src/components/InventoryPanel.tsx
 src/components/LoginModal.tsx
 src/components/MapEditorModal.tsx
 src/components/MillPanel.tsx
+src/components/SetupWizard.tsx
 src/components/ShopPopup.tsx
 src/components/TradeWindow.tsx
 src/components/WorldItem.tsx
+src/components/WorldMenu.tsx
 src/components/buttons/LanguageToggle.tsx
+src/components/buttons/WorldMenuButton.tsx
+src/locale.test.ts
 src/locale.ts
 src/mapEditorUtils.test.ts
 src/mapEditorUtils.ts

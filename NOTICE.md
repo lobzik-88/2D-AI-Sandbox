@@ -20,7 +20,7 @@ The repository combines two licenses; the boundary is drawn per file.
 - **Required Notice:** `Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com)`
 - Scope: original 2D AI Sandbox files not present in upstream AI Town
   (world mechanics, NPC logic, construction, votes, chronicle, map, UI, documentation, scripts, etc.).
-- Exact list (176 files): [licenses/polyform-files.txt](licenses/polyform-files.txt).
+- Exact list (187 files): [licenses/polyform-files.txt](licenses/polyform-files.txt).
 
 ### What is allowed for free
 
