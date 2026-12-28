@@ -7,6 +7,8 @@
 # Generated 2026-12-25 from git ls-files vs https://api.github.com/repos/a16z-infra/ai-town/git/trees/main?recursive=1
 LICENSE-NONCOMMERCIAL
 NOTICE.md
+assets/flag-gb.svg
+assets/flag-ru.svg
 assets/map.svg
 convex/accounts.ts
 convex/admin.ts
@@ -26,6 +28,7 @@ convex/aiTown/agentPlan.test.ts
 convex/aiTown/agentPlan.ts
 convex/aiTown/agentPrompt.test.ts
 convex/aiTown/agentPrompt.ts
+convex/aiTown/agentPromptEn.ts
 convex/aiTown/apples.test.ts
 convex/aiTown/apples.ts
 convex/aiTown/board.test.ts
@@ -35,11 +38,14 @@ convex/aiTown/boardRead.test.ts
 convex/aiTown/construction.test.ts
 convex/aiTown/construction.ts
 convex/aiTown/constructionActions.test.ts
+convex/aiTown/constructionTools.test.ts
 convex/aiTown/constructionWorld.test.ts
 convex/aiTown/conversationInviteDecision.test.ts
+convex/aiTown/conversationLateReply.test.ts
 convex/aiTown/conversationPairCooldown.test.ts
 convex/aiTown/conversationPersonalCooldown.test.ts
 convex/aiTown/council.ts
+convex/aiTown/craftObservation.ts
 convex/aiTown/crafting.test.ts
 convex/aiTown/crafting.ts
 convex/aiTown/events.test.ts
@@ -51,6 +57,8 @@ convex/aiTown/forage.ts
 convex/aiTown/giftReceiverConfirm.test.ts
 convex/aiTown/house.test.ts
 convex/aiTown/house.ts
+convex/aiTown/idlePolicy.test.ts
+convex/aiTown/idlePolicy.ts
 convex/aiTown/inventory.test.ts
 convex/aiTown/inventory.ts
 convex/aiTown/itemInputs.test.ts
@@ -63,6 +71,7 @@ convex/aiTown/lands.test.ts
 convex/aiTown/lands.ts
 convex/aiTown/llmHealth.test.ts
 convex/aiTown/llmHealth.ts
+convex/aiTown/locale.test.ts
 convex/aiTown/mechanicCycle.test.ts
 convex/aiTown/mechanicCycle.ts
 convex/aiTown/mechanicCycleTick.test.ts
@@ -103,6 +112,13 @@ convex/aiTown/voting.ts
 convex/aiTown/worldMechanicCycle.test.ts
 convex/aiTown/zones.test.ts
 convex/constants.test.ts
+convex/i18n/catalog.en.ts
+convex/i18n/catalog.ru.ts
+convex/i18n/i18n.test.ts
+convex/i18n/index.ts
+convex/i18n/server.en.ts
+convex/i18n/server.test.ts
+convex/i18n/server.ts
 convex/mapDrafts.test.ts
 convex/mapDrafts.ts
 convex/util/llmProviders.test.ts
@@ -116,6 +132,7 @@ data/animations/fish_ripple.json
 data/animations/signpost.json
 data/animations/tavern.json
 data/animations/weapon_shop.json
+data/charactersEn.ts
 data/cityNameOptions.ts
 data/plotSigns.ts
 data/zones.ts
@@ -157,6 +174,8 @@ src/components/MillPanel.tsx
 src/components/ShopPopup.tsx
 src/components/TradeWindow.tsx
 src/components/WorldItem.tsx
+src/components/buttons/LanguageToggle.tsx
+src/locale.ts
 src/mapEditorUtils.test.ts
 src/mapEditorUtils.ts
 src/playerToken.ts

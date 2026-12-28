@@ -20,7 +20,7 @@
 - **Required Notice:** `Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com)`
 - Область: оригинальные файлы 2D AI Sandbox, отсутствующие в апстриме AI Town
   (механики мира, NPC-логика, стройка, голосования, хроника, карта, UI, документация, скрипты и т.д.).
-- Точный список (155 файлов): [licenses/polyform-files.txt](../../licenses/polyform-files.txt).
+- Точный список (176 файлов): [licenses/polyform-files.txt](../../licenses/polyform-files.txt).
 
 ### Что разрешено бесплатно
 
