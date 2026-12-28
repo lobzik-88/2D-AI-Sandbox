@@ -10,6 +10,7 @@ import { useSendInput } from '../hooks/sendInput';
 import { Player } from '../../convex/aiTown/player';
 import { GameId } from '../../convex/aiTown/ids';
 import { ITEM_TYPES, itemTypeName } from '../../convex/aiTown/itemTypes';
+import { localizedCastDescription, localizedCastName } from '../../data/characters';
 import { ServerGame } from '../hooks/serverGame';
 import { useState } from 'react';
 import { serverNow } from '../serverClock.ts';
@@ -177,7 +178,7 @@ export default function PlayerDetails({
       <div className="flex gap-4">
         <div className="box w-3/4 sm:w-full mr-auto">
           <h2 className="bg-brown-700 p-2 font-display text-2xl sm:text-4xl tracking-wider shadow-solid text-center">
-            {playerDescription?.name}
+            {localizedCastName(playerDescription?.name, lang)}
           </h2>
         </div>
         <a
@@ -306,7 +307,7 @@ export default function PlayerDetails({
       )}
       <div className="desc my-6">
         <p className="leading-tight -m-4 bg-brown-700 text-base sm:text-sm">
-          {!isMe && playerDescription?.description}
+          {!isMe && localizedCastDescription(playerDescription?.description, lang)}
           {isMe && <i>{t(lang, 'ui.player.thisIsYou')}</i>}
           {!isMe && inConversationWithMe && (
             <>

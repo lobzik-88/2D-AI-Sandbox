@@ -205,7 +205,9 @@ export function houseSiteDisplayName(
     const name = landDisplayName(site.id.slice('house_'.length), lang);
     return lookupMessage(lang, 'land.houseTitle')?.replace('{name}', name) ?? stFor(lang, 'Дом «{name}»', { name });
   }
-  return site.name ?? site.id;
+  // Названия строек хранятся в мире по-русски (Ратуша, Ветряная мельница, Доска объявлений…):
+  // показываем их на языке мира.
+  return site.name ? stFor(lang, site.name) : site.id;
 }
 
 // ---------------------------------------------------------------------------

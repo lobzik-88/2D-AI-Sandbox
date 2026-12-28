@@ -472,5 +472,8 @@ describe('landDisplayName / landDisplayDescription / houseSiteDisplayName', () =
     expect(landDisplayName({ id: 'p1', name: 'Своё имя' })).toBe('Своё имя');
     expect(houseSiteDisplayName({ id: 'house_p4', kind: 'house', name: 'Дом p4' })).toBe('Дом «Северный исток»');
     expect(houseSiteDisplayName({ id: 'town_hall', kind: 'town_hall', name: 'Ратуша' })).toBe('Ратуша');
+    expect(houseSiteDisplayName({ id: 'town_hall', kind: 'town_hall', name: 'Ратуша' }, 'en')).toBe('Town hall');
+    expect(houseSiteDisplayName({ id: 'social_board_west', kind: 'social', name: 'Доска объявлений (запад)' }, 'en')).toBe('Bulletin board (west)');
+    expect(houseSiteDisplayName({ id: 'house_p4', kind: 'house', name: 'Дом p4' }, 'en')).toBe('House "Northern Spring"');
   });
 });

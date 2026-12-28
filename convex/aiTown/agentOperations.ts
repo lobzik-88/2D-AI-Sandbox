@@ -13,6 +13,7 @@ import { assertNever } from '../util/assertNever';
 import { serializedAgent } from './agent';
 import {
   ACTIVITIES,
+  activityDescription,
   ACTIVITY_COOLDOWN,
   CONVERSATION_COOLDOWN,
   PLAYER_CONVERSATION_COOLDOWN,
@@ -471,10 +472,15 @@ export const agentDoSomething = internalAction({
           return;
         }
         // Fallback: random available activity when LLM returns nothing valid
-        const available = ACTIVITIES.filter((a, idx) =>
-          a.active !== false && activityAvailable(idx, perception.self) === undefined,
+        const available = ACTIVITIES.map((a, idx) => ({ a, idx })).filter(
+          ({ a, idx }) => a.active !== false && activityAvailable(idx, perception.self) === undefined,
         );
-        const activity = available[Math.floor(Math.random() * available.length)] ?? ACTIVITIES[1];
+        const picked = available[Math.floor(Math.random() * available.length)] ?? {
+          a: ACTIVITIES[1],
+          idx: 1,
+        };
+        const activity = picked.a;
+        const activityText = activityDescription(picked.idx, lang);
         try {
           await ctx.runMutation(internal.aiTown.events.append, {
             worldId: args.worldId,
@@ -482,7 +488,7 @@ export const agentDoSomething = internalAction({
             actor: player.id,
             kind: 'fallback',
             payload: eventJson({
-              activity: activity.description,
+              activity: activityText,
               emoji: activity.emoji,
               duration: activity.duration,
             }),
@@ -496,7 +502,7 @@ export const agentDoSomething = internalAction({
             operationId: args.operationId,
             agentId: agent.id,
             activity: {
-              description: activity.description,
+              description: activityText,
               emoji: activity.emoji,
               until: Date.now() + activity.duration,
             },

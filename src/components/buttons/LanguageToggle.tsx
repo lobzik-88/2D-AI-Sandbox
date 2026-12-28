@@ -9,8 +9,9 @@ import { useLocale } from '../../locale';
 
 /**
  * World language switch: one button to the right of "Map" in the footer.
- * Shows both flags, highlights the active language, and asks the backend to
- * flip `world.locale` to the other language.
+ * Both flags sit in one row; the active language is shown in full colour,
+ * the inactive one is greyed out. Clicking asks the backend to flip
+ * `world.locale` to the other language.
  */
 export default function LanguageToggle() {
   const lang = useLocale();
@@ -35,6 +36,11 @@ export default function LanguageToggle() {
     }
   };
 
+  // Plain <div>s only: `.button span` in index.css forces inline-block + translateY,
+  // which used to stack the flags inside one another.
+  const flagStyle = (active: boolean) =>
+    active ? undefined : { filter: 'grayscale(1) brightness(0.85)', opacity: 0.45 };
+
   return (
     <button
       type="button"
@@ -43,27 +49,23 @@ export default function LanguageToggle() {
       aria-label={t(lang, 'lang.toggle.aria')}
       onClick={() => void flip()}
     >
-      <div className="inline-flex h-full w-full items-center justify-center bg-clay-700">
-        <span>
-          <span className="inline-flex h-full items-center gap-1.5">
-            <img
-              src={flagRu}
-              alt="Русский"
-              lang="ru"
-              className={`w-6 h-4 rounded-[2px] transition-opacity ${
-                lang === 'ru' ? 'opacity-100' : 'opacity-35'
-              }`}
-            />
-            <img
-              src={flagGb}
-              alt="English"
-              lang="en"
-              className={`w-6 h-4 rounded-[2px] transition-opacity ${
-                lang === 'en' ? 'opacity-100' : 'opacity-35'
-              }`}
-            />
-          </span>
-        </span>
+      <div className="flex h-full w-full flex-row flex-nowrap items-center justify-center gap-2 bg-clay-700">
+        <img
+          src={flagRu}
+          alt="Русский"
+          lang="ru"
+          draggable={false}
+          className="h-4 w-6 shrink-0 rounded-[2px] object-cover"
+          style={flagStyle(lang === 'ru')}
+        />
+        <img
+          src={flagGb}
+          alt="English"
+          lang="en"
+          draggable={false}
+          className="h-4 w-6 shrink-0 rounded-[2px] object-cover"
+          style={flagStyle(lang === 'en')}
+        />
       </div>
     </button>
   );

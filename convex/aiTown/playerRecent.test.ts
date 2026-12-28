@@ -80,4 +80,23 @@ describe('extractRecentPlayerLog', () => {
     const noNames = extractRecentPlayerLog(events, 'p:8', 5);
     expect(noNames.map((e) => e.text)).toContain('говорит с p:10');
   });
+
+  it('describes actions in world language (EN) while keeping thoughts verbatim', () => {
+    const events: RecentPlayerEvent[] = [
+      decision(
+        7,
+        '{"actions":[{"type":"record_thought","text":"sunny morning"},{"type":"shop","lines":[{"itemType":"apple","qty":2},{"itemType":"stick","qty":-1}]},{"type":"read_note","noteId":"note:1"}]}',
+        ['record_thought', 'shop', 'read_note'],
+      ),
+    ];
+    const en = extractRecentPlayerLog(events, 'p:8', 5, {}, 'en');
+    expect(en.map((e) => e.text)).toEqual([
+      'reads a note',
+      'at the shop: buying Apple×2, selling Stick×1',
+      'sunny morning',
+    ]);
+    const ru = extractRecentPlayerLog(events, 'p:8', 5, {}, 'ru');
+    expect(ru[0].text).toBe('читает записку');
+    expect(ru[1].text).toBe('в лавке: покупает Яблоко×2, продаёт Палка×1');
+  });
 });

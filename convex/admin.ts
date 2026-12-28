@@ -15,7 +15,7 @@ import { closeBallot, createBallot, createCityNameBallot, emptyVoting, VOTE_QUES
 import { appendNews, createNewsItem, mechanicUnlockedNewsText, NEWS_MAX_TEXT } from './aiTown/news';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
-import { Descriptions } from '../data/characters';
+import { Descriptions, DescriptionsEn } from '../data/characters';
 import { processBallotResult } from './aiTown/mechanicCycleTick';
 
 // Local sandbox helper: stop the engine and wipe every table except the
@@ -1136,6 +1136,74 @@ export const migrateCharacterCastV2 = mutation({
       }
     }
     return { updated, queuedBoyle, memoriesCleared };
+  },
+});
+
+// Переводит каст мира на английский (28.12.2026): для миров с locale === 'en', у которых
+// карточки жителей остались русскими (мир создан до появления английского каста), меняет
+// playerDescriptions (имя, описание), agentDescriptions (identity, plan), имена авторов
+// в записках и вклады в стройки на английские карточки стандартных персонажей.
+// Требует остановленного движка.
+export const localizeWorldCastEn = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const ws = await ctx.db
+      .query('worldStatus')
+      .filter((q: any) => q.eq(q.field('isDefault'), true))
+      .unique();
+    if (!ws) throw new Error('нет мира по умолчанию');
+    if (ws.status !== 'stoppedByDeveloper') {
+      throw new Error('Останови движок (testing:stop) перед localizeWorldCastEn');
+    }
+    const world = await ctx.db.get(ws.worldId);
+    if (!world) throw new Error('мир не найден');
+    if ((world as any).locale !== 'en') return { skipped: true, reason: 'locale is not en' };
+    const pds = (await ctx.db.query('playerDescriptions').collect()).filter(
+      (p: any) => p.worldId === ws.worldId,
+    );
+    const ads = (await ctx.db.query('agentDescriptions').collect()).filter(
+      (a: any) => a.worldId === ws.worldId,
+    );
+    const updated: Array<{ playerId: string; name: string }> = [];
+    const nameMap: Record<string, string> = {};
+    for (const pd of pds) {
+      let idx = Descriptions.findIndex((d) => d.identity === pd.description);
+      if (idx < 0) idx = Descriptions.findIndex((d) => d.name === pd.name);
+      if (idx < 0) continue; // человек-игрок или нестандартный персонаж
+      const desc = DescriptionsEn[idx];
+      await ctx.db.patch(pd._id, { name: desc.name, description: desc.identity });
+      nameMap[pd.name as string] = desc.name;
+      const player = ((world as any).players as any[]).find((p) => p.id === pd.playerId);
+      const agent = player && ((world as any).agents as any[]).find((a) => a.playerId === pd.playerId);
+      const ad = agent && ads.find((a: any) => a.agentId === agent.id);
+      if (ad) {
+        await ctx.db.patch(ad._id, { identity: desc.identity, plan: desc.plan });
+      }
+      updated.push({ playerId: pd.playerId as string, name: desc.name });
+    }
+    // Имена авторов в записках и имена вкладчиков в стройки.
+    let notesChanged = false;
+    const notes = (((world as any).notes ?? []) as any[]).map((n) => {
+      const next = nameMap[n.authorName as string] ? { ...n, authorName: nameMap[n.authorName as string] } : n;
+      if (next !== n) notesChanged = true;
+      return next;
+    });
+    const constructions = (((world as any).constructions ?? []) as any[]).map((s) => {
+      if (!Array.isArray(s.contributions)) return s;
+      let changed = false;
+      const contributions = s.contributions.map((c: any) => {
+        const en = nameMap[c.name as string];
+        if (!en) return c;
+        changed = true;
+        return { ...c, name: en };
+      });
+      return changed ? { ...s, contributions } : s;
+    });
+    const worldPatch: any = {};
+    if (notesChanged) worldPatch.notes = notes;
+    if (constructions.length) worldPatch.constructions = constructions;
+    if (Object.keys(worldPatch).length) await ctx.db.patch(world._id, worldPatch);
+    return { ok: true, updated, notesChanged, constructionsTouched: Object.keys(worldPatch).includes('constructions') };
   },
 });
 

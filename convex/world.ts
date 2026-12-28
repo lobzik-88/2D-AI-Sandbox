@@ -1520,7 +1520,8 @@ export const playerRecent = query({
       .collect();
     const names: Record<string, string> = {};
     for (const d of descriptions) names[d.playerId] = d.name;
-    return extractRecentPlayerLog(events, args.playerId, limit, names);
+    const world = await ctx.db.get(args.worldId);
+    return extractRecentPlayerLog(events, args.playerId, limit, names, worldLang(world));
   },
 });
 

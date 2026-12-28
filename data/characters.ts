@@ -1,4 +1,5 @@
 import { DescriptionsEn } from './charactersEn';
+export { DescriptionsEn };
 import type { Locale } from '../convex/i18n';
 import { data as f1SpritesheetData } from './spritesheets/f1';
 import { data as f2SpritesheetData } from './spritesheets/f2';
@@ -110,6 +111,26 @@ export const DEFAULT_CONVERSATION_COOLDOWN_MS = 120_000;
 /** Character cards in the given language (same order and sprites). */
 export function characterDescriptions(lang: Locale = 'ru') {
   return lang === 'en' ? DescriptionsEn : Descriptions;
+}
+
+/**
+ * Display helpers for worlds whose stored cast cards are Russian (e.g. a world created
+ * before the English cast): show the English counterpart of a standard card in EN worlds.
+ */
+export function localizedCastName(name: string | undefined, lang: Locale = 'ru'): string | undefined {
+  if (!name || lang !== 'en') return name;
+  const i = Descriptions.findIndex((d) => d.name === name);
+  return i >= 0 ? DescriptionsEn[i].name : name;
+}
+
+export function localizedCastDescription(
+  description: string | undefined,
+  lang: Locale = 'ru',
+): string | undefined {
+  if (!description || lang !== 'en') return description;
+  const i = Descriptions.findIndex((d) => d.identity === description || d.plan === description);
+  if (i < 0) return description;
+  return description === Descriptions[i].plan ? DescriptionsEn[i].plan : DescriptionsEn[i].identity;
 }
 
 /** Return the personal cooldown for an NPC by name, or the default. */
