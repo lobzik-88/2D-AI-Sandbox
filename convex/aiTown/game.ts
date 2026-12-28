@@ -22,7 +22,7 @@ import { isTownHallCompleted } from './board';
 import { autoAdvanceVoting, autoStartCityNameVote } from './voting';
 import { MECHANIC_LABELS, mechanicsFromVoting, mergeMechanics } from './mechanics';
 import { defaultLands } from './lands';
-import { advanceMill } from './mill';
+import { advanceMill, repairMill } from './mill';
 import {
   advanceMechanicCycle,
   computeTickMetrics,
@@ -35,6 +35,7 @@ import { movePlayer, stopPlayer, blocked } from './movement';
 import {
   socialWorkSitesForMechanic,
   createSocialWorkSite,
+  createMillRestoreSite,
   applyTreasuryPayment,
 } from './socialWorks';
 import { distance } from '../util/geometry';
@@ -263,6 +264,20 @@ export class Game extends AbstractGame {
     checkAndAddSites('boards');
     checkAndAddMillSites('mill');
 
+    // === Social works: mill restoration site when mill is broken ===
+    if (this.world.mill?.brokenAt != null) {
+      const brokenAt = this.world.mill.brokenAt;
+      const existingRestore = this.world.constructions.find(
+        (s) =>
+          s.id.startsWith('mill_restore_') &&
+          s.kind === 'mill' &&
+          s.status === 'building',
+      );
+      if (!existingRestore) {
+        this.world.constructions.push(createMillRestoreSite(now));
+      }
+    }
+
     // === Social works: treasury funding for incomplete sites ===
     for (const site of this.world.constructions) {
       if (site.status !== 'building') continue;
@@ -313,6 +328,33 @@ export class Game extends AbstractGame {
       if (created.ok) {
         this.world.news = appendNews(this.world.news ?? [], created.item);
         this.logEvent(now, 'system', 'social_work_completed', { kind: 'mill' });
+      }
+    }
+
+    // === Social works: complete mill restoration from a mill_restore_* site ===
+    if (this.world.mill?.brokenAt != null) {
+      const brokenAt = this.world.mill.brokenAt;
+      const completedRestore = this.world.constructions.find(
+        (s) =>
+          s.id.startsWith('mill_restore_') &&
+          s.kind === 'mill' &&
+          s.status === 'completed' &&
+          parseInt(s.id.slice('mill_restore_'.length), 10) >= brokenAt,
+      );
+      if (completedRestore) {
+        this.world.mill = repairMill(this.world.mill, now);
+        const created = createNewsItem({
+          text: millRestoredNewsText(completedRestore.contributions, now),
+          now,
+          id: `news:mill_restored:${now}`,
+        });
+        if (created.ok) {
+          this.world.news = appendNews(this.world.news ?? [], created.item);
+          this.logEvent(now, 'system', 'social_work_completed', {
+            kind: 'mill',
+            siteId: completedRestore.id,
+          });
+        }
       }
     }
 
