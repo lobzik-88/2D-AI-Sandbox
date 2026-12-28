@@ -185,6 +185,8 @@ src/components/WorldItem.tsx
 src/components/WorldMenu.tsx
 src/components/buttons/LanguageToggle.tsx
 src/components/buttons/WorldMenuButton.tsx
+src/errorMessage.test.ts
+src/errorMessage.ts
 src/locale.test.ts
 src/locale.ts
 src/mapEditorUtils.test.ts

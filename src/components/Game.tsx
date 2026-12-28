@@ -342,7 +342,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                   key={i}
                   className="px-4 py-2 rounded bg-brown-700 hover:bg-brown-600 text-white border border-brown-900 text-sm shadow-lg cursor-pointer whitespace-nowrap"
                   onClick={() => {
-                    void toastOnError(act!.run());
+                    void toastOnError(act!.run()).catch(() => {});
                   }}
                 >
                   {act!.label}
