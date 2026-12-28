@@ -21,7 +21,7 @@ The project grew out of a spike on a fork of [AI Town](https://github.com/a16z-i
 
 ## Status
 
-Working prototype **v1.01b** (release 27.12.2026; motivation through need: NPCs discover recipes and craft): a world of **6 NPCs + a human player**, Russian and English localization (the language is a property of the world, `world.locale`; new worlds start in English), a local LLM behind an OpenAI-compatible proxy. Working:
+Working prototype **v1.02b** (release 28.12.2026; meat admin entry, clean start, run exports, English localization, decision thinking): a world of **6 NPCs + a human player**, Russian and English localization (the language is a property of the world, `world.locale`; new worlds start in English), a local LLM behind an OpenAI-compatible proxy. Working:
 
 - inventory v2, 12 zones, NPC perception and planning, two shops — the shop and the tavern, item catalog v3, crafting v2 (tools, sharpened stick, flour, pies; stations — campfire and home kitchen);
 - **private house plots** (7 plots 700–1000, houses 850/1500/2100, construction 10 min with a full storage, 10% tax on gold to the treasury, house zone with `kitchen`/`garden`/`bed`/`chest` features, home kitchen ×0.7, 2 private garden beds and a private apple tree, crop theft with a visible activity);
@@ -30,9 +30,10 @@ Working prototype **v1.01b** (release 27.12.2026; motivation through need: NPCs 
 - **bulletin boards** (4 of them: 2 basic and 2 built by public construction; one shared notes channel `world.notes`, 12 active notes, ≤50 words and a word ≤75 chars, 24 h TTL; any resident can read/write/remove a note; NPC actions `post_note`/`read_note`/`remove_note`);
 - **windmill and milling** (restored by public construction for 2500; every player has their own cell for up to 20 flour; 2 seeds → 1 flour in 5 s; both humans and NPCs can load seeds and take/steal flour);
 - **public construction projects** (town hall 5000, boards 500 each, windmill 2500: the treasury pays what it can, the rest is a public collection of sticks/stones/gold, a public log of contributions);
+- **meat admin and clean start** (⚙ menu in the top bar: world language, two-step world wipe, Markdown exports of the chronicle and run report; first-run SetupWizard asks for world language, world name, login and PIN; the first signed-in account becomes the meat admin, `requireMeatAdmin` guards wipe/exports/language); optional **decision thinking** for NPCs (`LLM_DECISION_THINKING=1`, per-call `enable_thinking`, reasoning budget 1024, `LLM_DECISION_MAX_TOKENS` 400 → 2048);
 - **character registration** ("Create character" button: name, login, 4-digit PIN; unique name and login; the profile and `p:id` stay with the account), login accounts, a pause does not tick timers, soft auto-pause when the LLM fails, hunger retuned (tick 12 min, food ×2), fishing-spot cooldown (2 fish in a row → 10 min).
 
-Tests: **77 suites / 1722 tests**. World structure (map, zones, shops, water, quarry, houses, mechanics) — [docs/WORLD.md](docs/WORLD.md). Plans — [docs/ROADMAP.md](docs/ROADMAP.md).
+Tests: **82 suites / 1767 tests**. World structure (map, zones, shops, water, quarry, houses, mechanics) — [docs/WORLD.md](docs/WORLD.md). Plans — [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What is already there
 
@@ -53,15 +54,15 @@ Tests: **77 suites / 1722 tests**. World structure (map, zones, shops, water, qu
 - **Map and buildings:** a tavern instead of the tent (x42.9–48.1, y5.25–10, blockers x43–47×y7–9), weapon_shop, the windmill (2–7×28–33, restored and working), the town hall (52–54×17–18, bell tower), bulletin boards; buildings are on layer 3 (they cover characters), clicking buildings and the hand cursor are native `hitRect` listeners. Editing the map without wiping the world: `data/gentle.js`/`data/zones.ts` → `convex dev --once` → `testing:stop` → `admin:refreshMap` (and `admin:refreshShops`/`admin:refreshMineNodes` if needed) → `testing:resume` → F5 (details — docs/WORLD.md).
 - **Simulation chronicle:** `scripts/chronicle.py` builds markdown chapters from events/memory without an LLM (thoughts, actions, system milestones, conversation summaries) — see [docs/CHRONICLE.md](docs/CHRONICLE.md).
 - **Spike fixes:** working over LAN without secure context (`src/uuid.ts`), a 15-min idle timeout refreshing `lastInput`, `admin.resetWorld`, Russian prompts/profiles/UI, UI timer sync with server time.
-- **Tooling:** Convex backend in Docker (self-hosted), Vite frontend, engine tests (jest, **77 suites / 1722 tests**), admin helpers for the map/world (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` for edits while paused.
+- **Tooling:** Convex backend in Docker (self-hosted), Vite frontend, engine tests (jest, **82 suites / 1767 tests**), admin helpers for the map/world (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` for edits while paused.
 
-## Known limitations (v1.01b)
+## Known limitations (v1.02b)
 
 - **Motivation through need works — but not equally on every model.** Since v1.0b public construction requires items (town hall — 3 hammers, boards — 1 stone knife, windmill — 5 ropes; the shop stocks 3 ropes), and the signs and the town-hall board have hooks in their texts ("after the town hall is built…"). Result on 27.12.2026 over equal 2.29 h: **DeepSeek (`deepseek-chat`)** — `hammer_1` on the 7th minute, 5 crafts, town hall 36.9%; **GLM-4.5-Flash** — 3 discoveries (`stone_knife_1` ×2, `hammer_1`), 21 crafts, town hall 22.4%; **Qwen3.6-35B-A3B** — 0 discoveries in the daytime run (the same Qwen in the morning: 2 `hammer_1` discoveries on the 81st minute, town hall 28.0%). Without need NPCs still do not explore; not every model gets as far as experimenting. Full tables are in the v1.01b release notes and `docs/ROADMAP.md`.
 - **`setup.sh` does not install dependencies** (Node ≥ 22, Docker + compose, git, curl, python3) — it only checks them; the list and example commands are in "Installing on a clean machine".
 - **Hunger v1** (stage 8 is frozen): no stamina, health or rest.
 - **LLM providers:** when the model is unavailable (quota, timeout) the world is put on automatic pause (`LLM unavailable — …`) — normal behaviour, not a breakage.
-- Clean start, wipe and run exports are stage 9.1; per-agent LLM and real time are stages 10–11, still ahead.
+- Per-agent LLM and real time are stages 10–11, still ahead.
 
 ## Quick start (local)
 
