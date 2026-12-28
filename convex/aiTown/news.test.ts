@@ -1,4 +1,15 @@
-import { appendNews, cityNameVoteStartedNewsText, createNewsItem, formatMoscowDateTime, mechanicUnlockedNewsText, millRestoredNewsText, townHallCompletedNewsText, type NewsItem } from './news';
+import {
+  appendNews,
+  cityNameVoteStartedNewsText,
+  createNewsItem,
+  formatMoscowDateTime,
+  mechanicUnlockedNewsText,
+  millBrokenNewsText,
+  millRestoredNewsText,
+  townHallCompletedNewsText,
+  type NewsItem,
+} from './news';
+import { withLocale } from '../i18n';
 import { World } from './world';
 import { buildSystemPrompt } from './agentPrompt';
 
@@ -126,5 +137,43 @@ describe('mechanicUnlockedNewsText', () => {
       'Голосование завершено: открыта механика «Новая возможность»',
     );
     expect(mechanicUnlockedNewsText('unknown_mech', now)).toBeNull();
+  });
+});
+
+describe('millBrokenNewsText', () => {
+  const now = Date.UTC(2026, 11, 22, 18, 37);
+
+  it('ru: содержит имя, ключевые слова и дату МСК', () => {
+    const text = millBrokenNewsText('Амели', now);
+    expect(text).toContain('Амели');
+    expect(text).toContain('сломал(а) мельницу');
+    expect(text).toContain('камни');
+    expect(text).toContain('500');
+    expect(text).toContain('22.12.2026 в 21:37 (МСК)');
+  });
+
+  it('ru: пустое имя → "Кто-то"', () => {
+    const text = millBrokenNewsText('', now);
+    expect(text).toContain('Кто-то');
+  });
+
+  it('ru: имя с пробелами обрезается', () => {
+    const text = millBrokenNewsText('  Боб  ', now);
+    expect(text).toContain('Боб');
+    expect(text).not.toContain('  ');
+  });
+
+  it('en: переводит текст', () => {
+    const text = withLocale('en', () => millBrokenNewsText('Alice', now));
+    expect(text).toContain('Alice broke the mill');
+    expect(text).toContain('stones');
+    expect(text).toContain('500');
+    expect(text).toContain('hammer');
+    expect(text).toContain('22.12.2026, 21:37 (MSK)');
+  });
+
+  it('en: пустое имя → "Someone"', () => {
+    const text = withLocale('en', () => millBrokenNewsText('', now));
+    expect(text).toContain('Someone broke the mill');
   });
 });

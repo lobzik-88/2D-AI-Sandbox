@@ -504,4 +504,7 @@ export const serverEn: Record<string, string> = {
   'Мир не найден — запустите init': 'World not found — run init',
   'Мир уже настроен': 'The world is already set up',
   'Движок мира не найден': 'World engine not found',
+  'Кто-то': 'Someone',
+  '{name} сломал(а) мельницу — в жернова попали камни. Не суйте в мельницу камни! Горожане могут восстановить её на стройке за 500 (молоток, палки, камни или золото) ({when}).':
+    '{name} broke the mill — stones got into the millstones. Do not put stones into the mill! The citizens can restore it at the construction site for 500 (hammer, sticks, stones or gold) ({when}).',
 };
