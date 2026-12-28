@@ -22,8 +22,9 @@ import { useLocale } from './locale.ts';
 import LanguageToggle from './components/buttons/LanguageToggle.tsx';
 import WorldMenu from './components/WorldMenu.tsx';
 import WorldMenuButton from './components/buttons/WorldMenuButton.tsx';
-import { getPlayerToken } from './playerToken.ts';
-import { useConvex, useQuery } from 'convex/react';
+import SetupWizard from './components/SetupWizard.tsx';
+import { clearPlayerToken, getPlayerToken } from './playerToken.ts';
+import { useConvex, useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '../convex/_generated/api';
 export default function Home() {
@@ -33,9 +34,12 @@ export default function Home() {
   const [worldMenuBusy, setWorldMenuBusy] = useState(false);
   const worldId = useQuery(api.world.defaultWorldStatus)?.worldId;
   const worldState = useQuery(api.world.worldState, worldId ? { worldId } : 'skip');
+  const setupState = useQuery(api.worldLifecycle.setupState);
   const cityName = worldState?.world?.cityName?.trim() || null;
   const lang = useLocale();
+  const worldLanguage = worldState?.world?.locale ?? 'ru';
   const convex = useConvex();
+  const wipeWorld = useMutation(api.worldLifecycle.wipeWorld);
   const token = getPlayerToken() || '';
   const isAdmin = useQuery(api.accounts.me, { token })?.role === 'meatAdmin';
   useEffect(() => {
@@ -83,6 +87,37 @@ export default function Home() {
       setWorldMenuBusy(false);
     }
   };
+
+  const handleWipeWorld = async () => {
+    setWorldMenuBusy(true);
+    try {
+      await wipeWorld({ token });
+      clearPlayerToken();
+      setWorldMenuOpen(false);
+    } catch (e) {
+      toast.error(exportErrorMessage(e) || t(lang, 'ui.worldMenu.wipeFailed'));
+    } finally {
+      setWorldMenuBusy(false);
+    }
+  };
+
+  if (setupState === undefined) {
+    return (
+      <main className="relative flex min-h-screen flex-col items-center justify-center font-body game-background" />
+    );
+  }
+  if (!setupState.hasWorld) {
+    return (
+      <main className="relative flex min-h-screen flex-col items-center justify-center p-4 font-body game-background">
+        <div className="bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-5 text-center max-w-[460px]">
+          <p className="text-sm">{t(lang, 'ui.setup.noWorld')}</p>
+        </div>
+      </main>
+    );
+  }
+  if (setupState.needsSetup) {
+    return <SetupWizard />;
+  }
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-between font-body game-background">
       <ReactModal
@@ -162,9 +197,10 @@ export default function Home() {
           lang={lang}
           open={worldMenuOpen}
           isAdmin={isAdmin}
-          worldLanguage={lang}
+          worldLanguage={worldLanguage}
           busy={worldMenuBusy}
           onClose={() => setWorldMenuOpen(false)}
+          onWipe={() => void handleWipeWorld()}
           onExportContent={() => void handleExportContent()}
           onExportResults={() => void handleExportResults()}
         />
