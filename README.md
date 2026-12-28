@@ -123,7 +123,7 @@ bash setup.sh
 
 The script goes through 9 stages: preflight (OS, rights, commands, ports, disk space), getting the code, `docker compose up -d backend dashboard llm-proxy` + admin key + `.env.local` (localhost or LAN-IP), `npm ci` and `npx convex dev --once`, `init` of the world (only if there is no world yet), choosing an LLM provider (a local server through `llm-proxy` :8099, DeepSeek chat + local or your own embeddings, `custom`) with a chat+embeddings check via `npx convex env set`, starting the frontend (Vite in the background), a smoke check and the final summary. Running it again is safe and does not touch an existing world. Tested on a clean Ubuntu 22.04.5 LTS VM (8 GB / 4 vCPU, 25.12.2026): a from-scratch install and a re-run both exit 0; the installer's self-check does not replace a playtest of the mechanics before the v1.0b release. After that run the installer was fixed (commit `2f2796e`: world recount after `init`, `frontend.log`/`.pid` in `.gitignore`, a safe `--yes` when resetting the world); the changes were checked with `bash -n`, `shellcheck` and `--dry-run`, a second clean run was not made (owner's decision, 27.12.2026).
 
-Useful flags: `--dry-run` (only show the commands), `--yes` (no questions), `--dir <path>`, `--llm local|deepseek|deepseek-cloud-emb|custom|skip`. Help: `bash setup.sh --help`.
+Useful flags: `--dry-run` (only show the commands), `--yes` (no questions), `--dir <path>`, `--llm local|deepseek|deepseek-cloud-emb|custom|skip`, `--lang ru|en` (installer language, Russian by default; `en` switches the whole installer to English). Help: `bash setup.sh --help`.
 
 ## Layout
 
