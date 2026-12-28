@@ -1,24 +1,26 @@
 # Лицензирование и уведомления (NOTICE)
 
+**Русский** | [English](../../NOTICE.md)
+
 2D AI Sandbox — форк [AI Town](https://github.com/a16z-infra/ai-town) (MIT).
 Репозиторий сочетает две лицензии; граница проведена по файлам.
 
 ## 1. Код и материалы AI Town — MIT
 
-- Лицензия: **MIT**, `Copyright (c) 2023 a16z-infra` — полный текст в [LICENSE](LICENSE).
+- Лицензия: **MIT**, `Copyright (c) 2023 a16z-infra` — полный текст в [LICENSE](../../LICENSE).
 - Область: все файлы, путь которых совпадает с файлами апстрима `a16z-infra/ai-town`
   (включая изменённые производные), а также `docs/UPSTREAM-README.md` (копия README апстрима).
-- Точный список (213 файлов): [licenses/upstream-mit-files.txt](licenses/upstream-mit-files.txt).
+- Точный список (213 файлов): [licenses/upstream-mit-files.txt](../../licenses/upstream-mit-files.txt).
 
 ## 2. Оригинальные наработки 2D AI Sandbox — PolyForm Noncommercial 1.0.0
 
 - Лицензия: **PolyForm Noncommercial License 1.0.0** — полный текст в
-  [LICENSE-NONCOMMERCIAL](LICENSE-NONCOMMERCIAL).
+  [LICENSE-NONCOMMERCIAL](../../LICENSE-NONCOMMERCIAL).
 - Правообладатель: `Copyright (c) 2026 Mashkov G.O.` (mashkov.g.o@gmail.com, https://github.com/lobzik-88/2D-AI-Sandbox).
 - **Required Notice:** `Copyright (c) 2026 Mashkov G.O. (mashkov.g.o@gmail.com)`
 - Область: оригинальные файлы 2D AI Sandbox, отсутствующие в апстриме AI Town
   (механики мира, NPC-логика, стройка, голосования, хроника, карта, UI, документация, скрипты и т.д.).
-- Точный список (155 файлов): [licenses/polyform-files.txt](licenses/polyform-files.txt).
+- Точный список (155 файлов): [licenses/polyform-files.txt](../../licenses/polyform-files.txt).
 
 ### Что разрешено бесплатно
 

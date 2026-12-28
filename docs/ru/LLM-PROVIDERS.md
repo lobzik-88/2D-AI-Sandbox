@@ -1,5 +1,7 @@
 # LLM-провайдеры: chat и embeddings раздельно
 
+**Русский** | [English](../LLM-PROVIDERS.md)
+
 С 21.12.2026 (план `notes/plans/2d-sandbox-llm-providers-20261221.md`, реализация в
 `convex/util/llm.ts`) чат NPC и эмбеддинги памяти настраиваются **независимо**. Можно оставить
 локальный chat и локальные эмбеддинги, увести только chat в облако (DeepSeek / любой
