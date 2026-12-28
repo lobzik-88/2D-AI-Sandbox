@@ -1,3 +1,5 @@
+import { currentLocale, type Locale } from './i18n';
+import { stFor } from './i18n/server';
 // 180 с (26.12.2026, аудит): медиана ответа glm-4.5-flash ~13 с, но хвост до 172 с — при 60 с
 // 11% решений выбрасывались (у Скарлетт 14:50:48 был точный рецепт молотка, убит таймаутом 60 с).
 export const ACTION_TIMEOUT = 180_000; // local LLM: decisions take seconds; bounds a stuck call
@@ -113,6 +115,11 @@ export const ACTIVITIES: ActivityEntry[] = [
   { description: 'пишет объявления', emoji: '📝', duration: 45_000, active: false },
   { description: 'куёт металл', emoji: '⚒️', duration: 90_000, active: false },
 ];
+
+/** Описание активности на языке мира (ru-источник — ACTIVITIES[i].description). */
+export function activityDescription(index: number, lang: Locale = currentLocale()): string {
+  return stFor(lang, ACTIVITIES[index]?.description ?? '');
+}
 
 export const ENGINE_ACTION_DURATION = 30000;
 

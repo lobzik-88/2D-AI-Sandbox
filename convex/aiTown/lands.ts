@@ -1,5 +1,6 @@
 import { Infer, v } from 'convex/values';
-import { lookupMessage, t, type Locale } from '../i18n';
+import { currentLocale, lookupMessage, t, type Locale } from '../i18n';
+import { st, stFor } from '../i18n/server';
 import { houseFeatureValidator } from './house';
 import {
   CONSTRUCTION_BASE_DURATION_MS,
@@ -202,7 +203,7 @@ export function houseSiteDisplayName(
 ): string {
   if (site.kind === 'house' && site.id.startsWith('house_')) {
     const name = landDisplayName(site.id.slice('house_'.length), lang);
-    return lookupMessage(lang, 'land.houseTitle')?.replace('{name}', name) ?? `Дом «${name}»`;
+    return lookupMessage(lang, 'land.houseTitle')?.replace('{name}', name) ?? stFor(lang, 'Дом «{name}»', { name });
   }
   return site.name ?? site.id;
 }
@@ -225,15 +226,15 @@ export function validateLandPurchase(
   playerGold: number,
 ): { ok: true; price: number } | { ok: false; error: string } {
   if (!land) {
-    return { ok: false, error: 'Участок не найден' };
+    return { ok: false, error: st('Участок не найден') };
   }
   if (land.ownerId) {
-    return { ok: false, error: 'Участок уже куплен' };
+    return { ok: false, error: st('Участок уже куплен') };
   }
   if (playerGold < land.price) {
     return {
       ok: false,
-      error: `Не хватает золота: нужно ${land.price}, есть ${playerGold}`,
+      error: st('Не хватает золота: нужно {need}, есть {have}', { need: land.price, have: playerGold }),
     };
   }
   return { ok: true, price: land.price };
@@ -252,13 +253,13 @@ export function secondLandPurchaseBlock(
   const owned = lands.filter((l) => l.ownerId === playerId);
   if (owned.length === 0) return undefined;
   for (const land of owned) {
-    const label = landDisplayName(land);
+    const label = landDisplayName(land, currentLocale());
     if (!land.house) {
-      return `Сначала постройте дом на участке «${label}» — второй участок пока рано покупать.`;
+      return st('Сначала постройте дом на участке «{label}» — второй участок пока рано покупать.', { label });
     }
     const site = constructions.find((c) => c.id === land.house!.siteId);
     if (!site || site.status !== 'completed') {
-      return `Дом на участке «${label}» ещё не достроен — второй участок пока рано покупать.`;
+      return st('Дом на участке «{label}» ещё не достроен — второй участок пока рано покупать.', { label });
     }
   }
   return undefined;
@@ -271,19 +272,19 @@ export function validateHouseBuild(
   model?: string,
 ): { ok: true; model: HouseModel; price: number } | { ok: false; error: string } {
   if (!land) {
-    return { ok: false, error: 'Участок не найден' };
+    return { ok: false, error: st('Участок не найден') };
   }
   if (land.ownerId !== playerId) {
-    return { ok: false, error: 'Участок не твой' };
+    return { ok: false, error: st('Участок не твой') };
   }
   if (land.house) {
-    return { ok: false, error: 'Дом уже строится или построен' };
+    return { ok: false, error: st('Дом уже строится или построен') };
   }
 
   let houseModel: HouseModel;
   if (model !== undefined) {
     if (!houseModelValidatorFn(model)) {
-      return { ok: false, error: 'Неизвестная модель дома' };
+      return { ok: false, error: st('Неизвестная модель дома') };
     }
     houseModel = model;
   } else {

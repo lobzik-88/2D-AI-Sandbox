@@ -16,7 +16,7 @@ import ShopPopup from './ShopPopup.tsx';
 import BoardPanel from './BoardPanel.tsx';
 import ConstructionPanel from './ConstructionPanel.tsx';
 import MillPanel from './MillPanel.tsx';
-import { NOTE_TTL_MS, boardsFor, allBoardDef, installedBoardIds, isOnBoardActiveTile, isTownHallCompleted, type BoardNote } from '../../convex/aiTown/board';
+import { NOTE_TTL_MS, boardsFor, allBoardDef, installedBoardIds, isOnBoardActiveTile, isTownHallCompleted, type BoardNote , constructionBoardText } from '../../convex/aiTown/board';
 import { constructionPercent, isOnConstructionInteraction, isCompletedFunctionalSite } from '../../convex/aiTown/construction';
 import { isMillRestored, isNearMill } from '../../convex/aiTown/millInputs.ts';
 import TradeWindow from './TradeWindow.tsx';
@@ -387,7 +387,7 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
               notes={((game.world.notes ?? []) as BoardNote[]).filter((n) => gameNow - n.createdAt < NOTE_TTL_MS)}
               open={boardOpen}
               onClose={() => setBoardId(null)}
-              staticText={def.staticText}
+              staticText={def.staticText ? constructionBoardText(lang) : undefined}
               title={def.staticText ? t(lang, 'ui.game.board.townHallSite') : undefined}
               inReach={inReach}
               onWalkingToBoard={setPendingBoardId}

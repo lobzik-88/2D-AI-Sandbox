@@ -640,6 +640,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
           bgTiles: data.bgTiles,
           objectTiles: data.objectTiles,
           animatedSprites: data.animatedSprites,
+          lang,
         });
         setDraftName(res.name);
         setStatus(t(lang, 'ui.editor.status.savedName', { name: res.name }));
@@ -650,6 +651,7 @@ export default function MapEditorModal({ open, onClose }: { open: boolean; onClo
           bgTiles: data.bgTiles,
           objectTiles: data.objectTiles,
           animatedSprites: data.animatedSprites,
+          lang,
         });
         setDraftId(res.id);
         setDraftName(res.name);

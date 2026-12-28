@@ -24,7 +24,9 @@ import { inputHandler } from './inputHandler';
 import { characters } from '../../data/characters';
 import { PlayerDescription } from './playerDescription';
 import { addItemsToInventory, mergeInventoryStacks, Inventory, Equipment, normalizeInventory, CAPSULE_ITEM_TYPE } from './inventory';
-import { getItemType, stackLimitFor, StatName } from './itemTypes';
+import { getItemType, itemTypeName, stackLimitFor, StatName } from './itemTypes';
+import { currentLocale } from '../i18n';
+import { st } from '../i18n/server';
 import { fishingCooldownMessage, registerFishCatch } from './fishing';
 import { notifyCraftObservation } from './craftObservation';
 import { parsePlayerQueue, serializePlayerQueue, type PlayerTask } from './playerQueue';
@@ -92,8 +94,8 @@ export type Activity = Infer<typeof activity>;
 function durationFeedback(actualMs: number, baseMs: number): string {
   const sec = (Math.round(actualMs / 10) / 100).toString();
   const delta = actualMs / baseMs;
-  const cmp = delta < 0.995 ? 'быстрее обычного' : delta > 1.005 ? 'медленнее обычного' : 'как обычно';
-  return `Готово за ${sec} с — ${cmp}`;
+  const cmp = delta < 0.995 ? st('быстрее обычного') : delta > 1.005 ? st('медленнее обычного') : st('как обычно');
+  return st('Готово за {sec} с — {cmp}', { sec, cmp });
 }
 
 export const serializedPlayer = {
@@ -314,7 +316,7 @@ export class Player {
           plot.crop = w.crop ?? 'wheat';
         }
         const plantHint = betterToolHint('plant', w.tool, carriedTools);
-        this.activity = { description: `${durationFeedback(now - w.startedAt, PLANT_MS)} — семена посажены; полей грядку (water_plot), иначе рост не начнётся${plantHint ? ` ${plantHint}` : ''}`, emoji: '✅', until: now + 4000 };
+        this.activity = { description: `${durationFeedback(now - w.startedAt, PLANT_MS)}${st(' — семена посажены; полей грядку (water_plot), иначе рост не начнётся')}${plantHint ? ` ${plantHint}` : ''}`, emoji: '✅', until: now + 4000 };
         break;
       }
       case 'water': {
@@ -322,7 +324,7 @@ export class Player {
         if (plot && plot.plantedAt && !plot.readyAt) {
           plot.readyAt = now + GROW_MS;
         }
-        this.activity = { description: `${durationFeedback(now - w.startedAt, WATER_PLOT_MS)} — грядка полита; урожай через ~5 мин (harvest_plot)`, emoji: '✅', until: now + 4000 };
+        this.activity = { description: `${durationFeedback(now - w.startedAt, WATER_PLOT_MS)}${st(' — грядка полита; урожай через ~5 мин (harvest_plot)')}`, emoji: '✅', until: now + 4000 };
         break;
       }
       case 'harvest': {
@@ -337,10 +339,10 @@ export class Player {
           plot.readyAt = undefined;
           plot.crop = undefined;
           const actualMs = now - w.startedAt;
-          const parts = results.map((r) => `${r.count} ${getItemType(r.itemType)?.name ?? r.itemType}`).join(', ');
+          const parts = results.map((r) => `${r.count} ${itemTypeName(r.itemType, currentLocale())}`).join(', ');
           const dropped = results.reduce((sum, r) => sum + r.dropped, 0);
           this.activity = {
-            description: `Урожай собран: ${parts}${dropped > 0 ? ` (${dropped} не поместилось — упало под ноги)` : ''} — ${durationFeedback(actualMs, HARVEST_MS)}`,
+            description: st('Урожай собран: {parts}{dropped} — {feedback}', { parts, dropped: dropped > 0 ? st(' ({n} не поместилось — упало под ноги)', { n: dropped }) : '', feedback: durationFeedback(actualMs, HARVEST_MS) }),
             emoji: '✅',
             until: now + 4000,
           };
@@ -361,10 +363,10 @@ export class Player {
           const ownerName =
             (game as any).playerDescriptions?.get?.(plot.ownerId as any)?.name ?? plot.ownerId;
           const actualMs = now - w.startedAt;
-          const parts = results.map((r) => `${r.count} ${getItemType(r.itemType)?.name ?? r.itemType}`).join(', ');
+          const parts = results.map((r) => `${r.count} ${itemTypeName(r.itemType, currentLocale())}`).join(', ');
           const dropped = results.reduce((sum, r) => sum + r.dropped, 0);
           this.activity = {
-            description: `Украдено: ${parts} у ${ownerName}${dropped > 0 ? ` (${dropped} не поместилось — упало под ноги)` : ''} — ${durationFeedback(actualMs, STEAL_MS)}`,
+            description: st('Украдено: {parts} у {owner}{dropped} — {feedback}', { parts, owner: ownerName, dropped: dropped > 0 ? st(' ({n} не поместилось — упало под ноги)', { n: dropped }) : '', feedback: durationFeedback(actualMs, STEAL_MS) }),
             emoji: '🥷',
             until: now + 4000,
           };
@@ -388,16 +390,16 @@ export class Player {
           if (r.added === 1) {
             this.inventory = r.inventory;
             takeAppleFromTree(tree, now);
-            const itemName = getItemType('apple')?.name ?? 'apple';
+            const itemName = itemTypeName('apple', currentLocale());
             const actualMs = now - w.startedAt;
             this.activity = {
-              description: `🍎 Сорвано: ${itemName} — ${durationFeedback(actualMs, PICK_APPLE_MS)}`,
+              description: st('🍎 Сорвано: {item} — {feedback}', { item: itemName, feedback: durationFeedback(actualMs, PICK_APPLE_MS) }),
               emoji: '✅',
               until: now + 4000,
             };
           } else {
             this.activity = {
-              description: '💡 В кармане нет места для яблока',
+              description: st('💡 В кармане нет места для яблока'),
               emoji: '💡',
               until: now + 4000,
             };
@@ -414,10 +416,10 @@ export class Player {
             takeAppleFromTree(tree, now);
             const ownerName =
               (game as any).playerDescriptions?.get?.(tree.ownerId as any)?.name ?? tree.ownerId;
-            const itemName = getItemType('apple')?.name ?? 'apple';
+            const itemName = itemTypeName('apple', currentLocale());
             const actualMs = now - w.startedAt;
             this.activity = {
-              description: `Украдено: 1 ${itemName} у ${ownerName} — ${durationFeedback(actualMs, STEAL_APPLE_MS)}`,
+              description: st('Украдено: 1 {item} у {owner} — {feedback}', { item: itemName, owner: ownerName, feedback: durationFeedback(actualMs, STEAL_APPLE_MS) }),
               emoji: '🥷',
               until: now + 4000,
             };
@@ -432,7 +434,7 @@ export class Player {
             });
           } else {
             this.activity = {
-              description: '💡 В кармане нет места для яблока',
+              description: st('💡 В кармане нет места для яблока'),
               emoji: '💡',
               until: now + 4000,
             };
@@ -476,19 +478,19 @@ export class Player {
             node.depletedUntil = now + nodeRespawnMs(kind);
           }
           const actualMs = now - w.startedAt;
-          const itemName = getItemType(item)?.name ?? item;
+          const itemName = itemTypeName(item, currentLocale());
           let desc = '+' + main.added + ' ' + itemName + ' — ' + durationFeedback(actualMs, GATHER_MS);
-          if (main.dropped > 0) desc += ` (${main.dropped} не поместилось — упало под ноги)`;
+          if (main.dropped > 0) desc += st(' ({n} не поместилось — упало под ноги)', { n: main.dropped });
           let emoji = '✅';
           if (bonusGem) {
             desc += gemResult.added > 0
-              ? ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет!'
-              : ' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет — в кармане нет места, и он упал на землю у ваших ног!';
+              ? st(' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет!')
+              : st(' 💎 Какая удача! В обломках породы вам попался настоящий самоцвет — в кармане нет места, и он упал на землю у ваших ног!');
             emoji = '💎';
           }
           const gatherHint = betterToolHint('gather', w.tool, carriedTools, kind);
           if (gatherHint) desc += ` ${gatherHint}`;
-          if (kind === 'rock') desc += ' Переводит дух: 5 с.';
+          if (kind === 'rock') desc += st(' Переводит дух: 5 с.');
           this.activity = { description: desc, emoji, until: now + (bonusGem ? 8000 : 4000) };
         }
         break;
@@ -998,7 +1000,7 @@ export const playerInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       if (player.pendingWork) {
-        throw new Error('Вы заняты');
+        throw new Error(st('Вы заняты'));
       }
       if (player.pendingCraft) {
         // Movement interrupts crafting: progress is frozen into the capsule, craft can be continued later.

@@ -4,6 +4,7 @@ import { parseGameId, playerId } from './ids';
 import type { Game } from './game';
 import { mechanicIdValidator, type MechanicId } from './mechanics';
 import { CITY_NAME_OPTIONS } from '../../data/cityNameOptions';
+import { st } from '../i18n/server';
 
 /**
  * Городские голосования жителей (NPC и человек).
@@ -77,31 +78,31 @@ export function validateVoteProposal(
   durationMsRaw?: number,
 ): VoteProposal {
   const question = questionRaw.trim();
-  if (!question) return { ok: false, error: 'Напиши вопрос голосования' };
+  if (!question) return { ok: false, error: st('Напиши вопрос голосования') };
   if (question.length > VOTE_QUESTION_MAX) {
-    return { ok: false, error: `Вопрос слишком длинный — не больше ${VOTE_QUESTION_MAX} символов` };
+    return { ok: false, error: st('Вопрос слишком длинный — не больше {max} символов', { max: VOTE_QUESTION_MAX }) };
   }
   const options = optionsRaw.map((s) => s.trim()).filter((s) => s.length > 0);
   if (options.length < VOTE_MIN_OPTIONS) {
-    return { ok: false, error: `Нужно хотя бы ${VOTE_MIN_OPTIONS} варианта` };
+    return { ok: false, error: st('Нужно хотя бы {n} варианта', { n: VOTE_MIN_OPTIONS }) };
   }
   if (options.length > VOTE_MAX_OPTIONS) {
-    return { ok: false, error: `Слишком много вариантов — не больше ${VOTE_MAX_OPTIONS}` };
+    return { ok: false, error: st('Слишком много вариантов — не больше {max}', { max: VOTE_MAX_OPTIONS }) };
   }
   for (const o of options) {
     if (o.length > VOTE_OPTION_MAX) {
-      return { ok: false, error: `Вариант слишком длинный — не больше ${VOTE_OPTION_MAX} символов` };
+      return { ok: false, error: st('Вариант слишком длинный — не больше {max} символов', { max: VOTE_OPTION_MAX }) };
     }
   }
   const seen = new Set<string>();
   for (const o of options) {
     const key = o.toLowerCase();
-    if (seen.has(key)) return { ok: false, error: `Варианты повторяются: «${o}»` };
+    if (seen.has(key)) return { ok: false, error: st('Варианты повторяются: «{opt}»', { opt: o }) };
     seen.add(key);
   }
   const durationMs = durationMsRaw ?? VOTING_DEFAULT_DURATION_MS;
   if (!Number.isFinite(durationMs) || durationMs < VOTE_MIN_DURATION_MS || durationMs > VOTE_MAX_DURATION_MS) {
-    return { ok: false, error: 'Таймер — от 1 минуты до 7 суток' };
+    return { ok: false, error: st('Таймер — от 1 минуты до 7 суток') };
   }
   return { ok: true, question, options, durationMs };
 }
@@ -124,7 +125,8 @@ export function createCityNameBallot(args: {
   question?: string;
   durationMs?: number;
 }): Ballot {
-  const question = (args.question ?? CITY_NAME_VOTE_QUESTION).trim() || CITY_NAME_VOTE_QUESTION;
+  const defaultQuestion = st(CITY_NAME_VOTE_QUESTION);
+  const question = (args.question ?? defaultQuestion).trim() || defaultQuestion;
   return createBallot({
     id: args.id ?? `ballot_${args.now}`,
     kind: 'city_name',
@@ -232,13 +234,13 @@ export function applyVote(
   optionId: string,
   now: number,
 ): ApplyVoteResult {
-  if (!state.enabled) return { ok: false, error: 'Голосование сейчас не проводится' };
+  if (!state.enabled) return { ok: false, error: st('Голосование сейчас не проводится') };
   const ballot = state.ballot;
-  if (!ballot) return { ok: false, error: 'Сейчас нет голосования' };
-  if (ballot.status !== 'open') return { ok: false, error: 'Голосование уже закрыто' };
-  if (ballot.id !== ballotId) return { ok: false, error: 'Голосование изменилось — посмотри свежий бюллетень' };
+  if (!ballot) return { ok: false, error: st('Сейчас нет голосования') };
+  if (ballot.status !== 'open') return { ok: false, error: st('Голосование уже закрыто') };
+  if (ballot.id !== ballotId) return { ok: false, error: st('Голосование изменилось — посмотри свежий бюллетень') };
   const option = ballot.options.find((o) => o.id === optionId);
-  if (!option) return { ok: false, error: 'Нет такого варианта' };
+  if (!option) return { ok: false, error: st('Нет такого варианта') };
   const existing = ballot.votes.find((v) => v.playerId === who);
   const changed = !existing || existing.optionId !== optionId;
   const votes = existing
@@ -285,8 +287,8 @@ export function closeBallot(
   eligibleVoters?: number,
 ): CloseBallotResult {
   const ballot = state.ballot;
-  if (!ballot) return { ok: false, error: 'Нет голосования' };
-  if (ballot.status !== 'open') return { ok: false, error: 'Голосование уже закрыто' };
+  if (!ballot) return { ok: false, error: st('Нет голосования') };
+  if (ballot.status !== 'open') return { ok: false, error: st('Голосование уже закрыто') };
 
   const counts = tallyBallot(ballot);
   const maxCount = Math.max(0, ...ballot.options.map((o) => counts[o.id] ?? 0));
@@ -411,12 +413,12 @@ export const votingInputs = {
     handler: (game: Game, now: number, args: { playerId: string; ballotId: string; optionId: string }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       const res = applyVote(game.world.voting, pId, args.ballotId, args.optionId, now);
       if (!res.ok) throw new Error(res.error);
       game.world.voting = res.voting;
       player.activity = {
-        description: `Голос: ${res.optionLabel}`,
+        description: st('Голос: {label}', { label: res.optionLabel }),
         emoji: '🗳',
         until: now + 8_000,
       };
@@ -438,11 +440,11 @@ export const votingInputs = {
     ) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       const proposal = validateVoteProposal(args.question, args.options, args.durationMs);
       if (!proposal.ok) throw new Error(proposal.error);
       if (game.world.voting.ballot?.status === 'open') {
-        throw new Error('Сейчас уже идёт голосование — дождись его завершения');
+        throw new Error(st('Сейчас уже идёт голосование — дождись его завершения'));
       }
       const ballot = createBallot({
         id: `ballot_${now}`,
@@ -454,7 +456,7 @@ export const votingInputs = {
       });
       game.world.voting = { enabled: true, ballot };
       player.activity = {
-        description: `Голосование: ${proposal.question}`,
+        description: st('Голосование: {question}', { question: proposal.question }),
         emoji: '🗳',
         until: now + 8_000,
       };

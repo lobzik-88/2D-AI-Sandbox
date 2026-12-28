@@ -15,6 +15,7 @@ import {
 import { DEFAULT_HOUSE_FEATURES } from './house';
 import { isLandsUnlocked } from './mechanics';
 import type { Game } from './game';
+import { st } from '../i18n/server';
 
 /**
  * Покупка участков земли и строительство частных домов.
@@ -36,9 +37,9 @@ export const landInputs = {
     ) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       if (!isLandsUnlocked(game.world.unlockedMechanics)) {
-        throw new Error('Участки и частные дома ещё не открыты голосованием');
+        throw new Error(st('Участки и частные дома ещё не открыты голосованием'));
       }
 
       const lands = game.world.lands ?? [];
@@ -55,7 +56,7 @@ export const landInputs = {
       game.world.council.gold += chk.price;
       land!.ownerId = pId;
       player.activity = {
-        description: `Куплен участок ${land!.id.toUpperCase()}`,
+        description: st('Куплен участок {id}', { id: land!.id.toUpperCase() }),
         emoji: '🏞',
         until: now + 8000,
       };
@@ -88,9 +89,9 @@ export const landInputs = {
     ) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       if (!isLandsUnlocked(game.world.unlockedMechanics)) {
-        throw new Error('Участки и частные дома ещё не открыты голосованием');
+        throw new Error(st('Участки и частные дома ещё не открыты голосованием'));
       }
 
       const lands = game.world.lands ?? [];
@@ -102,7 +103,7 @@ export const landInputs = {
 
       game.world.constructions = game.world.constructions ?? [];
       if (game.world.constructions.some((s) => s.id === `house_${land!.id}`)) {
-        throw new Error('Дом уже строится или построен');
+        throw new Error(st('Дом уже строится или построен'));
       }
 
       const site = createHouseSite(land!, res.model, pId);
@@ -114,7 +115,7 @@ export const landInputs = {
         features: [...DEFAULT_HOUSE_FEATURES],
       };
       player.activity = {
-        description: `Строит дом на участке ${land!.id.toUpperCase()}`,
+        description: st('Строит дом на участке {id}', { id: land!.id.toUpperCase() }),
         emoji: '🏠',
         until: now + 8000,
       };

@@ -100,3 +100,30 @@ export function tPlural(lang: Locale, base: string, n: number, params?: MessageP
     lookupMessage(lang, specific) ?? lookupMessage(lang, `${base}.other`) ?? `${base}.other`;
   return interpolate(template, { ...(params ?? {}), n });
 }
+
+/** Locale stored on a world document/instance (legacy worlds without the field are Russian). */
+export function worldLang(world: { locale?: unknown } | null | undefined): Locale {
+  return world?.locale === 'en' ? 'en' : 'ru';
+}
+
+let activeLocale: Locale | null = null;
+
+/**
+ * Run `fn` with the given locale as the active one. Server code uses this around
+ * synchronous engine steps (input handlers, tick) so message helpers pick up the
+ * world language without threading `lang` through every function signature.
+ */
+export function withLocale<T>(lang: Locale, fn: () => T): T {
+  const prev = activeLocale;
+  activeLocale = lang;
+  try {
+    return fn();
+  } finally {
+    activeLocale = prev;
+  }
+}
+
+/** Currently active world locale (falls back to Russian outside a world step). */
+export function currentLocale(fallback: Locale = LEGACY_LOCALE): Locale {
+  return activeLocale ?? fallback;
+}

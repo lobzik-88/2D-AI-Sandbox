@@ -9,6 +9,7 @@ import {
   constructionSiteValidator,
   type ConstructionToolRequirement,
 } from './construction';
+import { st } from '../i18n/server';
 
 // ── Social work site definitions ──────────────────────────────────────────
 
@@ -107,7 +108,7 @@ export function createSocialWorkSite(def: (typeof SOCIAL_WORKS)[number]): Constr
   return {
     id: def.id,
     kind: def.kind,
-    name: def.name,
+    name: st(def.name),
     x: def.x,
     y: def.y,
     width: def.width,
@@ -119,7 +120,7 @@ export function createSocialWorkSite(def: (typeof SOCIAL_WORKS)[number]): Constr
     contributions: [],
     progressMs: 0,
     treasuryTaxGold: 0,
-    toolsRequired: (def.toolsRequired ?? []).map((r) => ({ ...r, itemTypes: [...r.itemTypes] })),
+    toolsRequired: (def.toolsRequired ?? []).map((r) => ({ ...r, label: st(r.label), itemTypes: [...r.itemTypes] })),
     toolsDelivered: {},
   };
 }
@@ -176,7 +177,7 @@ export function applyTreasuryPayment(
 
   const contribution = {
     playerId: 'treasury',
-    name: 'Казна',
+    name: st('Казна'),
     sticks: 0,
     stones: 0,
     gold: toPay,

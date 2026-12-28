@@ -1,5 +1,7 @@
 import { objmap, bgtiles } from '../../data/gentle.js';
 import { boardIdForWorkId } from './socialWorks';
+import { currentLocale, type Locale } from '../i18n';
+import { st, stFor } from '../i18n/server';
 
 // Две доски объявлений — это уже нарисованные на карте спрайты (тайлы 844 в bg-слое, objmap-коллайдер 367):
 // (12,12) южнее лавки (перенесена с (8,12) 23.12.2026, чтобы не стоять в зоне дома p7) и (43,13) южнее таверны.
@@ -27,6 +29,15 @@ export const NEW_BOARD_POSITIONS: BoardDef[] = [
   { id: 'board:2', x: 10, y: 35, approach: { x: 10, y: 36 } },
   { id: 'board:3', x: 52, y: 38, approach: { x: 52, y: 39 } },
 ];
+
+/** Текст на доске у стройки (на языке мира). */
+export function constructionBoardText(lang: Locale = currentLocale()): string {
+  return stFor(lang, 
+    'Строительство городской ратуши на пожертвования горожан. После завершения строительства ' +
+      'в ратуше можно будет купить земельный участок, почитать новости и проголосовать за законы ' +
+      'и решения города.',
+  );
+}
 
 export const CONSTRUCTION_BOARD_TEXT =
   'Строительство городской ратуши на пожертвования горожан. После завершения строительства ' +
@@ -243,11 +254,11 @@ export function countWords(text: string): number {
 
 export function validateNoteText(text: string): { ok: true } | { ok: false; error: string } {
   const trimmed = text.trim();
-  if (trimmed.length === 0) return { ok: false, error: 'Пустая записка' };
-  if (countWords(text) > NOTE_MAX_WORDS) return { ok: false, error: 'Слишком длинно — не больше 50 слов' };
+  if (trimmed.length === 0) return { ok: false, error: st('Пустая записка') };
+  if (countWords(text) > NOTE_MAX_WORDS) return { ok: false, error: st('Слишком длинно — не больше 50 слов') };
   const overlong = trimmed.split(/\s+/).some((w) => w.length > NOTE_MAX_WORD_CHARS);
   if (overlong) {
-    return { ok: false, error: `Слишком длинное слово — не больше ${NOTE_MAX_WORD_CHARS} символов` };
+    return { ok: false, error: st('Слишком длинное слово — не больше {max} символов', { max: NOTE_MAX_WORD_CHARS }) };
   }
   return { ok: true };
 }
@@ -263,7 +274,7 @@ export function addNote(
 ): { ok: true; notes: BoardNote[] } | { ok: false; error: string } {
   const active = activeNotes(notes, now);
   if (active.length >= BOARD_MAX_NOTES) {
-    return { ok: false, error: 'Доска заполнена — негде повесить' };
+    return { ok: false, error: st('Доска заполнена — негде повесить') };
   }
   return { ok: true, notes: [...active, note] };
 }

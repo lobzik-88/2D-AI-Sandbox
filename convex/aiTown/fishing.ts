@@ -1,3 +1,4 @@
+import { st } from '../i18n/server';
 /**
  * Рыбалка: общий КД на рыбное место.
  *
@@ -49,7 +50,7 @@ export function fishingCooldownMessage(
   const rem = fishingCooldownRemainingMs(state, now);
   if (rem <= 0) return null;
   const mins = Math.max(1, Math.ceil(rem / 60_000));
-  return `Рыба ушла из этого места — здесь недавно много ловили. Вернитесь через ${mins} мин.`;
+  return st('Рыба ушла из этого места — здесь недавно много ловили. Вернитесь через {mins} мин.', { mins });
 }
 
 /**

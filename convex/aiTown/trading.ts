@@ -1,6 +1,7 @@
 import { addItemsToInventory, removeItemsFromInventory, Inventory, totalItemCount } from './inventory';
 import { getItemType } from './itemTypes';
 import { distance } from '../util/geometry';
+import { st } from '../i18n/server';
 
 export interface TradeLine {
   itemType: string;
@@ -59,11 +60,11 @@ export function validateOffer(
     if (have < line.count) {
       const info = getItemType(line.itemType);
       const name = info?.name ?? line.itemType;
-      return { ok: false, error: `Не хватает предметов: ${name}` };
+      return { ok: false, error: st('Не хватает предметов: {name}', { name }) };
     }
   }
   if (offer.gold > gold) {
-    return { ok: false, error: 'Недостаточно золота' };
+    return { ok: false, error: st('Недостаточно золота') };
   }
   return { ok: true };
 }
@@ -123,7 +124,7 @@ export function settleTrade(
   for (const line of trade.bOffer.items) {
     const r = addItemsToInventory(aInvCopy, line.itemType, line.count);
     if (r.added < line.count) {
-      return { ok: false, error: 'Нет места в инвентаре' };
+      return { ok: false, error: st('Нет места в инвентаре') };
     }
     aInvCopy = r.inventory;
   }
@@ -136,7 +137,7 @@ export function settleTrade(
   for (const line of trade.aOffer.items) {
     const r = addItemsToInventory(bInvCopy, line.itemType, line.count);
     if (r.added < line.count) {
-      return { ok: false, error: 'Нет места в инвентаре' };
+      return { ok: false, error: st('Нет места в инвентаре') };
     }
     bInvCopy = r.inventory;
   }

@@ -1,5 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
+import type { Locale } from './i18n';
+import { stFor } from './i18n/server';
 
 // Visual map data for drafts: keep the same tileset/layer layout as `maps` so an
 // approved draft can later be promoted to a real world map without conversion.
@@ -133,16 +135,19 @@ export const createMapDraft = mutation({
     bgTiles: v.array(v.array(v.array(v.number()))),
     objectTiles: v.array(v.array(v.array(v.number()))),
     animatedSprites: v.optional(v.array(animatedSpriteValidator)),
+    lang: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const lang: Locale = args.lang === 'en' ? 'en' : 'ru';
     const err = validateDraftMap(args);
-    if (err) throw new Error(`Некорректная карта: ${err}`);
+    if (err) throw new Error(stFor(lang, 'Некорректная карта: {err}', { err }));
     const now = Date.now();
     const drafts = await ctx.db.query('mapDrafts').collect();
     const used = new Set(drafts.map((d) => d.name));
+    const prefix = lang === 'en' ? 'Draft' : 'Черновик';
     let n = drafts.length + 1;
-    while (used.has(`Черновик ${n}`)) n++;
-    const name = `Черновик ${n}`;
+    while (used.has(`${prefix} ${n}`)) n++;
+    const name = `${prefix} ${n}`;
     const id = await ctx.db.insert('mapDrafts', {
       name,
       width: args.width,
@@ -169,12 +174,14 @@ export const updateMapDraft = mutation({
     bgTiles: v.array(v.array(v.array(v.number()))),
     objectTiles: v.array(v.array(v.array(v.number()))),
     animatedSprites: v.optional(v.array(animatedSpriteValidator)),
+    lang: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const lang: Locale = args.lang === 'en' ? 'en' : 'ru';
     const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error('Черновик не найден');
+    if (!existing) throw new Error(stFor(lang, 'Черновик не найден'));
     const err = validateDraftMap(args);
-    if (err) throw new Error(`Некорректная карта: ${err}`);
+    if (err) throw new Error(stFor(lang, 'Некорректная карта: {err}', { err }));
     await ctx.db.patch(args.id, {
       width: args.width,
       height: args.height,

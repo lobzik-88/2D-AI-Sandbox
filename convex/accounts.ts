@@ -9,33 +9,36 @@ import {
   accountNameKey,
 } from './aiTown/account';
 import { insertInput } from './aiTown/insertInput';
+import type { Locale } from './i18n';
+import { stFor } from './i18n/server';
 
 /**
  * Регистрация нового персонажа: уникальные логин и имя (без учёта регистра),
  * PIN хранится только хешем. playerId назначается при первом join.
  */
 export const register = mutation({
-  args: { name: v.string(), login: v.string(), pin: v.string() },
+  args: { name: v.string(), login: v.string(), pin: v.string(), lang: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const nv = validateAccountName(args.name);
+    const lang: Locale = args.lang === 'en' ? 'en' : 'ru';
+    const nv = validateAccountName(args.name, lang);
     if (!nv.ok) throw new ConvexError(nv.error);
-    const lv = validateAccountLogin(args.login);
+    const lv = validateAccountLogin(args.login, lang);
     if (!lv.ok) throw new ConvexError(lv.error);
-    const pv = validateAccountPin(args.pin);
+    const pv = validateAccountPin(args.pin, lang);
     if (!pv.ok) throw new ConvexError(pv.error);
     const login = lv.login;
     const name = nv.name;
     const nameKey = accountNameKey(name);
     const accounts = (ctx.db as any).query('playerAccounts');
     const existingByLogin = await accounts.withIndex('login', (q: any) => q.eq('login', login)).unique();
-    if (existingByLogin) throw new ConvexError('Логин уже занят');
+    if (existingByLogin) throw new ConvexError(stFor(lang, 'Логин уже занят'));
     const allAccounts: any[] = await accounts.collect();
     if (allAccounts.some((a: any) => typeof a.name === 'string' && accountNameKey(a.name) === nameKey)) {
-      throw new ConvexError('Имя уже занято');
+      throw new ConvexError(stFor(lang, 'Имя уже занято'));
     }
     const descriptions: any[] = await (ctx.db as any).query('playerDescriptions').collect();
     if (descriptions.some((d: any) => typeof d.name === 'string' && accountNameKey(d.name) === nameKey)) {
-      throw new ConvexError('Имя уже занято');
+      throw new ConvexError(stFor(lang, 'Имя уже занято'));
     }
     const now = Date.now();
     const pinHash = await hashAccountPin(login, pv.pin);
@@ -57,11 +60,12 @@ export const register = mutation({
  * Возвращает сессионный токен (acct:<login>:<секрет>), который клиент кладёт в localStorage.
  */
 export const login = mutation({
-  args: { login: v.string(), pin: v.string() },
+  args: { login: v.string(), pin: v.string(), lang: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const lv = validateAccountLogin(args.login);
+    const lang: Locale = args.lang === 'en' ? 'en' : 'ru';
+    const lv = validateAccountLogin(args.login, lang);
     if (!lv.ok) throw new ConvexError(lv.error);
-    const pv = validateAccountPin(args.pin);
+    const pv = validateAccountPin(args.pin, lang);
     if (!pv.ok) throw new ConvexError(pv.error);
     const login = lv.login;
     const pinHash = await hashAccountPin(login, pv.pin);
@@ -70,11 +74,11 @@ export const login = mutation({
     const accounts = (ctx.db as any).query('playerAccounts');
     const account = await accounts.withIndex('login', (q: any) => q.eq('login', login)).unique();
     if (!account) {
-      throw new ConvexError('Аккаунт не найден — создайте персонажа');
+      throw new ConvexError(stFor(lang, 'Аккаунт не найден — создайте персонажа'));
     }
 
     if (account.pinHash !== pinHash) {
-      throw new ConvexError('Неверный логин или PIN');
+      throw new ConvexError(stFor(lang, 'Неверный логин или PIN'));
     }
 
     const sessionToken = newAccountSessionToken(login);

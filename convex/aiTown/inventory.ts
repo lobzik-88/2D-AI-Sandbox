@@ -1,5 +1,6 @@
 import { EquipmentSlot } from './itemTypes';
 import { stackLimitFor, getItemType } from './itemTypes';
+import { st } from '../i18n/server';
 
 export const INVENTORY_COLS = 6;
 export const INVENTORY_ROWS = 6;
@@ -260,7 +261,7 @@ export function equipFromCell(
   if (oldItemType != null) {
     const reducedInv = removeFromCell(inv, cellIndex, 1);
     if (!canFitItems(reducedInv.inventory, oldItemType, 1)) {
-      return { ok: false, error: 'Не хватает места' };
+      return { ok: false, error: st('Не хватает места') };
     }
   }
 
@@ -290,7 +291,7 @@ export function unequipSlot(
   const itemType = equippedItem;
 
   if (!canFitItems(inv, itemType, 1)) {
-    return { ok: false, error: 'Инвентарь полон' };
+    return { ok: false, error: st('Инвентарь полон') };
   }
 
   const newEquipment = { ...equipment };

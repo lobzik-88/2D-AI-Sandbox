@@ -1,4 +1,7 @@
 import { Infer, v } from 'convex/values';
+import { currentLocale, type Locale } from '../i18n';
+import { st, stFor } from '../i18n/server';
+import { itemTypeName } from './itemTypes';
 import { isStaticBoardTileBlocked } from './board';
 import { getItemType } from './itemTypes';
 
@@ -235,10 +238,10 @@ export function constructionToolsSatisfied(site: ConstructionSite): boolean {
 }
 
 /** Чего ещё не хватает из предметов: «молоток 1 из 3, нож 0 из 1»; пустая строка — всё сдано. */
-export function constructionToolsMissingText(site: ConstructionSite): string {
+export function constructionToolsMissingText(site: ConstructionSite, lang: Locale = currentLocale()): string {
   return constructionToolsStatus(site)
     .filter((r) => r.have < r.need)
-    .map((r) => `${r.label} ${r.have} из ${r.need}`)
+    .map((r) => stFor(lang, '{label} {have} из {need}', { label: stFor(lang, r.label), have: r.have, need: r.need }))
     .join(', ');
 }
 
@@ -436,11 +439,11 @@ export function advanceConstructions(sites: readonly ConstructionSite[] | undefi
   for (const site of sites) tickConstruction(site, now);
 }
 
-function describeStorage(n: ConstructionStorage): string {
+function describeStorage(n: ConstructionStorage, lang: Locale = currentLocale()): string {
   const parts: string[] = [];
-  if (n.sticks > 0) parts.push(`палок ${n.sticks}`);
-  if (n.stones > 0) parts.push(`камней ${n.stones}`);
-  if (n.gold > 0) parts.push(`золота ${n.gold}`);
+  if (n.sticks > 0) parts.push(stFor(lang, 'палок {n}', { n: n.sticks }));
+  if (n.stones > 0) parts.push(stFor(lang, 'камней {n}', { n: n.stones }));
+  if (n.gold > 0) parts.push(stFor(lang, 'золота {n}', { n: n.gold }));
   return parts.join(', ');
 }
 
@@ -461,12 +464,18 @@ function shortfallMessage(
   requested: ConstructionStorage,
   available: ConstructionStorage,
   accepted: ConstructionStorage,
+  lang: Locale = currentLocale(),
 ): string {
   const parts: string[] = [];
   for (const key of ['sticks', 'stones', 'gold'] as const) {
     if (requested[key] > available[key]) {
       parts.push(
-        `${OFFER_LABELS[key]} столько нет: просил ${requested[key]}, а у тебя ${available[key]} — забрали ${accepted[key]}`,
+        stFor(lang, '{offer} столько нет: просил {req}, а у тебя {avail} — забрали {acc}', {
+          offer: stFor(lang, OFFER_LABELS[key]),
+          req: requested[key],
+          avail: available[key],
+          acc: accepted[key],
+        }),
       );
     }
   }
@@ -478,11 +487,15 @@ function depositMessage(
   returned: ConstructionStorage,
   shortfall = '',
   returnNote = '',
+  lang: Locale = currentLocale(),
 ): string {
-  let msg = `Принято: ${describeStorage(accepted)}`;
-  const ret = describeStorage(returned);
+  let msg = stFor(lang, 'Принято: {what}', { what: describeStorage(accepted, lang) });
+  const ret = describeStorage(returned, lang);
   if (ret.length > 0) {
-    msg += `. Возвращено: ${ret} — ${returnNote || 'больше в склад не помещается'}`;
+    msg += stFor(lang, '. Возвращено: {ret} — {note}', {
+      ret,
+      note: returnNote || stFor(lang, 'больше в склад не помещается'),
+    });
   }
   if (shortfall) msg = `${shortfall}. ${msg}`;
   return msg;
@@ -497,11 +510,11 @@ function sanitizeOffer(offer: ConstructionOffer): { ok: true; value: Constructio
   for (const key of ['sticks', 'stones', 'gold'] as const) {
     const n = values[key];
     if (typeof n !== 'number' || !Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
-      return { ok: false, error: 'Некорректное количество вклада' };
+      return { ok: false, error: st('Некорректное количество вклада') };
     }
   }
   if (values.sticks + values.stones + values.gold <= 0) {
-    return { ok: false, error: 'Нечего вносить' };
+    return { ok: false, error: st('Нечего вносить') };
   }
   return { ok: true, value: values };
 }
@@ -519,12 +532,13 @@ export function depositConstruction(
   offer: ConstructionOffer,
   now: number,
   available?: ConstructionStorage,
+  lang: Locale = currentLocale(),
 ): ConstructionDepositResult {
   if (isConstructionCompleted(site)) {
-    return { ok: false, error: 'Строительство уже завершено' };
+    return { ok: false, error: stFor(lang, 'Строительство уже завершено') };
   }
   if (!canContributeToConstruction(site, player.id)) {
-    return { ok: false, error: 'В частную стройку может вносить только владелец' };
+    return { ok: false, error: stFor(lang, 'В частную стройку может вносить только владелец') };
   }
   const clean = sanitizeOffer(offer);
   if (!clean.ok) return clean;
@@ -542,14 +556,23 @@ export function depositConstruction(
   if (offered.sticks + offered.stones + offered.gold <= 0) {
     const missing = (['sticks', 'stones', 'gold'] as const)
       .filter((key) => requested[key] > have[key])
-      .map((key) => `${OFFER_LABELS[key]} столько нет (просил ${requested[key]}, а у тебя ${have[key]})`)
+      .map((key) =>
+        stFor(lang, '{offer} столько нет (просил {req}, а у тебя {have})', {
+          offer: stFor(lang, OFFER_LABELS[key]),
+          req: requested[key],
+          have: have[key],
+        }),
+      )
       .join('; ');
-    return { ok: false, error: missing ? `${missing} — вносить нечего` : 'Нечего вносить' };
+    return {
+      ok: false,
+      error: missing ? stFor(lang, '{missing} — вносить нечего', { missing }) : stFor(lang, 'Нечего вносить'),
+    };
   }
 
   tickConstruction(site, now);
   if (isConstructionCompleted(site)) {
-    return { ok: false, error: 'Строительство уже завершено' };
+    return { ok: false, error: stFor(lang, 'Строительство уже завершено') };
   }
 
   const quotas = resourceQuotasForCost(site.cost);
@@ -582,14 +605,18 @@ export function depositConstruction(
     accepted.gold;
   if (acceptedValue <= 0) {
     if (capacity <= 0) {
-      const missingTools = constructionToolsMissingText(site);
+      const missingTools = constructionToolsMissingText(site, lang);
       if (missingTools) {
         return {
           ok: false,
-          error: `Стройка обеспечена деньгами и материалами, но ждёт предметы: ${missingTools}. Внеси их вкладом items (build_deposit).`,
+          error: stFor(
+            lang,
+            'Стройка обеспечена деньгами и материалами, но ждёт предметы: {tools}. Внеси их вкладом items (build_deposit).',
+            { tools: missingTools },
+          ),
         };
       }
-      return { ok: false, error: 'Стройка уже полностью обеспечена — вносить больше нечего' };
+      return { ok: false, error: stFor(lang, 'Стройка уже полностью обеспечена — вносить больше нечего') };
     }
     // Квота ресурса набрана (например, все 125 палок уже внесены) — говорим прямо об этом и
     // подсказываем, что стройке ещё нужно. Раньше было «не хватает места», и агенты решали
@@ -601,22 +628,33 @@ export function depositConstruction(
       const quota = quotas[key];
       if (total >= quota) {
         reasons.push(
-          `${NOMINAL_LABELS[key]} не приняты: квота ${OFFER_LABELS[key].toLowerCase()} уже набрана (${total} из ${quota})`,
+          stFor(lang, '{nominal} не приняты: квота {offer} уже набрана ({total} из {quota})', {
+            nominal: stFor(lang, NOMINAL_LABELS[key]),
+            offer: stFor(lang, OFFER_LABELS[key]).toLowerCase(),
+            total,
+            quota,
+          }),
         );
       } else {
-        reasons.push(`${NOMINAL_LABELS[key]} не приняты: больше в склад не помещается`);
+        reasons.push(
+          stFor(lang, '{nominal} не приняты: больше в склад не помещается', {
+            nominal: stFor(lang, NOMINAL_LABELS[key]),
+          }),
+        );
       }
     }
     const whatLeft: string[] = [];
     const sticksLeft = Math.max(0, quotas.sticks - acceptedTotals.sticks);
     const stonesLeft = Math.max(0, quotas.stones - acceptedTotals.stones);
-    if (sticksLeft > 0) whatLeft.push(`палки (до ${sticksLeft} шт.)`);
-    if (stonesLeft > 0) whatLeft.push(`камни (до ${stonesLeft} шт.)`);
-    if (capacity > 0) whatLeft.push(`золото (до ${capacity})`);
-    const head = reasons.length > 0 ? reasons.join('; ') : 'Вклад не принят';
+    if (sticksLeft > 0) whatLeft.push(stFor(lang, 'палки (до {n} шт.)', { n: sticksLeft }));
+    if (stonesLeft > 0) whatLeft.push(stFor(lang, 'камни (до {n} шт.)', { n: stonesLeft }));
+    if (capacity > 0) whatLeft.push(stFor(lang, 'золото (до {n})', { n: capacity }));
+    const head = reasons.length > 0 ? reasons.join('; ') : stFor(lang, 'Вклад не принят');
     return {
       ok: false,
-      error: whatLeft.length > 0 ? `${head}. Стройке ещё нужно: ${whatLeft.join(', ')}.` : `${head}.`,
+      error: whatLeft.length > 0
+        ? stFor(lang, '{head}. Стройке ещё нужно: {what}.', { head, what: whatLeft.join(', ') })
+        : `${head}.`,
     };
   }
 
@@ -659,17 +697,23 @@ export function depositConstruction(
     if (returned[key] > 0) {
       const total = acceptedTotals[key] + accepted[key];
       if (total >= quotas[key]) {
-        returnNotes.push(`квота ${OFFER_LABELS[key].toLowerCase()} уже набрана (${total} из ${quotas[key]})`);
+        returnNotes.push(
+          stFor(lang, 'квота {offer} уже набрана ({total} из {quota})', {
+            offer: stFor(lang, OFFER_LABELS[key]).toLowerCase(),
+            total,
+            quota: quotas[key],
+          }),
+        );
       }
     }
   }
   const returnNote = returnNotes.length > 0 ? returnNotes.join('; ') : '';
-  const shortfall = available ? shortfallMessage(requested, have, accepted) : '';
+  const shortfall = available ? shortfallMessage(requested, have, accepted, lang) : '';
   return {
     ok: true,
     accepted,
     returned,
-    message: depositMessage(accepted, returned, shortfall, returnNote),
+    message: depositMessage(accepted, returned, shortfall, returnNote, lang),
     tax,
   };
 }
@@ -706,14 +750,15 @@ export function depositConstructionTools(
   offered: ConstructionToolOfferItem[],
   now: number,
   available: Record<string, number>,
+  lang: Locale = currentLocale(),
 ): ConstructionToolsDepositResult {
-  if (isConstructionCompleted(site)) return { ok: false, error: 'Строительство уже завершено' };
+  if (isConstructionCompleted(site)) return { ok: false, error: stFor(lang, 'Строительство уже завершено') };
   if (!canContributeToConstruction(site, player.id)) {
-    return { ok: false, error: 'В частную стройку может вносить только владелец' };
+    return { ok: false, error: stFor(lang, 'В частную стройку может вносить только владелец') };
   }
   const reqs = site.toolsRequired ?? [];
   if (reqs.length === 0) {
-    return { ok: false, error: 'Эта стройка не принимает предметы — только палки, камни или золото' };
+    return { ok: false, error: stFor(lang, 'Эта стройка не принимает предметы — только палки, камни или золото') };
   }
 
   const wanted = new Map<string, number>();
@@ -724,7 +769,7 @@ export function depositConstructionTools(
     wanted.set(itemType, (wanted.get(itemType) ?? 0) + count);
   }
   if (wanted.size === 0) {
-    return { ok: false, error: 'Нечего сдавать: укажи items: [{"itemType":"…","count":N}]' };
+    return { ok: false, error: stFor(lang, 'Нечего сдавать: укажи items: [{"itemType":"…","count":N}]') };
   }
 
   const status = constructionToolsStatus(site);
@@ -734,8 +779,14 @@ export function depositConstructionTools(
   for (const [itemType] of wanted) {
     const req = reqs.find((r) => r.itemTypes.includes(itemType));
     if (!req) {
-      const labels = reqs.map((r) => r.label).join(', ');
-      return { ok: false, error: `Стройке нужно другое: ${labels} (принимаются: ${reqs.flatMap((r) => r.itemTypes).join(', ')})` };
+      const labels = reqs.map((r) => stFor(lang, r.label)).join(', ');
+      return {
+        ok: false,
+        error: stFor(lang, 'Стройке нужно другое: {labels} (принимаются: {types})', {
+          labels,
+          types: reqs.flatMap((r) => r.itemTypes).join(', '),
+        }),
+      };
     }
   }
 
@@ -758,13 +809,16 @@ export function depositConstructionTools(
     const noStock: string[] = [];
     for (const [itemType] of wanted) {
       const req = reqs.find((r) => r.itemTypes.includes(itemType))!;
-      if ((remainingByLabel.get(req.label) ?? 0) <= 0) full.push(req.label);
-      else noStock.push(getItemType(itemType)?.name ?? itemType);
+      if ((remainingByLabel.get(req.label) ?? 0) <= 0) full.push(stFor(lang, req.label));
+      else noStock.push(itemTypeName(itemType, lang));
     }
     const parts: string[] = [];
-    if (full.length > 0) parts.push(`${Array.from(new Set(full)).join(', ')} — уже сдано`);
-    if (noStock.length > 0) parts.push(`${noStock.join(', ')} нет в инвентаре`);
-    return { ok: false, error: `Вклад не принят: ${parts.join('; ') || 'нечего сдавать'}` };
+    if (full.length > 0) parts.push(stFor(lang, '{full} — уже сдано', { full: Array.from(new Set(full)).join(', ') }));
+    if (noStock.length > 0) parts.push(stFor(lang, '{nos} нет в инвентаре', { nos: noStock.join(', ') }));
+    return {
+      ok: false,
+      error: stFor(lang, 'Вклад не принят: {parts}', { parts: parts.join('; ') || stFor(lang, 'нечего сдавать') }),
+    };
   }
 
   const delivered = site.toolsDelivered ?? {};
@@ -774,15 +828,22 @@ export function depositConstructionTools(
 
   const finished = completeIfToolsReady(site, now);
   const acceptedText = acceptedList
-    .map((a) => `${getItemType(a.itemType)?.name ?? a.itemType} ×${a.count}`)
+    .map((a) => `${itemTypeName(a.itemType, lang)} ×${a.count}`)
     .join(', ');
   if (finished) {
-    return { ok: true, accepted: acceptedList, message: `Сдано: ${acceptedText}. Все предметы на месте — стройка завершена!` };
+    return {
+      ok: true,
+      accepted: acceptedList,
+      message: stFor(lang, 'Сдано: {accepted}. Все предметы на месте — стройка завершена!', { accepted: acceptedText }),
+    };
   }
-  const left = constructionToolsMissingText(site);
+  const left = constructionToolsMissingText(site, lang);
   return {
     ok: true,
     accepted: acceptedList,
-    message: `Сдано: ${acceptedText}. ${left ? `Стройке ещё нужны: ${left}.` : 'Предметы собраны полностью.'}`,
+    message: stFor(lang, 'Сдано: {accepted}. {left}', {
+      accepted: acceptedText,
+      left: left ? stFor(lang, 'Стройке ещё нужны: {left}.', { left }) : stFor(lang, 'Предметы собраны полностью.'),
+    }),
   };
 }

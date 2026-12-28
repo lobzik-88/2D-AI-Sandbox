@@ -1,5 +1,7 @@
 import { parseAgentActions, type AgentAction } from './agentActions';
-import { getItemType } from './itemTypes';
+import { itemTypeName } from './itemTypes';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 
 export type RecentPlayerEvent = {
   t: number;
@@ -15,22 +17,24 @@ export type PlayerRecentEntry = {
   kind: 'thought' | 'action';
 };
 
-function itemName(itemType: unknown): string {
+function itemName(itemType: unknown, lang: Locale): string {
   const id = typeof itemType === 'string' ? itemType : '';
-  return (id && getItemType(id)?.name) || id || '?';
+  return (id && itemTypeName(id, lang)) || id || '?';
 }
 
-function itemsText(items: unknown): string {
+function itemsText(items: unknown, lang: Locale): string {
   if (!Array.isArray(items)) return '';
   return items
-    .map((it: any) => `${itemName(it?.itemType)}×${Number(it?.count) || 1}`)
+    .map((it: any) => `${itemName(it?.itemType, lang)}×${Number(it?.count) || 1}`)
     .join(', ');
 }
 
 function describeAction(
   action: AgentAction,
-  names?: Record<string, string>,
+  names: Record<string, string> | undefined,
+  lang: Locale,
 ): { emoji: string; text: string; kind: 'thought' | 'action' } | null {
+  const s = (ru: string, params?: Record<string, string | number>) => stFor(lang, ru, params);
   // В ленте «последние мысли/действия» игроки показываются именами, а не техническими id (p:10 → Гриша).
   const person = (id: unknown): string => {
     const key = typeof id === 'string' ? id : String(id ?? '');
@@ -42,93 +46,95 @@ function describeAction(
       return text ? { emoji: '💭', text, kind: 'thought' } : null;
     }
     case 'move':
-      return { emoji: '🚶', text: `идёт к (${action.x}, ${action.y})`, kind: 'action' };
+      return { emoji: '🚶', text: s('идёт к ({x}, {y})', { x: action.x, y: action.y }), kind: 'action' };
     case 'wait':
-      return { emoji: '⏳', text: `ждёт ${action.seconds} с`, kind: 'action' };
+      return { emoji: '⏳', text: s('ждёт {sec} с', { sec: action.seconds }), kind: 'action' };
     case 'pick_up':
-      return { emoji: '🫳', text: 'поднимает предмет', kind: 'action' };
+      return { emoji: '🫳', text: s('поднимает предмет'), kind: 'action' };
     case 'drop':
-      return { emoji: '📤', text: `выбрасывает ${itemName(action.itemType)}`, kind: 'action' };
+      return { emoji: '📤', text: s('выбрасывает {item}', { item: itemName(action.itemType, lang) }), kind: 'action' };
     case 'equip':
-      return { emoji: '🎒', text: `надевает ${itemName(action.itemType)}`, kind: 'action' };
+      return { emoji: '🎒', text: s('надевает {item}', { item: itemName(action.itemType, lang) }), kind: 'action' };
     case 'unequip':
-      return { emoji: '🎒', text: `снимает ${action.slot}`, kind: 'action' };
+      return { emoji: '🎒', text: s('снимает {slot}', { slot: action.slot }), kind: 'action' };
     case 'activity':
-      return { emoji: '🎭', text: 'занимается своим делом', kind: 'action' };
+      return { emoji: '🎭', text: s('занимается своим делом'), kind: 'action' };
     case 'trade_open':
       return {
         emoji: '🤝',
-        text: action.kind === 'gift' ? `предлагает подарок ${person(action.playerId)}` : `предлагает обмен ${person(action.playerId)}`,
+        text: action.kind === 'gift'
+          ? s('предлагает подарок {name}', { name: person(action.playerId) })
+          : s('предлагает обмен {name}', { name: person(action.playerId) }),
         kind: 'action',
       };
     case 'trade_offer': {
       const parts = [
         ...(Array.isArray(action.items) ? action.items : []).map(
-          (it) => `${itemName(it.itemType)}×${Number(it.count) || 1}`,
+          (it) => `${itemName(it.itemType, lang)}×${Number(it.count) || 1}`,
         ),
-        ...(action.gold ? [`${action.gold} золота`] : []),
+        ...(action.gold ? [s('{n} золота', { n: action.gold })] : []),
       ];
       return parts.length
-        ? { emoji: '🤝', text: `выставляет на обмен: ${parts.join(', ')}`, kind: 'action' }
-        : { emoji: '🤝', text: 'обсуждает условия обмена', kind: 'action' };
+        ? { emoji: '🤝', text: s('выставляет на обмен: {parts}', { parts: parts.join(', ') }), kind: 'action' }
+        : { emoji: '🤝', text: s('обсуждает условия обмена'), kind: 'action' };
     }
     case 'trade_confirm':
       return {
         emoji: action.confirmed === false ? '❌' : '✅',
-        text: action.confirmed === false ? 'отменяет сделку' : 'подтверждает сделку',
+        text: action.confirmed === false ? s('отменяет сделку') : s('подтверждает сделку'),
         kind: 'action',
       };
     case 'trade_cancel':
-      return { emoji: '❌', text: 'отменяет сделку', kind: 'action' };
+      return { emoji: '❌', text: s('отменяет сделку'), kind: 'action' };
     case 'trade_accept':
-      return { emoji: '✅', text: 'принимает обмен', kind: 'action' };
+      return { emoji: '✅', text: s('принимает обмен'), kind: 'action' };
     case 'trade_decline':
-      return { emoji: '❌', text: 'отклоняет обмен', kind: 'action' };
+      return { emoji: '❌', text: s('отклоняет обмен'), kind: 'action' };
     case 'shop': {
       const lines = Array.isArray(action.lines) ? action.lines : [];
       const parts = lines.map((l) =>
         Number(l.qty) < 0
-          ? `продаёт ${itemName(l.itemType)}×${-Number(l.qty)}`
-          : `покупает ${itemName(l.itemType)}×${Number(l.qty) || 1}`,
+          ? s('продаёт {item}×{n}', { item: itemName(l.itemType, lang), n: -Number(l.qty) })
+          : s('покупает {item}×{n}', { item: itemName(l.itemType, lang), n: Number(l.qty) || 1 }),
       );
-      return { emoji: '🛒', text: parts.length ? `в лавке: ${parts.join(', ')}` : 'идёт в лавку', kind: 'action' };
+      return { emoji: '🛒', text: parts.length ? s('в лавке: {parts}', { parts: parts.join(', ') }) : s('идёт в лавку'), kind: 'action' };
     }
     case 'craft':
-      return { emoji: '🔨', text: `мастерит ${action.recipeId}`, kind: 'action' };
+      return { emoji: '🔨', text: s('мастерит {id}', { id: action.recipeId }), kind: 'action' };
     case 'plant_seed':
-      return { emoji: '🌱', text: 'сажает семена', kind: 'action' };
+      return { emoji: '🌱', text: s('сажает семена'), kind: 'action' };
     case 'water_plot':
-      return { emoji: '💧', text: 'поливает грядку', kind: 'action' };
+      return { emoji: '💧', text: s('поливает грядку'), kind: 'action' };
     case 'harvest_plot':
-      return { emoji: '🌾', text: 'собирает урожай', kind: 'action' };
+      return { emoji: '🌾', text: s('собирает урожай'), kind: 'action' };
     case 'pick_apple':
-      return { emoji: '🍎', text: 'срывает яблоко', kind: 'action' };
+      return { emoji: '🍎', text: s('срывает яблоко'), kind: 'action' };
     case 'steal_apple':
-      return { emoji: '🥷', text: 'крадёт яблоко', kind: 'action' };
+      return { emoji: '🥷', text: s('крадёт яблоко'), kind: 'action' };
     case 'gather_node':
-      return { emoji: '⛏️', text: 'добывает ресурс', kind: 'action' };
+      return { emoji: '⛏️', text: s('добывает ресурс'), kind: 'action' };
     case 'fish':
-      return { emoji: '🎣', text: 'рыбачит', kind: 'action' };
+      return { emoji: '🎣', text: s('рыбачит'), kind: 'action' };
     case 'collect_water':
-      return { emoji: '💧', text: 'набирает воду', kind: 'action' };
+      return { emoji: '💧', text: s('набирает воду'), kind: 'action' };
     case 'experiment': {
-      const mats = itemsText(action.items);
-      return { emoji: '🧪', text: mats ? `ставит опыт: ${mats}` : 'ставит опыт', kind: 'action' };
+      const mats = itemsText(action.items, lang);
+      return { emoji: '🧪', text: mats ? s('ставит опыт: {mats}', { mats }) : s('ставит опыт'), kind: 'action' };
     }
     case 'talk':
-      return { emoji: '💬', text: `говорит с ${person(action.playerId)}`, kind: 'action' };
+      return { emoji: '💬', text: s('говорит с {name}', { name: person(action.playerId) }), kind: 'action' };
     case 'talk_accept':
-      return { emoji: '✅', text: 'принимает разговор', kind: 'action' };
+      return { emoji: '✅', text: s('принимает разговор'), kind: 'action' };
     case 'talk_decline':
-      return { emoji: '❌', text: 'отклоняет разговор', kind: 'action' };
+      return { emoji: '❌', text: s('отклоняет разговор'), kind: 'action' };
     case 'post_note':
-      return { emoji: '📝', text: `пишет на доске: «${action.text}»`, kind: 'action' };
+      return { emoji: '📝', text: s('пишет на доске: «{text}»', { text: action.text }), kind: 'action' };
     case 'remove_note':
-      return { emoji: '🧹', text: 'снимает записку', kind: 'action' };
+      return { emoji: '🧹', text: s('снимает записку'), kind: 'action' };
     case 'read_note':
-      return { emoji: '📖', text: 'читает записку', kind: 'action' };
+      return { emoji: '📖', text: s('читает записку'), kind: 'action' };
     case 'eat':
-      return { emoji: '🍽️', text: `ест ${itemName(action.itemType)}`, kind: 'action' };
+      return { emoji: '🍽️', text: s('ест {item}', { item: itemName(action.itemType, lang) }), kind: 'action' };
     default:
       return null;
   }
@@ -145,6 +151,7 @@ export function extractRecentPlayerLog(
   playerId: string,
   limit = 5,
   names?: Record<string, string>,
+  lang: Locale = currentLocale(),
 ): PlayerRecentEntry[] {
   const entries: PlayerRecentEntry[] = [];
   for (const e of events) {
@@ -181,7 +188,7 @@ export function extractRecentPlayerLog(
       } else if (rejectedTypes.has(type)) {
         continue;
       }
-      const described = describeAction(action, names);
+      const described = describeAction(action, names, lang);
       if (!described) continue;
       entries.push({
         at: e.t + seq++,

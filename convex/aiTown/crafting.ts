@@ -1,7 +1,9 @@
 import { v } from 'convex/values';
 import { removeItemsFromInventory, placeCapsule, totalItemCount, CAPSULE_ITEM_TYPE } from './inventory';
 import type { CapsuleData, Equipment, Inventory } from './inventory';
-import { getItemType } from './itemTypes';
+import { getItemType, itemTypeName } from './itemTypes';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 import { CAMPFIRE } from '../constants';
 import { HOUSE_COOK_DURATION_MULT } from './house';
 import { distance } from '../util/geometry';
@@ -53,15 +55,22 @@ export function findRecipeByInputs(items: { itemType: string; count: number }[])
 }
 
 /** Human-readable list of hand tools accepted by a recipe. */
-export function handToolRequirement(recipe: CraftRecipe): string {
-  return (recipe.needsHandTool ?? []).map((id) => getItemType(id)?.name ?? id).join(' или ');
+export function handToolRequirement(recipe: CraftRecipe, lang: Locale = currentLocale()): string {
+  return (recipe.needsHandTool ?? [])
+    .map((id) => itemTypeName(id, lang))
+    .join(lang === 'en' ? ' or ' : ' или ');
 }
 
-export function handToolMissingError(recipe: CraftRecipe): string {
-  return `Нужен инструмент в руке (${handToolRequirement(recipe)})`;
+export function handToolMissingError(recipe: CraftRecipe, lang: Locale = currentLocale()): string {
+  return stFor(lang, 'Нужен инструмент в руке ({tools})', { tools: handToolRequirement(recipe, lang) });
 }
 
 export const CAMPFIRE_STATION_ERROR = 'Кажется, из этого может получиться пирог, но делать это нужно на костре (45,11)';
+
+/** Текст ошибки станции (костёр) на языке мира. */
+export function campfireStationError(lang: Locale = currentLocale()): string {
+  return stFor(lang, CAMPFIRE_STATION_ERROR);
+}
 
 /** Station requirement shared by craft, experiment and prechecks.
  * `homeCook` — игрок стоит в зоне своего дома с признаком kitchen: рецепт костра доступен там. */
@@ -69,11 +78,12 @@ export function stationBlockingError(
   recipe: CraftRecipe,
   position?: { x: number; y: number },
   homeCook = false,
+  lang: Locale = currentLocale(),
 ): string | null {
   if (recipe.station !== 'campfire' || !position) return null;
   const d = distance(position, { x: CAMPFIRE.x + 0.5, y: CAMPFIRE.y + 0.5 });
   if (d <= CAMPFIRE.cookRadius) return null;
-  return homeCook ? null : CAMPFIRE_STATION_ERROR;
+  return homeCook ? null : campfireStationError(lang);
 }
 
 /**
@@ -84,22 +94,25 @@ export function stationBlockingError(
  */
 export function experimentBlockingHint(
   recipe: CraftRecipe, inv: Inventory, equipment: Equipment, position?: { x: number; y: number },
-  homeCook = false,
+  homeCook = false, lang: Locale = currentLocale(),
 ): string | null {
-  const stationErr = stationBlockingError(recipe, position, homeCook);
+  const stationErr = stationBlockingError(recipe, position, homeCook, lang);
   if (stationErr) return stationErr;
   if (recipe.needsKnife && !knifeInHand(equipment)) {
-    return 'Возьмите в руку нож и попробуйте снова';
+    return stFor(lang, 'Возьмите в руку нож и попробуйте снова');
   }
   if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
-    return 'Возьмите в руку молоток и попробуйте снова';
+    return stFor(lang, 'Возьмите в руку молоток и попробуйте снова');
   }
   if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
-    return `Возьмите в руку инструмент (${handToolRequirement(recipe)}) и попробуйте снова`;
+    return stFor(lang, 'Возьмите в руку инструмент ({tools}) и попробуйте снова', {
+      tools: handToolRequirement(recipe, lang),
+    });
   }
   if (recipe.method === 'upgrade' && recipe.baseItem != null && totalItemCount(inv, recipe.baseItem) < 1) {
-    const nm = getItemType(recipe.baseItem)?.name ?? recipe.baseItem;
-    return `Нужно для улучшения: ${nm} (в инвентаре)`;
+    return stFor(lang, 'Нужно для улучшения: {item} (в инвентаре)', {
+      item: itemTypeName(recipe.baseItem, lang),
+    });
   }
   return null;
 }
@@ -109,15 +122,18 @@ export type ExperimentPlan =
   | { ok: false; kind: 'no_recipe' | 'hint' | 'materials'; message: string };
 
 /** Имя предмета в строчном виде для текстов («камень», «палка»). */
-function itemDisplayName(itemType: string): string {
-  const nm = getItemType(itemType)?.name ?? itemType;
+function itemDisplayName(itemType: string, lang: Locale = currentLocale()): string {
+  const nm = itemTypeName(itemType, lang);
   return nm.charAt(0).toLowerCase() + nm.slice(1);
 }
 
 /** «камень 1 + палка 1» — состав попытки для текста ошибки/памяти (26.12.2026, аудит). */
-export function describeExperimentItems(items: { itemType: string; count: number }[]): string {
+export function describeExperimentItems(
+  items: { itemType: string; count: number }[],
+  lang: Locale = currentLocale(),
+): string {
   return normalizeItems(items)
-    .map((i) => `${itemDisplayName(i.itemType)} ${i.count}`)
+    .map((i) => `${itemDisplayName(i.itemType, lang)} ${i.count}`)
     .join(' + ');
 }
 
@@ -126,7 +142,10 @@ export function describeExperimentItems(items: { itemType: string; count: number
  * «не хватает ровно одного предмета» / «один предмет лишний», не называя рецепт и ингредиент —
  * это информация, а не решение (различия моделей сохраняются).
  */
-export function experimentNearMiss(items: { itemType: string; count: number }[]): string | undefined {
+export function experimentNearMiss(
+  items: { itemType: string; count: number }[],
+  lang: Locale = currentLocale(),
+): string | undefined {
   const offered = new Map(normalizeItems(items).map((i) => [i.itemType, i.count] as const));
   for (const recipe of RECIPES) {
     const full =
@@ -145,8 +164,8 @@ export function experimentNearMiss(items: { itemType: string; count: number }[])
     }
     if (missing + extra === 1) {
       return missing === 1
-        ? 'Почти: не хватает ровно одного предмета.'
-        : 'Почти: один предмет в наборе лишний.';
+        ? stFor(lang, 'Почти: не хватает ровно одного предмета.')
+        : stFor(lang, 'Почти: один предмет в наборе лишний.');
     }
   }
   return undefined;
@@ -160,21 +179,21 @@ export function experimentNearMiss(items: { itemType: string; count: number }[])
  */
 export function planExperiment(
   items: { itemType: string; count: number }[], inv: Inventory, equipment: Equipment,
-  position?: { x: number; y: number }, homeCook = false,
+  position?: { x: number; y: number }, homeCook = false, lang: Locale = currentLocale(),
 ): ExperimentPlan {
   const matches = findRecipesByInputs(items);
   if (matches.length === 0) {
-    return { ok: false, kind: 'no_recipe', message: 'Из этого ничего не выходит' };
+    return { ok: false, kind: 'no_recipe', message: stFor(lang, 'Из этого ничего не выходит') };
   }
   let firstHint: string | null = null;
   for (const recipe of matches) {
-    const hint = experimentBlockingHint(recipe, inv, equipment, position, homeCook);
+    const hint = experimentBlockingHint(recipe, inv, equipment, position, homeCook, lang);
     if (hint != null) {
       if (firstHint == null) firstHint = hint;
       continue;
     }
     if (findCapsuleCellByOutput(inv, recipe.output) >= 0) {
-      return { ok: false, kind: 'hint', message: 'Уже есть заготовка этого предмета — продолжи крафт' };
+      return { ok: false, kind: 'hint', message: stFor(lang, 'Уже есть заготовка этого предмета — продолжи крафт') };
     }
     for (const input of recipe.inputs) {
       const have = totalItemCount(inv, input.itemType);
@@ -182,13 +201,21 @@ export function planExperiment(
         return {
           ok: false,
           kind: 'materials',
-          message: `Не хватает материалов: ${itemDisplayName(input.itemType)} ${input.count}, у тебя ${have}`,
+          message: stFor(lang, 'Не хватает материалов: {item} {need}, у тебя {have}', {
+            item: itemDisplayName(input.itemType, lang),
+            need: input.count,
+            have,
+          }),
         };
       }
     }
     return { ok: true, recipe };
   }
-  return { ok: false, kind: 'hint', message: firstHint ?? 'Возьмите в руку нож или молоток и попробуйте снова' };
+  return {
+    ok: false,
+    kind: 'hint',
+    message: firstHint ?? stFor(lang, 'Возьмите в руку нож или молоток и попробуйте снова'),
+  };
 }
 
 export const RECIPES: CraftRecipe[] = [
@@ -389,32 +416,32 @@ export function consumeCraftInputs(inv: Inventory, recipe: CraftRecipe): Invento
 
 export function canStartCraft(
   inv: Inventory, equipment: Equipment, recipe: CraftRecipe,
+  lang: Locale = currentLocale(),
 ): { ok: true; durationSec: number } | { ok: false; error: string } {
   if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
-    return { ok: false, error: 'Нужен молоток в руке' };
+    return { ok: false, error: stFor(lang, 'Нужен молоток в руке') };
   }
   if (recipe.needsKnife && !knifeInHand(equipment)) {
-    return { ok: false, error: 'Нужен нож в руке' };
+    return { ok: false, error: stFor(lang, 'Нужен нож в руке') };
   }
   if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
-    return { ok: false, error: handToolMissingError(recipe) };
+    return { ok: false, error: handToolMissingError(recipe, lang) };
   }
   if (recipe.method === 'upgrade' && recipe.baseItem != null) {
     const baseGrade = gradeOf(recipe.baseItem);
     const hammerGrade = hammerGradeInHand(equipment);
     if (baseGrade != null && hammerGrade != null && baseGrade > hammerGrade) {
-      return { ok: false, error: 'Этот молоток не потянет такой грейд' };
+      return { ok: false, error: stFor(lang, 'Этот молоток не потянет такой грейд') };
     }
   }
   if (recipe.method === 'upgrade' && recipe.baseItem != null) {
     if (totalItemCount(inv, recipe.baseItem) < 1) {
-      const nm = getItemType(recipe.baseItem)?.name ?? recipe.baseItem;
-      return { ok: false, error: `Нужен ${nm} для улучшения` };
+      return { ok: false, error: stFor(lang, 'Нужен {item} для улучшения', { item: itemTypeName(recipe.baseItem, lang) }) };
     }
   }
   for (const input of recipe.inputs) {
     if (totalItemCount(inv, input.itemType) < input.count) {
-      return { ok: false, error: 'Не хватает материалов' };
+      return { ok: false, error: stFor(lang, 'Не хватает материалов') };
     }
   }
   const hammerGrade = hammerGradeInHand(equipment);
@@ -423,22 +450,23 @@ export function canStartCraft(
   const capsule = newCapsule(recipe, dur);
   const placed = placeCapsule(after, capsule);
   if (placed.cellIndex < 0) {
-    return { ok: false, error: 'Нет места в инвентаре' };
+    return { ok: false, error: stFor(lang, 'Нет места в инвентаре') };
   }
   return { ok: true, durationSec: dur };
 }
 
 export function canContinueCraft(
   equipment: Equipment, recipe: CraftRecipe,
+  lang: Locale = currentLocale(),
 ): { ok: true } | { ok: false; error: string } {
   if (recipe.needsHammer && hammerGradeInHand(equipment) == null) {
-    return { ok: false, error: 'Нужен молоток в руке' };
+    return { ok: false, error: stFor(lang, 'Нужен молоток в руке') };
   }
   if (recipe.needsKnife && !knifeInHand(equipment)) {
-    return { ok: false, error: 'Нужен нож в руке' };
+    return { ok: false, error: stFor(lang, 'Нужен нож в руке') };
   }
   if (recipe.needsHandTool && !handToolOk(recipe, equipment)) {
-    return { ok: false, error: handToolMissingError(recipe) };
+    return { ok: false, error: handToolMissingError(recipe, lang) };
   }
   return { ok: true };
 }

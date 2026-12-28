@@ -1,6 +1,8 @@
 import { v } from 'convex/values';
 import { internalMutation } from '../_generated/server';
 import { stopEngine } from './main';
+import { worldLang } from '../i18n';
+import { stFor } from '../i18n/server';
 
 // Мягкая пауза при отказе LLM: 3 ошибки подряд в окне 3 минуты → мир встаёт на паузу.
 // Успешный ответ модели сбрасывает счётчик; пауза использует статус stoppedByDeveloper,
@@ -45,9 +47,10 @@ export const recordLlmFailure = internalMutation({
       now,
     );
     if (next.shouldPause) {
+      const worldDoc = await ctx.db.get(ws.worldId);
       await ctx.db.patch(ws._id, {
         status: 'stoppedByDeveloper',
-        pauseReason: 'LLM недоступен — игра поставлена на паузу автоматически',
+        pauseReason: stFor(worldLang(worldDoc), 'LLM недоступен — игра поставлена на паузу автоматически'),
         llmFailures: next.failures,
         llmFailuresWindowStart: next.windowStart,
       });

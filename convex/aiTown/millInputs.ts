@@ -3,7 +3,6 @@ import { inputHandler } from './inputHandler';
 import { parseGameId, playerId } from './ids';
 import { addItemsToInventory, removeItemsFromInventory, totalItemCount } from './inventory';
 import {
-  MILL_LOAD_FULL_ERROR,
   advanceMill,
   emptyMillState,
   loadSeeds,
@@ -11,6 +10,7 @@ import {
   takeFlourOwn,
   type MillState,
 } from './mill';
+import { st } from '../i18n/server';
 
 // Мельница стоит на ветряке (2..8, 28..34), вывеска «Мельница» — на (5,35).
 export const MILL_RECT = { x: 2, y: 28, width: 6, height: 6 } as const;
@@ -61,8 +61,8 @@ export function isMillRestored(world: any): boolean {
 }
 
 function assertIdle(player: any) {
-  if (player.pendingCraft) throw new Error('Вы заняты крафтом');
-  if (player.pendingWork) throw new Error('Вы заняты');
+  if (player.pendingCraft) throw new Error(st('Вы заняты крафтом'));
+  if (player.pendingWork) throw new Error(st('Вы заняты'));
 }
 
 function playerName(game: any, id: string): string {
@@ -87,7 +87,7 @@ function stealFrom(game: any, now: number, player: any, ownerId: string) {
     amount: res.amount,
   });
   player.activity = {
-    description: `Крадёт муку у ${playerName(game, ownerId)}`,
+    description: st('Крадёт муку у {name}', { name: playerName(game, ownerId) }),
     emoji: '🥣',
     until: now + 4000,
   };
@@ -103,20 +103,20 @@ export const millInputs = {
     handler: (game: any, now: number, args: { playerId: string; count: number }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       assertIdle(player);
-      if (!isMillRestored(game.world)) throw new Error('Мельница ещё не восстановлена');
-      if (!isNearMill(player.position)) throw new Error('Слишком далеко от мельницы');
+      if (!isMillRestored(game.world)) throw new Error(st('Мельница ещё не восстановлена'));
+      if (!isNearMill(player.position)) throw new Error(st('Слишком далеко от мельницы'));
       if (!Number.isFinite(args.count) || !Number.isInteger(args.count) || args.count <= 0) {
-        throw new Error('Неверное количество семян');
+        throw new Error(st('Неверное количество семян'));
       }
       const available = totalItemCount(player.inventory, 'wheat_seeds');
-      if (available <= 0) throw new Error('Нет семян пшеницы');
+      if (available <= 0) throw new Error(st('Нет семян пшеницы'));
       const offered = Math.min(args.count, available);
       const mill = currentMill(game.world, now);
       const res = loadSeeds(mill.cells[pId], offered, now);
       if (!res.ok) {
-        throw new Error(res.error === MILL_LOAD_FULL_ERROR ? MILL_LOAD_FULL_ERROR : res.error);
+        throw new Error(res.error);
       }
       if (res.accepted > 0) {
         player.inventory = removeItemsFromInventory(player.inventory, 'wheat_seeds', res.accepted).inventory;
@@ -124,7 +124,7 @@ export const millInputs = {
         game.world.mill = mill;
       }
       player.activity = {
-        description: 'Загружает семена на мельницу',
+        description: st('Загружает семена на мельницу'),
         emoji: '🌾',
         until: now + 4000,
       };
@@ -144,10 +144,10 @@ export const millInputs = {
     handler: (game: any, now: number, args: { playerId: string; targetOwnerId?: string }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       assertIdle(player);
-      if (!isMillRestored(game.world)) throw new Error('Мельница ещё не восстановлена');
-      if (!isNearMill(player.position)) throw new Error('Слишком далеко от мельницы');
+      if (!isMillRestored(game.world)) throw new Error(st('Мельница ещё не восстановлена'));
+      if (!isNearMill(player.position)) throw new Error(st('Слишком далеко от мельницы'));
       if (args.targetOwnerId && args.targetOwnerId !== pId) {
         return stealFrom(game, now, player, args.targetOwnerId);
       }
@@ -155,14 +155,14 @@ export const millInputs = {
       const res = takeFlourOwn(mill, pId);
       if (!res.ok) throw new Error(res.error);
       const add = addItemsToInventory(player.inventory, 'flour', res.amount);
-      if (add.added <= 0) throw new Error('Инвентарь полон');
+      if (add.added <= 0) throw new Error(st('Инвентарь полон'));
       player.inventory = add.inventory;
       if (add.added < res.amount) {
         res.newState.cells[pId].flour = res.amount - add.added;
       }
       game.world.mill = res.newState;
       player.activity = {
-        description: 'Забирает муку с мельницы',
+        description: st('Забирает муку с мельницы'),
         emoji: '🥣',
         until: now + 4000,
       };
@@ -179,10 +179,10 @@ export const millInputs = {
     handler: (game: any, now: number, args: { playerId: string; ownerId: string }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
-      if (!player) throw new Error(`Игрок ${args.playerId} не найден`);
+      if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       assertIdle(player);
-      if (!isMillRestored(game.world)) throw new Error('Мельница ещё не восстановлена');
-      if (!isNearMill(player.position)) throw new Error('Слишком далеко от мельницы');
+      if (!isMillRestored(game.world)) throw new Error(st('Мельница ещё не восстановлена'));
+      if (!isNearMill(player.position)) throw new Error(st('Слишком далеко от мельницы'));
       return stealFrom(game, now, player, args.ownerId);
     },
   }),

@@ -1,6 +1,8 @@
 import { safeSlice } from '../util/text';
+import { currentLocale } from '../i18n';
+import { st } from '../i18n/server';
 import { v } from 'convex/values';
-import { getItemType } from './itemTypes';
+import { getItemType , itemTypeName } from './itemTypes';
 import { playerId, parseGameId } from './ids';
 import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
@@ -27,10 +29,10 @@ const MAX_PICKUP_DISTANCE = 1.5;
 
 function assertNotCrafting(player: any) {
   if (player.pendingCraft) {
-    throw new Error('Вы заняты крафтом');
+    throw new Error(st(st('Вы заняты крафтом')));
   }
   if (player.pendingWork) {
-    throw new Error('Вы заняты');
+    throw new Error(st('Вы заняты'));
   }
 }
 
@@ -137,7 +139,7 @@ export const itemInputs = {
       // Capsule items — place into inventory preserving capsule data
       if (item.type === CAPSULE_ITEM_TYPE && (item as any).capsule) {
         const placed = placeCapsule(player.inventory, (item as any).capsule as CapsuleData);
-        if (placed.cellIndex < 0) throw new Error('Инвентарь полон');
+        if (placed.cellIndex < 0) throw new Error(st(st('Инвентарь полон')));
         player.inventory = placed.inventory;
         const idx = game.world.items.findIndex((i) => i.id === args.itemId);
         game.world.items.splice(idx, 1);
@@ -146,7 +148,7 @@ export const itemInputs = {
       const count = item.count ?? 1;
       const res = addItemsToInventory(player.inventory, item.type, count);
       if (res.added === 0) {
-        throw new Error('Инвентарь полон');
+        throw new Error(st(st('Инвентарь полон')));
       }
       player.inventory = res.inventory;
       if (res.added === count) {
@@ -202,7 +204,7 @@ export const itemInputs = {
           }
         }
         if (freeTile === undefined) {
-          throw new Error('Нет места, чтобы выбросить предмет');
+          throw new Error(st(st(st('Нет места, чтобы выбросить предмет'))));
         }
         const cap = player.inventory[idx]!.capsule as CapsuleData;
         const inv = [...player.inventory];
@@ -255,7 +257,7 @@ export const itemInputs = {
           }
         }
         if (newItem === null) {
-          throw new Error('Нет места, чтобы выбросить предмет');
+          throw new Error(st(st(st('Нет места, чтобы выбросить предмет'))));
         }
         game.world.items.push(newItem);
         targetItem = newItem;
@@ -292,10 +294,10 @@ export const itemInputs = {
 
       const amount = args.amount;
       if (!Number.isInteger(amount) || amount < 1) {
-        throw new Error('Неверное количество');
+        throw new Error(st(st(st('Неверное количество'))));
       }
       if ((player.gold ?? 0) < amount) {
-        throw new Error('Недостаточно золота');
+        throw new Error(st('Недостаточно золота'));
       }
 
       // Candidate tiles: own tile + clockwise ring starting from above
@@ -336,7 +338,7 @@ export const itemInputs = {
       }
 
       if (remaining > 0) {
-        throw new Error('Нет места, чтобы выбросить монеты');
+        throw new Error(st(st('Нет места, чтобы выбросить монеты')));
       }
 
       // Apply plan
@@ -430,13 +432,13 @@ export const itemInputs = {
       assertNotCrafting(player);
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
       if (zone?.kind !== 'shop') {
-        throw new Error('Вы не в лавке');
+        throw new Error(st(st(st('Вы не в лавке'))));
       }
       const shop = (game.world.shops ?? []).find(
         (sh) => (sh.zoneId ?? (sh.id === 'shop:0' ? 'shop' : undefined)) === (zone as any).id,
       );
       if (!shop) {
-        throw new Error('Лавка не найдена');
+        throw new Error(st('Лавка не найдена'));
       }
       const r = exchangeItems(player.inventory, player.gold, args.lines, shop.stock, shop.id);
       if (!r.ok) {
@@ -481,11 +483,11 @@ export const itemInputs = {
         throw new Error(`Unknown item type: ${args.itemType}`);
       }
       if (!Number.isInteger(args.count) || args.count <= 0) {
-        throw new Error('Неверное количество');
+        throw new Error(st(st(st('Неверное количество'))));
       }
       const r = addItemsToInventory(player.inventory, args.itemType, args.count);
       if (r.added <= 0) {
-        throw new Error('Нет места в инвентаре');
+        throw new Error(st(st(st('Нет места в инвентаре'))));
       }
       player.inventory = r.inventory;
       return null;
@@ -505,7 +507,7 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       if (!Number.isInteger(args.amount) || args.amount <= 0) {
-        throw new Error('Неверное количество');
+        throw new Error(st(st(st('Неверное количество'))));
       }
       player.gold = (player.gold ?? 0) + args.amount;
       return null;
@@ -568,11 +570,11 @@ export const itemInputs = {
         throw new Error(`Object not found: ${args.objectId}`);
       }
       if (obj.kind !== 'shop') {
-        throw new Error('Это не лавка');
+        throw new Error(st(st('Это не лавка')));
       }
       const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
       if (zone?.kind !== 'shop') {
-        throw new Error('Вы не в лавке');
+        throw new Error(st(st(st('Вы не в лавке'))));
       }
       return null;
     },
@@ -598,30 +600,30 @@ export const itemInputs = {
 
       const target = game.world.players.get(parseGameId('players', args.targetId));
       if (!target) {
-        throw new Error('Собеседник не найден');
+        throw new Error(st(st('Собеседник не найден')));
       }
       if (args.targetId === player.id) {
-        throw new Error('Нельзя обменяться с собой');
+        throw new Error(st(st('Нельзя обменяться с собой')));
       }
 
       const trades = game.world.trades ?? [];
       if (trades.some((t: any) => t.aId === player.id || t.bId === player.id)) {
-        throw new Error('Вы уже в обмене');
+        throw new Error(st(st('Вы уже в обмене')));
       }
       if (trades.some((t: any) => t.aId === args.targetId || t.bId === args.targetId)) {
-        throw new Error('Собеседник занят обменом');
+        throw new Error(st(st('Собеседник занят обменом')));
       }
 
       const worldAny = game.world as any;
       const invites: any[] = pruneInvites(worldAny.tradeInvites ?? [], now);
       if (findInviteBetween(invites, player.id, args.targetId)) {
-        throw new Error('Приглашение уже отправлено');
+        throw new Error(st(st('Приглашение уже отправлено')));
       }
       if (invites.some((i) => i.fromId === player.id || i.toId === player.id)) {
-        throw new Error('Вы уже в приглашении');
+        throw new Error(st(st('Вы уже в приглашении')));
       }
       if (invites.some((i) => i.fromId === args.targetId || i.toId === args.targetId)) {
-        throw new Error('Собеседник уже приглашён');
+        throw new Error(st(st('Собеседник уже приглашён')));
       }
       const invite = {
         id: 'tinv:' + now + ':' + Math.random().toString(36).slice(2, 8),
@@ -655,13 +657,13 @@ export const itemInputs = {
       const invites: any[] = pruneInvites(worldAny.tradeInvites ?? [], now);
       const inv = invites.find((i) => i.id === args.inviteId);
       if (!inv) {
-        throw new Error('Приглашение не найдено');
+        throw new Error(st(st(st('Приглашение не найдено'))));
       }
       if (inv.toId !== player.id) {
-        throw new Error('Это не тебе');
+        throw new Error(st(st('Это не тебе')));
       }
       if (inv.acceptedAt != null) {
-        throw new Error('Уже принято');
+        throw new Error(st(st('Уже принято')));
       }
       worldAny.tradeInvites = invites.map((i) =>
         i.id === args.inviteId ? { ...i, acceptedAt: now } : i,
@@ -685,10 +687,10 @@ export const itemInputs = {
       const invites: any[] = pruneInvites(worldAny.tradeInvites ?? [], now);
       const inv = invites.find((i) => i.id === args.inviteId);
       if (!inv) {
-        throw new Error('Приглашение не найдено');
+        throw new Error(st(st(st('Приглашение не найдено'))));
       }
       if (inv.fromId !== player.id && inv.toId !== player.id) {
-        throw new Error('Это не твоё приглашение');
+        throw new Error(st(st('Это не твоё приглашение')));
       }
       worldAny.tradeInvites = invites.filter((i) => i.id !== args.inviteId);
       (game as any).logEvent?.(now, player.id, 'trade_invite_declined', { inviteId: args.inviteId });
@@ -714,11 +716,11 @@ export const itemInputs = {
       const trades = game.world.trades ??= [];
       const trade = trades.find((t) => t.id === args.tradeId);
       if (!trade) {
-        throw new Error('Сделка не найдена');
+        throw new Error(st(st(st(st('Сделка не найдена')))));
       }
       const side = trade.aId === player.id ? 'a' : trade.bId === player.id ? 'b' : null;
       if (side === null) {
-        throw new Error('Вы не участник сделки');
+        throw new Error(st(st(st(st('Вы не участник сделки')))));
       }
 
       const r = setTradeOfferFn(trade, side, { items: args.items, gold: args.gold }, player.inventory, player.gold ?? 0);
@@ -747,11 +749,11 @@ export const itemInputs = {
       const trades = game.world.trades ??= [];
       const trade = trades.find((t) => t.id === args.tradeId);
       if (!trade) {
-        throw new Error('Сделка не найдена');
+        throw new Error(st(st(st(st('Сделка не найдена')))));
       }
       const side = trade.aId === player.id ? 'a' : trade.bId === player.id ? 'b' : null;
       if (side === null) {
-        throw new Error('Вы не участник сделки');
+        throw new Error(st(st(st(st('Вы не участник сделки')))));
       }
 
       const isEmptyOffer = (o: { items: Array<{ count: number }>; gold: number } | undefined) =>
@@ -762,14 +764,14 @@ export const itemInputs = {
       if (tradeKind === 'trade') {
         // Обмен: только когда на столе оба предложения (и своё, и партнёра).
         if (isEmptyOffer(myOffer) || isEmptyOffer(partnerOffer)) {
-          throw new Error('Обмен (trade): сначала обе стороны кладут свой вклад (trade_offer), потом подтверждай');
+          throw new Error(st(st('Обмен (trade): сначала обе стороны кладут свой вклад (trade_offer), потом подтверждай')));
         }
       } else {
         // Подарок: даритель (aId) кладёт предметы; получатель (bId) просто принимает
         // (пустая сторона = ок, его подтверждение ставится автоматически, без ошибок).
         if (side === 'a') {
           if (isEmptyOffer(myOffer)) {
-            throw new Error('Подарок пуст — сначала положи предметы (trade_offer)');
+            throw new Error(st(st('Подарок пуст — сначала положи предметы (trade_offer)')));
           }
         }
       }
@@ -790,7 +792,7 @@ export const itemInputs = {
       if (!a || !b) {
         const idx = trades.findIndex((tr) => tr.id === args.tradeId);
         trades.splice(idx, 1);
-        throw new Error('Собеседник ушёл');
+        throw new Error(st(st('Собеседник ушёл')));
       }
 
       const r = settleTrade(readyTrade, a.inventory, a.gold ?? 0, b.inventory, b.gold ?? 0);
@@ -817,20 +819,20 @@ export const itemInputs = {
           : undefined;
         if (receiverAgent && !(b as any).human) {
           const giverName =
-            game.playerDescriptions?.get(parseGameId('players', readyTrade.aId))?.name ?? 'Сосед';
+            game.playerDescriptions?.get(parseGameId('players', readyTrade.aId))?.name ?? st('Сосед');
           const parts = [
             ...(readyTrade.aOffer.items ?? []).map((line) => {
               const nm = getItemType(line.itemType)?.name ?? line.itemType;
               return `${nm}×${line.count}`;
             }),
-            ...((readyTrade.aOffer.gold ?? 0) > 0 ? [`${readyTrade.aOffer.gold} золота`] : []),
+            ...((readyTrade.aOffer.gold ?? 0) > 0 ? [st(st('{n} золота'), { n: readyTrade.aOffer.gold })] : []),
           ];
           const what = parts.join(', ');
           if (what) {
             game.scheduleOperation('agentRememberGift', {
               agentId: receiverAgent.id,
               playerId: b.id,
-              description: `🎁 ${giverName} подарил(а) тебе ${what}.`,
+              description: st(st(st('🎁 {giver} подарил(а) тебе {what}.')), { giver: giverName, what }),
             });
           }
         }
@@ -855,10 +857,10 @@ export const itemInputs = {
       const trades = game.world.trades ??= [];
       const trade = trades.find((t) => t.id === args.tradeId);
       if (!trade) {
-        throw new Error('Сделка не найдена');
+        throw new Error(st(st(st(st('Сделка не найдена')))));
       }
       if (trade.aId !== player.id && trade.bId !== player.id) {
-        throw new Error('Вы не участник сделки');
+        throw new Error(st(st(st(st('Вы не участник сделки')))));
       }
       const idx = trades.findIndex((t) => t.id === args.tradeId);
       trades.splice(idx, 1);
@@ -881,7 +883,7 @@ export const itemInputs = {
       assertNotCrafting(player);
       const requested = getRecipe(args.recipeId);
       if (!requested) {
-        throw new Error('Неизвестный рецепт');
+        throw new Error(st(st('Неизвестный рецепт')));
       }
       // В зоне своего дома с признаком kitchen рецепты костра доступны и быстрее (×0.7).
       const homeCook = isHomeCookingAvailable(game.world as any, player.id, player.position);
@@ -894,7 +896,7 @@ export const itemInputs = {
         const cell = player.inventory[args.cellIndex];
         const cellRecipe = cell?.capsule ? getRecipe(cell.capsule.recipeId) : undefined;
         if (!cell || cell.itemType !== CAPSULE_ITEM_TYPE || !cell.capsule || !cellRecipe || cellRecipe.output !== requested.output) {
-          throw new Error('В этой клетке нет заготовки этого рецепта');
+          throw new Error(st(st(st('В этой клетке нет заготовки этого рецепта'))));
         }
         idx = args.cellIndex;
         cap = cell.capsule;
@@ -918,7 +920,7 @@ export const itemInputs = {
         if (idx >= 0) {
           const foundCap = player.inventory[idx]!.capsule;
           if (!foundCap) {
-            throw new Error('В этой клетке нет заготовки этого рецепта');
+            throw new Error(st(st(st('В этой клетке нет заготовки этого рецепта'))));
           }
           cap = foundCap;
           recipe = getRecipe(foundCap.recipeId) ?? recipe;
@@ -938,7 +940,7 @@ export const itemInputs = {
         } else {
           recipe = preferUpgradeRecipe(requested, player.inventory);
           if (!(player.knownRecipes ?? []).includes(recipe.id)) {
-            throw new Error('Рецепт неизвестен — попробуй поэкспериментировать');
+            throw new Error(st(st('Рецепт неизвестен — попробуй поэкспериментировать')));
           }
           // Station check: campfire recipes require proximity to the fire.
           const stationErr = stationBlockingError(recipe, player.position, homeCook);
@@ -957,7 +959,7 @@ export const itemInputs = {
           cap = newCapsule(recipe, craftDurationMs(recipe, player.equipment, { homeCook }) / 1000);
           const placed = placeCapsule(inv, cap);
           if (placed.cellIndex < 0) {
-            throw new Error('Нет места в инвентаре');
+            throw new Error(st(st(st('Нет места в инвентаре'))));
           }
           player.inventory = placed.inventory;
           idx = placed.cellIndex;
@@ -965,10 +967,10 @@ export const itemInputs = {
       }
       player.pendingCraft = { recipeId: recipe.id, cellIndex: idx, startedAt: now };
       if (!cap) {
-        throw new Error('Неизвестная ошибка');
+        throw new Error(st(st('Неизвестная ошибка')));
       }
       player.activity = {
-        description: `Крафтит: ${getItemType(recipe.output)?.name ?? recipe.output}`,
+        description: st(st(st(st('Крафтит: {item}'))), { item: itemTypeName(recipe.output, currentLocale()) }),
         emoji: '🛠️',
         until: now + Math.max(0, cap.durationMs - cap.progressMs) / (player.hungerSpeedMult?.() ?? 1),
       };
@@ -991,11 +993,11 @@ export const itemInputs = {
 
       // Validate items
       if (!args.items || args.items.length === 0) {
-        throw new Error('Некорректные материалы');
+        throw new Error(st(st(st('Некорректные материалы'))));
       }
       for (const it of args.items) {
         if (!Number.isInteger(it.count) || it.count <= 0) {
-          throw new Error('Некорректные материалы');
+          throw new Error(st(st(st('Некорректные материалы'))));
         }
       }
 
@@ -1047,7 +1049,7 @@ export const itemInputs = {
       if (!r.ok) {
         // Absolute blocker (no room) — throw so the caller sees the error;
         // recoverable issues (tool grade too low) show as a hint.
-        if (r.error.includes('Нет места')) {
+        if (r.error.includes(st(st('Нет места')))) {
           throw new Error(r.error);
         }
         player.activity = {
@@ -1065,13 +1067,13 @@ export const itemInputs = {
       const dur = craftDurationMs(recipe, player.equipment, { homeCook });
       const placed = placeCapsule(consumeCraftInputs(player.inventory, recipe), newCapsule(recipe, dur / 1000));
       if (placed.cellIndex < 0) {
-        throw new Error('Нет места в инвентаре');
+        throw new Error(st(st(st('Нет места в инвентаре'))));
       }
       player.inventory = placed.inventory;
       player.pendingCraft = { recipeId: recipe.id, cellIndex: placed.cellIndex, startedAt: now };
       player.knownRecipes = Array.from(new Set([...(player.knownRecipes ?? []), recipe.id]));
       player.activity = {
-        description: `Крафтит: ${(getItemType(recipe.output)?.name ?? recipe.output)}`,
+        description: st(st(st(st('Крафтит: {item}'))), { item: itemTypeName(recipe.output, currentLocale()) }),
         emoji: '🛠️',
         until: now + dur / (player.hungerSpeedMult?.() ?? 1),
       };
@@ -1102,35 +1104,35 @@ export const itemInputs = {
       const plots = game.world.plots ?? [];
       const plot = plots.find((p) => p.id === args.plotId);
       if (!plot) {
-        throw new Error('Грядка не найдена');
+        throw new Error(st(st(st(st(st('Грядка не найдена'))))));
       }
       if (plot.ownerId && plot.ownerId !== pId) {
-        throw new Error('Чужая грядка — сажать может только владелец');
+        throw new Error(st(st('Чужая грядка — сажать может только владелец')));
       }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (isPlotOccupied(game, plot.id)) {
-        throw new Error('Занято');
+        throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
       }
       const stage = plotStage(plot, now);
       if (stage !== 'empty') {
-        throw new Error('Грядка занята');
+        throw new Error(st(st('Грядка занята')));
       }
       const hasWheat = player.inventory.some((cell: any) => cell?.itemType === 'wheat_seeds');
       const hasFlax = player.inventory.some((cell: any) => cell?.itemType === 'flax_seeds');
       let crop: 'wheat' | 'flax';
       if (args.seedType) {
         crop = args.seedType;
-        if (crop === 'flax' && !hasFlax) throw new Error('Нет семян льна');
-        if (crop === 'wheat' && !hasWheat) throw new Error('Нет семян пшеницы');
+        if (crop === 'flax' && !hasFlax) throw new Error(st(st('Нет семян льна')));
+        if (crop === 'wheat' && !hasWheat) throw new Error(st(st('Нет семян пшеницы')));
       } else if (hasWheat) {
         crop = 'wheat';
       } else if (hasFlax) {
         crop = 'flax';
       } else {
-        throw new Error('Нет семян пшеницы');
+        throw new Error(st(st('Нет семян пшеницы')));
       }
       const seedItem = crop === 'flax' ? 'flax_seeds' : 'wheat_seeds';
       player.inventory = removeItemsFromInventory(player.inventory, seedItem, 1).inventory;
@@ -1144,7 +1146,7 @@ export const itemInputs = {
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: crop === 'flax' ? 'Сажает лён' : 'Сажает пшеницу', emoji: '🌱', until: now + dur };
+      player.activity = { description: crop === 'flax' ? st(st('Сажает лён')) : st(st('Сажает пшеницу')), emoji: '🌱', until: now + dur };
       return null;
     },
   },
@@ -1164,25 +1166,25 @@ export const itemInputs = {
       const plots = game.world.plots ?? [];
       const plot = plots.find((p) => p.id === args.plotId);
       if (!plot) {
-        throw new Error('Грядка не найдена');
+        throw new Error(st(st(st(st(st('Грядка не найдена'))))));
       }
       if (plot.ownerId && plot.ownerId !== pId) {
-        throw new Error('Чужая грядка — поливать может только владелец');
+        throw new Error(st(st('Чужая грядка — поливать может только владелец')));
       }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (isPlotOccupied(game, plot.id)) {
-        throw new Error('Занято');
+        throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
       }
       const stage = plotStage(plot, now);
       if (stage !== 'planted') {
-        throw new Error('Нечего поливать');
+        throw new Error(st(st('Нечего поливать')));
       }
       const hasWater = player.inventory.some((cell: any) => cell?.itemType === 'water');
       if (!hasWater) {
-        throw new Error('Нет воды');
+        throw new Error(st(st('Нет воды')));
       }
       player.inventory = removeItemsFromInventory(player.inventory, 'water', 1).inventory;
       const tool = handTool(player);
@@ -1194,7 +1196,7 @@ export const itemInputs = {
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: 'Поливает грядку', emoji: '💧', until: now + dur };
+      player.activity = { description: st(st('Поливает грядку')), emoji: '💧', until: now + dur };
       return null;
     },
   },
@@ -1214,21 +1216,21 @@ export const itemInputs = {
       const plots = game.world.plots ?? [];
       const plot = plots.find((p) => p.id === args.plotId);
       if (!plot) {
-        throw new Error('Грядка не найдена');
+        throw new Error(st(st(st(st(st('Грядка не найдена'))))));
       }
       if (plot.ownerId && plot.ownerId !== pId) {
-        throw new Error('Чужой урожай — можно только украсть (steal_crop)');
+        throw new Error(st(st('Чужой урожай — можно только украсть (steal_crop)')));
       }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (isPlotOccupied(game, plot.id)) {
-        throw new Error('Занято');
+        throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
       }
       const stage = plotStage(plot, now);
       if (stage !== 'ripe') {
-        throw new Error('Урожай ещё не готов');
+        throw new Error(st(st(st('Урожай ещё не готов'))));
       }
       const tool = handTool(player);
       const dur = workDurationMs('harvest', tool);
@@ -1239,7 +1241,7 @@ export const itemInputs = {
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: 'Собирает урожай', emoji: '🌾', until: now + dur };
+      player.activity = { description: st(st('Собирает урожай')), emoji: '🌾', until: now + dur };
       return null;
     },
   },
@@ -1259,24 +1261,24 @@ export const itemInputs = {
       const plots = game.world.plots ?? [];
       const plot = plots.find((p) => p.id === args.plotId);
       if (!plot) {
-        throw new Error('Грядка не найдена');
+        throw new Error(st(st(st(st(st('Грядка не найдена'))))));
       }
       if (!plot.ownerId) {
-        throw new Error('Это общая грядка — её не нужно красть');
+        throw new Error(st(st('Это общая грядка — её не нужно красть')));
       }
       if (plot.ownerId === pId) {
-        throw new Error('Это твоя грядка — собери урожай сам');
+        throw new Error(st(st('Это твоя грядка — собери урожай сам')));
       }
       const d = distToTile(player, plot.x, plot.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (isPlotOccupied(game, plot.id)) {
-        throw new Error('Занято');
+        throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
       }
       const stage = plotStage(plot, now);
       if (stage !== 'ripe') {
-        throw new Error('Урожай ещё не готов');
+        throw new Error(st(st(st('Урожай ещё не готов'))));
       }
       const ownerName =
         game.playerDescriptions?.get(plot.ownerId)?.name ?? plot.ownerId;
@@ -1291,7 +1293,7 @@ export const itemInputs = {
       };
       // Видимая другим активность — как «Торгуется»/«Рыбачит»/«Крафтит».
       player.activity = {
-        description: `Крадёт урожай у ${ownerName}`,
+        description: st(st(st('Крадёт урожай у {name}')), { name: ownerName }),
         emoji: '🥷',
         until: now + dur,
       };
@@ -1313,20 +1315,20 @@ export const itemInputs = {
       assertNotCrafting(player);
       const tree = (game.world.appleTrees ?? []).find((t) => t.id === args.treeId);
       if (!tree) {
-        throw new Error('Яблоня не найдена');
+        throw new Error(st(st(st('Яблоня не найдена'))));
       }
       if (tree.ownerId && tree.ownerId !== pId) {
-        throw new Error('Чужая яблоня — сорвать можно только украсть (steal_apple)');
+        throw new Error(st(st('Чужая яблоня — сорвать можно только украсть (steal_apple)')));
       }
       const d = distToTile(player, tree.x, tree.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (isAppleTreeOccupied(game, tree.id)) {
-        throw new Error('Занято');
+        throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
       }
       if (tree.apples <= 0) {
-        throw new Error('На яблоне нет яблок');
+        throw new Error(st(st(st('На яблоне нет яблок'))));
       }
       const tool = handTool(player);
       const dur = workDurationMs('pick_apple', tool);
@@ -1337,7 +1339,7 @@ export const itemInputs = {
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: 'Срывает яблоко', emoji: '🍎', until: now + dur };
+      player.activity = { description: st(st('Срывает яблоко')), emoji: '🍎', until: now + dur };
       return null;
     },
   },
@@ -1356,23 +1358,23 @@ export const itemInputs = {
       assertNotCrafting(player);
       const tree = (game.world.appleTrees ?? []).find((t) => t.id === args.treeId);
       if (!tree) {
-        throw new Error('Яблоня не найдена');
+        throw new Error(st(st(st('Яблоня не найдена'))));
       }
       if (!tree.ownerId) {
-        throw new Error('Это общая яблоня — сорви яблоко сам (pick_apple)');
+        throw new Error(st(st('Это общая яблоня — сорви яблоко сам (pick_apple)')));
       }
       if (tree.ownerId === pId) {
-        throw new Error('Это твоя яблоня — сорви яблоко сам');
+        throw new Error(st(st('Это твоя яблоня — сорви яблоко сам')));
       }
       const d = distToTile(player, tree.x, tree.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (isAppleTreeOccupied(game, tree.id)) {
-        throw new Error('Занято');
+        throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
       }
       if (tree.apples <= 0) {
-        throw new Error('На яблоне нет яблок');
+        throw new Error(st(st(st('На яблоне нет яблок'))));
       }
       const ownerName =
         game.playerDescriptions?.get(tree.ownerId as any)?.name ?? tree.ownerId;
@@ -1386,7 +1388,7 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = {
-        description: `Крадёт яблоко у ${ownerName}`,
+        description: st(st(st('Крадёт яблоко у {name}')), { name: ownerName }),
         emoji: '🥷',
         until: now + dur,
       };
@@ -1410,7 +1412,7 @@ export const itemInputs = {
         ? game.worldMap.isWaterNear(player.position.x, player.position.y)
         : false;
       if (!nearWater) {
-        throw new Error('Нужно быть у воды');
+        throw new Error(st(st('Нужно быть у воды')));
       }
       const tool = handTool(player);
       const dur = workDurationMs('collect_water', tool);
@@ -1420,7 +1422,7 @@ export const itemInputs = {
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: 'Набирает воду', emoji: '💧', until: now + dur };
+      player.activity = { description: st(st('Набирает воду')), emoji: '💧', until: now + dur };
       return null;
     },
   },
@@ -1439,43 +1441,43 @@ export const itemInputs = {
       assertNotCrafting(player);
       const cdUntil = (player as any).gatherCooldownUntil;
       if (typeof cdUntil === 'number' && now < cdUntil) {
-        throw new Error(`Переведите дух: ещё ${Math.ceil((cdUntil - now) / 1000)} с`);
+        throw new Error(st(st(st('Переведите дух: ещё {n} с')), { n: Math.ceil((cdUntil - now) / 1000) }));
       }
       const nodes = game.world.nodes ?? [];
       const node = nodes.find((n) => n.id === args.nodeId);
       if (!node) {
-        throw new Error('Здесь нечего добывать');
+        throw new Error(st(st('Здесь нечего добывать')));
       }
       // Голод ≤1: сбор палок/веток недоступен (слово владельца 26.12.2026) — сначала поешь.
       const hungerBeforeGather =
         typeof player.hunger === 'number' ? player.hunger : HUNGER_START;
       if (hungerBeforeGather <= 1 && node.kind !== 'rock') {
-        throw new Error('Голод 1 — на сбор палок и веток нет сил. Сначала поешь');
+        throw new Error(st(st('Голод 1 — на сбор палок и веток нет сил. Сначала поешь')));
       }
       const d = distToTile(player, node.x, node.y);
       if (d > 1.5) {
-        throw new Error('Слишком далеко');
+        throw new Error(st(st(st(st(st(st(st(st('Слишком далеко')))))))));
       }
       if (node.kind === 'rock') {
         const zone = game.worldMap.getZoneAt(player.position.x, player.position.y);
         if (zone?.kind !== 'mining') {
-          throw new Error('Камень добывают только в каменоломне');
+          throw new Error(st(st('Камень добывают только в каменоломне')));
         }
       }
       const tool = bestGatherTool(player.equipment, node.kind as NodeKind);
       if (!canGather(node.kind as NodeKind, tool)) {
         throw new Error(
           node.kind === 'rock'
-            ? 'Голыми руками камень не взять — нужна палка или молоток'
-            : 'Нечем добывать',
+            ? st(st('Голыми руками камень не взять — нужна палка или молоток'))
+            : st(st('Нечем добывать')),
         );
       }
       if (!nodeReady(node, now)) {
-        throw new Error('Здесь всё уже собрано — подожди');
+        throw new Error(st(st('Здесь всё уже собрано — подожди')));
       }
       for (const p of game.world.players.values()) {
         if (p.pendingWork?.targetId === args.nodeId) {
-          throw new Error('Занято');
+          throw new Error(st(st(st(st(st(st(st(st('Занято')))))))));
         }
       }
       const dur = workDurationMs('gather', tool, node.kind as NodeKind);
@@ -1487,7 +1489,7 @@ export const itemInputs = {
         until: now + dur,
       };
       player.activity = {
-        description: node.kind === 'rock' ? 'Добывает камень' + ' 🪨' : 'Собирает палки' + ' 🌿',
+        description: node.kind === 'rock' ? st(st('Добывает камень')) + ' 🪨' : st(st('Собирает палки')) + ' 🌿',
         emoji: node.kind === 'rock' ? '🪨' : '🌿',
         until: now + dur,
       };
@@ -1513,7 +1515,7 @@ export const itemInputs = {
         spot = game.worldMap.nearestZoneOfKind?.('fishing', player.position.x, player.position.y, 2);
       }
       if (!spot?.id) {
-        throw new Error('Рыбачить можно только на рыбном месте');
+        throw new Error(st(st('Рыбачить можно только на рыбном месте')));
       }
       const cooldownMsg = fishingCooldownMessage((game.world.fishingSpots ?? {})[spot.id], now);
       if (cooldownMsg) {
@@ -1528,7 +1530,7 @@ export const itemInputs = {
         startedAt: now,
         until: now + dur,
       };
-      player.activity = { description: 'Рыбачит' + ' 🎣', emoji: '🎣', until: now + dur };
+      player.activity = { description: st(st('Рыбачит')) + ' 🎣', emoji: '🎣', until: now + dur };
       return null;
     },
   },
@@ -1545,16 +1547,16 @@ export const itemInputs = {
         throw new Error(`Invalid player ID ${args.playerId}`);
       }
       if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
-        throw new Error('Слишком далеко от доски объявлений');
+        throw new Error(st(st('Слишком далеко от доски объявлений')));
       }
       const notes: BoardNote[] = activeNotes((game.world as any).notes ?? [], now);
       const note = notes.find((n) => n.id === args.noteId);
       if (!note) {
-        throw new Error('Записка не найдена или уже истекла');
+        throw new Error(st(st(st('Записка не найдена или уже истекла'))));
       }
       const excerpt = note.text.length > 80 ? safeSlice(note.text, 80) + '…' : note.text;
       player.activity = {
-        description: `читает записку (${note.authorName}): ${excerpt}`,
+        description: st(st(st('читает записку ({author}): {excerpt}')), { author: note.authorName, excerpt }),
         emoji: '📖',
         until: now + 4000,
       };
@@ -1589,12 +1591,12 @@ export const itemInputs = {
       if (args.itemType) {
         cellIndex = inv.findIndex((c) => c && c.itemType === args.itemType && edible(c.itemType));
         if (cellIndex < 0) {
-          throw new Error(`Нечего есть: «${args.itemType}» нет в карманах или это несъедобно`);
+          throw new Error(st(st(st('Нечего есть: «{item}» нет в карманах или это несъедобно')), { item: args.itemType }));
         }
       } else {
         cellIndex = inv.findIndex((c) => c && edible(c.itemType));
         if (cellIndex < 0) {
-          throw new Error('Нечего есть: в карманах нет еды');
+          throw new Error(st(st('Нечего есть: в карманах нет еды')));
         }
       }
       const cell = inv[cellIndex];
@@ -1627,7 +1629,7 @@ export const itemInputs = {
       }
       assertNotCrafting(player);
       if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
-        throw new Error('Слишком далеко — доска не здесь');
+        throw new Error(st(st(st('Слишком далеко — доска не здесь'))));
       }
       const vRes = validateNoteText(args.text);
       if (!vRes.ok) {
@@ -1636,7 +1638,7 @@ export const itemInputs = {
       const notes = game.world.notes ?? [];
       const active = activeNotes(notes, now);
       if (active.length >= BOARD_MAX_NOTES) {
-        throw new Error('Доска заполнена — негде повесить');
+        throw new Error(st('Доска заполнена — негде повесить'));
       }
       const note: BoardNote = {
         id: 'note:' + now + ':' + Math.random().toString(36).slice(2, 8),
@@ -1673,7 +1675,7 @@ export const itemInputs = {
       const note: BoardNote = {
         id: 'note:' + now + ':creator:' + Math.random().toString(36).slice(2, 8),
         authorId: 'creator',
-        authorName: 'Создатель',
+        authorName: st(st('Создатель')),
         text: args.text.trim(),
         createdAt: now,
       };
@@ -1702,11 +1704,11 @@ export const itemInputs = {
       }
       assertNotCrafting(player);
       if (!nearBoard(player.position, undefined, installedBoardIds((game.world as any).constructions))) {
-        throw new Error('Слишком далеко — доска не здесь');
+        throw new Error(st(st(st('Слишком далеко — доска не здесь'))));
       }
       const active = activeNotes(game.world.notes ?? [], now);
       if (!active.some((n) => n.id === args.noteId)) {
-        throw new Error('Записка не найдена или уже истекла');
+        throw new Error(st(st(st('Записка не найдена или уже истекла'))));
       }
       game.world.notes = removeNote(game.world.notes ?? [], args.noteId, now);
       if ((game as any).logEvent) {
@@ -1735,28 +1737,28 @@ export const itemInputs = {
       const sites = (game.world as any).constructions ?? [];
       const site = sites.find((s: any) => s.id === args.siteId);
       if (!site) {
-        throw new Error('Стройка не найдена');
+        throw new Error(st(st('Стройка не найдена')));
       }
       if (!isOnConstructionInteraction(player.position, site)) {
-        throw new Error('Подойди к стройплощадке');
+        throw new Error(st(st('Подойди к стройплощадке')));
       }
       const sticks = args.sticks ?? 0;
       const stones = args.stones ?? 0;
       const gold = args.gold ?? 0;
-      for (const [label, n] of [['палок', sticks], ['камней', stones], ['золота', gold]] as const) {
+      for (const [label, n] of [[st(st('палок')), sticks], [st(st('камней')), stones], [st(st('золота')), gold]] as const) {
         if (!Number.isInteger(n) || n < 0) {
-          throw new Error(`Некорректное количество ${label}`);
+          throw new Error(st(st(st('Некорректное количество {label}')), { label }));
         }
       }
       const items = args.items ?? [];
       for (const it of items) {
         if (typeof it?.itemType !== 'string' || !it.itemType || !Number.isInteger(it.count) || it.count <= 0) {
-          throw new Error('Некорректный предмет в items');
+          throw new Error(st(st('Некорректный предмет в items')));
         }
       }
       const moneyOffered = sticks + stones + gold > 0;
       if (!moneyOffered && items.length === 0) {
-        throw new Error('Нечего вносить');
+        throw new Error(st('Нечего вносить'));
       }
       // Просит больше, чем есть, — не отказ: заберём всё, что есть, и напишем об этом.
       // depositConstruction сам ограничит вклад наличием (available).

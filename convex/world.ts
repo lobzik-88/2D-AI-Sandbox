@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { t } from './i18n';
+import { t, worldLang, type Locale } from './i18n';
+import { stFor } from './i18n/server';
 import { internalMutation, mutation, query, internalAction, internalQuery } from './_generated/server';
 import { internal } from './_generated/api';
 import { characters } from '../data/characters';
@@ -158,14 +159,14 @@ export const restartDeadWorlds = internalAction({
   },
 });
 
-export function normalizeHumanName(raw: string): string {
+export function normalizeHumanName(raw: string, lang: Locale = 'ru'): string {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || trimmed.length > 20) {
-    throw new ConvexError('Недопустимое имя');
+    throw new ConvexError(stFor(lang, 'Недопустимое имя'));
   }
   // Reject control characters (U+0000–U+001F, U+007F, U+0080–U+009F) and newlines
   if (/[\x00-\x1F\x7F-\x85\x0A\x0D]/.test(trimmed)) {
-    throw new ConvexError('Недопустимое имя');
+    throw new ConvexError(stFor(lang, 'Недопустимое имя'));
   }
   return trimmed;
 }
@@ -192,6 +193,7 @@ export const joinWorld = mutation({
     // }
     const identity = args.token ?? DEFAULT_NAME;
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) {
       throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     }
@@ -205,10 +207,10 @@ export const joinWorld = mutation({
         .withIndex('login', (q: any) => q.eq('login', acctLogin))
         .unique();
       if (!account) {
-        throw new ConvexError('Аккаунт не найден — войдите заново');
+        throw new ConvexError(stFor(lang, 'Аккаунт не найден — войдите заново'));
       }
       if (account.sessionToken !== identity) {
-        throw new ConvexError('Сессия устарела — войдите заново');
+        throw new ConvexError(stFor(lang, 'Сессия устарела — войдите заново'));
       }
       profile = account.profile ?? undefined;
       if (typeof account.name === 'string' && account.name.trim()) name = account.name;
@@ -235,7 +237,7 @@ export const joinWorld = mutation({
     return await insertInput(ctx, world._id, 'join', {
       name,
       character: characters[Math.floor(Math.random() * characters.length)].name,
-      description: `${name} — живой игрок-человек в городке.`,
+      description: stFor(lang, stFor(lang, '{name} — живой игрок-человек в городке.'), { name }),
       tokenIdentifier: identity,
       ...(profile ? { profile } : {}),
       ...(preferredPlayerId ? { preferredPlayerId } : {}),
@@ -302,23 +304,24 @@ export const humanPlantSeed = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
-    if (!plot) throw new ConvexError('Грядка не найдена');
+    if (!plot) throw new ConvexError(stFor(lang, 'Грядка не найдена'));
     if (plot.ownerId && plot.ownerId !== human.id) {
-      throw new ConvexError('Чужая грядка — сажать может только владелец');
+      throw new ConvexError(stFor(lang, 'Чужая грядка — сажать может только владелец'));
     }
     const inv = (human as any).inventory ?? [];
     const hasWheat = inv.some((c: any) => c?.itemType === 'wheat_seeds');
     const hasFlax = inv.some((c: any) => c?.itemType === 'flax_seeds');
     const seedType = args.seedType ?? (hasWheat ? 'wheat' : hasFlax ? 'flax' : undefined);
-    if (!seedType) throw new ConvexError('Нет семян пшеницы или льна');
-    if (seedType === 'wheat' && !hasWheat) throw new ConvexError('Нет семян пшеницы');
-    if (seedType === 'flax' && !hasFlax) throw new ConvexError('Нет семян льна');
+    if (!seedType) throw new ConvexError(stFor(lang, 'Нет семян пшеницы или льна'));
+    if (seedType === 'wheat' && !hasWheat) throw new ConvexError(stFor(lang, 'Нет семян пшеницы'));
+    if (seedType === 'flax' && !hasFlax) throw new ConvexError(stFor(lang, 'Нет семян льна'));
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
@@ -333,15 +336,16 @@ export const humanWaterPlot = mutation({
   args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
-    if (!plot) throw new ConvexError('Грядка не найдена');
+    if (!plot) throw new ConvexError(stFor(lang, 'Грядка не найдена'));
     if (plot.ownerId && plot.ownerId !== human.id) {
-      throw new ConvexError('Чужая грядка — поливать может только владелец');
+      throw new ConvexError(stFor(lang, 'Чужая грядка — поливать может только владелец'));
     }
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
@@ -357,15 +361,16 @@ export const humanHarvestPlot = mutation({
   args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
-    if (!plot) throw new ConvexError('Грядка не найдена');
+    if (!plot) throw new ConvexError(stFor(lang, 'Грядка не найдена'));
     if (plot.ownerId && plot.ownerId !== human.id) {
-      throw new ConvexError('Чужой урожай — можно только украсть');
+      throw new ConvexError(stFor(lang, 'Чужой урожай — можно только украсть'));
     }
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
@@ -381,15 +386,16 @@ export const humanStealCrop = mutation({
   args: { worldId: v.id('worlds'), plotId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const plot = (world as any).plots?.find((p: any) => p.id === args.plotId);
-    if (!plot) throw new ConvexError('Грядка не найдена');
-    if (!plot.ownerId) throw new ConvexError('Это общая грядка — её не нужно красть');
-    if (plot.ownerId === human.id) throw new ConvexError('Это твоя грядка — собери урожай сам');
+    if (!plot) throw new ConvexError(stFor(lang, 'Грядка не найдена'));
+    if (!plot.ownerId) throw new ConvexError(stFor(lang, 'Это общая грядка — её не нужно красть'));
+    if (plot.ownerId === human.id) throw new ConvexError(stFor(lang, 'Это твоя грядка — собери урожай сам'));
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
@@ -404,17 +410,18 @@ export const humanPickApple = mutation({
   args: { worldId: v.id('worlds'), treeId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const tree = ((world as any).appleTrees ?? []).find((t: any) => t.id === args.treeId);
-    if (!tree) throw new ConvexError('Яблоня не найдена');
+    if (!tree) throw new ConvexError(stFor(lang, 'Яблоня не найдена'));
     if (tree.ownerId && tree.ownerId !== human.id) {
-      throw new ConvexError('Чужая яблоня — сорвать можно только украсть');
+      throw new ConvexError(stFor(lang, 'Чужая яблоня — сорвать можно только украсть'));
     }
-    if (tree.apples <= 0) throw new ConvexError('На яблоне нет яблок');
+    if (tree.apples <= 0) throw new ConvexError(stFor(lang, 'На яблоне нет яблок'));
     const tile = appleTreeWalkTile(tree);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
@@ -430,16 +437,17 @@ export const humanStealApple = mutation({
   args: { worldId: v.id('worlds'), treeId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const tree = ((world as any).appleTrees ?? []).find((t: any) => t.id === args.treeId);
-    if (!tree) throw new ConvexError('Яблоня не найдена');
-    if (!tree.ownerId) throw new ConvexError('Это общая яблоня — сорви яблоко сам');
-    if (tree.ownerId === human.id) throw new ConvexError('Это твоя яблоня — сорви яблоко сам');
-    if (tree.apples <= 0) throw new ConvexError('На яблоне нет яблок');
+    if (!tree) throw new ConvexError(stFor(lang, 'Яблоня не найдена'));
+    if (!tree.ownerId) throw new ConvexError(stFor(lang, 'Это общая яблоня — сорви яблоко сам'));
+    if (tree.ownerId === human.id) throw new ConvexError(stFor(lang, 'Это твоя яблоня — сорви яблоко сам'));
+    if (tree.apples <= 0) throw new ConvexError(stFor(lang, 'На яблоне нет яблок'));
     const tile = appleTreeWalkTile(tree);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
@@ -472,14 +480,15 @@ export const humanMillLoad = mutation({
   args: { worldId: v.id('worlds'), count: v.number(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    if (!isMillRestored(world)) throw new ConvexError('Мельница ещё не восстановлена');
+    if (!isMillRestored(world)) throw new ConvexError(stFor(lang, 'Мельница ещё не восстановлена'));
     if (!Number.isInteger(args.count) || args.count <= 0) {
-      throw new ConvexError('Неверное количество семян');
+      throw new ConvexError(stFor(lang, 'Неверное количество семян'));
     }
     const tile = millApproachTile((human as any).position);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
@@ -496,12 +505,13 @@ export const humanMillTake = mutation({
   args: { worldId: v.id('worlds'), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    if (!isMillRestored(world)) throw new ConvexError('Мельница ещё не восстановлена');
+    if (!isMillRestored(world)) throw new ConvexError(stFor(lang, 'Мельница ещё не восстановлена'));
     const tile = millApproachTile((human as any).position);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
@@ -517,14 +527,15 @@ export const humanMillSteal = mutation({
   args: { worldId: v.id('worlds'), ownerId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
-    if (!isMillRestored(world)) throw new ConvexError('Мельница ещё не восстановлена');
-    if (!args.ownerId) throw new ConvexError('Не указан владелец муки');
-    if (args.ownerId === human.id) throw new ConvexError('Нельзя украсть у самого себя');
+    if (!isMillRestored(world)) throw new ConvexError(stFor(lang, 'Мельница ещё не восстановлена'));
+    if (!args.ownerId) throw new ConvexError(stFor(lang, 'Не указан владелец муки'));
+    if (args.ownerId === human.id) throw new ConvexError(stFor(lang, 'Нельзя украсть у самого себя'));
     const tile = millApproachTile((human as any).position);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
@@ -540,27 +551,28 @@ export const humanGatherNode = mutation({
   args: { worldId: v.id('worlds'), nodeId: v.string(), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
     const node = (world as any).nodes?.find((n: any) => n.id === args.nodeId);
-    if (!node) throw new ConvexError('Здесь нечего добывать');
+    if (!node) throw new ConvexError(stFor(lang, 'Здесь нечего добывать'));
     const cdUntil = (human as any).gatherCooldownUntil;
     if (typeof cdUntil === 'number' && cdUntil > Date.now()) {
-      throw new ConvexError(`Переведите дух: ещё ${Math.ceil((cdUntil - Date.now()) / 1000)} с`);
+      throw new ConvexError(stFor(lang, stFor(lang, 'Переведите дух: ещё {n} с'), { n: Math.ceil((cdUntil - Date.now()) / 1000) }));
     }
     const tool = bestGatherTool((human as any).equipment, node.kind);
     if (!canGather(node.kind, tool)) {
       throw new ConvexError(
         node.kind === 'rock'
-          ? 'Голыми руками камень не взять — нужна палка или молоток (в любой руке)'
-          : 'Нечем добывать',
+          ? stFor(lang, 'Голыми руками камень не взять — нужна палка или молоток (в любой руке)')
+          : stFor(lang, 'Нечем добывать'),
       );
     }
     if (!nodeReady(node, Date.now())) {
-      throw new ConvexError('Здесь всё уже собрано — подожди');
+      throw new ConvexError(stFor(lang, 'Здесь всё уже собрано — подожди'));
     }
     const ap = nodeApproach(node.x, node.y);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
@@ -624,6 +636,7 @@ export const humanApproachConstruction = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -633,7 +646,7 @@ export const humanApproachConstruction = mutation({
     const site = args.siteId
       ? sites.find((s) => s.id === args.siteId)
       : sites.find((s) => s.id === 'town_hall') ?? sites[0];
-    if (!site) throw new ConvexError('Стройка не найдена');
+    if (!site) throw new ConvexError(stFor(lang, 'Стройка не найдена'));
     const pos = (human as any).position;
     if (isOnConstructionInteraction(pos, site)) {
       return { ok: true, alreadyThere: true, tile: null };
@@ -659,6 +672,7 @@ export const humanBuildDeposit = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -669,9 +683,9 @@ export const humanBuildDeposit = mutation({
     const site = args.siteId
       ? sites.find((s) => s.id === args.siteId)
       : sites.find((s) => s.id === 'town_hall') ?? sites[0];
-    if (!site) throw new ConvexError('Стройка не найдена');
+    if (!site) throw new ConvexError(stFor(lang, 'Стройка не найдена'));
     if (!isOnConstructionInteraction((human as any).position, site)) {
-      throw new ConvexError('Подойди к стройплощадке');
+      throw new ConvexError(stFor(lang, 'Подойди к стройплощадке'));
     }
     const offered = {
       sticks: args.sticks ?? 0,
@@ -695,7 +709,7 @@ export const humanBuildDeposit = mutation({
       (it) => typeof it?.itemType === 'string' && it.itemType.length > 0 && Number.isInteger(it.count) && it.count > 0,
     );
     const moneyOffered = offered.sticks + offered.stones + offered.gold > 0;
-    if (!moneyOffered && items.length === 0) throw new ConvexError('Нечего вносить');
+    if (!moneyOffered && items.length === 0) throw new ConvexError(stFor(lang, 'Нечего вносить'));
     // Просит больше, чем есть, — забираем всё, что есть, остальное не трогаем.
     // Проверяем на копии: реальное состояние меняет движок через input buildDeposit.
     const clone = JSON.parse(JSON.stringify(site)) as ConstructionSite;
@@ -705,7 +719,7 @@ export const humanBuildDeposit = mutation({
     if (moneyOffered) {
       const res = depositConstruction(
         clone,
-        { id: human.id, name: 'Игрок' },
+        { id: human.id, name: stFor(lang, 'Игрок') },
         offered,
         Date.now(),
         available,
@@ -726,7 +740,7 @@ export const humanBuildDeposit = mutation({
     if (items.length > 0) {
       const availItems: Record<string, number> = {};
       for (const it of items) availItems[it.itemType] = countItem(it.itemType);
-      const tres = depositConstructionTools(clone, { id: human.id, name: 'Игрок' }, items, Date.now(), availItems);
+      const tres = depositConstructionTools(clone, { id: human.id, name: stFor(lang, 'Игрок') }, items, Date.now(), availItems);
       if (!tres.ok) throw new ConvexError(tres.error);
       itemsAccepted = tres.accepted;
       message = message ? `${message} ${tres.message}` : tres.message;
@@ -748,6 +762,7 @@ export const humanBuyLand = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError('Invalid world ID: ' + args.worldId);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -757,17 +772,17 @@ export const humanBuyLand = mutation({
       [createTownHallSite()]) as ConstructionSite[];
     const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
     if (!site || !isOnConstructionInteraction((human as any).position, site)) {
-      throw new ConvexError('Подойди к ратуше');
+      throw new ConvexError(stFor(lang, 'Подойди к ратуше'));
     }
     if (site.status !== 'completed') {
-      throw new ConvexError('Ратуша ещё не построена');
+      throw new ConvexError(stFor(lang, 'Ратуша ещё не построена'));
     }
     const unlocked = mergeMechanics(
       ((world as any).unlockedMechanics ?? []) as any,
       mechanicsFromVoting((world as any).voting),
     );
     if (!isLandsUnlocked(unlocked)) {
-      throw new ConvexError('Участки и частные дома ещё не открыты голосованием');
+      throw new ConvexError(stFor(lang, 'Участки и частные дома ещё не открыты голосованием'));
     }
     const storedLands = (world as any).lands;
     const lands = (Array.isArray(storedLands) && storedLands.length > 0 ? storedLands : defaultLands()) as Land[];
@@ -797,6 +812,7 @@ export const humanBuildHouse = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError('Invalid world ID: ' + args.worldId);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -806,17 +822,17 @@ export const humanBuildHouse = mutation({
       [createTownHallSite()]) as ConstructionSite[];
     const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
     if (!site || !isOnConstructionInteraction((human as any).position, site)) {
-      throw new ConvexError('Подойди к ратуше');
+      throw new ConvexError(stFor(lang, 'Подойди к ратуше'));
     }
     if (site.status !== 'completed') {
-      throw new ConvexError('Ратуша ещё не построена');
+      throw new ConvexError(stFor(lang, 'Ратуша ещё не построена'));
     }
     const unlocked = mergeMechanics(
       ((world as any).unlockedMechanics ?? []) as any,
       mechanicsFromVoting((world as any).voting),
     );
     if (!isLandsUnlocked(unlocked)) {
-      throw new ConvexError('Участки и частные дома ещё не открыты голосованием');
+      throw new ConvexError(stFor(lang, 'Участки и частные дома ещё не открыты голосованием'));
     }
     const storedLands = (world as any).lands;
     const lands = (Array.isArray(storedLands) && storedLands.length > 0 ? storedLands : defaultLands()) as Land[];
@@ -841,6 +857,7 @@ export const humanVote = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -849,7 +866,7 @@ export const humanVote = mutation({
     const sites = ((world as any).constructions ?? [createTownHallSite()]) as ConstructionSite[];
     const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
     if (!site || !isOnConstructionInteraction((human as any).position, site)) {
-      throw new ConvexError('Подойди к ратуше');
+      throw new ConvexError(stFor(lang, 'Подойди к ратуше'));
     }
     const voting: VotingState = (world as any).voting ?? { enabled: false };
     const check = applyVote(voting, human.id, args.ballotId, args.optionId, Date.now());
@@ -874,6 +891,7 @@ export const humanStartVote = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -882,14 +900,14 @@ export const humanStartVote = mutation({
     const sites = ((world as any).constructions ?? [createTownHallSite()]) as ConstructionSite[];
     const site = sites.find((s) => s.id === 'town_hall') ?? sites[0];
     if (!site || !isOnConstructionInteraction((human as any).position, site)) {
-      throw new ConvexError('Подойди к ратуше');
+      throw new ConvexError(stFor(lang, 'Подойди к ратуше'));
     }
-    if (site.status !== 'completed') throw new ConvexError('Ратуша ещё не построена');
+    if (site.status !== 'completed') throw new ConvexError(stFor(lang, 'Ратуша ещё не построена'));
     const proposal = validateVoteProposal(args.question, args.options, args.durationMs);
     if (!proposal.ok) throw new ConvexError(proposal.error);
     const voting: VotingState = (world as any).voting ?? { enabled: false };
     if (voting.ballot?.status === 'open') {
-      throw new ConvexError('Сейчас уже идёт голосование — дождись его завершения');
+      throw new ConvexError(stFor(lang, 'Сейчас уже идёт голосование — дождись его завершения'));
     }
     await insertInput(ctx, args.worldId, 'startVote', {
       playerId: human.id,
@@ -915,6 +933,7 @@ export const humanApproachBoard = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -926,7 +945,7 @@ export const humanApproachBoard = mutation({
     const def = args.boardId
       ? boards.find((b) => b.id === args.boardId)
       : boards[0];
-    if (!def) throw new ConvexError('Доска не найдена');
+    if (!def) throw new ConvexError(stFor(lang, 'Доска не найдена'));
     const pos = (human as any).position;
     if (isOnBoardActiveTile(pos, def)) {
       return { ok: true, alreadyThere: true, tile: null };
@@ -944,6 +963,7 @@ export const humanPostNote = mutation({
   args: { worldId: v.id('worlds'), text: v.string(), boardId: v.optional(v.string()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -952,7 +972,7 @@ export const humanPostNote = mutation({
     const installed = installedBoardIds((world as any).constructions);
     const townHallDone = isTownHallCompleted((world as any).constructions);
     if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId && !b.staticText)) {
-      throw new ConvexError('Доска не найдена');
+      throw new ConvexError(stFor(lang, 'Доска не найдена'));
     }
     const board = boardDef(args.boardId, installed);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
@@ -969,6 +989,7 @@ export const humanRemoveNote = mutation({
   args: { worldId: v.id('worlds'), noteId: v.string(), boardId: v.optional(v.string()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -977,7 +998,7 @@ export const humanRemoveNote = mutation({
     const installed = installedBoardIds((world as any).constructions);
     const townHallDone = isTownHallCompleted((world as any).constructions);
     if (args.boardId && !boardsFor(townHallDone, installed).some((b) => b.id === args.boardId && !b.staticText)) {
-      throw new ConvexError('Доска не найдена');
+      throw new ConvexError(stFor(lang, 'Доска не найдена'));
     }
     const board = boardDef(args.boardId, installed);
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
@@ -1197,6 +1218,7 @@ export const humanCraft = mutation({
   args: { worldId: v.id('worlds'), recipeId: v.string(), cellIndex: v.optional(v.number()), token: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -1206,15 +1228,15 @@ export const humanCraft = mutation({
     // Validate recipe exists.
     const recipe = getRecipe(args.recipeId);
     if (!recipe) {
-      throw new ConvexError('Неизвестный рецепт');
+      throw new ConvexError(stFor(lang, 'Неизвестный рецепт'));
     }
 
     const anyHuman = human as any;
     if (anyHuman.pendingCraft) {
-      throw new ConvexError('Вы заняты крафтом');
+      throw new ConvexError(stFor(lang, 'Вы заняты крафтом'));
     }
     if (anyHuman.pendingWork) {
-      throw new ConvexError('Вы заняты');
+      throw new ConvexError(stFor(lang, 'Вы заняты'));
     }
 
     // Resolve the recipe actually used: an existing capsule (by cellIndex or by output, so full/upgrade
@@ -1223,13 +1245,13 @@ export const humanCraft = mutation({
     let isContinue = false;
     if (args.cellIndex != null) {
       if (args.cellIndex < 0 || args.cellIndex >= INVENTORY_SIZE) {
-        throw new ConvexError('Неверный индекс клетки');
+        throw new ConvexError(stFor(lang, 'Неверный индекс клетки'));
       }
       const inv = anyHuman.inventory ?? [];
       const cellItem = inv[args.cellIndex];
       const cellRecipe = cellItem?.capsule ? getRecipe(cellItem.capsule.recipeId) : undefined;
       if (!cellItem || !cellItem.capsule || !cellRecipe || cellRecipe.output !== recipe.output) {
-        throw new ConvexError('В этой клетке нет заготовки этого рецепта');
+        throw new ConvexError(stFor(lang, 'В этой клетке нет заготовки этого рецепта'));
       }
       effective = cellRecipe;
       isContinue = true;
@@ -1246,7 +1268,7 @@ export const humanCraft = mutation({
       } else {
         effective = preferUpgradeRecipe(recipe, inv);
         if (!((anyHuman.knownRecipes ?? []) as string[]).includes(effective.id)) {
-          throw new ConvexError('Рецепт неизвестен — попробуй поэкспериментировать');
+          throw new ConvexError(stFor(lang, 'Рецепт неизвестен — попробуй поэкспериментировать'));
         }
       }
     }
@@ -1281,6 +1303,7 @@ export const humanExperiment = mutation({
   },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) throw new ConvexError(`Invalid world ID: ${args.worldId}`);
     const human = args.token
       ? world.players.find((p) => p.human === args.token)
@@ -1290,7 +1313,7 @@ export const humanExperiment = mutation({
     // Synchronous precheck so the panel can show the exact hint/error message immediately
     // (engine-side handler errors never reach the UI). The engine handler repeats the same check.
     if (!args.items || args.items.length === 0 || args.items.some((it) => !Number.isInteger(it.count) || it.count <= 0)) {
-      throw new ConvexError('Некорректные материалы');
+      throw new ConvexError(stFor(lang, 'Некорректные материалы'));
     }
     const homeCook = isHomeCookingAvailable(world as any, human.id, (human as any).position);
     const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, (human as any).position, homeCook);
@@ -1315,6 +1338,7 @@ export const humanSetName = mutation({
   args: { worldId: v.id('worlds'), token: v.optional(v.string()), name: v.string() },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
+    const lang = worldLang(world);
     if (!world) {
       throw new ConvexError('Invalid world ID');
     }
@@ -1324,8 +1348,8 @@ export const humanSetName = mutation({
     if (!human) {
       throw new ConvexError('No human player in the world');
     }
-    const name = normalizeHumanName(args.name);
-    const description = `${name} — живой игрок-человек в городке.`;
+    const name = normalizeHumanName(args.name, lang);
+    const description = stFor(lang, stFor(lang, '{name} — живой игрок-человек в городке.'), { name });
     const descRow = await ctx.db
       .query('playerDescriptions')
       .withIndex('worldId', (q) => q.eq('worldId', args.worldId))

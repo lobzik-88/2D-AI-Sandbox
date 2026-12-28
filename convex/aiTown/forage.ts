@@ -1,5 +1,6 @@
 // Foraging mechanics: plot positions, gather nodes, durations, chances, stages.
 // Pure functions + constants — no Convex imports.
+import { st } from '../i18n/server';
 
 // ── Plot positions (4 garden beds inside the garden zone) ─────────────────────
 
@@ -84,7 +85,7 @@ export const FLAX_SEEDS_YIELD = 3;
 export const FLAX_YIELD = 4;
 
 export function cropName(crop: CropType): string {
-  return crop === 'flax' ? 'лён' : 'пшеницу';
+  return st(crop === 'flax' ? 'лён' : 'пшеницу');
 }
 
 export function cropHarvestYields(crop: CropType | undefined): { itemType: string; count: number }[] {
@@ -287,15 +288,15 @@ export function betterToolHint(
   const choice = prefs.find((id) => has.has(id));
   if (!choice) return undefined;
   if (toolScore(kind, choice, nodeKind) <= toolScore(kind, usedTool, nodeKind)) return undefined;
-  const label = TOOL_HINT_INSTRUMENTAL[choice] ?? 'инструментом';
+  const label = st(TOOL_HINT_INSTRUMENTAL[choice] ?? 'инструментом');
   const sameFamily =
     usedTool !== undefined &&
     toolFamily(usedTool) === toolFamily(choice) &&
     toolFamily(choice) !== 'stick' &&
     toolFamily(choice) !== 'sharpened_stick';
   return sameFamily
-    ? '💡 Неплохо, но кажется, у Вас в рюкзаке есть инструмент получше.'
-    : `💡 Кажется, с ${label} в руках получилось бы лучше.`;
+    ? st('💡 Неплохо, но кажется, у Вас в рюкзаке есть инструмент получше.')
+    : st('💡 Кажется, с {label} в руках получилось бы лучше.', { label });
 }
 
 export function gatherYield(
@@ -353,11 +354,11 @@ export function pickFishMessage(
   firstHandsCatch?: boolean,
 ): string {
   if (success && group === 'hands' && firstHandsCatch) {
-    return FISH_MESSAGES.hands.first;
+    return st(FISH_MESSAGES.hands.first);
   }
   const msgs = success ? FISH_MESSAGES[group].ok : FISH_MESSAGES[group].fail;
-  if (typeof msgs === 'string') return msgs;
-  return msgs[Math.floor(Math.random() * msgs.length)];
+  if (typeof msgs === 'string') return st(msgs);
+  return st(msgs[Math.floor(Math.random() * msgs.length)]);
 }
 
 // ── Node readiness ────────────────────────────────────────────────────────────

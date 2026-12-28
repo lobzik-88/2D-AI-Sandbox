@@ -1,4 +1,6 @@
 import { Infer, v } from 'convex/values';
+import { withLocale } from '../i18n';
+import { st } from '../i18n/server';
 import { Doc, Id } from '../_generated/dataModel';
 import {
   ActionCtx,
@@ -201,7 +203,7 @@ export class Game extends AbstractGame {
     }
     const actor = String((args as { playerId?: string }).playerId ?? 'system');
     try {
-      const result = handler(this, now, args as any);
+      const result = withLocale(this.world.locale, () => handler(this, now, args as any));
       this.logEvent(now, actor, 'input', { name, args, ok: true });
       return result;
     } catch (e: any) {
@@ -223,6 +225,11 @@ export class Game extends AbstractGame {
   }
 
   tick(now: number) {
+    // Все тексты тика (activity, новости, бюллетени) — на языке мира.
+    withLocale(this.world.locale, () => this.tickWorld(now));
+  }
+
+  tickWorld(now: number) {
     const townHallWasCompleted = isTownHallCompleted(this.world.constructions);
     advanceConstructions(this.world.constructions, now);
     // Дом достроился — его личные грядки и яблоня появляются в мире (идемпотентно).
@@ -282,7 +289,7 @@ export class Game extends AbstractGame {
     ) {
       this.world.mechanicCycle.boardsBuiltAt = now;
       const created = createNewsItem({
-        text: `Жители завершили общественные стройки: доски объявлений доступны (${formatMoscowDateTime(now)}).`,
+        text: st('Жители завершили общественные стройки: доски объявлений доступны ({when}).', { when: formatMoscowDateTime(now) }),
         now,
         id: `news:social_work:boards:${now}`,
       });

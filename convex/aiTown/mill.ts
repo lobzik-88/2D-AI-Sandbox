@@ -8,6 +8,7 @@
  */
 
 import { v } from 'convex/values';
+import { st } from '../i18n/server';
 
 // ── Constants ──────────────────────────────────────────────────────────
 
@@ -240,10 +241,10 @@ export function takeFlourOwn(
 } {
   const cell = state.cells[playerId];
   if (!cell) {
-    return { ok: false, error: 'У вас нет активной ячейки мельницы' };
+    return { ok: false, error: st('У вас нет активной ячейки мельницы') };
   }
   if (cell.flour <= 0) {
-    return { ok: false, error: 'Мука ещё не смолота' };
+    return { ok: false, error: st('Мука ещё не смолота') };
   }
 
   const newState: MillState = {
@@ -281,15 +282,15 @@ export function stealFlour(
   error: string;
 } {
   if (thiefId === ownerId) {
-    return { ok: false, error: 'Нельзя украсть у самого себя' };
+    return { ok: false, error: st('Нельзя украсть у самого себя') };
   }
 
   const ownerCell = state.cells[ownerId];
   if (!ownerCell) {
-    return { ok: false, error: 'У цели нет активной ячейки мельницы' };
+    return { ok: false, error: st('У цели нет активной ячейки мельницы') };
   }
   if (ownerCell.flour <= 0) {
-    return { ok: false, error: 'У цели нет готовой муки' };
+    return { ok: false, error: st('У цели нет готовой муки') };
   }
 
   const newState: MillState = {

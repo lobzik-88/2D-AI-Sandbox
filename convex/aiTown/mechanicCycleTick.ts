@@ -3,7 +3,9 @@ import { BOARDS_TRIGGER_DELAY_MS, emptyMechanicCycle, MECHANIC_STAGE_POOL } from
 import { createBallot, winnerOptionId, VOTING_DEFAULT_DURATION_MS } from './voting';
 import type { Ballot } from './voting';
 import type { MechanicId } from './mechanics';
-import { MECHANIC_LABELS, inferMechanicFromLabel } from './mechanics';
+import { inferMechanicFromLabel, mechanicLabel } from './mechanics';
+import { currentLocale } from '../i18n';
+import { st } from '../i18n/server';
 import { mechanicUnlockedNewsText } from './news';
 import { isTownHallCompleted } from './board';
 
@@ -93,7 +95,7 @@ export function advanceMechanicCycle(
     const last = remainingPool[0];
     newCycle.active = last;
     newCycle.completed = dedupe([...completed, last]);
-    const newsText = mechanicUnlockedNewsText(last, now, MECHANIC_LABELS[last]);
+    const newsText = mechanicUnlockedNewsText(last, now, mechanicLabel(last, currentLocale()));
     return {
       mechanicCycle: newCycle,
       ballot: null,
@@ -161,7 +163,7 @@ function startIdleStage(
       active: last,
       completed: dedupe([...(cycle.completed ?? []), last]),
     };
-    const newsText = mechanicUnlockedNewsText(last, now, MECHANIC_LABELS[last]);
+    const newsText = mechanicUnlockedNewsText(last, now, mechanicLabel(last, currentLocale()));
     return { mechanicCycle: newCycle, ballot: null, newsText };
   }
   return idle;
@@ -179,9 +181,9 @@ function createNextBallot(
   const completed = cycle.completed ?? [];
   const ballotId = `ballot_${completed.join('-')}_${remaining.join('-')}`;
 
-  const question = 'Что город сделает следующим?';
+  const question = st('Что город сделает следующим?');
   const options: Array<{ id: string; label: string; mechanic?: MechanicId }> = remaining.map(
-    (m) => ({ id: `opt_${m}`, label: MECHANIC_LABELS[m], mechanic: m }),
+    (m) => ({ id: `opt_${m}`, label: mechanicLabel(m, currentLocale()), mechanic: m }),
   );
 
   const ballot = createBallot({
@@ -194,8 +196,8 @@ function createNextBallot(
   });
 
   const newsText =
-    'Началось голосование за дальнейшее развитие города: ' +
-    remaining.map((m) => MECHANIC_LABELS[m]).join(', ') +
+    st('Началось голосование за дальнейшее развитие города: ') +
+    remaining.map((m) => mechanicLabel(m, currentLocale())).join(', ') +
     '.';
 
   return {

@@ -59,6 +59,7 @@ export default function LoginModal() {
           name: name.trim(),
           login: normalizedLogin,
           pin: pin.trim(),
+          lang,
         });
         if (res?.token) {
           setPlayerToken(res.token);
@@ -67,7 +68,7 @@ export default function LoginModal() {
           setError(t(lang, 'ui.login.registerFailed'));
         }
       } else {
-        const res: any = await loginFn({ login: normalizedLogin, pin: pin.trim() });
+        const res: any = await loginFn({ login: normalizedLogin, pin: pin.trim(), lang });
         if (res?.token) {
           setPlayerToken(res.token);
           // Если аккаунт привязан к живому игроку (rekeyHuman идёт через движок) — даём секунду.

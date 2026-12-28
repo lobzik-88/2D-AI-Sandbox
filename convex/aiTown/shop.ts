@@ -1,6 +1,8 @@
 import { Inventory, addItemsToInventory, removeItemsFromInventory } from './inventory';
 import { getItemType } from './itemTypes';
 import { getRecipe } from './crafting';
+import { currentLocale, type Locale } from '../i18n';
+import { st, stFor } from '../i18n/server';
 
 export const SHOP_STALL = {
   id: 'obj:shop',
@@ -114,6 +116,18 @@ export function shopDef(shopId: string): ShopDef | undefined {
   return SHOP_DEFS.find((s) => s.id === shopId);
 }
 
+/** Название лавки на языке мира (ru-источник — name из SHOP_DEFS). */
+export function shopDisplayName(
+  shopIdOrShop: string | { id?: string; name?: string },
+  lang: Locale = currentLocale(),
+): string {
+  const id = typeof shopIdOrShop === 'string' ? shopIdOrShop : shopIdOrShop.id;
+  const stored = typeof shopIdOrShop === 'string' ? undefined : shopIdOrShop.name;
+  const def = id ? shopDef(id) : undefined;
+  const src = def?.name ?? stored;
+  return src ? stFor(lang, src) : stored ?? id ?? '';
+}
+
 export function shopByZone(zoneId: string | undefined): ShopDef | undefined {
   if (!zoneId) return undefined;
   return SHOP_DEFS.find((s) => s.zoneId === zoneId);
@@ -182,13 +196,13 @@ export function exchangeItems(
   | { ok: false; error: string } {
   const def = shopDef(shopId);
   if (!def) {
-    return { ok: false, error: 'Лавка не найдена' };
+    return { ok: false, error: st('Лавка не найдена') };
   }
 
   // 1. Validate all qty are integers before anything else
   for (const line of lines) {
     if (!Number.isInteger(line.qty)) {
-      return { ok: false, error: 'Неверное количество' };
+      return { ok: false, error: st('Неверное количество') };
     }
   }
 
@@ -204,7 +218,7 @@ export function exchangeItems(
     }
   }
   if (deduped.length === 0) {
-    return { ok: false, error: 'Ничего не выбрано' };
+    return { ok: false, error: st('Ничего не выбрано') };
   }
 
   // 3. Validate buy lines (>0), check stock, compute paid
@@ -213,10 +227,10 @@ export function exchangeItems(
     if (line.qty > 0) {
       const price = buyPrice(line.itemType, shopId);
       if (price === undefined) {
-        return { ok: false, error: 'Нет в продаже' };
+        return { ok: false, error: st('Нет в продаже') };
       }
       if (stockOf(stock, line.itemType) < line.qty) {
-        return { ok: false, error: 'В лавке недостаточно товара' };
+        return { ok: false, error: st('В лавке недостаточно товара') };
       }
       buyLines.push({ itemType: line.itemType, qty: line.qty });
     }
@@ -231,7 +245,7 @@ export function exchangeItems(
     if (line.qty >= 0) continue;
     if (line.itemType === 'under_crafting') {
       if (!def.buys.capsules) {
-        return { ok: false, error: 'Не продаётся' };
+        return { ok: false, error: st('Не продаётся') };
       }
       const want = -line.qty;
       const cells: { idx: number; recipeId: string }[] = [];
@@ -242,12 +256,12 @@ export function exchangeItems(
         }
       }
       if (cells.length < want) {
-        return { ok: false, error: 'Недостаточно предметов для продажи' };
+        return { ok: false, error: st('Недостаточно предметов для продажи') };
       }
       for (let k = 0; k < want; k++) {
         const price = capsuleSellPrice(cells[k].recipeId);
         if (price === undefined) {
-          return { ok: false, error: 'Заготовку не купят' };
+          return { ok: false, error: st('Заготовку не купят') };
         }
         capsuleEarned += price;
         capsuleCount += 1;
@@ -257,7 +271,7 @@ export function exchangeItems(
     }
     const unit = sellPrice(line.itemType, shopId);
     if (unit === undefined) {
-      return { ok: false, error: 'Не продаётся' };
+      return { ok: false, error: st('Не продаётся') };
     }
     let owned = 0;
     for (const cell of inv) {
@@ -266,7 +280,7 @@ export function exchangeItems(
       }
     }
     if (owned < -line.qty) {
-      return { ok: false, error: 'Недостаточно предметов для продажи' };
+      return { ok: false, error: st('Недостаточно предметов для продажи') };
     }
     sellLines.push({ itemType: line.itemType, qty: line.qty });
   }
@@ -288,7 +302,7 @@ export function exchangeItems(
 
   // 6. Gold check
   if (net > gold) {
-    return { ok: false, error: 'Недостаточно золота' };
+    return { ok: false, error: st('Недостаточно золота') };
   }
 
   // 7. Work on a deep copy — sell first, then buy
@@ -303,7 +317,7 @@ export function exchangeItems(
   for (const line of buyLines) {
     const addResult = addItemsToInventory(workingInv, line.itemType, line.qty);
     if (addResult.added < line.qty) {
-      return { ok: false, error: 'Нет места в инвентаре' };
+      return { ok: false, error: st('Нет места в инвентаре') };
     }
     workingInv = addResult.inventory;
   }

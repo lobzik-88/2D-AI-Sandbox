@@ -14,7 +14,7 @@ import {
   MESSAGE_COOLDOWN,
   MIDPOINT_THRESHOLD,
 } from '../constants';
-import { ACTIVITIES } from '../constants';
+import { ACTIVITIES, activityDescription } from '../constants';
 import { FunctionArgs } from 'convex/server';
 import { MutationCtx } from '../_generated/server';
 import { distance } from '../util/geometry';
@@ -603,7 +603,7 @@ export class Agent {
           case 'activity': {
             const a = ACTIVITIES[action.index];
             if (a && a.active !== false) {
-              player.activity = { description: a.description, emoji: a.emoji, until: now + a.duration };
+              player.activity = { description: activityDescription(action.index), emoji: a.emoji, until: now + a.duration };
             }
             break;
           }

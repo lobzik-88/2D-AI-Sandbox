@@ -587,11 +587,11 @@ export default function InventoryPanel({
               const capRecipe = cell?.capsule ? RECIPES.find((r) => r.id === cell.capsule!.recipeId) : undefined;
               const effectiveRecipe = capRecipe ?? recipe;
               let r = hasCap
-                ? canContinueCraft(player.equipment, effectiveRecipe)
-                : canStartCraft(player.inventory, player.equipment, recipe);
+                ? canContinueCraft(player.equipment, effectiveRecipe, lang)
+                : canStartCraft(player.inventory, player.equipment, recipe, lang);
               if (r.ok) {
                 const homeCook = isHomeCookingAvailable(game.world as any, player.id, player.position);
-                const stationErr = stationBlockingError(effectiveRecipe, player.position, homeCook);
+                const stationErr = stationBlockingError(effectiveRecipe, player.position, homeCook, lang);
                 if (stationErr) {
                   r = { ok: false, error: stationErr };
                 }

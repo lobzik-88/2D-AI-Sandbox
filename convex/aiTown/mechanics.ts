@@ -1,4 +1,6 @@
 import { v } from 'convex/values';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 
 /** Идентификаторы механик, разблокируемых голосованием. */
 export const MECHANIC_IDS = ['lands', 'boards', 'mill', 'public_house'] as const;
@@ -20,6 +22,11 @@ export const MECHANIC_LABELS: Record<MechanicId, string> = {
   public_house: 'Публичный дом',
 };
 
+/** Локализованная метка механики (по умолчанию — язык активного мира). */
+export function mechanicLabel(id: MechanicId, lang: Locale = currentLocale()): string {
+  return stFor(lang, MECHANIC_LABELS[id]);
+}
+
 /**
  * Определить механику по строке из бюллетеня (label).
  *
@@ -39,6 +46,11 @@ export function inferMechanicFromLabel(label: string): MechanicId | undefined {
   if (s.includes('доск')) return 'boards';
   if (s.includes('мельниц')) return 'mill';
   if (s.includes('публичн')) return 'public_house';
+  // English labels (bilingual ballots)
+  if (s.includes('plot') || s.includes('land')) return 'lands';
+  if (s.includes('board') || s.includes('notice')) return 'boards';
+  if (s.includes('mill')) return 'mill';
+  if (s.includes('public house') || s.includes('community house')) return 'public_house';
   return undefined;
 }
 
