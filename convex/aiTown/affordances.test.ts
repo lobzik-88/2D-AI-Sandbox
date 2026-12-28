@@ -143,6 +143,29 @@ describe('perception affordance flags, lastError, boards, invite, approach', () 
     expect(r2.visible.nodes.find((n) => n.id === 'node:1')!.canGather).toBe(true);
   });
 
+  it('nodes: узел, который уже добывает другой, помечен busy и canGather=false', () => {
+    const me = makePlayer('p:1', 15, 30, {}, { rightHand: 'hammer_1' });
+    const other = makePlayer('p:2', 16, 30, {}, { rightHand: 'hammer_1' });
+    other.pendingWork = { kind: 'gather', targetId: 'node:0', startedAt: now, until: now + 25_000 };
+    const r = buildPerception({
+      map,
+      players: [me, other],
+      items: [],
+      selfId: 'p:1',
+      now,
+      nodes: [
+        { id: 'node:0', kind: 'rock', x: 16, y: 30 },
+        { id: 'node:1', kind: 'rock', x: 17, y: 30 },
+      ],
+    });
+    const busy = r.visible.nodes.find((n) => n.id === 'node:0')!;
+    expect(busy.busy).toBe(true);
+    expect(busy.canGather).toBe(false);
+    const free = r.visible.nodes.find((n) => n.id === 'node:1')!;
+    expect(free.busy).toBeUndefined();
+    expect(free.canGather).toBe(true);
+  });
+
   it('shops: inZone and canAfford flags', () => {
     const inShop = makePlayer('p:1', 10, 8, {}, {}, 100);
     const r = buildPerception({

@@ -154,6 +154,8 @@ export interface PerceptionNode {
   backInSec?: number;
   canGather?: boolean;
   neededTool?: string;
+  /** Узел уже добывает другой персонаж (pendingWork gather) — выбирай другой узел. */
+  busy?: boolean;
 }
 
 export interface PerceptionAppleTree {
@@ -933,6 +935,12 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   }
 
   // Visible nodes: within radius, with ready status and gather permissions
+  const busyNodeIds = new Set<string>();
+  for (const p of players) {
+    if (p.id === selfId) continue;
+    const pw = (p as any).pendingWork;
+    if (pw && pw.kind === 'gather' && typeof pw.targetId === 'string') busyNodeIds.add(pw.targetId);
+  }
   const visibleNodes: PerceptionNode[] = [];
   for (const n of worldNodes ?? []) {
     const dist = distance(self.position, { x: n.x + 0.5, y: n.y + 0.5 });
@@ -940,13 +948,15 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       const ready = nodeReady(n, tNow);
       const recoveryActive =
         typeof self.gatherCooldownUntil === 'number' && self.gatherCooldownUntil > tNow;
+      const busy = busyNodeIds.has(n.id);
       const node: PerceptionNode = {
         id: n.id,
         kind: n.kind,
         x: n.x,
         y: n.y,
         ready,
-        canGather: canGather(n.kind as any, rightHandItemType) && !recoveryActive,
+        canGather: canGather(n.kind as any, rightHandItemType) && !recoveryActive && !busy,
+        ...(busy ? { busy: true } : {}),
         ...(n.kind === 'rock' ? { neededTool: stFor(lang, 'палка или молоток') } : {}),
       };
       if (!ready && n.depletedUntil !== undefined) {

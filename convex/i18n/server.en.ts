@@ -444,6 +444,7 @@ export const serverEn: Record<string, string> = {
   'gather_node: голод 1 — на сбор палок и веток нет сил. Сначала поешь (eat)': 'gather_node: hunger 1 — not enough strength to gather sticks and twigs. Eat first (eat)',
   'gather_node: нужен инструмент в руке — палка или молоток для камня': 'gather_node: a tool must be in your hand — a stick or a hammer for stone',
   'gather_node: переведите дух — ещё {cd} с': 'gather_node: catching their breath — {cd}s left',
+  'gather_node: этот узел уже добывает другой — выбери свободный узел': 'gather_node: someone else is already gathering this node — pick a free node',
   'eat: в карманах нет «{item}» (или это несъедобно)': 'eat: no "{item}" in your pockets (or it is inedible)',
   'build_deposit: нечего вносить — в наличии палок {sticks}, камней {stones}, золота {gold}': 'build_deposit: nothing to contribute — you have {sticks} sticks, {stones} stones, {gold} gold',
   'build_deposit: стройке не нужен «{item}» — нужны: {labels}': 'build_deposit: the construction does not need "{item}" — it needs: {labels}',

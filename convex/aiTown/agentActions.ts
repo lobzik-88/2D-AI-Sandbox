@@ -1223,6 +1223,9 @@ export function validateAgentAction(
       if (!node.ready) {
         return 'node is depleted';
       }
+      if (node.busy) {
+        return s('gather_node: этот узел уже добывает другой — выбери свободный узел');
+      }
       const hand = perception.self.equipment.find((e) => e.slot === 'rightHand')?.itemType;
       if (!canGather(node.kind as any, hand)) {
         return s('gather_node: нужен инструмент в руке — палка или молоток для камня');

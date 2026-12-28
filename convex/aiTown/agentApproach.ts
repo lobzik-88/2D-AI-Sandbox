@@ -130,7 +130,44 @@ export function approachForAction(
       if (!node) return undefined;
       const d = distance(player.position, { x: node.x + 0.5, y: node.y + 0.5 });
       if (d <= 1.4) return undefined;
-      return nodeApproach(node.x, node.y);
+      const occupied = (x: number, y: number): boolean => {
+        for (const p of game?.world?.players?.values?.() ?? []) {
+          if (p.id === player.id) continue;
+          if (Math.floor(p.position.x) === x && Math.floor(p.position.y) === y) return true;
+        }
+        return false;
+      };
+      const blockedTile = (x: number, y: number): boolean => {
+        for (const layer of game?.worldMap?.objectTiles ?? []) {
+          if (layer?.[x]?.[y] !== undefined && layer[x][y] !== -1) return true;
+        }
+        return false;
+      };
+      const legacy = nodeApproach(node.x, node.y);
+      const hasCustomApproach = legacy.x !== node.x || legacy.y !== node.y;
+      if (hasCustomApproach && !occupied(legacy.x, legacy.y)) return legacy;
+      // Камень/узел на своём тайле: стоим на самом тайле или рядом (в радиусе
+      // действия ≤1.4), выбирая ближайший свободный проходимый тайл — иначе
+      // pathfinding падает «Failed to route», когда тайл занят другим игроком.
+      const candidates = [
+        legacy,
+        { x: node.x, y: node.y },
+        { x: node.x + 1, y: node.y },
+        { x: node.x - 1, y: node.y },
+        { x: node.x, y: node.y + 1 },
+        { x: node.x, y: node.y - 1 },
+      ].filter((c, i, arr) =>
+        arr.findIndex((o) => o.x === c.x && o.y === c.y) === i &&
+        !occupied(c.x, c.y) &&
+        !blockedTile(c.x, c.y),
+      );
+      if (candidates.length === 0) return legacy;
+      candidates.sort(
+        (a, b) =>
+          distance(player.position, { x: a.x + 0.5, y: a.y + 0.5 }) -
+          distance(player.position, { x: b.x + 0.5, y: b.y + 0.5 }),
+      );
+      return candidates[0];
     }
     case 'fish': {
       const near =

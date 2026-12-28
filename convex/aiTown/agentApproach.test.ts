@@ -59,6 +59,31 @@ describe('agentApproach', () => {
       .toBeUndefined();
   });
 
+  it('gather_node rock: выбирает ближайший свободный тайл вместо занятого камня', () => {
+    const miner = new Player({
+      id: 'p:2',
+      position: { x: 1, y: 39 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      lastInput: 0,
+    } as any);
+    const game = {
+      worldMap: { getZoneAt: () => undefined, objectTiles: [] },
+      world: {
+        nodes: [
+          { id: 'node:3', kind: 'rock', x: 1, y: 39 },
+          { id: 'node:4', kind: 'rock', x: 2, y: 39 },
+        ],
+        players: new Map([['p:2', miner]]),
+      },
+    };
+    const far = playerAt(0, 35);
+    expect(approachForAction(game as any, far, { type: 'gather_node', nodeId: 'node:3' }))
+      .toEqual({ x: 1, y: 38 });
+    expect(approachForAction(game as any, far, { type: 'gather_node', nodeId: 'node:4' }))
+      .toEqual({ x: 2, y: 38 });
+  });
+
   it('fish approaches nearest fishing approach only when not near a fishing spot', () => {
     const game = {
       worldMap: {

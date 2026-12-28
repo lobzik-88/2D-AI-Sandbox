@@ -487,6 +487,30 @@ describe('parseDecisionReply', () => {
     const text = (result.valid[0] as { type: string; text: string }).text;
     expect(text).toBe('Кошелёк у этого (Гриша) распирает, (сосед) молчит, а (я) наблюдает');
   });
+
+  it('gather_node: занятый узел (busy) отклоняется валидатором', () => {
+    const p = makePerception({
+      self: {
+        equipment: [
+          { slot: 'rightHand', itemType: 'hammer_1', name: 'Каменный молоток', emoji: '🔨', description: '' },
+        ],
+      } as any,
+      visible: {
+        items: [],
+        agents: [],
+        plots: [],
+        nodes: [{ id: 'node:3', kind: 'rock', x: 1, y: 39, ready: true, canGather: false, busy: true }],
+        appleTrees: [],
+      } as any,
+    });
+    const result = parseDecisionReply(
+      JSON.stringify({ actions: [{ type: 'gather_node', nodeId: 'node:3' }] }),
+      p,
+      'ru',
+    );
+    expect(result.valid).toEqual([]);
+    expect(result.rejected[0].reason).toContain('другой');
+  });
 });
 
 // ---------------------------------------------------------------------------
