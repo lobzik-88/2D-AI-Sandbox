@@ -12,6 +12,23 @@ import { MILL_CELL_CAPACITY, MILL_LOAD_FULL_ERROR } from './mill';
 
 export const MAX_ACTIONS_PER_PLAN = 4;
 
+/**
+ * Заменяет внутренние id игроков (p:N) в тексте на имена.
+ * Модель иногда пишет id в record_thought («Кошелёк у этого (p:13)…») —
+ * наружу (activity, память, история, хроника) id не отдаём.
+ */
+export function replacePlayerIdsInText(
+  text: string,
+  names?: Record<string, string> | Map<string, string> | null,
+  fallback = 'сосед',
+): string {
+  if (!text) return text;
+  if (!names) return text.replace(/\bp:\d+\b/g, fallback);
+  const lookup = (id: string): string | undefined =>
+    names instanceof Map ? names.get(id) : (names as Record<string, string>)[id];
+  return text.replace(/\bp:\d+\b/g, (id) => lookup(id) ?? fallback);
+}
+
 // ---------------------------------------------------------------------------
 // Activity availability
 // ---------------------------------------------------------------------------

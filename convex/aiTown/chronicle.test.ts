@@ -377,4 +377,19 @@ describe('buildChronicle', () => {
     expect(result.state.note).toContain('Хроника детерминированная');
     expect(() => buildChronicle({ events: [], memories: [], world: {} })).toThrow('Нет событий для хроники');
   });
+
+  it('заменяет id игрока в мысли на имя из playerNames', () => {
+    const result = buildChronicle({
+      events: [
+        decision(T0, 'p:1', [
+          { type: 'record_thought', text: 'Кошелёк у этого (p:2) аж распирает.' },
+        ]),
+      ],
+      players: { 'p:1': 'Бойл', 'p:2': 'Гриша' },
+      world: {},
+      now: 1,
+    });
+    expect(result.chapters[0].markdown).toContain('Кошелёк у этого (Гриша) аж распирает.');
+    expect(result.chapters[0].markdown).not.toContain('p:2');
+  });
 });

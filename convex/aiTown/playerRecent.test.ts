@@ -63,6 +63,18 @@ describe('extractRecentPlayerLog', () => {
     expect(extractRecentPlayerLog([decision(6, 'not json at all', [])], 'p:8')).toEqual([]);
   });
 
+  it('заменяет id игрока в record_thought на имя из карты имён', () => {
+    const events = [
+      decision(
+        7,
+        '{"actions":[{"type":"record_thought","text":"Кошелёк у этого (p:13) аж распирает."}]}',
+        ['record_thought'],
+      ),
+    ];
+    const log = extractRecentPlayerLog(events, 'p:8', 5, { 'p:13': 'Гриша' });
+    expect(log[0].text).toBe('Кошелёк у этого (Гриша) аж распирает.');
+  });
+
   it('показывает имена игроков вместо технических id (talk/trade_open), с запасным id', () => {
     const events = [
       decision(

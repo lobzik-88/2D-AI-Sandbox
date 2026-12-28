@@ -457,6 +457,36 @@ describe('parseDecisionReply', () => {
     expect(result.rejected).toHaveLength(1);
     expect(result.errors).toEqual([]);
   });
+
+  it('record_thought replaces player ids with names from visible agents', () => {
+    const withFriends = makePerception({
+      visible: {
+        items: [],
+        agents: [
+          { id: 'p:13', name: 'Гриша', position: { x: 16, y: 30 }, distance: 1 },
+          { id: 'p:7', position: { x: 17, y: 30 }, distance: 2 },
+        ],
+        plots: [],
+        nodes: [],
+        appleTrees: [],
+      } as any,
+    });
+    const result = parseDecisionReply(
+      JSON.stringify({
+        actions: [
+          {
+            type: 'record_thought',
+            text: 'Кошелёк у этого (p:13) распирает, (p:7) молчит, а (p:1) наблюдает',
+          },
+        ],
+      }),
+      withFriends,
+      'ru',
+    );
+    expect(result.valid).toHaveLength(1);
+    const text = (result.valid[0] as { type: string; text: string }).text;
+    expect(text).toBe('Кошелёк у этого (Гриша) распирает, (сосед) молчит, а (я) наблюдает');
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { parseAgentActions, type AgentAction } from './agentActions';
+import { parseAgentActions, replacePlayerIdsInText, type AgentAction } from './agentActions';
 import { itemTypeName } from './itemTypes';
 import { currentLocale, type Locale } from '../i18n';
 import { stFor } from '../i18n/server';
@@ -42,7 +42,11 @@ function describeAction(
   };
   switch (action.type) {
     case 'record_thought': {
-      const text = String(action.text ?? '').trim();
+      const text = replacePlayerIdsInText(
+        String(action.text ?? '').trim(),
+        names,
+        lang === 'en' ? 'neighbor' : 'сосед',
+      );
       return text ? { emoji: '💭', text, kind: 'thought' } : null;
     }
     case 'move':

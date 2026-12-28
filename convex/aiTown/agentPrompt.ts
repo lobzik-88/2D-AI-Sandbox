@@ -2,7 +2,7 @@ import type { LLMMessage } from '../util/llm';
 import { PLOT_SIGN_TEXT, MILL_SIGN_TEXT } from '../../data/plotSigns';
 import type { AgentPerception } from './perception';
 import type { AgentAction } from './agentActions';
-import { parseAgentActions, validateAgentActions } from './agentActions';
+import { parseAgentActions, replacePlayerIdsInText, validateAgentActions } from './agentActions';
 import { ACTIVITIES, activityDescription } from '../constants';
 import { currentLocale, type Locale } from '../i18n';
 import { stFor } from '../i18n/server';
@@ -239,9 +239,22 @@ export function parseDecisionReply(
 } {
   const parsed = parseAgentActions(raw);
   const validated = validateAgentActions(parsed.actions, perception, lang);
+  // Мысли не должны содержать внутренние id игроков (p:N) — заменяем на имена
+  // из снимка (видимые персонажи + «я» для собственного id).
+  const fallback = lang === 'en' ? 'neighbor' : 'сосед';
+  const names: Record<string, string> = {};
+  if (perception?.self?.id) names[perception.self.id] = lang === 'en' ? 'me' : 'я';
+  for (const a of perception?.visible?.agents ?? []) {
+    if (a?.id) names[a.id] = a.name || fallback;
+  }
+  const valid = validated.valid.map((action) =>
+    action.type === 'record_thought'
+      ? { ...action, text: replacePlayerIdsInText(action.text, names, fallback) }
+      : action,
+  );
 
   return {
-    valid: validated.valid,
+    valid,
     rejected: validated.rejected,
     errors: parsed.errors,
   };

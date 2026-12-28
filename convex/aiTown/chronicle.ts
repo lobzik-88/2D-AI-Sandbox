@@ -9,6 +9,8 @@
  * (`town_hall_news`, `social_work_completed`). Глава 1 — старт.
  */
 
+import { replacePlayerIdsInText } from './agentActions';
+
 export type ChronicleLang = 'ru' | 'en';
 
 export interface ChronicleEvent {
@@ -569,7 +571,11 @@ function actorName(names: Map<string, string>, actor: unknown, L: ChronicleLabel
   return names.get(a) ?? a;
 }
 
-function extractDecision(payload: Dict): { thought: string | null; actions: Dict[] } {
+function extractDecision(
+  payload: Dict,
+  names?: Map<string, string> | null,
+  lang: ChronicleLang = 'ru',
+): { thought: string | null; actions: Dict[] } {
   const raw = payload.rawReply;
   if (typeof raw !== 'string') {
     return { thought: null, actions: [] };
@@ -595,7 +601,11 @@ function extractDecision(payload: Dict): { thought: string | null; actions: Dict
     }
     const action = a as Dict;
     if (action.type === 'record_thought' && action.text && thought === null) {
-      thought = clean(action.text);
+      thought = replacePlayerIdsInText(
+        clean(action.text),
+        names,
+        lang === 'en' ? 'neighbor' : 'сосед',
+      );
     } else {
       rest.push(action);
     }
@@ -689,7 +699,7 @@ function buildItems(
     const payload = parsePayload(e.payload);
 
     if (kind === 'decision') {
-      const { thought, actions } = extractDecision(payload);
+      const { thought, actions } = extractDecision(payload, names, lang);
       if (thought) {
         items.push({ t, kind: 'thought', who, text: thought });
       }
