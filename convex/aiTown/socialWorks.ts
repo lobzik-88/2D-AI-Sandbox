@@ -11,6 +11,44 @@ import {
 } from './construction';
 import { st } from '../i18n/server';
 
+// ── Mill restoration site ──────────────────────────────────────────────────
+
+/** Стоимость восстановления сломанной мельницы (владелец, 28.12.2026). */
+export const MILL_RESTORE_COST = 500;
+
+/** Инструментальные требования восстановления: один молоток (любого грейда). */
+export const MILL_RESTORE_TOOLS: ConstructionToolRequirement[] = [
+  { label: 'молоток', itemTypes: ['hammer_1', 'hammer_2'], count: 1 },
+];
+
+/** Создать стройплощадку восстановления мельницы. */
+export function createMillRestoreSite(now: number): ConstructionSite {
+  const id = `mill_restore_${now}`;
+  const toolsRequired = MILL_RESTORE_TOOLS.map((r) => ({
+    ...r,
+    label: st(r.label),
+    itemTypes: [...r.itemTypes],
+  }));
+  return {
+    id,
+    kind: 'mill',
+    name: st('Восстановление мельницы'),
+    x: 2,
+    y: 28,
+    width: 6,
+    height: 6,
+    status: 'building',
+    cost: MILL_RESTORE_COST,
+    durationMs: CONSTRUCTION_BASE_DURATION_MS,
+    storage: { sticks: 0, stones: 0, gold: 0 },
+    contributions: [],
+    progressMs: 0,
+    treasuryTaxGold: 0,
+    toolsRequired,
+    toolsDelivered: {},
+  };
+}
+
 // ── Social work site definitions ──────────────────────────────────────────
 
 /** Общественные стройки: доски объявлений (победа механики boards) + восстановление ветряной мельницы. */
