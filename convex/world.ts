@@ -504,7 +504,7 @@ export const humanMillLoad = mutation({
     }
     if (args.itemType === 'stone') {
       const humanInv = (human as any).inventory ?? [];
-      if (totalItemCount(humanInv, 'stone') < 1) {
+      if (totalItemCount(humanInv, 'stone') < args.count) {
         throw new ConvexError(stFor(lang, 'Нет камней'));
       }
     }
