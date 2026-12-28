@@ -50,6 +50,8 @@ convex/aiTown/council.ts
 convex/aiTown/craftObservation.ts
 convex/aiTown/crafting.test.ts
 convex/aiTown/crafting.ts
+convex/aiTown/decisionConcurrency.test.ts
+convex/aiTown/decisionConcurrency.ts
 convex/aiTown/events.test.ts
 convex/aiTown/events.ts
 convex/aiTown/fishing.test.ts
