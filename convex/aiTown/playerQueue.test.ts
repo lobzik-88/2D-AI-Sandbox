@@ -110,6 +110,30 @@ describe('isValidTask', () => {
   it('accepts collect_water (no args)', () => {
     expect(isValidTask({ kind: 'collect_water' })).toBe(true);
   });
+
+  it('accepts mill_load without itemType', () => {
+    expect(isValidTask({ kind: 'mill_load', count: 5 })).toBe(true);
+  });
+
+  it('accepts mill_load with itemType=wheat_seeds', () => {
+    expect(isValidTask({ kind: 'mill_load', count: 3, itemType: 'wheat_seeds' })).toBe(true);
+  });
+
+  it('accepts mill_load with itemType=stone', () => {
+    expect(isValidTask({ kind: 'mill_load', count: 2, itemType: 'stone' })).toBe(true);
+  });
+
+  it('rejects mill_load with invalid itemType=copper', () => {
+    expect(isValidTask({ kind: 'mill_load', count: 1, itemType: 'copper' })).toBe(false);
+  });
+
+  it('rejects mill_load with zero count', () => {
+    expect(isValidTask({ kind: 'mill_load', count: 0 })).toBe(false);
+  });
+
+  it('rejects mill_load with negative count', () => {
+    expect(isValidTask({ kind: 'mill_load', count: -1 })).toBe(false);
+  });
 });
 
 describe('parsePlayerQueue', () => {
@@ -199,6 +223,20 @@ describe('serializePlayerQueue', () => {
 
   it('single item roundtrip', () => {
     const queue: PlayerTask[] = [{ kind: 'trade', objectId: 'npc-1' }];
+    const serialized = serializePlayerQueue(queue);
+    const parsed = parsePlayerQueue(serialized);
+    expect(parsed).toEqual(queue);
+  });
+
+  it('roundtrip: mill_load with itemType=stone', () => {
+    const queue: PlayerTask[] = [{ kind: 'mill_load', count: 3, itemType: 'stone' }];
+    const serialized = serializePlayerQueue(queue);
+    const parsed = parsePlayerQueue(serialized);
+    expect(parsed).toEqual(queue);
+  });
+
+  it('roundtrip: mill_load without itemType', () => {
+    const queue: PlayerTask[] = [{ kind: 'mill_load', count: 5 }];
     const serialized = serializePlayerQueue(queue);
     const parsed = parsePlayerQueue(serialized);
     expect(parsed).toEqual(queue);

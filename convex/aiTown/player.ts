@@ -712,7 +712,7 @@ export class Player {
         break;
       }
       case 'mill_load': {
-        try { game.handleInput(now, 'millLoad', { playerId: this.id, count: task.count }); } catch { /* ignore */ }
+        try { game.handleInput(now, 'millLoad', { playerId: this.id, count: task.count, ...(task.itemType ? { itemType: task.itemType } : {}) }); } catch { /* ignore */ }
         break;
       }
       case 'mill_take': {
