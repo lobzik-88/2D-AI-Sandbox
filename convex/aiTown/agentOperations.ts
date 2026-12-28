@@ -423,6 +423,11 @@ export const agentDoSomething = internalAction({
             // думание съедает весь бюджет ответа — поднимать LLM_DECISION_MAX_TOKENS
             // (например 1600 под budget 1024 + сам JSON-ответ).
             max_tokens: Number(process.env.LLM_DECISION_MAX_TOKENS ?? 400),
+            // Размышление включаем ТОЛЬКО для решения (per-call): остальные вызовы
+            // (память, разговоры) остаются без thinking при LLM_DISABLE_THINKING=1.
+            ...(process.env.LLM_DECISION_THINKING === '1'
+              ? { chat_template_kwargs: { enable_thinking: true } }
+              : {}),
           });
           content = res.content as string;
           try {

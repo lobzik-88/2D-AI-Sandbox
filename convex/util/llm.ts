@@ -392,7 +392,9 @@ export async function chatCompletion(
         // Gemma 4 26B A4B "thinks" by default; for NPC turns we want the answer only.
         // Только локальный/custom-провайдер: облачные API (DeepSeek/OpenAI) не знают
         // chat_template_kwargs и могут отвергнуть неизвестное поле.
-        ...(process.env.LLM_DISABLE_THINKING === '1' && shouldDisableThinking(chat.provider)
+        // Если вызывающий код передал свой chat_template_kwargs (напр. decision с
+        // включённым размышлением) — не перетираем его.
+        ...(!body.chat_template_kwargs && process.env.LLM_DISABLE_THINKING === '1' && shouldDisableThinking(chat.provider)
           ? { chat_template_kwargs: { enable_thinking: false } }
           : {}),
         // Qwen3.6 (qwen35moe) has hybrid recurrent/SSM layers; llama-server's
@@ -748,6 +750,10 @@ export interface CreateChatCompletionRequest {
    * @memberof CreateChatCompletionRequest
    */
   user?: string;
+  /** llama.cpp (custom/ollama): kwargs для chat-шаблона, напр. { enable_thinking: true }. */
+  chat_template_kwargs?: Record<string, unknown>;
+  /** llama.cpp: отключить переиспользование кэша промпта в слоте. */
+  cache_prompt?: boolean;
   tools?: {
     // The type of the tool. Currently, only function is supported.
     type: 'function';
