@@ -1,3 +1,5 @@
+import { DescriptionsEn } from './charactersEn';
+import type { Locale } from '../convex/i18n';
 import { data as f1SpritesheetData } from './spritesheets/f1';
 import { data as f2SpritesheetData } from './spritesheets/f2';
 import { data as f3SpritesheetData } from './spritesheets/f3';
@@ -105,8 +107,14 @@ export const movementSpeed = 0.75;
 // Default per-NPC cooldown after any conversation (120 s).
 export const DEFAULT_CONVERSATION_COOLDOWN_MS = 120_000;
 
+/** Character cards in the given language (same order and sprites). */
+export function characterDescriptions(lang: Locale = 'ru') {
+  return lang === 'en' ? DescriptionsEn : Descriptions;
+}
+
 /** Return the personal cooldown for an NPC by name, or the default. */
 export function conversationCooldownMsForName(name: string | undefined): number {
-  const entry = Descriptions.find((d) => d.name === name);
+  const entry =
+    Descriptions.find((d) => d.name === name) ?? DescriptionsEn.find((d) => d.name === name);
   return entry?.conversationCooldownMs ?? DEFAULT_CONVERSATION_COOLDOWN_MS;
 }

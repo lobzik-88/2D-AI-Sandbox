@@ -5,7 +5,8 @@ import { Conversation, conversationInputs } from './conversation';
 import { movePlayer } from './movement';
 import { inputHandler } from './inputHandler';
 import { point } from '../util/types';
-import { Descriptions } from '../../data/characters';
+import { characterDescriptions } from '../../data/characters';
+import { currentLocale } from '../i18n';
 import { AgentDescription } from './agentDescription';
 import { Agent } from './agent';
 
@@ -160,7 +161,7 @@ export const agentInputs = {
       descriptionIndex: v.number(),
     },
     handler: (game, now, args) => {
-      const description = Descriptions[args.descriptionIndex];
+      const description = characterDescriptions(currentLocale())[args.descriptionIndex];
       const playerId = Player.join(
         game,
         now,

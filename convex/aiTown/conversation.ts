@@ -1,4 +1,5 @@
 import { ObjectType, v } from 'convex/values';
+import { st } from '../i18n/server';
 import { GameId, parseGameId } from './ids';
 import { conversationId, playerId } from './ids';
 import { Player } from './player';

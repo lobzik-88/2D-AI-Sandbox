@@ -1,9 +1,13 @@
 import { distance } from '../util/geometry';
 import { fishingReadyInSec, type FishingSpotsState } from './fishing';
-import { ALL_SIGNS, MILL_RESTORED_SIGN_TEXT, millSignState, plotSignText } from '../../data/plotSigns';
+import { ALL_SIGNS, millSignState, millSignText, plotSignText } from '../../data/plotSigns';
 import type { WorldMap } from './worldMap';
 import type { Player } from './player';
-import { getItemType, EQUIPMENT_SLOTS } from './itemTypes';
+import { getItemType, itemTypeName, itemTypeDescription, EQUIPMENT_SLOTS } from './itemTypes';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
+import { zoneName, zoneDescription } from '../../data/zones';
+import { shopDisplayName } from './shop';
 import type { Zone } from '../../data/zones';
 import { buyPrice, canSellToShop, sellPrice } from './shop';
 import { TRADE_EXPIRE_MS } from './trading';
@@ -55,34 +59,34 @@ export const GOLD_PURSE_TIERS: { min: number; max?: number; description: string 
 ];
 
 /** Словесное описание кошелька по золоту (0, 1–49, 50–199, 200–499, 500–999, 1000–1999, 2000+). */
-export function goldPurseDescription(gold: number | undefined | null): string {
+export function goldPurseDescription(gold: number | undefined | null, lang: Locale = 'ru'): string {
   const value = Math.max(0, Math.floor(Number.isFinite(Number(gold)) ? Number(gold) : 0));
   const tier =
     GOLD_PURSE_TIERS.find((t) => value >= t.min && (t.max === undefined || value <= t.max)) ??
     GOLD_PURSE_TIERS[GOLD_PURSE_TIERS.length - 1];
-  return tier.description;
+  return stFor(lang, tier.description);
 }
 
 /** Видимая снаружи экипировка: только надетое (одежда, инструменты в руках). */
 export function visibleEquipmentOf(
   equipment: Record<string, string | undefined> | null | undefined,
+  lang: Locale = 'ru',
 ): { slot: string; itemType: string; name: string }[] {
   const out: { slot: string; itemType: string; name: string }[] = [];
   if (!equipment) return out;
   for (const { slot } of EQUIPMENT_SLOTS) {
     const itemType = equipment[slot];
     if (!itemType) continue;
-    const info = getItemType(itemType);
-    out.push({ slot, itemType, name: info?.name ?? itemType });
+    out.push({ slot, itemType, name: itemTypeName(itemType, lang) });
   }
   return out;
 }
 
-export function hungerLabel(value: number): string {
-  if (value >= 7) return 'сыт';
-  if (value >= 5) return 'нормально';
-  if (value >= 1) return 'голоден';
-  return 'голодный обморок';
+export function hungerLabel(value: number, lang: Locale = 'ru'): string {
+  if (value >= 7) return stFor(lang, 'сыт');
+  if (value >= 5) return stFor(lang, 'нормально');
+  if (value >= 1) return stFor(lang, 'голоден');
+  return stFor(lang, 'голодный обморок');
 }
 
 export interface PerceptionItem {
@@ -386,6 +390,7 @@ export interface WorldItem {
 }
 
 type PerceptionParams = {
+  lang?: Locale;
   map: WorldMap;
   players: Iterable<Player>;
   items: WorldItem[];
@@ -419,6 +424,7 @@ type PerceptionParams = {
 };
 
 export function buildPerception(params: PerceptionParams): AgentPerception {
+  const lang: Locale = params.lang ?? currentLocale();
   const { map, players, items, selfId, names, visionRadius, trades, tradeInvites: allInvites, now, plots: worldPlots, nodes: worldNodes } = params;
   const radius = visionRadius ?? AGENT_VISION_RADIUS;
 
@@ -455,7 +461,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
       capsules.push({
         recipeId: cap.recipeId,
-        name: `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`,
+        name: stFor(lang, 'Заготовка: {name} (готово {pct}%)', { name: rec ? itemTypeName(rec.output, lang) : cap.recipeId, pct }),
         progressPct: pct,
       });
     }
@@ -471,8 +477,8 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     if (info) {
       inventoryInfo.push({
         itemType,
-        name: info.name,
-        description: info.description,
+        name: itemTypeName(itemType, lang),
+        description: itemTypeDescription(itemType, lang),
         ...(info.hungerRestore && info.hungerRestore > 0 ? { hungerRestore: info.hungerRestore } : {}),
         ...(info.equipSlot ? { equipSlot: info.equipSlot } : {}),
       });
@@ -489,9 +495,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         selfEquipment.push({
           slot,
           itemType,
-          name: info?.name ?? itemType,
+          name: itemTypeName(itemType, lang),
           emoji: info?.emoji ?? '?',
-          description: info?.description ?? '',
+          description: itemTypeDescription(itemType, lang),
         });
       }
     }
@@ -516,20 +522,20 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
   ).map((s) => {
     const isPlot = s.id !== 'mill';
     const land = landById.get(s.id);
-    const label = isPlot ? landDisplayName(land ?? s.id) : '';
+    const label = isPlot ? landDisplayName(land ?? s.id, lang) : '';
     const ownerName = land?.ownerId ? (land.ownerName ?? names?.[land.ownerId]) : undefined;
     const signText = isPlot
-      ? plotSignText(label, landsOpen, !!land?.ownerId, ownerName)
-      : millSign === 'restored'
-        ? MILL_RESTORED_SIGN_TEXT
+      ? plotSignText(label, landsOpen, !!land?.ownerId, ownerName, lang)
+      : millSign === 'restored' || millSign === 'abandoned'
+        ? millSignText(millSign, lang)
         : s.text;
     const dist = distance(selfPosition, { x: s.x + 0.5, y: s.y + 0.5 });
     return {
       id: `plot_sign_${s.id}`,
-      name: isPlot ? `Указатель участка «${label}»` : 'Указатель у мельницы',
+      name: isPlot ? stFor(lang, 'Указатель участка «{label}»', { label }) : stFor(lang, 'Указатель у мельницы'),
       kind: 'plot_sign',
       // Метаданные указателя — публичное знание карты; текст таблички — только в радиусе видимости.
-      ...(dist <= radius ? { description: `Табличка: ${signText}` } : {}),
+      ...(dist <= radius ? { description: stFor(lang, 'Табличка: {text}', { text: signText }) } : {}),
       bounds: { x: s.x, y: s.y, width: 1, height: 1 },
     };
   });
@@ -580,7 +586,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
             ...c,
             value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
           }))
-          .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru') || a.playerId.localeCompare(b.playerId))
+          .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, lang === 'en' ? 'en' : 'ru') || a.playerId.localeCompare(b.playerId))
           .map((c, index) => ({
             playerId: c.playerId,
             name: c.name,
@@ -679,22 +685,25 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
     const data = constructionsData.find((c) => c.id === site.id);
     const pct = data?.progressPct ?? 0;
-    const displayName = houseSiteDisplayName(site);
+    const displayName = houseSiteDisplayName(site, lang);
     const contributionRule = site.ownerId
-      ? 'вклад вносит только владелец дома'
-      : 'вклад публичный, лишнее вернётся';
+      ? stFor(lang, 'вклад вносит только владелец дома')
+      : stFor(lang, 'вклад публичный, лишнее вернётся');
     const toolsMissing = (data?.toolsStatus ?? [])
       .filter((x) => x.have < x.need)
-      .map((x) => `${x.label} ${x.have} из ${x.need}`);
-    const toolsNote = toolsMissing.length > 0 ? ` Нужно сдать предметы: ${toolsMissing.join(', ')} — вкладом items.` : '';
+      .map((x) => stFor(lang, '{label} {have} из {need}', { label: stFor(lang, x.label), have: x.have, need: x.need }));
+    const toolsNote = toolsMissing.length > 0 ? stFor(lang, ' Нужно сдать предметы: {list} — вкладом items.', { list: toolsMissing.join(', ') }) : '';
     return {
       id: `construction_${site.id}`,
       name: displayName,
       kind: 'construction',
       description:
         site.status === 'completed'
-          ? `${displayName}: строительство завершено. Вклады больше не принимаются.${site.kind === 'town_hall' ? ' В ратуше — городская доска новостей (news в снимке).' : ''}`
-          : `Стройка «${displayName}»: ${pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); ${contributionRule}.${toolsNote}`,
+          ? stFor(lang, '{name}: строительство завершено. Вклады больше не принимаются.{extra}', {
+              name: displayName,
+              extra: site.kind === 'town_hall' ? stFor(lang, ' В ратуше — городская доска новостей (news в снимке).') : '',
+            })
+          : stFor(lang, 'Стройка «{name}»: {pct}%. Внести палки/камни/золото — действием build_deposit, стоя на одном из тайлов вокруг стройки (юг, запад, восток); {rule}.{tools}', { name: displayName, pct, rule: contributionRule, tools: toolsNote }),
       bounds: { x: site.x, y: site.y, width: site.width, height: site.height },
       ...(center ? { center } : {}),
     };
@@ -706,9 +715,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       const readyInSec = z.kind === 'fishing' ? fishingReadyInSec(spot, now ?? Date.now()) : undefined;
       return {
         id: z.id,
-        name: z.name,
+        name: zoneName(z.id, lang),
         kind: z.kind,
-        description: z.description,
+        description: zoneDescription(z.id, lang),
         bounds: z.bounds,
         // Water/fishing zones: center would be water (fish from the bank instead) — omit it.
         ...(z.kind === 'water' || z.kind === 'fishing' ? {} : { center: zoneCenter(z.bounds) }),
@@ -718,9 +727,9 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     ...plotSignLandmarks,
     {
       id: 'campfire',
-      name: 'Костёр',
+      name: stFor(lang, 'Костёр'),
       kind: 'campfire',
-      description: 'Костёр: станция для приготовления пирогов; в радиусе 3 тайлов тепло — голод расходуется медленнее',
+      description: stFor(lang, 'Костёр: станция для приготовления пирогов; в радиусе 3 тайлов тепло — голод расходуется медленнее'),
       bounds: { x: CAMPFIRE.x, y: CAMPFIRE.y, width: 1, height: 1 },
       center: campfireCenter,
     },
@@ -729,12 +738,12 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       ? [
           {
             id: 'mill',
-            name: 'Мельница',
+            name: stFor(lang, 'Мельница'),
             kind: 'mill',
             restored: isMillRestored({ mill: params.mill, constructions: params.constructions }),
             description: isMillRestored({ mill: params.mill, constructions: params.constructions })
-              ? 'Мельница восстановлена: 2 семени → 1 мука каждые 5 секунд, ячейка до 20 муки.'
-              : 'Заброшенная мельница: её ещё нужно восстановить общественной стройкой.',
+              ? stFor(lang, 'Мельница восстановлена: 2 семени → 1 мука каждые 5 секунд, ячейка до 20 муки.')
+              : stFor(lang, 'Заброшенная мельница: её ещё нужно восстановить общественной стройкой.'),
             bounds: { x: 2, y: 28, width: 6, height: 6 },
             center: { x: 5, y: 35 },
           },
@@ -748,13 +757,13 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     const dist = distance(self.position, item.position);
     if (dist <= radius) {
       const itemType = getItemType(item.type);
-      let name = itemType?.name ?? item.type;
+      let name = itemTypeName(item.type, lang);
       const cap = (item as any).capsule;
       if (item.type === 'under_crafting' && cap) {
         const rec = getRecipe(cap.recipeId);
         const outInfo = rec ? getItemType(rec.output) : undefined;
         const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
-        name = `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`;
+        name = stFor(lang, 'Заготовка: {name} (готово {pct}%)', { name: rec ? itemTypeName(rec.output, lang) : cap.recipeId, pct });
       }
       visibleItems.push({
         id: item.id,
@@ -774,7 +783,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     if (p.id === selfId) continue;
     const dist = distance(self.position, p.position);
     if (dist <= radius) {
-      const eq = visibleEquipmentOf(p.equipment as Record<string, string | undefined> | undefined);
+      const eq = visibleEquipmentOf(p.equipment as Record<string, string | undefined> | undefined, lang);
       visibleAgents.push({
         id: p.id,
         name: names?.[p.id],
@@ -782,7 +791,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         distance: Math.round(dist * 100) / 100,
         activity: p.activity?.description,
         ...(eq.length > 0 ? { equipment: eq } : {}),
-        goldPurse: goldPurseDescription(p.gold),
+        goldPurse: goldPurseDescription(p.gold, lang),
       });
     }
   }
@@ -847,7 +856,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       const info = getItemType(itemType);
       buys.push({
         itemType,
-        name: info?.name ?? itemType,
+        name: itemTypeName(itemType, lang),
         emoji: info?.emoji ?? '?',
         sellPrice: price,
         youHave: count,
@@ -862,7 +871,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       const info = getItemType(st.itemType);
       items.push({
         itemType: st.itemType,
-        name: info?.name ?? st.itemType,
+        name: itemTypeName(st.itemType, lang),
         emoji: info?.emoji ?? '?',
         buyPrice: price,
         stock: st.count,
@@ -871,7 +880,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
     }
     shops.push({
       id: sh.id,
-      name: sh.name,
+      name: shopDisplayName(sh, lang),
       zoneId: shopZoneId,
       position: sh.position,
       inZone: !!shopZoneId && shopZoneId === zoneId,
@@ -938,7 +947,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         y: n.y,
         ready,
         canGather: canGather(n.kind as any, rightHandItemType) && !recoveryActive,
-        ...(n.kind === 'rock' ? { neededTool: 'палка или молоток' } : {}),
+        ...(n.kind === 'rock' ? { neededTool: stFor(lang, 'палка или молоток') } : {}),
       };
       if (!ready && n.depletedUntil !== undefined) {
         const backIn = Math.ceil((n.depletedUntil - tNow) / 1000);
@@ -993,7 +1002,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
           : `${prefix}${parsed.message}`;
         let msg = base;
         if (typeof parsed.attempts === 'number' && parsed.attempts >= 3) {
-          msg += ` (не получается ${parsed.attempts} раз — смени действие или исправь условия)`;
+          msg += stFor(lang, ' (не получается {n} раз — смени действие или исправь условия)', { n: parsed.attempts });
         }
         lastError = msg;
       } else {
@@ -1140,7 +1149,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         : {}),
       needs: (() => {
         const h = Math.max(0, Math.min(HUNGER_MAX, (self as any).hunger ?? HUNGER_START));
-        return { hunger: { value: h, max: HUNGER_MAX, label: hungerLabel(h) } };
+        return { hunger: { value: h, max: HUNGER_MAX, label: hungerLabel(h, lang) } };
       })(),
       warm: inCampfireWarmth(self.position),
       ...(typeof self.gatherCooldownUntil === 'number' && self.gatherCooldownUntil > tNow

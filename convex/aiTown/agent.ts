@@ -1,4 +1,6 @@
 import { ObjectType, v } from 'convex/values';
+import { st } from '../i18n/server';
+import { currentLocale } from '../i18n';
 import { GameId, parseGameId } from './ids';
 import { agentId, conversationId, playerId } from './ids';
 import { Game } from './game';
@@ -21,7 +23,7 @@ import { distance } from '../util/geometry';
 import { internal } from '../_generated/api';
 import { movePlayer, stopPlayer } from './movement';
 import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
-import { getItemType } from './itemTypes';
+import { getItemType, itemTypeName } from './itemTypes';
 import { getRecipe } from './crafting';
 import { AGENT_VISION_RADIUS } from './perception';
 import type { Player } from './player';
@@ -127,25 +129,25 @@ export function actionContextKey(game: any, player: Player, action: AgentAction)
 
 function approachLabelFor(action: AgentAction): string {
   switch (action.type) {
-    case 'shop': return 'лавка/таверна';
-    case 'vote': return 'ратуша (голосование)';
+    case 'shop': return st('лавка/таверна');
+    case 'vote': return st('ратуша (голосование)');
     case 'plant_seed':
     case 'water_plot':
     case 'harvest_plot':
-    case 'steal_crop': return 'грядка';
+    case 'steal_crop': return st('грядка');
     case 'pick_apple':
-    case 'steal_apple': return 'яблоня';
+    case 'steal_apple': return st('яблоня');
     case 'mill_load':
     case 'mill_take':
-    case 'mill_steal': return 'мельница';
-    case 'gather_node': return 'узел';
-    case 'fish': return 'рыбное место';
-    case 'build_deposit': return 'стройплощадка';
+    case 'mill_steal': return st('мельница');
+    case 'gather_node': return st('узел');
+    case 'fish': return st('рыбное место');
+    case 'build_deposit': return st('стройплощадка');
     case 'buy_land':
-    case 'build_house': return 'ратуша';
+    case 'build_house': return st('ратуша');
     case 'post_note':
     case 'remove_note':
-    case 'read_note': return 'доска объявлений';
+    case 'read_note': return st('доска объявлений');
     default: return action.type;
   }
 }
@@ -260,10 +262,10 @@ export class Agent {
       if (player.pathfinding) {
         stopPlayer(player);
       }
-      player.activity = { description: 'Торгуется', emoji: '🤝', until: now + 3000 };
+      player.activity = { description: st('Торгуется'), emoji: '🤝', until: now + 3000 };
     } else if (busyTrade) {
       if (!(player.activity && player.activity.until > now)) {
-        player.activity = { description: 'Идёт на обмен', emoji: '🤝', until: now + 3000 };
+        player.activity = { description: st('Идёт на обмен'), emoji: '🤝', until: now + 3000 };
       }
       return;
     }
@@ -372,20 +374,19 @@ export class Agent {
         if (freshItems.length > 0) {
           const it: any = freshItems[0];
           const info = getItemType(it.type);
-          let nm = info?.name ?? it.type;
+          let nm = info ? itemTypeName(it.type, currentLocale()) : it.type;
           const cap = it.capsule;
           if (it.type === 'under_crafting' && cap) {
             const rec = getRecipe(cap.recipeId);
             const outInfo = rec ? getItemType(rec.output) : undefined;
             const pct = cap.durationMs > 0 ? Math.round((100 * cap.progressMs) / cap.durationMs) : 0;
-            nm = `Заготовка: ${outInfo?.name ?? cap.recipeId} (готово ${pct}%)`;
+            nm = st('Заготовка: {name} (готово {pct}%)', { name: rec ? itemTypeName(rec.output, currentLocale()) : cap.recipeId, pct });
           }
           const dist = Math.round(distance(player.position, it.position) * 10) / 10;
-          const notice =
-            `Во время движения ты заметил(а): ${nm} (itemId ${it.id}) на (` +
-            `${Math.floor(it.position.x)}, ${Math.floor(it.position.y)}), ${dist} тайл. Ты идёшь дальше. ` +
-            `Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо ` +
-            `(record_thought или ничего) или сменить цель (move в другую точку).`;
+          const notice = st(
+            'Во время движения ты заметил(а): {item} (itemId {id}) на ({x}, {y}), {dist} тайл. Ты идёшь дальше. Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо (record_thought или ничего) или сменить цель (move в другую точку).',
+            { item: nm, id: it.id, x: Math.floor(it.position.x), y: Math.floor(it.position.y), dist },
+          );
           this.lastSighting = now;
           this.lastAlertedItemId = it.id;
           this.approach = undefined;
@@ -503,7 +504,7 @@ export class Agent {
             this.plan = serializePlan([action, ...next.rest]);
             this.planUrgent = false;
             this.approach = JSON.stringify({
-              label: 'доска объявлений',
+              label: st('доска объявлений'),
               action: action.type,
               x: b.approach.x,
               y: b.approach.y,
@@ -550,12 +551,12 @@ export class Agent {
           const zShop = shopByZone(z?.id);
           if (!(z && z.kind === 'shop' && target && zShop?.id === target.id)) {
             shopZoneRejected = true;
-            lastInputError = 'не в зоне нужной лавки';
+            lastInputError = st('не в зоне нужной лавки');
           }
         }
         try { if (!shopZoneRejected) switch (action.type) {
           case 'wait':
-            player.activity = { description: 'ждёт', emoji: '⏳', until: now + action.seconds * 1000 };
+            player.activity = { description: st('ждёт'), emoji: '⏳', until: now + action.seconds * 1000 };
             break;
           case 'move':
             movePlayer(game, now, player, { x: action.x, y: action.y });

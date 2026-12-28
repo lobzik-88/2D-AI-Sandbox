@@ -1,4 +1,6 @@
 import { ACTIVITIES, type ActivityRequirement } from '../constants';
+import type { Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 import type { AgentPerception } from './perception';
 import { EQUIPMENT_SLOTS, getItemType } from './itemTypes';
 import { canGather } from './forage';
@@ -724,8 +726,10 @@ export function parseAgentActions(raw: string): { actions: AgentAction[]; errors
 export function validateAgentAction(
   action: AgentAction,
   perception: AgentPerception,
-  opts?: { mapWidth?: number; mapHeight?: number },
+  opts?: { mapWidth?: number; mapHeight?: number; lang?: Locale },
 ): string | undefined {
+  const lang: Locale = opts?.lang ?? 'ru';
+  const s = (ru: string, params?: Record<string, string | number>) => stFor(lang, ru, params);
   const mapWidth = opts?.mapWidth ?? perception.map.width;
   const mapHeight = opts?.mapHeight ?? perception.map.height;
 
@@ -829,7 +833,7 @@ export function validateAgentAction(
       if (!vRes.ok) return vRes.error;
       const boards = perception.boards ?? [];
       if (boards.length > 0 && boards.every((b) => b.notes.length >= BOARD_MAX_NOTES)) {
-        return 'post_note: все доски заполнены';
+        return s('post_note: все доски заполнены');
       }
       return undefined;
     }
@@ -853,7 +857,7 @@ export function validateAgentAction(
     case 'eat': {
       const it = (perception.self.inventoryInfo ?? []).find((i) => i.itemType === action.itemType);
       if (!it || (it.hungerRestore ?? 0) <= 0) {
-        return `eat: в карманах нет «${action.itemType}» (или это несъедобно)`;
+        return s(s('eat: в карманах нет «{item}» (или это несъедобно)'), { item: action.itemType });
       }
       return undefined;
     }
@@ -861,16 +865,16 @@ export function validateAgentAction(
     case 'vote': {
       const voting = perception.voting;
       if (!voting || !voting.enabled || !voting.ballot) {
-        return 'vote: сейчас голосования нет';
+        return s('vote: сейчас голосования нет');
       }
       if (voting.ballot.status !== 'open') {
-        return 'vote: голосование уже закрыто';
+        return s('vote: голосование уже закрыто');
       }
       if (action.ballotId !== voting.ballot.id) {
-        return 'vote: голосование изменилось — возьми ballotId из voting.ballot.id';
+        return s('vote: голосование изменилось — возьми ballotId из voting.ballot.id');
       }
       if (!voting.ballot.options.some((o) => o.id === action.optionId)) {
-        return 'vote: нет такого варианта в voting.ballot.options';
+        return s('vote: нет такого варианта в voting.ballot.options');
       }
       return undefined;
     }
@@ -883,7 +887,7 @@ export function validateAgentAction(
       const itemTotal = items.reduce((n, it) => n + it.count, 0);
       const moneyTotal = sticks + stones + gold;
       if (moneyTotal + itemTotal <= 0) {
-        return 'build_deposit: нечего вносить';
+        return s('build_deposit: нечего вносить');
       }
       const inv = perception.self.inventory ?? {};
       const sites = perception.constructions ?? [];
@@ -893,9 +897,9 @@ export function validateAgentAction(
         const building = sites.filter((s) => s.status === 'building');
         site = building.find((s) => s.canContribute !== false) ?? building[0] ?? sites[0];
       }
-      if (!site) return 'build_deposit: стройка не найдена';
-      if (site.status === 'completed') return 'build_deposit: стройка уже завершена';
-      if (site.canContribute === false) return 'build_deposit: в частную стройку может вносить только владелец';
+      if (!site) return s('build_deposit: стройка не найдена');
+      if (site.status === 'completed') return s('build_deposit: стройка уже завершена');
+      if (site.canContribute === false) return s('build_deposit: в частную стройку может вносить только владелец');
       if (moneyTotal > 0) {
         // Просит больше, чем есть, — это допустимо: движок заберёт всё, что есть,
         // и напишет «столько нет — забрали столько-то». Отклоняем только когда
@@ -907,26 +911,26 @@ export function validateAgentAction(
         const takeStones = Math.min(stones, haveStones);
         const takeGold = Math.min(gold, haveGold);
         if (takeSticks + takeStones + takeGold <= 0) {
-          return `build_deposit: нечего вносить — в наличии палок ${haveSticks}, камней ${haveStones}, золота ${haveGold}`;
+          return s(s('build_deposit: нечего вносить — в наличии палок {sticks}, камней {stones}, золота {gold}'), { sticks: haveSticks, stones: haveStones, gold: haveGold });
         }
       }
       if (items.length > 0) {
         // Предметные требования: молотки/ножи/верёвки (toolsRequired в снимке стройки).
         const reqs = site.toolsRequired ?? [];
         if (reqs.length === 0) {
-          return 'build_deposit: эта стройка не принимает предметы (только палки/камни/золото)';
+          return s('build_deposit: эта стройка не принимает предметы (только палки/камни/золото)');
         }
         const missing = (site.toolsStatus ?? [])
           .filter((r: { label: string; have: number; need: number }) => r.have < r.need)
-          .map((r: { label: string; need: number; have: number }) => `${r.label} ${r.have} из ${r.need}`)
+          .map((r: { label: string; need: number; have: number }) => s(s('{label} {have} из {need}'), { label: s(r.label), have: r.have, need: r.need }))
           .join(', ');
         for (const it of items) {
           const req = reqs.find((r: { itemTypes: string[] }) => r.itemTypes.includes(it.itemType));
           if (!req) {
-            return `build_deposit: стройке не нужен «${it.itemType}» — нужны: ${reqs.map((r: { label: string }) => r.label).join(', ')}`;
+            return s(s('build_deposit: стройке не нужен «{item}» — нужны: {labels}'), { item: it.itemType, labels: reqs.map((r: { label: string }) => s(r.label)).join(', ') });
           }
           if ((inv[it.itemType] ?? 0) <= 0) {
-            return `build_deposit: нет предмета «${it.itemType}» в инвентаре${missing ? ` (нужно сдать: ${missing})` : ''}`;
+            return s(s('build_deposit: нет предмета «{item}» в инвентаре{suffix}'), { item: it.itemType, suffix: missing ? s(s(' (нужно сдать: {list})'), { list: missing }) : '' });
           }
         }
       }
@@ -935,20 +939,20 @@ export function validateAgentAction(
 
     case 'buy_land': {
       const land = (perception.lands ?? []).find(l => l.id === action.landId);
-      if (!land) return 'buy_land: участок не найден';
-      if (land.ownerId) return 'buy_land: участок уже куплен';
-      if (!land.canBuy) return `buy_land: не хватает золота — нужно ${land.price}, есть ${perception.self.gold}`;
+      if (!land) return s('buy_land: участок не найден');
+      if (land.ownerId) return s('buy_land: участок уже куплен');
+      if (!land.canBuy) return s(s('buy_land: не хватает золота — нужно {need}, есть {have}'), { need: land.price, have: perception.self.gold });
       return undefined;
     }
 
     case 'build_house': {
       const land = (perception.lands ?? []).find(l => l.id === action.landId);
-      if (!land) return 'build_house: участок не найден';
-      if (!land.ownerId) return 'build_house: участок ещё не куплен';
-      if (land.ownerId !== perception.self.id) return 'build_house: это чужой участок';
-      if (land.house) return 'build_house: дом уже строится или построен';
+      if (!land) return s('build_house: участок не найден');
+      if (!land.ownerId) return s('build_house: участок ещё не куплен');
+      if (land.ownerId !== perception.self.id) return s('build_house: это чужой участок');
+      if (land.house) return s('build_house: дом уже строится или построен');
       const model = action.model ?? 'cottage';
-      if (!(model in HOUSE_PRICES)) return 'build_house: неизвестная модель дома';
+      if (!(model in HOUSE_PRICES)) return s('build_house: неизвестная модель дома');
       return undefined;
     }
 
@@ -973,7 +977,7 @@ export function validateAgentAction(
         stocks,
       });
       if (!target) {
-        return 'shop: нет лавки, которая может купить/продать эти позиции (проверь shops[])';
+        return s('shop: нет лавки, которая может купить/продать эти позиции (проверь shops[])');
       }
       const curShop = (perception.shops ?? []).find((sh) => sh.id === target.id);
       const def = shopDef(target.id);
@@ -983,25 +987,25 @@ export function validateAgentAction(
           const lot = curShop?.items.find((it) => it.itemType === line.itemType);
           const price = lot?.buyPrice ?? buyPrice(line.itemType, target.id);
           if (!lot && price === undefined) {
-            return `shop: "${line.itemType}" не продаётся в лавке (qty>0 — покупка только из shops[].items[])`;
+            return s(s('shop: "{item}" не продаётся в лавке (qty>0 — покупка только из shops[].items[])'), { item: line.itemType });
           }
           const stock = lot ? lot.stock : (def?.initialStock[line.itemType] ?? 0);
           if (stock < line.qty) {
-            return `shop: в лавке недостаточно "${line.itemType}" (осталось ${stock})`;
+            return s(s('shop: в лавке недостаточно "{item}" (осталось {stock})'), { item: line.itemType, stock });
           }
           cost += line.qty * (price ?? 0);
         } else {
           const owned = perception.self.inventory[line.itemType] ?? 0;
           if (owned < -line.qty) {
-            return `shop: у тебя нет ${-line.qty} x "${line.itemType}" на продажу (qty<0 — продажа; чтобы КУПИТЬ, поставь qty>0)`;
+            return s(s('shop: у тебя нет {n} x "{item}" на продажу (qty<0 — продажа; чтобы КУПИТЬ, поставь qty>0)'), { n: -line.qty, item: line.itemType });
           }
           if (!canSellToShop(line.itemType, target.id)) {
-            return `shop: "${line.itemType}" не принимают в этой лавке`;
+            return s(s('shop: "{item}" не принимают в этой лавке'), { item: line.itemType });
           }
         }
       }
       if (cost > (perception.self.gold ?? 0)) {
-        return `shop: не хватает золота (нужно ${cost}, у тебя ${perception.self.gold ?? 0})`;
+        return s(s('shop: не хватает золота (нужно {need}, у тебя {have})'), { need: cost, have: perception.self.gold ?? 0 });
       }
       return undefined;
     }
@@ -1027,7 +1031,7 @@ export function validateAgentAction(
         return `trade_offer: unknown trade "${action.tradeId}"`;
       }
       if (trade.kind === 'gift' && action.items.length === 0 && (action.gold ?? 0) === 0) {
-        return 'gift: пустой подарок нельзя — положи предметы в trade_offer (пустой gift не подтверждается)';
+        return s('gift: пустой подарок нельзя — положи предметы в trade_offer (пустой gift не подтверждается)');
       }
       return undefined;
     }
@@ -1054,7 +1058,7 @@ export function validateAgentAction(
         return 'no such plot nearby';
       }
       if (plot.ownerId && !plot.isOwn) {
-        return 'plant_seed: чужая грядка — сажать может только владелец';
+        return s('plant_seed: чужая грядка — сажать может только владелец');
       }
       if (plot.stage !== 'empty') {
         return 'plot is not free';
@@ -1068,13 +1072,13 @@ export function validateAgentAction(
       if (action.seedType) {
         if (!plantable.includes(action.seedType)) {
           return action.seedType === 'flax'
-            ? 'plant_seed: нет семян льна в инвентаре'
-            : 'plant_seed: нет семян пшеницы в инвентаре';
+            ? s('plant_seed: нет семян льна в инвентаре')
+            : s('plant_seed: нет семян пшеницы в инвентаре');
         }
         return undefined;
       }
       if (plantable.length === 0) {
-        return 'plant_seed: нет семян (ни пшеницы, ни льна) в инвентаре';
+        return s('plant_seed: нет семян (ни пшеницы, ни льна) в инвентаре');
       }
       return undefined;
     }
@@ -1085,13 +1089,13 @@ export function validateAgentAction(
         return 'no such plot nearby';
       }
       if (plot.ownerId && !plot.isOwn) {
-        return 'water_plot: чужая грядка — поливать может только владелец';
+        return s('water_plot: чужая грядка — поливать может только владелец');
       }
       if (plot.stage !== 'planted') {
         return 'plot is not planted';
       }
       if ((perception.self.inventory.water ?? 0) < 1) {
-        return 'water_plot: нет воды в инвентаре — сначала collect_water у берега';
+        return s('water_plot: нет воды в инвентаре — сначала collect_water у берега');
       }
       return undefined;
     }
@@ -1105,7 +1109,7 @@ export function validateAgentAction(
         return 'plot is not ripe';
       }
       if (plot.canHarvest === false) {
-        return 'harvest_plot: чужая грядка — собери её можно только steal_crop';
+        return s('harvest_plot: чужая грядка — собери её можно только steal_crop');
       }
       return undefined;
     }
@@ -1116,7 +1120,7 @@ export function validateAgentAction(
         return 'no such plot nearby';
       }
       if (!plot.canSteal) {
-        return 'steal_crop: можно только с чужой спелой грядки (canSteal=true)';
+        return s('steal_crop: можно только с чужой спелой грядки (canSteal=true)');
       }
       return undefined;
     }
@@ -1128,9 +1132,9 @@ export function validateAgentAction(
       }
       if (!tree.canPick) {
         if (tree.ownerId && tree.ownerId !== perception.self.id) {
-          return 'pick_apple: чужая яблоня — можно только steal_apple (canSteal=true)';
+          return s('pick_apple: чужая яблоня — можно только steal_apple (canSteal=true)');
         }
-        return 'pick_apple: на яблоне нет яблок (canPick=false)';
+        return s('pick_apple: на яблоне нет яблок (canPick=false)');
       }
       return undefined;
     }
@@ -1141,43 +1145,43 @@ export function validateAgentAction(
         return 'no such apple tree nearby';
       }
       if (!tree.canSteal) {
-        return 'steal_apple: можно только с чужой личной яблони с яблоками (canSteal=true)';
+        return s('steal_apple: можно только с чужой личной яблони с яблоками (canSteal=true)');
       }
       return undefined;
     }
 
     case 'mill_load': {
       const mill = perception.mill;
-      if (!mill) return 'mill_load: мельница не видна';
-      if (!mill.restored) return 'mill_load: мельница ещё не восстановлена';
-      if (!mill.inReach) return 'mill_load: слишком далеко от мельницы';
+      if (!mill) return s('mill_load: мельница не видна');
+      if (!mill.restored) return s('mill_load: мельница ещё не восстановлена');
+      if (!mill.inReach) return s('mill_load: слишком далеко от мельницы');
       if (!Number.isInteger(action.count) || action.count <= 0) {
-        return 'mill_load: количество семян должно быть положительным целым';
+        return s('mill_load: количество семян должно быть положительным целым');
       }
       const seeds = perception.self.inventory.wheat_seeds ?? 0;
-      if (seeds < 1) return 'mill_load: нет семян пшеницы в инвентаре';
-      if (action.count > seeds) return 'mill_load: не хватает семян пшеницы';
+      if (seeds < 1) return s('mill_load: нет семян пшеницы в инвентаре');
+      if (action.count > seeds) return s('mill_load: не хватает семян пшеницы');
       if (MILL_CELL_CAPACITY - mill.myCell.flour <= 0) return MILL_LOAD_FULL_ERROR;
       return undefined;
     }
 
     case 'mill_take': {
       const mill = perception.mill;
-      if (!mill) return 'mill_take: мельница не видна';
-      if (!mill.restored) return 'mill_take: мельница ещё не восстановлена';
-      if (!mill.inReach) return 'mill_take: слишком далеко от мельницы';
-      if (mill.myCell.flour <= 0) return 'mill_take: в вашей ячейке нет готовой муки';
+      if (!mill) return s('mill_take: мельница не видна');
+      if (!mill.restored) return s('mill_take: мельница ещё не восстановлена');
+      if (!mill.inReach) return s('mill_take: слишком далеко от мельницы');
+      if (mill.myCell.flour <= 0) return s('mill_take: в вашей ячейке нет готовой муки');
       return undefined;
     }
 
     case 'mill_steal': {
       const mill = perception.mill;
-      if (!mill) return 'mill_steal: мельница не видна';
-      if (!mill.restored) return 'mill_steal: мельница ещё не восстановлена';
-      if (!mill.inReach) return 'mill_steal: слишком далеко от мельницы';
-      if (action.ownerId === perception.self.id) return 'mill_steal: нельзя украсть у самого себя';
+      if (!mill) return s('mill_steal: мельница не видна');
+      if (!mill.restored) return s('mill_steal: мельница ещё не восстановлена');
+      if (!mill.inReach) return s('mill_steal: слишком далеко от мельницы');
+      if (action.ownerId === perception.self.id) return s('mill_steal: нельзя украсть у самого себя');
       const target = mill.otherCells.find((c) => c.ownerId === action.ownerId && c.flour > 0);
-      if (!target) return 'mill_steal: у этого игрока нет готовой муки';
+      if (!target) return s('mill_steal: у этого игрока нет готовой муки');
       return undefined;
     }
 
@@ -1193,18 +1197,18 @@ export function validateAgentAction(
         (node.kind === 'bush' || node.kind === 'tree')
       ) {
         // Голод ≤1: работа с ветками и палками отключается — сначала поешь (слово владельца 26.12.2026).
-        return 'gather_node: голод 1 — на сбор палок и веток нет сил. Сначала поешь (eat)';
+        return s('gather_node: голод 1 — на сбор палок и веток нет сил. Сначала поешь (eat)');
       }
       const cd = perception.self.gatherCooldownSec ?? 0;
       if (cd > 0) {
-        return `gather_node: переведите дух — ещё ${cd} с`;
+        return s(s('gather_node: переведите дух — ещё {cd} с'), { cd });
       }
       if (!node.ready) {
         return 'node is depleted';
       }
       const hand = perception.self.equipment.find((e) => e.slot === 'rightHand')?.itemType;
       if (!canGather(node.kind as any, hand)) {
-        return 'gather_node: нужен инструмент в руке — палка или молоток для камня';
+        return s('gather_node: нужен инструмент в руке — палка или молоток для камня');
       }
       return undefined;
     }
@@ -1255,12 +1259,13 @@ export function validateAgentAction(
 export function validateAgentActions(
   actions: AgentAction[],
   perception: AgentPerception,
+  lang: Locale = 'ru',
 ): { valid: AgentAction[]; rejected: { action: AgentAction; reason: string }[] } {
   const valid: AgentAction[] = [];
   const rejected: { action: AgentAction; reason: string }[] = [];
 
   for (const action of actions) {
-    const reason = validateAgentAction(action, perception);
+    const reason = validateAgentAction(action, perception, { lang });
     if (reason) {
       rejected.push({ action, reason });
     } else {

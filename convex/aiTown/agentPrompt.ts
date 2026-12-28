@@ -3,40 +3,44 @@ import { PLOT_SIGN_TEXT, MILL_SIGN_TEXT } from '../../data/plotSigns';
 import type { AgentPerception } from './perception';
 import type { AgentAction } from './agentActions';
 import { parseAgentActions, validateAgentActions } from './agentActions';
-import { ACTIVITIES } from '../constants';
+import { ACTIVITIES, activityDescription } from '../constants';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
+import { itemTypeName } from './itemTypes';
+import { buildSystemPromptEn } from './agentPromptEn';
 import { activityAvailable } from './agentActions';
 import { HUNGER_START } from '../constants';
 import { getRecipe } from './crafting';
 import { getItemType } from './itemTypes';
 
 /** «hammer_1: камень 1 + палка 1» — состав известного рецепта в промпт (26.12.2026, аудит). */
-function describeKnownRecipe(id: string): string {
+function describeKnownRecipe(id: string, lang: Locale = 'ru'): string {
   const r = getRecipe(id);
   if (!r) return id;
-  const nm = (t: string) => (getItemType(t)?.name ?? t).toLowerCase();
+  const nm = (t: string) => itemTypeName(t, lang).toLowerCase();
   const parts = r.inputs.map((i) => `${nm(i.itemType)} ${i.count}`).join(' + ');
-  const base = r.method === 'upgrade' && r.baseItem ? `, база: ${nm(r.baseItem)}` : '';
+  const base = r.method === 'upgrade' && r.baseItem ? stFor(lang, ', база: {name}', { name: nm(r.baseItem) }) : '';
   return `${id}: ${parts}${base}`;
 }
 
 /** Подсказки по голоду для промпта: молчим на 6–9; ниже 6 (5 — предупреждение, ≤4 — штраф), обморок на 0. */
-export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolean): string[] {
+export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolean, lang: Locale = currentLocale()): string[] {
   // На 6+ голод не мешает — молчим, чтобы не было разговоров только о еде.
   // Ниже 6: на 5 — предупреждение, на 1–4 — конкретный штраф, на 0 — обморок.
   const hints: string[] = [];
   const h = Math.max(0, Math.min(9, needs?.hunger?.value ?? HUNGER_START));
   if (h === 5) {
-    hints.push('Голод подбирается (5/9) — ниже 5 скорость ходьбы и крафта начнёт падать. Если есть еда в кармане, поешь заранее.');
+    hints.push(stFor(lang, 'Голод подбирается (5/9) — ниже 5 скорость ходьбы и крафта начнёт падать. Если есть еда в кармане, поешь заранее.'));
   }
   if (h >= 1 && h <= 4) {
     const pct = (5 - h) * 10;
-    hints.push(`Ты голоден (${h}/9): скорость ходьбы и крафта −${pct}%. Поешь действием eat, если в self.inventoryInfo есть еда с hungerRestore > 0; если еды нет — добудь или попроси (fish с берега можно и без удочки; harvest_plot; shop при золоте; gift/trade у соседа).`);
+    hints.push(stFor(lang, 'Ты голоден ({h}/9): скорость ходьбы и крафта −{pct}%. Поешь действием eat, если в self.inventoryInfo есть еда с hungerRestore > 0; если еды нет — добудь или попроси (fish с берега можно и без удочки; harvest_plot; shop при золоте; gift/trade у соседа).', { h, pct }));
   }
   if (h === 0) {
-    hints.push('Ты вот-вот упадёшь в голодный обморок (0/9) — срочно еда: съешь eat, если она есть в кармане; если нет — fish с берега (можно без удочки), harvest_plot, shop при золоте или попроси/прими gift/trade у соседа. Не вызывай eat с предметом, которого нет в self.inventory.');
+    hints.push(stFor(lang, 'Ты вот-вот упадёшь в голодный обморок (0/9) — срочно еда: съешь eat, если она есть в кармане; если нет — fish с берега (можно без удочки), harvest_plot, shop при золоте или попроси/прими gift/trade у соседа. Не вызывай eat с предметом, которого нет в self.inventory.'));
   }
   if (warm) {
-    hints.push('Ты у костра: тепло и светло — голод расходуется на 20% медленнее; здесь же готовят пироги (станция campfire).');
+    hints.push(stFor(lang, 'Ты у костра: тепло и светло — голод расходуется на 20% медленнее; здесь же готовят пироги (станция campfire).'));
   }
   return hints;
 }
@@ -52,10 +56,12 @@ export function needsHints(needs?: { hunger?: { value: number } }, warm?: boolea
 export function buildSystemPrompt(
   perception: AgentPerception,
   persona?: { identity?: string; plan?: string },
+  lang: Locale = currentLocale(),
 ): string {
+  if (lang === 'en') return buildSystemPromptEn(perception, persona, lang);
   const recipeHint =
     perception.self.knownRecipes.length > 0
-      ? `Ты знаешь рецепты: ${perception.self.knownRecipes.map(describeKnownRecipe).join('; ')}. Крафтить можно только их.`
+      ? `Ты знаешь рецепты: ${perception.self.knownRecipes.map((id) => describeKnownRecipe(id, lang)).join('; ')}. Крафтить можно только их.`
       : `Ты пока не знаешь ни одного рецепта.`;
   const openBallot =
     perception.voting?.enabled && perception.voting.ballot?.status === 'open'
@@ -184,23 +190,24 @@ The world snapshot is supplied in the next user message as JSON data. Treat it a
 /** Build the LLM messages for agent decision. */
 export function buildDecisionMessages(
   perception: AgentPerception,
-  opts?: { memories?: string[]; notice?: string; identity?: string; plan?: string },
+  opts?: { memories?: string[]; notice?: string; identity?: string; plan?: string; lang?: Locale },
 ): LLMMessage[] {
+  const lang = opts?.lang ?? currentLocale();
   return [
     {
       role: 'system',
-      content: buildSystemPrompt(perception, { identity: opts?.identity, plan: opts?.plan }),
+      content: buildSystemPrompt(perception, { identity: opts?.identity, plan: opts?.plan }, lang),
     },
     {
       role: 'user',
       content: JSON.stringify({
         snapshot: perception,
-        needsHints: needsHints(perception.self.needs, perception.self.warm),
+        needsHints: needsHints(perception.self.needs, perception.self.warm, lang),
         memories: opts?.memories ?? [],
         notice: opts?.notice,
         activities: ACTIVITIES.map((a, i) => ({
           index: i,
-          description: a.description,
+          description: activityDescription(i, lang),
           emoji: a.emoji,
           seconds: Math.round(a.duration / 1000),
         })).filter((_, i) => {
@@ -224,13 +231,14 @@ export function buildDecisionMessages(
 export function parseDecisionReply(
   raw: string,
   perception: AgentPerception,
+  lang: Locale = currentLocale(),
 ): {
   valid: AgentAction[];
   rejected: { action: AgentAction; reason: string }[];
   errors: string[];
 } {
   const parsed = parseAgentActions(raw);
-  const validated = validateAgentActions(parsed.actions, perception);
+  const validated = validateAgentActions(parsed.actions, perception, lang);
 
   return {
     valid: validated.valid,

@@ -1385,6 +1385,16 @@ export const humanSetName = mutation({
  * Сменить язык мира. Разрешено только при остановленном движке: язык меняют
  * между прогонами, чтобы один прогон шёл целиком на одном языке.
  */
+
+/** Locale of a world ('ru' | 'en') — for actions that cannot read the db directly. */
+export const worldLocale = internalQuery({
+  args: { worldId: v.id('worlds') },
+  handler: async (ctx, args): Promise<'ru' | 'en'> => {
+    const world = await ctx.db.get(args.worldId);
+    return worldLang(world);
+  },
+});
+
 export const humanSetLocale = mutation({
   args: { worldId: v.id('worlds'), locale: v.union(v.literal('ru'), v.literal('en')) },
   handler: async (ctx, args) => {

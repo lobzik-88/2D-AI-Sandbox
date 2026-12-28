@@ -7,7 +7,9 @@ import { api, internal } from '../_generated/api';
 import * as embeddingsCache from './embeddingsCache';
 import { GameId, conversationId, playerId } from '../aiTown/ids';
 import { NUM_MEMORIES_TO_SEARCH } from '../constants';
-import { getItemType } from '../aiTown/itemTypes';
+import { itemTypeName } from '../aiTown/itemTypes';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 import { goldPurseDescription, visibleEquipmentOf } from '../aiTown/perception';
 
 const selfInternal = internal.agent.conversation;
@@ -34,35 +36,45 @@ export function buildConversationContext(
   player: ConversationPlayer,
   notes: ConversationNote[] = [],
   now = Date.now(),
+  lang: Locale = currentLocale(),
 ): string {
   const items = (player.inventory ?? [])
     .filter((c): c is { itemType: string; count: number } => !!c && c.count > 0)
-    .map((c) => `${getItemType(c.itemType)?.name ?? c.itemType}×${c.count}`)
+    .map((c) => `${itemTypeName(c.itemType, lang)}×${c.count}`)
     .join(', ');
   const activity =
     player.activity?.description && (!player.activity.until || player.activity.until > now)
-      ? ` Занятие: ${player.activity.description}.`
+      ? stFor(lang, ' Занятие: {text}.', { text: player.activity.description })
       : '';
   const board = notes
     .filter((n) => n && typeof n.text === 'string' && n.text.trim())
     .slice(-2)
-    .map((n) => `«${n.text!.trim()}»${n.authorName ? ` — ${n.authorName}` : ''}`)
+    .map((n) => stFor(lang, '«{text}»{author}', { text: n.text!.trim(), author: n.authorName ? ` — ${n.authorName}` : '' }))
     .join('; ');
   // Не пихаем «голод N/9» в каждый разговор: иначе все реплики сводятся к еде.
   // О голоде говорим только когда он действительно сильный (≤3).
-  const hungerNote = typeof player.hunger === 'number' && player.hunger <= 3 ? ' Сильно голоден.' : '';
-  return `Сейчас: золото ${player.gold ?? 0}, в кармане: ${
-    items || 'пусто'
-  }.${activity}${board ? ` На доске: ${board}.` : ''}${hungerNote}`;
+  const hungerNote = typeof player.hunger === 'number' && player.hunger <= 3 ? stFor(lang, ' Сильно голоден.') : '';
+  return stFor(lang, 'Сейчас: золото {gold}, в кармане: {items}.{activity}{board}{hunger}', {
+    gold: player.gold ?? 0,
+    items: items || stFor(lang, 'пусто'),
+    activity,
+    board: board ? stFor(lang, ' На доске: {board}.', { board }) : '',
+    hunger: hungerNote,
+  });
 }
 
 /** Что собеседник видит снаружи: только надетое и описание кошелька (без инвентаря и точного золота). */
-export function buildOtherPlayerAppearance(otherPlayer: ConversationPlayer): string {
-  const eq = visibleEquipmentOf(otherPlayer.equipment).map(
-    (e) => `${e.name} (${e.slot === 'rightHand' ? 'в правой руке' : e.slot === 'leftHand' ? 'в левой руке' : e.slot})`,
+export function buildOtherPlayerAppearance(otherPlayer: ConversationPlayer, lang: Locale = currentLocale()): string {
+  const eq = visibleEquipmentOf(otherPlayer.equipment, lang).map(
+    (e) =>
+      `${e.name} (${e.slot === 'rightHand' ? stFor(lang, 'в правой руке') : e.slot === 'leftHand' ? stFor(lang, 'в левой руке') : e.slot})`,
   );
-  const worn = eq.length > 0 ? `надето: ${eq.join(', ')}` : 'ничего не надето';
-  return `Снаружи у ${otherPlayer.name}: ${worn}; у пояса — ${goldPurseDescription(otherPlayer.gold)}.`;
+  const worn = eq.length > 0 ? stFor(lang, 'надето: {list}', { list: eq.join(', ') }) : stFor(lang, 'ничего не надето');
+  return stFor(lang, 'Снаружи у {name}: {worn}; у пояса — {purse}.', {
+    name: otherPlayer.name,
+    worn,
+    purse: goldPurseDescription(otherPlayer.gold, lang),
+  });
 }
 
 export async function startConversationMessage(
@@ -71,6 +83,7 @@ export async function startConversationMessage(
   conversationId: GameId<'conversations'>,
   playerId: GameId<'players'>,
   otherPlayerId: GameId<'players'>,
+  lang: Locale = currentLocale(),
 ): Promise<string> {
   const { player, otherPlayer, agent, otherAgent, lastConversation, notes } = await ctx.runQuery(
     selfInternal.queryPromptData,
@@ -97,7 +110,7 @@ export async function startConversationMessage(
     (m) => m.data.type === 'conversation' && m.data.playerIds.includes(otherPlayerId),
   );
   const prompt = [`You are ${player.name}, starting a conversation with ${otherPlayer.name}.`];
-  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes));
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes, lang));
   prompt.push('Start the conversation in character, 1–3 sentences, grounded in what is happening now.');
   prompt.push(...previousConversationPrompt(otherPlayer, lastConversation));
   prompt.push(...untrustedMemoryInstructions(memories));
@@ -135,6 +148,7 @@ export async function continueConversationMessage(
   conversationId: GameId<'conversations'>,
   playerId: GameId<'players'>,
   otherPlayerId: GameId<'players'>,
+  lang: Locale = currentLocale(),
 ): Promise<string> {
   const { player, otherPlayer, conversation, agent, otherAgent, notes } = await ctx.runQuery(
     selfInternal.queryPromptData,
@@ -155,7 +169,7 @@ export async function continueConversationMessage(
   const prompt = [
     `You are ${player.name}, in a conversation with ${otherPlayer.name} (started ${started.toLocaleString()}, now ${now.toLocaleString()}).`,
   ];
-  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes));
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes, lang));
   prompt.push(...untrustedMemoryInstructions(memories));
   prompt.push(
     `Chat history with ${otherPlayer.name} follows.`,
@@ -193,6 +207,7 @@ export async function leaveConversationMessage(
   conversationId: GameId<'conversations'>,
   playerId: GameId<'players'>,
   otherPlayerId: GameId<'players'>,
+  lang: Locale = currentLocale(),
 ): Promise<string> {
   const { player, otherPlayer, conversation, agent, otherAgent, notes } = await ctx.runQuery(
     selfInternal.queryPromptData,
@@ -206,7 +221,7 @@ export async function leaveConversationMessage(
   const prompt = [
     `You are ${player.name}, ending a conversation with ${otherPlayer.name}.`,
   ];
-  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes));
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes, lang));
   prompt.push(
     `Chat history with ${otherPlayer.name} follows.`,
     'Say goodbye briefly and in character (1–2 sentences).',
@@ -241,23 +256,24 @@ export function agentPrompts(
   agent: { identity: string; plan: string } | null,
   otherAgent: { identity: string; plan: string } | null,
   notes: ConversationNote[] = [],
+  lang: Locale = currentLocale(),
 ): string[] {
   const prompt = [];
   if (agent) {
     // Core persona + active goal. The full character card lives in seed notes/cards;
     // only this compact block goes into every conversation prompt.
-    prompt.push(`Ты играешь персонажа: ${agent.identity}`);
+    prompt.push(stFor(lang, 'Ты играешь персонажа: {id}', { id: agent.identity }));
     if (agent.plan && agent.plan.trim()) {
-      prompt.push(`Твоя цель: ${agent.plan.trim()}`);
+      prompt.push(stFor(lang, 'Твоя цель: {plan}', { plan: agent.plan.trim() }));
     }
   }
   if (otherAgent) {
-    prompt.push(`Собеседник: ${otherAgent.identity}`);
+    prompt.push(stFor(lang, 'Собеседник: {id}', { id: otherAgent.identity }));
   }
-  prompt.push(buildConversationContext(player, notes));
-  prompt.push(buildOtherPlayerAppearance(otherPlayer));
+  prompt.push(buildConversationContext(player, notes, Date.now(), lang));
+  prompt.push(buildOtherPlayerAppearance(otherPlayer, lang));
   prompt.push(
-    'Веди себя как живой человек из этого мира: говори по-русски, оставайся в характере, отвечай 1–3 предложениями по делу — можешь шутить, спорить, просить, торговаться или уходить от ответа. Опирайся на то, что происходит сейчас.',
+    stFor(lang, 'Веди себя как живой человек из этого мира: говори по-русски, оставайся в характере, отвечай 1–3 предложениями по делу — можешь шутить, спорить, просить, торговаться или уходить от ответа. Опирайся на то, что происходит сейчас.'),
   );
   return prompt;
 }

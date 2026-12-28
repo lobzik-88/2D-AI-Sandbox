@@ -31,6 +31,8 @@ import { landValidator } from './lands';
 import { buildPerception } from './perception';
 import { activityAvailable } from './agentActions';
 import { buildDecisionMessages, parseDecisionReply } from './agentPrompt';
+import type { Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 import { eventJson } from './events';
 import { serializePlan } from './agentPlan';
 import { chatCompletion, getLLMConfig } from '../util/llm';
@@ -95,12 +97,14 @@ export const agentRememberConversation = internalAction({
     operationId: v.string(),
   },
   handler: async (ctx, args) => {
+    const lang: Locale = ((await ctx.runQuery(internal.world.worldLocale, { worldId: args.worldId })) ?? 'ru') as Locale;
     await rememberConversation(
       ctx,
       args.worldId,
       args.agentId as GameId<'agents'>,
       args.playerId as GameId<'players'>,
       args.conversationId as GameId<'conversations'>,
+      lang,
     );
     await sleep(Math.random() * 1000);
     await ctx.runMutation(api.aiTown.main.sendInput, {
@@ -126,6 +130,7 @@ export const agentGenerateMessage = internalAction({
     messageUuid: v.string(),
   },
   handler: async (ctx, args) => {
+    const lang: Locale = ((await ctx.runQuery(internal.world.worldLocale, { worldId: args.worldId })) ?? 'ru') as Locale;
     let completionFn;
     switch (args.type) {
       case 'start':
@@ -148,6 +153,7 @@ export const agentGenerateMessage = internalAction({
         args.conversationId as GameId<'conversations'>,
         args.playerId as GameId<'players'>,
         args.otherPlayerId as GameId<'players'>,
+        lang,
       );
       try {
         await ctx.runMutation(internal.aiTown.llmHealth.recordLlmSuccess, { worldId: args.worldId });
@@ -253,6 +259,7 @@ export const agentDoSomething = internalAction({
   },
   handler: async (ctx, args) => {
     const { player, agent } = args;
+    const lang: Locale = ((await ctx.runQuery(internal.world.worldLocale, { worldId: args.worldId })) ?? 'ru') as Locale;
     const map = new WorldMap(args.map);
     const now = Date.now();
     // Don't try to start a new conversation if we were just in one.
@@ -300,6 +307,7 @@ export const agentDoSomething = internalAction({
         } catch { /* ignore malformed */ }
         const perception = buildPerception({
           map,
+          lang,
           players,
           items: args.items,
           selfId: player.id,
@@ -344,7 +352,7 @@ export const agentDoSomething = internalAction({
         }
         const deduped = new Set<string>();
         for (const it of freshItems) {
-          const desc = `Вижу рядом ${it.name} (${it.type})`;
+          const desc = stFor(lang, 'Вижу рядом {name} ({type})', { name: it.name, type: it.type });
           if (deduped.has(desc) || existingDescriptions.includes(desc)) continue;
           deduped.add(desc);
           await rememberObservation(ctx, {
@@ -403,6 +411,7 @@ export const agentDoSomething = internalAction({
           notice: args.notice,
           identity: args.identity,
           plan: args.plan,
+          lang,
         });
         const t0 = Date.now();
         let content: string;
@@ -425,7 +434,7 @@ export const agentDoSomething = internalAction({
           throw err;
         }
         const latencyMs = Date.now() - t0;
-        const { valid, rejected } = parseDecisionReply(content, perception);
+        const { valid, rejected } = parseDecisionReply(content, perception, lang);
         try {
           await ctx.runMutation(internal.aiTown.events.append, {
             worldId: args.worldId,

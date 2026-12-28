@@ -1,4 +1,6 @@
 import type { AgentAction } from './agentActions';
+import type { Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 import { AGENT_ACTION_TYPES, MAX_ACTIONS_PER_PLAN } from './agentActions';
 import { safeSlice } from '../util/text';
 
@@ -117,19 +119,19 @@ export function shortThought(text: string, max: number = 60): string {
 /**
  * Return a short Russian label suitable for the agent's activity bubble.
  */
-export function describeAction(action: AgentAction): string {
+export function describeAction(action: AgentAction, lang: Locale = 'ru'): string {
   switch (action.type) {
     case 'wait':
-      return 'ждёт';
+      return stFor(lang, 'ждёт');
 
     case 'move':
-      return `идёт к (${action.x}, ${action.y})`;
+      return stFor(lang, 'идёт к ({x}, {y})', { x: action.x, y: action.y });
 
     case 'pick_up':
-      return 'подбирает предмет';
+      return stFor(lang, 'подбирает предмет');
 
     case 'drop':
-      return `выбрасывает ${action.itemType}`;
+      return stFor(lang, 'выбрасывает {item}', { item: action.itemType });
 
     case 'record_thought':
       return shortThought(action.text);

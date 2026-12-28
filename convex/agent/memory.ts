@@ -1,4 +1,6 @@
 import { safeSlice } from '../util/text';
+import { currentLocale, type Locale } from '../i18n';
+import { stFor } from '../i18n/server';
 import { v } from 'convex/values';
 import { ActionCtx, DatabaseReader, internalMutation, internalQuery } from '../_generated/server';
 import { Doc, Id } from '../_generated/dataModel';
@@ -186,6 +188,7 @@ export async function rememberConversation(
   agentId: GameId<'agents'>,
   playerId: GameId<'players'>,
   conversationId: GameId<'conversations'>,
+  lang: Locale = currentLocale(),
 ) {
   const data = await ctx.runQuery(selfInternal.loadConversation, {
     worldId,
@@ -201,7 +204,7 @@ export async function rememberConversation(
   const llmMessages: LLMMessage[] = [
     {
       role: 'user',
-      content: `Ты — ${player.name}. Ты только что поговорил(а) с ${otherPlayer.name}. Перескажи беседу кратко от первого лица по-русски и скажи, понравилось ли общение.`,
+      content: stFor(lang, 'Ты — {name}. Ты только что поговорил(а) с {other}. Перескажи беседу кратко от первого лица по-русски и скажи, понравилось ли общение.', { name: player.name, other: otherPlayer.name }),
     },
   ];
   const authors = new Set<GameId<'players'>>();
@@ -222,7 +225,7 @@ export async function rememberConversation(
   const description = `Conversation with ${otherPlayer.name} at ${new Date(
     data.conversation._creationTime,
   ).toLocaleString()}: ${content}`;
-  const importance = await calculateImportance(description);
+  const importance = await calculateImportance(description, lang);
   const { embedding } = await fetchEmbedding(description);
   authors.delete(player.id as GameId<'players'>);
   await ctx.runMutation(selfInternal.insertMemory, {
@@ -238,7 +241,7 @@ export async function rememberConversation(
     },
     embedding,
   });
-  await reflectOnMemories(ctx, worldId, playerId);
+  await reflectOnMemories(ctx, worldId, playerId, lang);
   return description;
 }
 
@@ -403,12 +406,12 @@ export const loadMessages = internalQuery({
   },
 });
 
-async function calculateImportance(description: string) {
+async function calculateImportance(description: string, lang: Locale = currentLocale()) {
   const { content: importanceRaw } = await chatCompletion({
     messages: [
       {
         role: 'user',
-        content: `Оцени важность воспоминания для персонажа по шкале от 0 (бытовое) до 9 (крайне важное). Ответь только цифрой.\nВоспоминание: ${description}`,
+        content: stFor(lang, 'Оцени важность воспоминания для персонажа по шкале от 0 (бытовое) до 9 (крайне важное). Ответь только цифрой.\nВоспоминание: {description}', { description }),
       },
     ],
     temperature: 0.0,
@@ -492,6 +495,7 @@ async function reflectOnMemories(
   ctx: ActionCtx,
   worldId: Id<'worlds'>,
   playerId: GameId<'players'>,
+  lang: Locale = currentLocale(),
 ) {
   const { memories, lastReflectionTs, name } = await ctx.runQuery(
     internal.agent.memory.getReflectionMemories,
@@ -513,12 +517,12 @@ async function reflectOnMemories(
   }
   console.debug('sum of importance score = ', sumOfImportanceScore);
   console.debug('Reflecting...');
-  const prompt = ['[Output only JSON]', `Ты — ${name}. Твои утверждения:`];
+  const prompt = ['[Output only JSON]', stFor(lang, 'Ты — {name}. Твои утверждения:', { name })];
   memories.forEach((m, idx) => {
     prompt.push(`${idx}: ${m.description}`);
   });
-  prompt.push('Сделай 3 вывода высокого уровня по-русски.');
-  prompt.push('Формат ответа: JSON-массив объектов {"insight": строка, "statementIds": [номера утверждений]}.');
+  prompt.push(stFor(lang, 'Сделай 3 вывода высокого уровня по-русски.'));
+  prompt.push(stFor(lang, 'Формат ответа: JSON-массив объектов {"insight": строка, "statementIds": [номера утверждений]}.'));
 
   const { content: reflection } = await chatCompletion({
     messages: [
@@ -533,7 +537,7 @@ async function reflectOnMemories(
     const insights = JSON.parse(reflection) as { insight: string; statementIds: number[] }[];
     const memoriesToSave = await asyncMap(insights, async (item) => {
       const relatedMemoryIds = item.statementIds.map((idx: number) => memories[idx]._id);
-      const importance = await calculateImportance(item.insight);
+      const importance = await calculateImportance(item.insight, lang);
       const { embedding } = await fetchEmbedding(item.insight);
       console.debug('adding reflection memory...', item.insight);
       return {

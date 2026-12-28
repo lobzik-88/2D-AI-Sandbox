@@ -38,6 +38,11 @@ export function plotSignText(
   return t(lang, 'sign.plot.forSaleFull', { name: landName });
 }
 
+/** Localized mill signpost text by sign state ('restored' / 'abandoned'). */
+export function millSignText(state: 'hidden' | 'restored' | 'abandoned', lang: Locale = 'ru'): string {
+  return state === 'restored' ? t(lang, 'sign.mill.restored') : t(lang, 'sign.mill.abandoned');
+}
+
 export const PLOT_SIGNS: PlotSign[] = [
   { id: 'p1', x: 40, y: 44, text: PLOT_SIGN_TEXT },
   { id: 'p2', x: 48, y: 44, text: PLOT_SIGN_TEXT },
