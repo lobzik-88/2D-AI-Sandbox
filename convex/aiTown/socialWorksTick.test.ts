@@ -1,10 +1,12 @@
 import {
   createSocialWorkSite,
   applyTreasuryPayment,
+  createMillRestoreSite,
   socialWorkSitesForMechanic,
 } from './socialWorks';
 import { emptyMechanicCycle } from './mechanicCycle';
-import { emptyMillState } from './mill';
+import { emptyMillState, repairMill, type MillState } from './mill';
+import { millRestoredNewsText, createNewsItem, appendNews } from './news';
 
 // ── Pure helpers extracted from Game.tick ──────────────────────────────────
 
@@ -12,7 +14,7 @@ function addSocialWorkSitesForUnlocked(game: {
   world: {
     constructions: { id: string; kind: string; status: string }[];
     unlockedMechanics: string[];
-    mill: { restoredAt?: number };
+    mill: { restoredAt?: number; brokenAt?: number; brokenBy?: string };
     mechanicCycle: { boardsBuiltAt?: number };
     news: any[];
     council: { gold: number };
@@ -81,6 +83,48 @@ function addSocialWorkSitesForUnlocked(game: {
   if (millSite && millSite.status === 'completed' && game.world.mill.restoredAt === undefined) {
     game.world.mill.restoredAt = now;
     game.logEvent(now, 'system', 'social_work_completed', { kind: 'mill' });
+  }
+
+  // --- mill restoration from mill_restore_* site ---
+  if (game.world.mill?.brokenAt != null) {
+    const brokenAt = game.world.mill.brokenAt;
+    // Check if a restore site already exists for this break
+    const existingRestore = game.world.constructions.find(
+      (s) =>
+        s.id.startsWith('mill_restore_') &&
+        s.kind === 'mill' &&
+        s.status === 'building',
+    );
+    if (!existingRestore) {
+      game.world.constructions.push(createMillRestoreSite(now));
+    }
+
+    // Check for a completed restore site with suffix >= brokenAt
+    const completedRestore = game.world.constructions.find(
+      (s) =>
+        s.id.startsWith('mill_restore_') &&
+        s.kind === 'mill' &&
+        s.status === 'completed' &&
+        parseInt(s.id.slice('mill_restore_'.length), 10) >= brokenAt,
+    );
+    if (completedRestore) {
+      game.world.mill = repairMill(
+        game.world.mill as unknown as MillState,
+        now,
+      );
+      const created = createNewsItem({
+        text: millRestoredNewsText((completedRestore as any).contributions, now),
+        now,
+        id: `news:mill_restored:${now}`,
+      });
+      if (created.ok) {
+        game.world.news = appendNews(game.world.news ?? [], created.item);
+        game.logEvent(now, 'system', 'social_work_completed', {
+          kind: 'mill',
+          siteId: completedRestore.id,
+        });
+      }
+    }
   }
 }
 
@@ -359,5 +403,100 @@ describe('socialWorks tick: site creation, treasury funding, completion hooks', 
         (e) => e.kind === 'social_work_completed' && e.payload.kind === 'mill',
       ),
     ).toHaveLength(0);
+  });
+
+  // ── Mill restoration sites ──────────────────────────────────────────────
+
+  it('broken mill without restore site gets exactly one restore site with cost 500', () => {
+    const brokenAtValue = 500_000;
+    const game = makeGame(['mill'], 100, []);
+    game.world.mill = { ...game.world.mill, brokenAt: brokenAtValue, brokenBy: 'player_1' };
+
+    addSocialWorkSitesForUnlocked(game, NOW);
+
+    // social_mill + mill_restore_${NOW}
+    expect(game.world.constructions).toHaveLength(2);
+    const restoreSite = game.world.constructions.find(
+      (s) => s.id.startsWith('mill_restore_'),
+    );
+    expect(restoreSite).toBeDefined();
+    expect(restoreSite!.id).toBe(`mill_restore_${NOW}`);
+    expect(restoreSite!.cost).toBe(500);
+    expect(restoreSite!.status).toBe('building');
+
+    // Second call — idempotent, no duplicate
+    addSocialWorkSitesForUnlocked(game, NOW + TICK);
+    expect(game.world.constructions.filter((s) => s.id.startsWith('mill_restore_'))).toHaveLength(1);
+  });
+
+  it('completed restore site clears brokenAt and adds restoration news/event', () => {
+    const brokenAtValue = 500_000;
+    const restoreSite = createMillRestoreSite(NOW);
+    restoreSite.contributions = [{ playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 500 }];
+    restoreSite.storage.gold = 500;
+    restoreSite.status = 'completed';
+    restoreSite.progressMs = restoreSite.durationMs;
+
+    const game = makeGame(['mill'], 100, [restoreSite]);
+    game.world.mill = { ...game.world.mill, brokenAt: brokenAtValue, brokenBy: 'player_1' };
+
+    addSocialWorkSitesForUnlocked(game, NOW);
+
+    expect(game.world.mill.brokenAt).toBeUndefined();
+    expect(game.world.mill.brokenBy).toBeUndefined();
+    expect(game.world.mill.restoredAt).toBe(NOW);
+
+    const newsEvents = game.logEvents.filter(
+      (e) => e.kind === 'social_work_completed' && e.payload.kind === 'mill',
+    );
+    expect(newsEvents).toHaveLength(1);
+    expect(newsEvents[0].payload.siteId).toBe(`mill_restore_${NOW}`);
+    expect(game.world.news).toHaveLength(1);
+  });
+
+  it('old completed restore site (suffix < brokenAt) does not repair newer break', () => {
+    const brokenAtValue = 1001;
+    const oldRestoreSite = createMillRestoreSite(1000);
+    oldRestoreSite.contributions = [{ playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 500 }];
+    oldRestoreSite.storage.gold = 500;
+    oldRestoreSite.status = 'completed';
+    oldRestoreSite.progressMs = oldRestoreSite.durationMs;
+
+    const game = makeGame(['mill'], 100, [oldRestoreSite]);
+    game.world.mill = { ...game.world.mill, brokenAt: brokenAtValue, brokenBy: 'player_1' };
+
+    addSocialWorkSitesForUnlocked(game, NOW);
+
+    expect(game.world.mill.brokenAt).toBe(brokenAtValue);
+    expect(game.world.mill.restoredAt).toBeUndefined();
+    expect(
+      game.logEvents.filter(
+        (e) => e.kind === 'social_work_completed' && e.payload.kind === 'mill',
+      ),
+    ).toHaveLength(0);
+  });
+
+  it('new restore site created after old completed one can repair newer break', () => {
+    const brokenAtValue = 2001;
+    const oldRestoreSite = createMillRestoreSite(1000);
+    oldRestoreSite.contributions = [{ playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 500 }];
+    oldRestoreSite.storage.gold = 500;
+    oldRestoreSite.status = 'completed';
+    oldRestoreSite.progressMs = oldRestoreSite.durationMs;
+
+    const newRestoreSite = createMillRestoreSite(NOW);
+    newRestoreSite.contributions = [{ playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 500 }];
+    newRestoreSite.storage.gold = 500;
+    newRestoreSite.status = 'completed';
+    newRestoreSite.progressMs = newRestoreSite.durationMs;
+
+    const game = makeGame(['mill'], 100, [oldRestoreSite, newRestoreSite]);
+    game.world.mill = { ...game.world.mill, brokenAt: brokenAtValue, brokenBy: 'player_1' };
+
+    addSocialWorkSitesForUnlocked(game, NOW);
+
+    expect(game.world.mill.brokenAt).toBeUndefined();
+    expect(game.world.mill.restoredAt).toBe(NOW);
+    expect(game.world.news).toHaveLength(1);
   });
 });
