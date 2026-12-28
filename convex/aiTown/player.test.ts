@@ -1064,3 +1064,37 @@ describe('Player completeWork — лён, дефрагментация и дро
     }
   });
 });
+
+describe('tickPathfinding — лимит поисков на игрока за шаг', () => {
+  it('застрявший игрок не тратит больше MAX_PATHFINDS_PER_PLAYER_PER_STEP поисков за шаг', () => {
+    const game = makeFakeGame();
+    const p = new Player({
+      id: 'p:1',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+    });
+    p.pathfinding = { destination: { x: 1, y: 0 }, started: 0, state: { kind: 'needsPath' } };
+    p.pathfindsThisStep = 2;
+    p.tickPathfinding(game as any, 1000);
+    expect(p.pathfinding?.state.kind).toBe('needsPath');
+    expect(game.numPathfinds).toBe(0);
+  });
+
+  it('общий лимит шага тоже уважается', () => {
+    const game = makeFakeGame();
+    game.numPathfinds = 16;
+    const p = new Player({
+      id: 'p:2',
+      lastInput: 0,
+      position: { x: 0, y: 0 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+    });
+    p.pathfinding = { destination: { x: 1, y: 0 }, started: 0, state: { kind: 'needsPath' } };
+    p.tickPathfinding(game as any, 1000);
+    expect(p.pathfinding?.state.kind).toBe('needsPath');
+    expect(game.numPathfinds).toBe(16);
+  });
+});

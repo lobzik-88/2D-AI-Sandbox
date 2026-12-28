@@ -125,6 +125,12 @@ export const ENGINE_ACTION_DURATION = 30000;
 
 // Bound the number of pathfinding searches we do per game step.
 export const MAX_PATHFINDS_PER_STEP = 16;
+// Один «шаг» движка (1 с) дробится до ~62 тиков по 16 мс, а beginStep обнуляет
+// общий счётчик один раз: застрявший игрок, перезапрашивающий маршрут каждый тик,
+// выедал все 16 поисков и морил остальных голодом («Reached max pathfinds for this
+// step», игрок навсегда в needsPath, конвульсии на месте). Не больше 2 поисков на
+// игрока за шаг — тогда даже несколько застрявших не блокируют остальных.
+export const MAX_PATHFINDS_PER_PLAYER_PER_STEP = 2;
 
 export const DEFAULT_NAME = 'Гриша';
 

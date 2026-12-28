@@ -8,6 +8,7 @@ import {
   HUMAN_IDLE_TOO_LONG,
   MAX_HUMAN_PLAYERS,
   MAX_PATHFINDS_PER_STEP,
+  MAX_PATHFINDS_PER_PLAYER_PER_STEP,
   HUNGER_MAX,
   HUNGER_START,
   HUNGER_STEP_MS,
@@ -189,6 +190,8 @@ export class Player {
   queue: PlayerTask[];
   pendingCraft?: PendingCraft;
   pendingWork?: { kind: WorkKind; targetId?: string; tool?: string; crop?: 'wheat' | 'flax'; startedAt: number; until: number };
+  /** Сколько раз этому игроку искали маршрут в текущем шаге движка (сброс в Game.beginStep). */
+  pathfindsThisStep = 0;
   fishByHands: number;
   knownRecipes: string[];
   /** Последние составы неудачных experiment («камень 1 + палка 1», до 5; 26.12.2026, аудит). */
@@ -575,8 +578,13 @@ export class Player {
     }
 
     // Perform pathfinding if needed.
-    if (pathfinding.state.kind === 'needsPath' && game.numPathfinds < MAX_PATHFINDS_PER_STEP) {
+    if (
+      pathfinding.state.kind === 'needsPath' &&
+      game.numPathfinds < MAX_PATHFINDS_PER_STEP &&
+      this.pathfindsThisStep < MAX_PATHFINDS_PER_PLAYER_PER_STEP
+    ) {
       game.numPathfinds++;
+      this.pathfindsThisStep++;
       if (game.numPathfinds === MAX_PATHFINDS_PER_STEP) {
         console.warn(`Reached max pathfinds for this step`);
       }

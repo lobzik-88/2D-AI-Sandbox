@@ -4,6 +4,7 @@ import {
   shiftPlan,
   describeAction,
   shortThought,
+  hoistTradeAnswer,
 } from './agentPlan';
 import { AGENT_ACTION_TYPES, MAX_ACTIONS_PER_PLAN } from './agentActions';
 import type { AgentAction } from './agentActions';
@@ -260,5 +261,37 @@ describe('parseStoredPlan — foraging actions survive serialization', () => {
   it('keeps fish and collect_water', () => {
     const out = parseStoredPlan(JSON.stringify([{ type: 'fish' }, { type: 'collect_water' }]));
     expect(out.map((a: any) => a.type)).toEqual(['fish', 'collect_water']);
+  });
+});
+
+describe('hoistTradeAnswer', () => {
+  it('переносит ответ на приглашение (trade_accept/decline) в начало плана', () => {
+    const plan = [
+      { type: 'move', x: 20, y: 29 },
+      { type: 'pick_apple', treeId: 'apple_tree_public' },
+      { type: 'trade_accept', inviteId: 'tinv:1' },
+    ] as any;
+    expect(hoistTradeAnswer(plan).map((a: any) => a.type)).toEqual([
+      'trade_accept',
+      'move',
+      'pick_apple',
+    ]);
+    const decline = [
+      { type: 'wait', seconds: 5 },
+      { type: 'record_thought', text: 'ладно' },
+      { type: 'trade_decline', inviteId: 'tinv:2' },
+    ] as any;
+    expect(hoistTradeAnswer(decline).map((a: any) => a.type)).toEqual([
+      'trade_decline',
+      'wait',
+      'record_thought',
+    ]);
+  });
+
+  it('без ответа или если ответ уже первый — план не меняется', () => {
+    const none = [{ type: 'move', x: 1, y: 2 }] as any;
+    expect(hoistTradeAnswer(none)).toBe(none);
+    const first = [{ type: 'trade_accept', inviteId: 'tinv:1' }, { type: 'move', x: 1, y: 2 }] as any;
+    expect(hoistTradeAnswer(first)).toBe(first);
   });
 });

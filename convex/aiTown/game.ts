@@ -220,6 +220,7 @@ export class Game extends AbstractGame {
         player.id,
         new HistoricalObject(locationFields, playerLocation(player)),
       );
+      player.pathfindsThisStep = 0;
     }
     this.numPathfinds = 0;
   }

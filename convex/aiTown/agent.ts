@@ -22,7 +22,7 @@ import { MutationCtx } from '../_generated/server';
 import { distance } from '../util/geometry';
 import { internal } from '../_generated/api';
 import { movePlayer, stopPlayer } from './movement';
-import { parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
+import { hoistTradeAnswer, parseStoredPlan, shiftPlan, serializePlan, shortThought } from './agentPlan';
 import { getItemType, itemTypeName } from './itemTypes';
 import { getRecipe } from './crafting';
 import { AGENT_VISION_RADIUS } from './perception';
@@ -284,10 +284,16 @@ export class Agent {
       // Drop a non-trade plan (e.g. mining) so the next tick goes straight to the LLM
       // decision that can emit trade_accept / trade_decline; never drop a plan that already
       // contains the answer, otherwise the answer would be lost before execution.
+      // If the answer is buried behind move/pick/eat, hoist it to the front: the inviter
+      // waits for the answer, not for the agent to finish its other chores.
       const queued = parseStoredPlan(this.plan);
-      if (queued.length > 0 && !queued.some((a) => a.type === 'trade_accept' || a.type === 'trade_decline')) {
-        this.plan = undefined;
-        this.planUrgent = false;
+      if (queued.length > 0) {
+        if (!queued.some((a) => a.type === 'trade_accept' || a.type === 'trade_decline')) {
+          this.plan = undefined;
+          this.planUrgent = false;
+        } else {
+          this.plan = serializePlan(hoistTradeAnswer(queued));
+        }
       }
     }
 

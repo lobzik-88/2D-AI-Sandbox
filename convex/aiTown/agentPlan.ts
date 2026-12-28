@@ -22,6 +22,18 @@ export function serializePlan(actions: AgentAction[]): string {
   return JSON.stringify(actions.slice(0, MAX_ACTIONS_PER_PLAN));
 }
 
+/**
+ * Поднимает ответ на входящее торговое приглашение (trade_accept / trade_decline)
+ * в начало плана. Иначе ответ может стоять после move/pick_apple и ждать, пока
+ * отработают все предыдущие шаги (или застрянет на них) — приглашающий всё это
+ * время висит в ожидании.
+ */
+export function hoistTradeAnswer(actions: AgentAction[]): AgentAction[] {
+  const idx = actions.findIndex((a) => a.type === 'trade_accept' || a.type === 'trade_decline');
+  if (idx <= 0) return actions;
+  return [actions[idx], ...actions.slice(0, idx), ...actions.slice(idx + 1)];
+}
+
 // ---------------------------------------------------------------------------
 // parseStoredPlan
 // ---------------------------------------------------------------------------
