@@ -13,7 +13,7 @@ export type PlayerTask =
   | { kind: 'collect_water' }
   | { kind: 'post_note'; text: string }
   | { kind: 'remove_note'; noteId: string }
-  | { kind: 'mill_load'; count: number }
+  | { kind: 'mill_load'; count: number; itemType?: 'wheat_seeds' | 'stone' }
   | { kind: 'mill_take' }
   | { kind: 'mill_steal'; ownerId: string };
 
@@ -79,7 +79,9 @@ export function isValidTask(raw: unknown): raw is PlayerTask {
   }
 
   if (kind === 'mill_load') {
-    return typeof obj.count === 'number' && Number.isInteger(obj.count) && obj.count > 0;
+    if (typeof obj.count !== 'number' || !Number.isInteger(obj.count) || obj.count <= 0) return false;
+    if (obj.itemType !== undefined && obj.itemType !== 'wheat_seeds' && obj.itemType !== 'stone') return false;
+    return true;
   }
 
   if (kind === 'mill_take') {

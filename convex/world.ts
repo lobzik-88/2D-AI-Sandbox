@@ -6,7 +6,7 @@ import { internal } from './_generated/api';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
 import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
-import { INVENTORY_SIZE } from './aiTown/inventory';
+import { INVENTORY_SIZE, totalItemCount } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { shouldStopInactiveWorld } from './aiTown/idlePolicy';
 import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted, installedBoardIds } from './aiTown/board';
@@ -33,6 +33,7 @@ import { kickEngine, startEngine, stopEngine } from './aiTown/main';
 import { engineInsertInput } from './engine/abstractGame';
 import { extractRecentPlayerLog } from './aiTown/playerRecent';
 import { accountLoginFromToken } from './aiTown/account';
+import type { PlayerTask } from './aiTown/playerQueue';
 import { isMillRestored, millApproachTile } from './aiTown/millInputs';
 
 export const defaultWorldStatus = query({
@@ -477,7 +478,12 @@ export const humanApproachMill = mutation({
 });
 
 export const humanMillLoad = mutation({
-  args: { worldId: v.id('worlds'), count: v.number(), token: v.optional(v.string()) },
+  args: {
+    worldId: v.id('worlds'),
+    count: v.number(),
+    token: v.optional(v.string()),
+    itemType: v.optional(v.union(v.literal('wheat_seeds'), v.literal('stone'))),
+  },
   handler: async (ctx, args) => {
     const world = await ctx.db.get(args.worldId);
     const lang = worldLang(world);
@@ -486,16 +492,33 @@ export const humanMillLoad = mutation({
       ? world.players.find((p) => p.human === args.token)
       : latestHumanPlayer(world);
     if (!human) throw new ConvexError('No human player in the world');
+    if (world.mill?.brokenAt != null) {
+      throw new ConvexError(stFor(lang, 'Мельница сломана — её нужно восстановить на стройке'));
+    }
     if (!isMillRestored(world)) throw new ConvexError(stFor(lang, 'Мельница ещё не восстановлена'));
     if (!Number.isInteger(args.count) || args.count <= 0) {
+      if (args.itemType === 'stone') {
+        throw new ConvexError(stFor(lang, 'Неверное количество камней'));
+      }
       throw new ConvexError(stFor(lang, 'Неверное количество семян'));
     }
+    if (args.itemType === 'stone') {
+      const humanInv = (human as any).inventory ?? [];
+      if (totalItemCount(humanInv, 'stone') < args.count) {
+        throw new ConvexError(stFor(lang, 'Нет камней'));
+      }
+    }
     const tile = millApproachTile((human as any).position);
+    const taskItem: PlayerTask = {
+      kind: 'mill_load',
+      count: args.count,
+      ...(args.itemType !== undefined ? { itemType: args.itemType } : {}),
+    };
     return await insertInput(ctx, args.worldId, 'enqueueTasks', {
       playerId: human.id,
       tasks: [
         { kind: 'walk_to', x: tile.x, y: tile.y },
-        { kind: 'mill_load', count: args.count },
+        taskItem,
       ],
     });
   },
