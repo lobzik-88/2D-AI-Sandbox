@@ -10,11 +10,14 @@ import {
 } from '@jest/globals';
 import {
   getLLMConfig,
+  getAgentChatConfig,
+  resolveAgentChatRole,
   normalizeBaseUrl,
   shouldDisableThinking,
   chatCompletion,
   fetchEmbeddingBatch,
 } from './llm';
+import type { LLMRoleConfig } from './llm';
 
 const ENV_KEYS = [
   'LLM_PROVIDER',
@@ -45,6 +48,8 @@ const ENV_KEYS = [
   'OPENAI_EMBEDDING_MODEL',
   'TOGETHER_CHAT_MODEL',
   'TOGETHER_EMBEDDING_MODEL',
+  'LLM_AGENT_PROFILES',
+  'AGENT_CHAT_TEST_KEY',
 ];
 
 const originalEnv: Record<string, string | undefined> = {};
@@ -276,5 +281,188 @@ describe('LLM provider split (chat / embeddings)', () => {
     const embBody = JSON.parse(embInit.body);
     expect(embBody.model).toBe('bge-m3');
     expect(embBody.input).toEqual(['hello']);
+  });
+});
+
+describe('per-agent chat profiles (LLM_AGENT_PROFILES)', () => {
+  const BASE_CHAT: LLMRoleConfig = {
+    provider: 'custom',
+    url: 'http://host.docker.internal:8099',
+    model: 'gemma-4-26b-a4b',
+    stopWords: ['<|eot_id|>'],
+    apiKey: 'local-key',
+  };
+
+  test('no LLM_AGENT_PROFILES returns base chat role', () => {
+    setEnv(legacyLocalEnv());
+    expect(getAgentChatConfig('alice')).toEqual(getLLMConfig().chat);
+    expect(getAgentChatConfig()).toEqual(getLLMConfig().chat);
+    expect(resolveAgentChatRole(BASE_CHAT, undefined, ['alice'])).toEqual(BASE_CHAT);
+    expect(resolveAgentChatRole(BASE_CHAT, '   ', ['alice'])).toEqual(BASE_CHAT);
+  });
+
+  test('profile by character id overrides model/url/provider/apiKey', () => {
+    setEnv({
+      ...legacyLocalEnv(),
+      LLM_AGENT_PROFILES: JSON.stringify({
+        'char-1': {
+          provider: 'openai',
+          url: 'https://api.openai.com/v1/',
+          model: 'gpt-4o-mini',
+          apiKey: 'sk-agent',
+        },
+      }),
+    });
+    expect(getAgentChatConfig('char-1')).toEqual({
+      provider: 'openai',
+      url: 'https://api.openai.com',
+      model: 'gpt-4o-mini',
+      stopWords: [],
+      apiKey: 'sk-agent',
+    });
+  });
+
+  test('apiKeyEnv resolves from process.env and other fields fall back to base', () => {
+    setEnv({
+      ...legacyLocalEnv(),
+      AGENT_CHAT_TEST_KEY: '  env-secret  ',
+      LLM_AGENT_PROFILES: JSON.stringify({
+        alice: { model: 'other-model', apiKeyEnv: 'AGENT_CHAT_TEST_KEY' },
+      }),
+    });
+    expect(getAgentChatConfig('alice')).toEqual({
+      provider: 'custom',
+      url: 'http://host.docker.internal:8099',
+      model: 'other-model',
+      stopWords: [],
+      apiKey: 'env-secret',
+    });
+  });
+
+  test('unmatched key falls back to base chat role', () => {
+    setEnv({
+      ...legacyLocalEnv(),
+      LLM_AGENT_PROFILES: JSON.stringify({ bob: { model: 'bob-model' } }),
+    });
+    expect(getAgentChatConfig('alice')).toEqual(getLLMConfig().chat);
+    expect(getAgentChatConfig(undefined, null, '', '  ')).toEqual(getLLMConfig().chat);
+  });
+
+  test('invalid JSON in LLM_AGENT_PROFILES throws', () => {
+    setEnv({ ...legacyLocalEnv(), LLM_AGENT_PROFILES: '{not valid json' });
+    expect(() => getAgentChatConfig('alice')).toThrow(
+      'LLM_AGENT_PROFILES must be valid JSON',
+    );
+    expect(() => resolveAgentChatRole(BASE_CHAT, '[1,2]', ['alice'])).toThrow(
+      'LLM_AGENT_PROFILES must be valid JSON',
+    );
+  });
+
+  test('matched profile without non-empty model throws with key name', () => {
+    setEnv({
+      ...legacyLocalEnv(),
+      LLM_AGENT_PROFILES: JSON.stringify({
+        alice: { provider: 'openai', apiKey: 'k' },
+        bob: { model: '   ' },
+      }),
+    });
+    expect(() => getAgentChatConfig('alice')).toThrow(/alice/);
+    expect(() => getAgentChatConfig('bob')).toThrow(/bob/);
+  });
+
+  test('keys are tried in order; exact match wins over case-insensitive match', () => {
+    const profiles = JSON.stringify({
+      alice: { model: 'exact-model' },
+      Alice: { model: 'case-model' },
+      Bob: { model: 'bob-model' },
+    });
+    expect(resolveAgentChatRole(BASE_CHAT, profiles, ['alice']).model).toBe('exact-model');
+    expect(resolveAgentChatRole(BASE_CHAT, profiles, ['ALICE']).model).toBe('exact-model');
+    expect(resolveAgentChatRole(BASE_CHAT, profiles, ['  alice  ']).model).toBe('exact-model');
+    expect(resolveAgentChatRole(BASE_CHAT, profiles, ['nobody', 'bob']).model).toBe('bob-model');
+    expect(resolveAgentChatRole(BASE_CHAT, profiles, ['nobody', ' BOB ']).model).toBe('bob-model');
+    // точное совпадение проверяется раньше регистронезависимого
+    const exactFirst = JSON.stringify({
+      'Agent-1': { model: 'case-model' },
+      'agent-1': { model: 'exact-model' },
+    });
+    expect(resolveAgentChatRole(BASE_CHAT, exactFirst, ['agent-1']).model).toBe('exact-model');
+  });
+
+  test('provider is inferred from profile URL when not given explicitly', () => {
+    setEnv({ ...legacyLocalEnv(), DEEPSEEK_API_KEY: 'dk-env' });
+    const deepseek = resolveAgentChatRole(
+      BASE_CHAT,
+      JSON.stringify({
+        alice: { model: 'deepseek-flash', url: 'https://api.deepseek.com/v1/' },
+      }),
+      ['alice'],
+    );
+    expect(deepseek).toEqual({
+      provider: 'deepseek',
+      url: 'https://api.deepseek.com',
+      model: 'deepseek-flash',
+      stopWords: [],
+      apiKey: 'dk-env',
+    });
+
+    const local = resolveAgentChatRole(
+      BASE_CHAT,
+      JSON.stringify({
+        bob: { model: 'local-model', url: 'http://127.0.0.1:8090/v1/' },
+      }),
+      ['bob'],
+    );
+    expect(local).toEqual({
+      provider: 'openai-compatible',
+      url: 'http://127.0.0.1:8090',
+      model: 'local-model',
+      stopWords: [],
+      apiKey: undefined,
+    });
+  });
+
+  test('explicit provider aliases and stopWords override are honored', () => {
+    const role = resolveAgentChatRole(
+      BASE_CHAT,
+      JSON.stringify({
+        alice: {
+          provider: 'local',
+          model: 'custom-model',
+          stopWords: ['STOP'],
+        },
+      }),
+      ['alice'],
+    );
+    expect(role).toEqual({
+      provider: 'custom',
+      url: 'http://host.docker.internal:8099',
+      model: 'custom-model',
+      stopWords: ['STOP'],
+      apiKey: 'local-key',
+    });
+  });
+
+  test('chatCompletion honors chatOverride role', async () => {
+    const chatBody = { choices: [{ message: { role: 'assistant', content: 'ok' } }] };
+    fetchHandler = async () => jsonResponse(chatBody);
+    setEnv(legacyLocalEnv());
+    const override: LLMRoleConfig = {
+      provider: 'deepseek',
+      url: 'https://api.deepseek.com',
+      model: 'deepseek-flash',
+      stopWords: [],
+      apiKey: 'override-key',
+    };
+    const res = await chatCompletion(
+      { messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 },
+      override,
+    );
+    expect(res.content).toBe('ok');
+    expect(fetchCalls).toHaveLength(1);
+    const { url, init } = fetchCalls[0];
+    expect(url).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(init.headers.Authorization).toBe('Bearer override-key');
+    expect(JSON.parse(init.body).model).toBe('deepseek-flash');
   });
 });

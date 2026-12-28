@@ -32,6 +32,7 @@ import { approachForAction, chooseTargetShop } from './agentApproach';
 import { nearBoard, activeBoards, installedBoardIds, isTownHallCompleted, BOARD_POSITIONS, type BoardDef } from './board';
 import { shopByZone } from './shop';
 import { landDisplayName } from './lands';
+import { canStartAgentDecision } from './decisionConcurrency';
 
 type LastActionErrorState = {
   signature: string;
@@ -351,13 +352,7 @@ export class Agent {
     // пройти мимо / сменить цель". Nothing is interrupted deterministically.
     if (!conversation && !this.inProgressOperation && !inActiveTrade && player.pathfinding) {
       const SIGHTING_COOLDOWN_MS = 15_000;
-      const busyOther = [...game.world.agents.values()].some(
-        (ag) =>
-          ag.id !== this.id &&
-          ag.inProgressOperation &&
-          ag.inProgressOperation.name === 'agentDoSomething' &&
-          now - ag.inProgressOperation.started < 15_000,
-      );
+      const busyOther = !canStartAgentDecision([...game.world.agents.values()], now, this.id);
       if (!busyOther && (!this.lastSighting || now - this.lastSighting >= SIGHTING_COOLDOWN_MS)) {
         let seen: string[] = [];
         try {
@@ -779,15 +774,10 @@ export class Agent {
     // If we aren't doing an activity or moving, do something.
     // If we have been wandering but haven't thought about something to do for
     // a while, do something.
-    // One shared local model: let only one agent decide at a time, otherwise requests pile up
-    // in the single llama-server slot and wait long enough to hit the HTTP timeout.
-    const anotherAgentBusy = [...game.world.agents.values()].some(
-      (ag) =>
-        ag.id !== this.id &&
-        ag.inProgressOperation &&
-        ag.inProgressOperation.name === 'agentDoSomething' &&
-        now - ag.inProgressOperation.started < 15_000,
-    );
+    // One shared local model: by default only one agent decides at a time, otherwise requests
+    // pile up in the single llama-server slot and wait long enough to hit the HTTP timeout.
+    // MAX_PARALLEL_DECISIONS raises the cap when the backend can serve several decisions.
+    const anotherAgentBusy = !canStartAgentDecision([...game.world.agents.values()], now, this.id);
     if ((!conversation || invitedNow) && !doingActivity && !anotherAgentBusy && (!player.pathfinding || !recentlyAttemptedInvite)) {
       this.startOperation(game, now, 'agentDoSomething', decisionArgs());
       return;

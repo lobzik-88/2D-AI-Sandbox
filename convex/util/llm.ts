@@ -315,6 +315,100 @@ function resolveEmbeddingRole(legacy: LegacyBaseConfig): LLMRoleConfig {
   };
 }
 
+function optionalString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Резолвит chat-роль конкретного агента по JSON-профилям из LLM_AGENT_PROFILES.
+ * keys проверяются по порядку (например [agentId, characterId]); при отсутствии
+ * совпадения возвращается base. Чистая функция — пригодна для тестов.
+ */
+export function resolveAgentChatRole(
+  base: LLMRoleConfig,
+  profilesJson: string | undefined,
+  keys: Array<string | undefined | null>,
+): LLMRoleConfig {
+  const rawJson = profilesJson?.trim();
+  if (!rawJson) return base;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('LLM_AGENT_PROFILES must be valid JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('LLM_AGENT_PROFILES must be valid JSON');
+  }
+  const profiles = parsed as Record<string, unknown>;
+  const profileKeys = Object.keys(profiles);
+
+  let matchedKey: string | undefined;
+  let matchedRaw: unknown;
+  for (const rawKey of keys) {
+    const key = rawKey?.trim();
+    if (!key) continue;
+    if (Object.prototype.hasOwnProperty.call(profiles, key)) {
+      matchedKey = key;
+      matchedRaw = profiles[key];
+      break;
+    }
+    const lowerKey = key.toLowerCase();
+    const ciKey = profileKeys.find((k) => k.trim().toLowerCase() === lowerKey);
+    if (ciKey !== undefined) {
+      matchedKey = ciKey;
+      matchedRaw = profiles[ciKey];
+      break;
+    }
+  }
+  if (matchedKey === undefined) return base;
+  if (typeof matchedRaw !== 'object' || matchedRaw === null || Array.isArray(matchedRaw)) {
+    throw new Error(`LLM_AGENT_PROFILES["${matchedKey}"] must be an object`);
+  }
+  const profile = matchedRaw as Record<string, unknown>;
+
+  const model = optionalString(profile.model);
+  if (!model) {
+    throw new Error(`LLM_AGENT_PROFILES["${matchedKey}"] requires a non-empty "model"`);
+  }
+
+  const profileUrl = optionalString(profile.url);
+  const provider =
+    parseProvider(optionalString(profile.provider), `LLM_AGENT_PROFILES["${matchedKey}"].provider`) ??
+    (profileUrl ? inferProviderFromUrl(profileUrl) : undefined) ??
+    base.provider;
+  const rawUrl = profileUrl ?? defaultUrlForProvider(provider) ?? base.url;
+  const url = normalizeBaseUrl(rawUrl);
+  const apiKeyEnv = optionalString(profile.apiKeyEnv);
+  const apiKey =
+    optionalString(profile.apiKey) ??
+    (apiKeyEnv ? envValue(apiKeyEnv) : undefined) ??
+    providerApiKey(provider) ??
+    (url === normalizeBaseUrl(base.url) ? base.apiKey : undefined);
+  const stopWords = Array.isArray(profile.stopWords)
+    ? profile.stopWords.filter((word): word is string => typeof word === 'string')
+    : undefined;
+  return {
+    provider,
+    url,
+    model,
+    stopWords: stopWords ?? (provider === base.provider ? base.stopWords : []),
+    apiKey,
+  };
+}
+
+/** Chat-роль агента: профиль по ключам (characterId и т.п.) или общий chat из env. */
+export function getAgentChatConfig(...keys: Array<string | undefined | null>): LLMRoleConfig {
+  return resolveAgentChatRole(
+    getLLMConfig().chat,
+    envValue('LLM_AGENT_PROFILES'),
+    keys,
+  );
+}
+
 export function getLLMConfig(): LLMConfig {
   const legacy = getLegacyBaseConfig();
   const chat = resolveChatRole(legacy);
@@ -344,6 +438,7 @@ export async function chatCompletion(
   } & {
     stream?: false | null | undefined;
   },
+  chatOverride?: LLMRoleConfig,
 ): Promise<{ content: string; retries: number; ms: number }>;
 // Overload for streaming
 export async function chatCompletion(
@@ -352,14 +447,15 @@ export async function chatCompletion(
   } & {
     stream?: true;
   },
+  chatOverride?: LLMRoleConfig,
 ): Promise<{ content: ChatCompletionContent; retries: number; ms: number }>;
 export async function chatCompletion(
   body: Omit<CreateChatCompletionRequest, 'model'> & {
     model?: CreateChatCompletionRequest['model'];
   },
+  chatOverride?: LLMRoleConfig,
 ) {
-  const config = getLLMConfig();
-  const chat = config.chat;
+  const chat = chatOverride ?? getLLMConfig().chat;
   body.model = body.model ?? chat.model;
   // DeepSeek V4 по умолчанию тратит max_tokens на reasoning_content и возвращает пустой
   // content; для коротких NPC-ответов просим reasoning_effort=none (можно переопределить
