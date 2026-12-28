@@ -4,12 +4,14 @@ import { parseGameId, playerId } from './ids';
 import { addItemsToInventory, removeItemsFromInventory, totalItemCount } from './inventory';
 import {
   advanceMill,
+  breakMill,
   emptyMillState,
   loadSeeds,
   stealFlour,
   takeFlourOwn,
   type MillState,
 } from './mill';
+import { createNewsItem, millBrokenNewsText, appendNews } from './news';
 import { st } from '../i18n/server';
 
 // Мельница стоит на ветряке (2..8, 28..34), вывеска «Мельница» — на (5,35).
@@ -54,6 +56,7 @@ export function isNearMill(pos: { x: number; y: number }): boolean {
 
 export function isMillRestored(world: any): boolean {
   if (!world) return false;
+  if (world.mill?.brokenAt != null) return false;
   if (world.mill?.restoredAt != null) return true;
   return (world.constructions ?? []).some(
     (s: any) => (s.id === 'social_mill' || s.kind === 'mill') && s.status === 'completed',
@@ -99,14 +102,44 @@ export const millInputs = {
     args: {
       playerId,
       count: v.number(),
+      itemType: v.optional(v.union(v.literal('wheat_seeds'), v.literal('stone'))),
     },
-    handler: (game: any, now: number, args: { playerId: string; count: number }) => {
+    handler: (game: any, now: number, args: { playerId: string; count: number; itemType?: 'wheat_seeds' | 'stone' }) => {
       const pId = parseGameId('players', args.playerId);
       const player = game.world.players.get(pId);
       if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       assertIdle(player);
+      if (game.world.mill?.brokenAt != null) throw new Error(st('Мельница сломана — её нужно восстановить на стройке'));
       if (!isMillRestored(game.world)) throw new Error(st('Мельница ещё не восстановлена'));
       if (!isNearMill(player.position)) throw new Error(st('Слишком далеко от мельницы'));
+
+      const itemType = args.itemType ?? 'wheat_seeds';
+      if (itemType === 'stone') {
+        if (!Number.isFinite(args.count) || !Number.isInteger(args.count) || args.count <= 0) {
+          throw new Error(st('Неверное количество камней'));
+        }
+        const available = totalItemCount(player.inventory, 'stone');
+        if (available <= 0) throw new Error(st('Нет камней'));
+        const accepted = Math.min(args.count, available);
+        player.inventory = removeItemsFromInventory(player.inventory, 'stone', accepted).inventory;
+        const mill = currentMill(game.world, now);
+        game.world.mill = breakMill(mill, now, pId);
+        player.activity = {
+          description: st('Загружает камни в мельницу'),
+          emoji: '🪨',
+          until: now + 4000,
+        };
+        const created = createNewsItem({
+          text: millBrokenNewsText(playerName(game, pId), now),
+          now,
+          id: `news:mill_broken:${now}`,
+        });
+        if (created.ok) game.world.news = appendNews(game.world.news ?? [], created.item);
+        (game as any).logEvent?.(now, pId, 'mill_broken', { stones: accepted });
+        return { accepted, returned: args.count - accepted };
+      }
+
+      // --- wheat_seeds path (byte-for-byte equivalent) ---
       if (!Number.isFinite(args.count) || !Number.isInteger(args.count) || args.count <= 0) {
         throw new Error(st('Неверное количество семян'));
       }
@@ -146,6 +179,7 @@ export const millInputs = {
       const player = game.world.players.get(pId);
       if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       assertIdle(player);
+      if (game.world.mill?.brokenAt != null) throw new Error(st('Мельница сломана — её нужно восстановить на стройке'));
       if (!isMillRestored(game.world)) throw new Error(st('Мельница ещё не восстановлена'));
       if (!isNearMill(player.position)) throw new Error(st('Слишком далеко от мельницы'));
       if (args.targetOwnerId && args.targetOwnerId !== pId) {
@@ -181,6 +215,7 @@ export const millInputs = {
       const player = game.world.players.get(pId);
       if (!player) throw new Error(st('Игрок {id} не найден', { id: args.playerId }));
       assertIdle(player);
+      if (game.world.mill?.brokenAt != null) throw new Error(st('Мельница сломана — её нужно восстановить на стройке'));
       if (!isMillRestored(game.world)) throw new Error(st('Мельница ещё не восстановлена'));
       if (!isNearMill(player.position)) throw new Error(st('Слишком далеко от мельницы'));
       return stealFrom(game, now, player, args.ownerId);
