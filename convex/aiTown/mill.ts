@@ -30,6 +30,8 @@ export interface MillState {
   cells: Record<string, MillCell>;
   totalFlourMilled: number;
   restoredAt?: number;
+  brokenAt?: number;
+  brokenBy?: string;
 }
 
 // ── Validators (для сериализации мира) ─────────────────────────────────
@@ -45,12 +47,49 @@ export const millStateValidator = v.object({
   cells: v.record(v.string(), millCellValidator),
   totalFlourMilled: v.number(),
   restoredAt: v.optional(v.number()),
+  brokenAt: v.optional(v.number()),
+  brokenBy: v.optional(v.string()),
 });
 
 // ── Factory ────────────────────────────────────────────────────────────
 
 export function emptyMillState(): MillState {
   return { cells: {}, totalFlourMilled: 0 };
+}
+
+// ── break / repair ─────────────────────────────────────────────────────
+
+/**
+ * Сломать мельницу (камни разрушают работу).
+ *
+ * Возвращает НОВОЕ состояние: ячейки очищаются (зерно/мука теряются),
+ * totalFlourMilled и restoredAt сохраняются, ставится brokenAt/brokenBy.
+ * Входной объект не мутируется.
+ */
+export function breakMill(state: MillState, now: number, byId: string): MillState {
+  return {
+    cells: {},
+    totalFlourMilled: state.totalFlourMilled,
+    restoredAt: state.restoredAt,
+    brokenAt: now,
+    brokenBy: byId,
+  };
+}
+
+/**
+ * Восстановить мельницу после поломки.
+ *
+ * Возвращает НОВОЕ состояние: brokenAt/brokenBy убираются,
+ * restoredAt ставится (если ещё не было — на now),
+ * ячейки восстанавливаются (state.cells ?? {}).
+ * Входной объект не мутируется.
+ */
+export function repairMill(state: MillState, now: number): MillState {
+  return {
+    cells: state.cells ?? {},
+    totalFlourMilled: state.totalFlourMilled,
+    restoredAt: state.restoredAt ?? now,
+  };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -159,6 +198,7 @@ export function loadSeeds(
  * Учитывает startedAt/progressMs (пауза-friendly).
  * Никогда не превышает capacity.
  * Увеличивает totalFlourMilled.
+ * Если мельница сломана (brokenAt != null) — прогресс не тикает, мука не производится.
  */
 export function advanceMill(
   state: MillState,
@@ -166,6 +206,17 @@ export function advanceMill(
   durationMs: number = MILL_FLOUR_DURATION_MS,
   capacity: number = MILL_CELL_CAPACITY,
 ): MillState {
+  // Сломанная мельница: ничего не тикает, состояние сохраняется целиком.
+  if (state.brokenAt != null) {
+    return {
+      cells: state.cells,
+      totalFlourMilled: state.totalFlourMilled,
+      restoredAt: state.restoredAt,
+      brokenAt: state.brokenAt,
+      brokenBy: state.brokenBy,
+    };
+  }
+
   const newState: MillState = {
     cells: {},
     totalFlourMilled: state.totalFlourMilled,

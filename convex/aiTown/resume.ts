@@ -159,13 +159,14 @@ export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<
   }
 
   // Мельница: сдвигаем только startedAt в ячейках (абсолютный таймстарт помола).
-  // Не сдвигаем progressMs, flour, seeds, totalFlourMilled, restoredAt.
+  // Не сдвигаем progressMs, flour, seeds, totalFlourMilled, restoredAt, brokenAt, brokenBy.
   // Сдвиг startedAt делает elapsed=0 на resume, поэтому пауза не производит муку.
   if (world.mill && typeof world.mill === 'object') {
     const mill = world.mill;
     const cellEntries = Object.entries(mill.cells ?? {});
     if (cellEntries.length > 0) {
       patch.mill = {
+        ...mill,
         cells: Object.fromEntries(
           cellEntries.map(([id, cell]: [string, any]) => {
             const c = { ...cell };
@@ -173,8 +174,6 @@ export function shiftWorldTimestampsOnResume(world: any, gapMs: number): Record<
             return [id, c];
           }),
         ),
-        totalFlourMilled: mill.totalFlourMilled,
-        restoredAt: mill.restoredAt,
       };
     }
   }
