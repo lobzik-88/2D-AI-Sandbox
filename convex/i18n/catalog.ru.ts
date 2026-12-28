@@ -89,6 +89,7 @@ export const ru = {
   'ui.game.act.readNotice': '📌 Прочитать объявление о стройке',
   'ui.game.act.board': '📌 Доска объявлений',
   'ui.game.act.collectWater': '🤝 Взаимодействовать: набрать воды',
+  'ui.game.act.busy': 'Персонаж занят — осталось {sec} с',
   'ui.game.board.townHallSite': '📌 Стройка ратуши',
   'ui.game.tip.mill': '⚙ Мельница',
   // ---- items and equipment slots ----

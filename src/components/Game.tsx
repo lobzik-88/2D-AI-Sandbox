@@ -22,6 +22,7 @@ import { isMillRestored, isNearMill } from '../../convex/aiTown/millInputs.ts';
 import TradeWindow from './TradeWindow.tsx';
 import { getPlayerToken } from '../playerToken.ts';
 import { toastOnError } from '../toasts.ts';
+import { toast } from 'react-toastify';
 import { plotStage, nodeReady } from '../../convex/aiTown/forage.ts';
 import { ZONES, findZoneAt } from '../../data/zones.ts';
 import { shopByZone } from '../../convex/aiTown/shop.ts';
@@ -99,6 +100,8 @@ export default function Game() {
   const { historicalTime, timeManager } = useHistoricalTime(worldState?.engine);
 
   const scrollViewRef = useRef<HTMLDivElement>(null);
+  // Одно уведомление «занят» на текущую работу для нижних кнопок; повторные клики не шлём.
+  const busyNoticeUntilRef = useRef<number | null>(null);
 
   // Reopen the shop popup when the human arrives at the shop they queued a trade walk to.
   useEffect(() => {
@@ -342,6 +345,18 @@ https://github.com/michalochman/react-pixi-fiber/issues/145#issuecomment-5315492
                   key={i}
                   className="px-4 py-2 rounded bg-brown-700 hover:bg-brown-600 text-white border border-brown-900 text-sm shadow-lg cursor-pointer whitespace-nowrap"
                   onClick={() => {
+                    const work = (human as any)?.pendingWork;
+                    if (work && work.until > gameNow) {
+                      if (busyNoticeUntilRef.current !== work.until) {
+                        busyNoticeUntilRef.current = work.until;
+                        const sec = Math.max(1, Math.ceil((work.until - gameNow) / 1000));
+                        toast.info(t(lang, 'ui.game.act.busy', { sec }), {
+                          autoClose: Math.min(Math.max(sec * 1000, 1500), 10000),
+                        });
+                      }
+                      return;
+                    }
+                    busyNoticeUntilRef.current = null;
                     void toastOnError(act!.run()).catch(() => {});
                   }}
                 >

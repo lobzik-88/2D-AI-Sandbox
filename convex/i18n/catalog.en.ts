@@ -89,6 +89,7 @@ export const en: Record<keyof typeof ru, string> = {
   'ui.game.act.readNotice': '📌 Read the construction notice',
   'ui.game.act.board': '📌 Bulletin board',
   'ui.game.act.collectWater': '🤝 Interact: collect water',
+  'ui.game.act.busy': 'Character is busy — {sec}s left',
   'ui.game.board.townHallSite': '📌 Town hall construction',
   'ui.game.tip.mill': '⚙ Mill',
   // ---- items and equipment slots ----

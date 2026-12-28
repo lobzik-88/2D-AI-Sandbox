@@ -72,6 +72,9 @@ export const PixiGame = (props: {
 
   // Interaction for clicking on the world to navigate.
   const dragStart = useRef<{ screenX: number; screenY: number } | null>(null);
+  // Одно уведомление «персонаж занят» на текущую работу: пока идёт pendingWork,
+  // повторные клики по карте молча игнорируем и не дёргаем сервер.
+  const busyNoticeUntilRef = useRef<number | null>(null);
   const onMapPointerDown = (e: any) => {
     // https://pixijs.download/dev/docs/PIXI.FederatedPointerEvent.html
     dragStart.current = { screenX: e.screenX, screenY: e.screenY };
@@ -148,6 +151,23 @@ export const PixiGame = (props: {
       props.onConstructionClick?.(site.id);
       return;
     }
+    // Персонаж занят непрерываемой работой (рыбалка, добыча, грядка…):
+    // moveTo всё равно отвергнется «Вы заняты», поэтому не отправляем запрос
+    // и показываем одно уведомление на текущую работу — длительность по остатку.
+    const clickNow = props.now ?? Date.now();
+    const me = humanPlayerId ? props.game.world.players.get(humanPlayerId) : undefined;
+    const work = me?.pendingWork;
+    if (work && work.until > clickNow) {
+      if (busyNoticeUntilRef.current !== work.until) {
+        busyNoticeUntilRef.current = work.until;
+        const sec = Math.max(1, Math.ceil((work.until - clickNow) / 1000));
+        toast.info(tr(lang, 'ui.game.act.busy', { sec }), {
+          autoClose: Math.min(Math.max(sec * 1000, 1500), 10000),
+        });
+      }
+      return;
+    }
+    busyNoticeUntilRef.current = null;
     setLastDestination({ t: Date.now(), ...gameSpaceTiles });
     console.log(`Moving to ${JSON.stringify(roundedTiles)}`);
     await toastOnError(moveTo({ playerId: humanPlayerId, destination: roundedTiles }));
