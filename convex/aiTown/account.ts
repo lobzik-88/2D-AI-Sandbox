@@ -31,6 +31,81 @@ export const accountProfileValidator = v.object({
 });
 export type AccountProfile = Infer<typeof accountProfileValidator>;
 
+/** Роль аккаунта: мясной админ (первый аккаунт мира) или обычный мясной пользователь. */
+export const accountRoleValidator = v.union(v.literal('meatAdmin'), v.literal('meatUser'));
+export type AccountRole = Infer<typeof accountRoleValidator>;
+
+type AccountRoleLike = {
+  role?: unknown;
+  createdAt?: unknown;
+  _creationTime?: unknown;
+  login?: unknown;
+  _id?: unknown;
+};
+
+function accountTimestamp(account: AccountRoleLike): number {
+  if (typeof account.createdAt === 'number') return account.createdAt;
+  if (typeof account._creationTime === 'number') return account._creationTime;
+  return Number.POSITIVE_INFINITY;
+}
+
+function compareAccountsChronologically(a: AccountRoleLike, b: AccountRoleLike): number {
+  const ta = accountTimestamp(a);
+  const tb = accountTimestamp(b);
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  const ka = `${typeof a.login === 'string' ? a.login : ''}:${typeof a._id === 'string' ? a._id : ''}`;
+  const kb = `${typeof b.login === 'string' ? b.login : ''}:${typeof b._id === 'string' ? b._id : ''}`;
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+}
+
+function sameAccount(a: AccountRoleLike, b: AccountRoleLike): boolean {
+  if (a === b) return true;
+  if (typeof a._id === 'string' && typeof b._id === 'string') return a._id === b._id;
+  if (typeof a.login === 'string' && typeof b.login === 'string') return a.login === b.login;
+  return false;
+}
+
+function isExplicitRole(role: unknown): role is AccountRole {
+  return role === 'meatAdmin' || role === 'meatUser';
+}
+
+/**
+ * Роль нового аккаунта при регистрации: мясной админ достаётся самому первому
+ * аккаунту в пустой системе (список может содержать только сам регистрируемый
+ * аккаунт — его исключаем). Все последующие — мясные пользователи.
+ */
+export function roleForNewAccount(existingAccounts: AccountRoleLike[], newLogin?: string): AccountRole {
+  const accounts = (Array.isArray(existingAccounts) ? existingAccounts : []).filter(
+    (a): a is AccountRoleLike => !!a && !(newLogin && a.login === newLogin),
+  );
+  if (accounts.length === 0) return 'meatAdmin';
+  return 'meatUser';
+}
+
+/**
+ * Чистое вычисление роли аккаунта.
+ * - Явно сохранённая роль всегда главнее.
+ * - Старые аккаунты без поля role: если в системе нет явного meatAdmin, то
+ *   мясным админом считается самый ранний по createdAt (chronological fallback),
+ *   чтобы существующие миры не остались без админа без миграции.
+ */
+export function resolveAccountRole(account: AccountRoleLike | undefined | null, allAccounts: AccountRoleLike[]): AccountRole {
+  if (!account) return 'meatUser';
+  if (isExplicitRole(account.role)) return account.role;
+  const accounts = (Array.isArray(allAccounts) ? allAccounts : []).filter(
+    (a): a is AccountRoleLike => !!a,
+  );
+  if (accounts.some((a) => a.role === 'meatAdmin')) return 'meatUser';
+  const legacy = accounts.filter((a) => !isExplicitRole(a.role));
+  const candidates = legacy.some((a) => sameAccount(a, account)) ? legacy : [...legacy, account];
+  if (candidates.length === 0) return 'meatUser';
+  let earliest = candidates[0];
+  for (const candidate of candidates.slice(1)) {
+    if (compareAccountsChronologically(candidate, earliest) < 0) earliest = candidate;
+  }
+  return sameAccount(earliest, account) ? 'meatAdmin' : 'meatUser';
+}
+
 export const ACCOUNT_LOGIN_RE = /^[a-z0-9_]{4,16}$/;
 export const ACCOUNT_PIN_RE = /^\d{4}$/;
 export const ACCOUNT_NAME_MIN = 2;

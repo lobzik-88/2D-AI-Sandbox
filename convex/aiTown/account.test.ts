@@ -8,6 +8,8 @@ import {
   validateAccountPin,
   validateAccountName,
   accountNameKey,
+  resolveAccountRole,
+  roleForNewAccount,
   type AccountProfile,
 } from './account';
 import { Player } from './player';
@@ -125,5 +127,51 @@ describe('character name validation (das-170)', () => {
   it('case-insensitive key', () => {
     expect(accountNameKey('  Иван   Петров ')).toBe(accountNameKey('иван петров'));
     expect(accountNameKey('Alice')).toBe('alice');
+  });
+});
+
+describe('account roles (das-172)', () => {
+  it('first registered account becomes meatAdmin, all others meatUser', () => {
+    expect(roleForNewAccount([])).toBe('meatAdmin');
+    expect(roleForNewAccount([], 'first')).toBe('meatAdmin');
+    expect(roleForNewAccount([{ login: 'first', role: 'meatAdmin', createdAt: 1 }], 'second')).toBe('meatUser');
+    expect(roleForNewAccount([{ login: 'legacy', createdAt: 1 }], 'second')).toBe('meatUser');
+    expect(roleForNewAccount([{ login: 'second', createdAt: 2 }], 'second')).toBe('meatAdmin');
+  });
+
+  it('explicit role always wins', () => {
+    const admin = { login: 'boss', role: 'meatAdmin', createdAt: 100 };
+    const user = { login: 'worker', role: 'meatUser', createdAt: 1 };
+    expect(resolveAccountRole(user, [user, admin])).toBe('meatUser');
+    expect(resolveAccountRole(admin, [user, admin])).toBe('meatAdmin');
+  });
+
+  it('legacy accounts without role fall back to the earliest createdAt as meatAdmin', () => {
+    const late = { login: 'late', createdAt: 300 };
+    const early = { login: 'early', createdAt: 100 };
+    const middle = { login: 'middle', createdAt: 200 };
+    const all = [late, early, middle];
+    expect(resolveAccountRole(early, all)).toBe('meatAdmin');
+    expect(resolveAccountRole(late, all)).toBe('meatUser');
+    expect(resolveAccountRole(middle, all)).toBe('meatUser');
+  });
+
+  it('explicit meatAdmin suppresses legacy fallback for old accounts', () => {
+    const legacy = { login: 'legacy', createdAt: 1 };
+    const admin = { login: 'boss', role: 'meatAdmin', createdAt: 50 };
+    expect(resolveAccountRole(legacy, [legacy, admin])).toBe('meatUser');
+    expect(resolveAccountRole(admin, [legacy, admin])).toBe('meatAdmin');
+  });
+
+  it('missing account resolves to meatUser', () => {
+    expect(resolveAccountRole(null, [])).toBe('meatUser');
+    expect(resolveAccountRole(undefined, [{ login: 'a', createdAt: 1 }])).toBe('meatUser');
+  });
+
+  it('tie on createdAt breaks deterministically by login/id', () => {
+    const a = { login: 'alpha', createdAt: 10 };
+    const b = { login: 'beta', createdAt: 10 };
+    expect(resolveAccountRole(a, [b, a])).toBe('meatAdmin');
+    expect(resolveAccountRole(b, [b, a])).toBe('meatUser');
   });
 });

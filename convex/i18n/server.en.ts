@@ -334,6 +334,7 @@ export const serverEn: Record<string, string> = {
   'Недопустимое имя': 'Invalid name',
   'Аккаунт не найден — войдите заново': 'Account not found — sign in again',
   'Сессия устарела — войдите заново': 'The session has expired — sign in again',
+  'Нужны права мясного админа': 'Meat admin rights required',
   '{name} — живой игрок-человек в городке.': '{name} is a living human player in the town.',
   'Нет семян пшеницы или льна': 'No wheat or flax seeds',
   'Чужой урожай — можно только украсть': 'Someone else\'s crop — you can only steal it',

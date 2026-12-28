@@ -8,7 +8,7 @@ import { serializedWorld } from './world';
 import { serializedWorldMap } from './worldMap';
 import { serializedConversation } from './conversation';
 import { conversationId, playerId } from './ids';
-import { accountProfileValidator } from './account';
+import { accountProfileValidator, accountRoleValidator } from './account';
 
 export const aiTownTables = {
   // This table has a single document that stores all players, conversations, and agents. This
@@ -25,9 +25,12 @@ export const aiTownTables = {
     playerId: v.optional(v.string()),
     legacyToken: v.optional(v.string()),
     name: v.optional(v.string()),
+    role: v.optional(accountRoleValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index('login', ['login']),
+  })
+    .index('login', ['login'])
+    .index('sessionToken', ['sessionToken']),
 
   // Worlds can be started or stopped by the developer or paused for inactivity, and this
   // infrequently changing document tracks this world state.

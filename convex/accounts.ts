@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation } from './_generated/server';
+import { mutation, query } from './_generated/server';
 import {
   hashAccountPin,
   newAccountSessionToken,
@@ -7,6 +7,9 @@ import {
   validateAccountPin,
   validateAccountName,
   accountNameKey,
+  resolveAccountRole,
+  roleForNewAccount,
+  type AccountRole,
 } from './aiTown/account';
 import { insertInput } from './aiTown/insertInput';
 import type { Locale } from './i18n';
@@ -43,17 +46,64 @@ export const register = mutation({
     const now = Date.now();
     const pinHash = await hashAccountPin(login, pv.pin);
     const sessionToken = newAccountSessionToken(login);
+    const role = roleForNewAccount(allAccounts, login);
     await ctx.db.insert('playerAccounts' as any, {
       login,
       pinHash,
       sessionToken,
       name,
+      role,
       createdAt: now,
       updatedAt: now,
     } as any);
-    return { ok: true, login, token: sessionToken, created: true, name };
+    return { ok: true, login, token: sessionToken, created: true, name, role };
   },
 });
+
+/**
+ * Текущий аккаунт по сессионному токену: логин, имя и роль.
+ * Роль вычисляется через resolveAccountRole, чтобы старые аккаунты без поля
+ * role получали chronological fallback без миграции.
+ */
+export const me = query({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    if (!args.token) return null;
+    const accounts = (ctx.db as any).query('playerAccounts');
+    const account = await accounts
+      .withIndex('sessionToken', (q: any) => q.eq('sessionToken', args.token))
+      .unique();
+    if (!account) return null;
+    const allAccounts: any[] = await (ctx.db as any).query('playerAccounts').collect();
+    const role: AccountRole = resolveAccountRole(account, allAccounts);
+    const name =
+      typeof account.name === 'string' && account.name.trim() ? account.name : account.login;
+    return { login: account.login as string, name, role };
+  },
+});
+
+/**
+ * Гард для действий мясного админа (вайп мира, выгрузки, язык мира).
+ * Бросает ConvexError, если токен не принадлежит админу.
+ */
+export async function requireMeatAdmin(
+  ctx: any,
+  token: string,
+  lang: Locale = 'ru',
+): Promise<{ login: string }> {
+  if (!token) throw new ConvexError(stFor(lang, 'Нужны права мясного админа'));
+  const accounts = (ctx.db as any).query('playerAccounts');
+  const account = await accounts
+    .withIndex('sessionToken', (q: any) => q.eq('sessionToken', token))
+    .unique();
+  if (!account) throw new ConvexError(stFor(lang, 'Сессия устарела — войдите заново'));
+  const allAccounts: any[] = await (ctx.db as any).query('playerAccounts').collect();
+  const role = resolveAccountRole(account, allAccounts);
+  if (role !== 'meatAdmin') {
+    throw new ConvexError(stFor(lang, 'Нужны права мясного админа'));
+  }
+  return { login: account.login as string };
+}
 
 /**
  * Вход по логину и PIN. Новый логин создаёт аккаунт; повторный — проверяет PIN.
