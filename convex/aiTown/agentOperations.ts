@@ -419,7 +419,10 @@ export const agentDoSomething = internalAction({
         try {
           const res = await chatCompletion({
             messages: messagesForLlm,
-            max_tokens: 400,
+            // 400 по умолчанию; при включённом размышлении (--reasoning-budget > 0)
+            // думание съедает весь бюджет ответа — поднимать LLM_DECISION_MAX_TOKENS
+            // (например 1600 под budget 1024 + сам JSON-ответ).
+            max_tokens: Number(process.env.LLM_DECISION_MAX_TOKENS ?? 400),
           });
           content = res.content as string;
           try {
