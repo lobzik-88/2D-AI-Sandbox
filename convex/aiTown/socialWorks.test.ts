@@ -6,12 +6,17 @@ import {
   isSocialWorkId,
   treasuryGoldToPay,
   applyTreasuryPayment,
+  MILL_RESTORE_COST,
+  MILL_RESTORE_TOOLS,
+  createMillRestoreSite,
 } from './socialWorks';
 import {
   CONSTRUCTION_BASE_DURATION_MS,
   constructionCapacityLeft,
   constructionAcceptedTotals,
   depositConstruction,
+  depositConstructionTools,
+  constructionToolsSatisfied,
 } from './construction';
 
 // ── Definitions ───────────────────────────────────────────────────────────
@@ -295,5 +300,104 @@ describe('construction site fields valid', () => {
       const site = createSocialWorkSite(def);
       expect(site.status).toBe('building');
     }
+  });
+});
+
+// ── Mill restoration site ──────────────────────────────────────────────────
+
+describe('MILL_RESTORE_COST', () => {
+  it('equals 500', () => {
+    expect(MILL_RESTORE_COST).toBe(500);
+  });
+});
+
+describe('MILL_RESTORE_TOOLS', () => {
+  it('requires one hammer (hammer_1 or hammer_2)', () => {
+    expect(MILL_RESTORE_TOOLS).toEqual([
+      { label: 'молоток', itemTypes: ['hammer_1', 'hammer_2'], count: 1 },
+    ]);
+  });
+});
+
+describe('createMillRestoreSite', () => {
+  it('returns a valid ConstructionSite', () => {
+    const now = 1_700_000;
+    const site = createMillRestoreSite(now);
+    expect(site.id).toBe('mill_restore_1700000');
+    expect(site.kind).toBe('mill');
+    expect(site.name).toBe('Восстановление мельницы');
+    expect(site.x).toBe(2);
+    expect(site.y).toBe(28);
+    expect(site.width).toBe(6);
+    expect(site.height).toBe(6);
+    expect(site.status).toBe('building');
+    expect(site.cost).toBe(500);
+    expect(site.durationMs).toBe(CONSTRUCTION_BASE_DURATION_MS);
+    expect(site.storage).toEqual({ sticks: 0, stones: 0, gold: 0 });
+    expect(site.contributions).toEqual([]);
+    expect(site.progressMs).toBe(0);
+    expect(site.treasuryTaxGold).toBe(0);
+  });
+
+  it('id differs for different now values', () => {
+    const s1 = createMillRestoreSite(100);
+    const s2 = createMillRestoreSite(200);
+    expect(s1.id).not.toBe(s2.id);
+    expect(s1.id.startsWith('mill_restore_')).toBe(true);
+    expect(s2.id.startsWith('mill_restore_')).toBe(true);
+  });
+
+  it('hammer_1 satisfies the tool requirement', () => {
+    const site = createMillRestoreSite(100);
+    const result = depositConstructionTools(
+      site,
+      { id: 'p:1' },
+      [{ itemType: 'hammer_1', count: 1 }],
+      200,
+      { hammer_1: 1 },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(constructionToolsSatisfied(site)).toBe(true);
+    }
+  });
+
+  it('hammer_2 satisfies the tool requirement', () => {
+    const site = createMillRestoreSite(300);
+    const result = depositConstructionTools(
+      site,
+      { id: 'p:2' },
+      [{ itemType: 'hammer_2', count: 1 }],
+      400,
+      { hammer_2: 1 },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(constructionToolsSatisfied(site)).toBe(true);
+    }
+  });
+
+  it('empty tools do not satisfy the requirement', () => {
+    const site = createMillRestoreSite(500);
+    const result = depositConstructionTools(
+      site,
+      { id: 'p:3' },
+      [],
+      600,
+      {},
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain('Нечего сдавать');
+    }
+  });
+
+  it('does not mutate existing exports', () => {
+    const beforeLength = SOCIAL_WORKS.length;
+    const beforeMillCost = SOCIAL_WORKS.find((s) => s.id === 'social_mill')!.cost;
+    createMillRestoreSite(700);
+    expect(SOCIAL_WORKS.length).toBe(beforeLength);
+    expect(SOCIAL_WORKS.find((s) => s.id === 'social_mill')!.cost).toBe(beforeMillCost);
+    expect(MILL_RESTORE_COST).toBe(500);
   });
 });
