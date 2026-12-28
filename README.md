@@ -61,7 +61,7 @@ Tests: **77 suites / 1722 tests**. World structure (map, zones, shops, water, qu
 - **`setup.sh` does not install dependencies** (Node ≥ 22, Docker + compose, git, curl, python3) — it only checks them; the list and example commands are in "Installing on a clean machine".
 - **Hunger v1** (stage 8 is frozen): no stamina, health or rest.
 - **LLM providers:** when the model is unavailable (quota, timeout) the world is put on automatic pause (`LLM unavailable — …`) — normal behaviour, not a breakage.
-- Clean start, wipe and run exports are stage 10; per-agent LLM and real time are stages 11–12, still ahead.
+- Clean start, wipe and run exports are stage 9.1; per-agent LLM and real time are stages 10–11, still ahead.
 
 ## Quick start (local)
 
