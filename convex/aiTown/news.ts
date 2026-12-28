@@ -154,6 +154,18 @@ export function millRestoredNewsText(
   return stFor(lang, 'Жители восстановили ветряную мельницу ({when}).', { when });
 }
 
+/** Текст новости о том, что кто-то сломал мельницу камнями (МСК). */
+export function millBrokenNewsText(actorName: string, now: number): string {
+  const lang = currentLocale();
+  const when = formatMoscowDateTime(now, lang);
+  const name = actorName.trim() || stFor(lang, 'Кто-то');
+  return stFor(
+    lang,
+    '{name} сломал(а) мельницу — в жернова попали камни. Не суйте в мельницу камни! Горожане могут восстановить её на стройке за 500 (молоток, палки, камни или золото) ({when}).',
+    { name, when },
+  );
+}
+
 /** Текст первой новости ратуши: кто пожертвовал и когда она возведена (МСК). */
 export function townHallCompletedNewsText(
   contributions: ReadonlyArray<{ name?: string; sticks?: number; stones?: number; gold?: number }>,
