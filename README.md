@@ -13,6 +13,12 @@ The project grew out of a spike on a fork of [AI Town](https://github.com/a16z-i
 - **A world for agents (the two-entry rule).** Every mechanic has two entries — the human UI and an action in the NPC dictionary — both wrappers over the same server core and the same validator. The NPC perception snapshot gets current affordances (what I can do right now and with what), filtered by radius/zone, rather than a catalog. A mechanic without an NPC action and affordances is "not for agents". This is the stage acceptance criterion: [docs/AI-PLAYABILITY.md](docs/AI-PLAYABILITY.md).
 - **Mechanics one at a time** — each is self-contained and does not break the game if left unfinished.
 
+## Terminology
+
+- **meat user** — a human participant signed in to the world; can only play.
+- **meat admin** — the first user to sign in (the first account with a login); gets the admin rights: wipe the world, export content and results, choose the world language.
+- **AI player** — an LLM character (NPC) living in the world.
+
 ## Status
 
 Working prototype **v1.01b** (release 27.12.2026; motivation through need: NPCs discover recipes and craft): a world of **6 NPCs + a human player**, Russian and English localization (the language is a property of the world, `world.locale`; new worlds start in English), a local LLM behind an OpenAI-compatible proxy. Working:
@@ -55,7 +61,7 @@ Tests: **77 suites / 1722 tests**. World structure (map, zones, shops, water, qu
 - **`setup.sh` does not install dependencies** (Node ≥ 22, Docker + compose, git, curl, python3) — it only checks them; the list and example commands are in "Installing on a clean machine".
 - **Hunger v1** (stage 8 is frozen): no stamina, health or rest.
 - **LLM providers:** when the model is unavailable (quota, timeout) the world is put on automatic pause (`LLM unavailable — …`) — normal behaviour, not a breakage.
-- Per-agent LLM and real time are stages 10–11, still ahead.
+- Clean start, wipe and run exports are stage 10; per-agent LLM and real time are stages 11–12, still ahead.
 
 ## Quick start (local)
 
