@@ -1,6 +1,6 @@
 import Game from './components/Game.tsx';
 
-import { ToastContainer } from 'react-toastify';
+import { ToastContainer, toast } from 'react-toastify';
 import starImg from '../assets/star.svg';
 import helpImg from '../assets/help.svg';
 import mapImg from '../assets/map.svg';
@@ -20,19 +20,69 @@ import { HUMAN_IDLE_TOO_LONG, MAX_HUMAN_PLAYERS } from '../convex/constants.ts';
 import { t } from '../convex/i18n';
 import { useLocale } from './locale.ts';
 import LanguageToggle from './components/buttons/LanguageToggle.tsx';
-import { useQuery } from 'convex/react';
+import WorldMenu from './components/WorldMenu.tsx';
+import WorldMenuButton from './components/buttons/WorldMenuButton.tsx';
+import { getPlayerToken } from './playerToken.ts';
+import { useConvex, useQuery } from 'convex/react';
+import { ConvexError } from 'convex/values';
 import { api } from '../convex/_generated/api';
 export default function Home() {
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [mapEditorOpen, setMapEditorOpen] = useState(false);
+  const [worldMenuOpen, setWorldMenuOpen] = useState(false);
+  const [worldMenuBusy, setWorldMenuBusy] = useState(false);
   const worldId = useQuery(api.world.defaultWorldStatus)?.worldId;
   const worldState = useQuery(api.world.worldState, worldId ? { worldId } : 'skip');
   const cityName = worldState?.world?.cityName?.trim() || null;
   const lang = useLocale();
+  const convex = useConvex();
+  const token = getPlayerToken() || '';
+  const isAdmin = useQuery(api.accounts.me, { token })?.role === 'meatAdmin';
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
   const idleMinutes = Math.round(HUMAN_IDLE_TOO_LONG / 60000);
+
+  const exportFailedMessage = () => t(lang, 'ui.worldMenu.exportFailed');
+
+  const handleExportContent = async () => {
+    if (!worldId) {
+      toast.error(exportFailedMessage());
+      return;
+    }
+    setWorldMenuBusy(true);
+    try {
+      const { files } = await convex.query(api.exports.chronicleExport, { worldId, token });
+      for (let i = 0; i < files.length; i++) {
+        downloadTextFile(files[i].name, files[i].content, 'text/markdown;charset=utf-8');
+        if (i + 1 < files.length) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      }
+    } catch (e) {
+      toast.error(exportErrorMessage(e) || exportFailedMessage());
+    } finally {
+      setWorldMenuBusy(false);
+    }
+  };
+
+  const handleExportResults = async () => {
+    if (!worldId) {
+      toast.error(exportFailedMessage());
+      return;
+    }
+    setWorldMenuBusy(true);
+    try {
+      const report = await convex.query(api.exports.runReportExport, { worldId, token });
+      downloadTextFile('run-report.md', report.markdown, 'text/markdown;charset=utf-8');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      downloadTextFile('run-report.csv', report.csv, 'text/csv;charset=utf-8');
+    } catch (e) {
+      toast.error(exportErrorMessage(e) || exportFailedMessage());
+    } finally {
+      setWorldMenuBusy(false);
+    }
+  };
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-between font-body game-background">
       <ReactModal
@@ -105,8 +155,19 @@ export default function Home() {
               {t(lang, 'footer.map')}
             </Button>
             <LanguageToggle />
+            <WorldMenuButton lang={lang} onClick={() => setWorldMenuOpen(true)} />
           </div>
         </footer>
+        <WorldMenu
+          lang={lang}
+          open={worldMenuOpen}
+          isAdmin={isAdmin}
+          worldLanguage={lang}
+          busy={worldMenuBusy}
+          onClose={() => setWorldMenuOpen(false)}
+          onExportContent={() => void handleExportContent()}
+          onExportResults={() => void handleExportResults()}
+        />
         <MapEditorModal open={mapEditorOpen} onClose={() => setMapEditorOpen(false)} />
         <LoginModal />
         <AccountBadge />
@@ -114,6 +175,27 @@ export default function Home() {
       </div>
     </main>
   );
+}
+
+function downloadTextFile(name: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportErrorMessage(error: unknown): string {
+  if (error instanceof ConvexError) {
+    if (typeof error.data === 'string') return error.data;
+    return error.data == null ? '' : String(error.data);
+  }
+  if (error instanceof Error) return error.message;
+  return error == null ? '' : String(error);
 }
 
 const modalStyles = {

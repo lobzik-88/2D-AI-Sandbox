@@ -32,17 +32,17 @@ export default function WorldMenu({
   worldLanguage: Locale;
   busy?: boolean;
   onClose: () => void;
-  onWipe: () => void;
+  onWipe?: () => void;
   onExportContent: () => void;
   onExportResults: () => void;
 }) {
   const [confirmingWipe, setConfirmingWipe] = useState(false);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || !onWipe) {
       setConfirmingWipe(false);
     }
-  }, [open]);
+  }, [open, onWipe]);
 
   useEffect(() => {
     if (!open) return;
@@ -62,7 +62,7 @@ export default function WorldMenu({
 
   const confirmWipe = () => {
     setConfirmingWipe(false);
-    onWipe();
+    onWipe?.();
   };
 
   return (
@@ -94,7 +94,7 @@ export default function WorldMenu({
               {t(lang, 'ui.worldMenu.worldLanguage', { language: languageName })}
             </p>
             {isAdmin ? (
-              confirmingWipe ? (
+              confirmingWipe && onWipe ? (
                 <div className="flex flex-col gap-3">
                   <p className="text-sm text-amber-300">
                     {t(lang, 'ui.worldMenu.wipeWarning')}
@@ -120,14 +120,16 @@ export default function WorldMenu({
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    className={`${DANGER_BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    disabled={busy}
-                    onClick={() => setConfirmingWipe(true)}
-                  >
-                    {t(lang, 'ui.worldMenu.wipe')}
-                  </button>
+                  {onWipe && (
+                    <button
+                      type="button"
+                      className={`${DANGER_BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={busy}
+                      onClick={() => setConfirmingWipe(true)}
+                    >
+                      {t(lang, 'ui.worldMenu.wipe')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`${BTN_CLASS} ${busy ? 'opacity-50 cursor-not-allowed' : ''}`}

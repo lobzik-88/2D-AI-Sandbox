@@ -1,22 +1,13 @@
 import { v } from 'convex/values';
-import { internal } from './_generated/api';
 import { DatabaseReader, MutationCtx, mutation } from './_generated/server';
 import { Descriptions } from '../data/characters';
 import * as map from '../data/gentle';
 import { insertInput } from './aiTown/insertInput';
 import { Id } from './_generated/dataModel';
 import { createEngine } from './aiTown/main';
-import { ENGINE_ACTION_DURATION } from './constants';
-import { SHOP_DEFS, initialShopStock } from './aiTown/shop';
-import { PLOT_POSITIONS, GATHER_NODES } from './aiTown/forage';
-import { createTownHallSite } from './aiTown/construction';
-import { emptyCouncil } from './aiTown/council';
-import { emptyVoting } from './aiTown/voting';
-import { emptyMechanicCycle } from './aiTown/mechanicCycle';
-import { emptyMillState } from './aiTown/mill';
 import { detectMismatchedLLMProvider } from './util/llm';
 import { ZONES } from '../data/zones';
-import { defaultNewWorldLocale } from './i18n';
+import { freshWorldDoc, isAwaitingSetup } from './worldLifecycle';
 
 const init = mutation({
   args: {
@@ -25,6 +16,11 @@ const init = mutation({
   handler: async (ctx, args) => {
     detectMismatchedLLMProvider();
     const { worldStatus, engine } = await getOrCreateDefaultWorld(ctx);
+    // Чистый старт (этап 9.1): новый мир ждёт выбора языка и первого админа
+    // (worldLifecycle:setupWorld) — init для него no-op, движок не тикает.
+    if (isAwaitingSetup(worldStatus.status)) {
+      return;
+    }
     if (worldStatus.status !== 'running') {
       console.warn(
         `Engine ${engine._id} is not active! Run "npx convex run testing:resume" to restart it.`,
@@ -60,41 +56,17 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     return { worldStatus, engine };
   }
 
+  // Новый мир: движок создаётся остановленным и не планирует runStep, пока
+  // setupWorld не выберет язык и не создаст первого мясного админа.
   const engineId = await createEngine(ctx);
+  await ctx.db.patch(engineId, { running: false });
   const engine = (await ctx.db.get(engineId))!;
-  const worldId = await ctx.db.insert('worlds', {
-    nextId: 0,
-    agents: [],
-    conversations: [],
-    players: [],
-    objects: SHOP_DEFS.map((d) => ({ id: d.objectId, kind: 'shop', position: d.position })),
-    shops: SHOP_DEFS.map((d) => ({
-      id: d.id,
-      name: d.name,
-      zoneId: d.zoneId,
-      position: d.position,
-      stock: initialShopStock(d.id),
-    })),
-    plots: PLOT_POSITIONS.map((p, i) => ({ id: 'plot:' + i, x: p.x, y: p.y })),
-    nodes: GATHER_NODES.map((n, i) => ({ id: 'node:' + i, kind: n.kind, x: n.x, y: n.y })),
-    trades: [],
-    tradeInvites: [],
-    notes: [],
-    constructions: [createTownHallSite()],
-    council: emptyCouncil(),
-    voting: emptyVoting(),
-    news: [],
-    lands: [],
-    unlockedMechanics: [],
-    mechanicCycle: emptyMechanicCycle(),
-    mill: emptyMillState(),
-    locale: defaultNewWorldLocale(),
-  });
+  const worldId = await ctx.db.insert('worlds', freshWorldDoc());
   const worldStatusId = await ctx.db.insert('worldStatus', {
     engineId: engineId,
     isDefault: true,
     lastViewed: now,
-    status: 'running',
+    status: 'awaitingSetup',
     worldId: worldId,
   });
   worldStatus = (await ctx.db.get(worldStatusId))!;
@@ -110,11 +82,6 @@ async function getOrCreateDefaultWorld(ctx: MutationCtx) {
     objectTiles: map.objmap,
     animatedSprites: map.animatedsprites,
     zones: ZONES,
-  });
-  await ctx.scheduler.runAfter(0, internal.aiTown.main.runStep, {
-    worldId,
-    generationNumber: engine.generationNumber,
-    maxDuration: ENGINE_ACTION_DURATION,
   });
   return { worldStatus, engine };
 }

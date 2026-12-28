@@ -336,6 +336,7 @@ export const en: Record<keyof typeof ru, string> = {
   'ui.worldMenu.cancel': 'Cancel',
   'ui.worldMenu.exportContent': 'Download content by chapters (.md)',
   'ui.worldMenu.exportResults': 'Download run results (.md)',
+  'ui.worldMenu.exportFailed': 'Could not download the export',
   'ui.worldMenu.notAdmin': 'You are a meat user. Wipe, exports and the world language are available only to the meat admin.',
   // ---- mill panel ----
   'ui.mill.notRestored': 'The mill is not restored yet — the residents must finish the public construction.',

@@ -77,6 +77,7 @@ import type * as crons from "../crons.js";
 import type * as engine_abstractGame from "../engine/abstractGame.js";
 import type * as engine_historicalObject from "../engine/historicalObject.js";
 import type * as engine_queries from "../engine/queries.js";
+import type * as exports from "../exports.js";
 import type * as http from "../http.js";
 import type * as i18n_index from "../i18n/index.js";
 import type * as i18n_server from "../i18n/server.js";
@@ -99,6 +100,7 @@ import type * as util_text from "../util/text.js";
 import type * as util_types from "../util/types.js";
 import type * as util_xxhash from "../util/xxhash.js";
 import type * as world from "../world.js";
+import type * as worldLifecycle from "../worldLifecycle.js";
 
 import type {
   ApiFromModules,
@@ -176,6 +178,7 @@ declare const fullApi: ApiFromModules<{
   "engine/abstractGame": typeof engine_abstractGame;
   "engine/historicalObject": typeof engine_historicalObject;
   "engine/queries": typeof engine_queries;
+  exports: typeof exports;
   http: typeof http;
   "i18n/index": typeof i18n_index;
   "i18n/server": typeof i18n_server;
@@ -198,6 +201,7 @@ declare const fullApi: ApiFromModules<{
   "util/types": typeof util_types;
   "util/xxhash": typeof util_xxhash;
   world: typeof world;
+  worldLifecycle: typeof worldLifecycle;
 }>;
 
 /**

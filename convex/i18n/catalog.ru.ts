@@ -336,6 +336,7 @@ export const ru = {
   'ui.worldMenu.cancel': 'Отмена',
   'ui.worldMenu.exportContent': 'Скачать контент по главам (.md)',
   'ui.worldMenu.exportResults': 'Скачать результаты прогона (.md)',
+  'ui.worldMenu.exportFailed': 'Не удалось скачать выгрузку',
   'ui.worldMenu.notAdmin': 'Вы — мясной пользователь. Вайп, выгрузки и язык мира доступны только мясному админу.',
   // ---- mill panel ----
   'ui.mill.notRestored': 'Мельница ещё не восстановлена — жители должны завершить общественную стройку.',

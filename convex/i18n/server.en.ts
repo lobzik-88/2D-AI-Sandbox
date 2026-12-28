@@ -500,4 +500,7 @@ export const serverEn: Record<string, string> = {
   'не в зоне нужной лавки': 'not in the zone of the needed shop',
   'Во время движения ты заметил(а): {item} (itemId {id}) на ({x}, {y}), {dist} тайл. Ты идёшь дальше. Реши сам: поднять (move к координатам предмета, затем pick_up), пройти мимо (record_thought или ничего) или сменить цель (move в другую точку).': 'On the way you noticed: {item} (itemId {id}) at ({x}, {y}), {dist} tiles away. You keep walking. Decide yourself: pick it up (move to the item coordinates, then pick_up), walk past (record_thought or nothing) or change your goal (move elsewhere).',
   'Это общая яблоня — сорви яблоко сам': 'This is a shared apple tree — pick the apple yourself',
+  'Мир не найден — запустите init': 'World not found — run init',
+  'Мир уже настроен': 'The world is already set up',
+  'Движок мира не найден': 'World engine not found',
 };

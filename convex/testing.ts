@@ -7,7 +7,7 @@ import {
   mutation,
   query,
 } from './_generated/server';
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 import schema from './schema';
 import { DELETE_BATCH_SIZE } from './constants';
 import { kickEngine, startEngine, stopEngine } from './aiTown/main';
@@ -69,7 +69,11 @@ export const stop = mutation({
   handler: async (ctx) => {
     if (process.env.STOP_NOT_ALLOWED) throw new Error('Stop not allowed');
     const { worldStatus, engine } = await getDefaultWorld(ctx.db);
-    if (worldStatus.status === 'inactive' || worldStatus.status === 'stoppedByDeveloper') {
+    if (
+      worldStatus.status === 'inactive' ||
+      worldStatus.status === 'stoppedByDeveloper' ||
+      worldStatus.status === 'awaitingSetup'
+    ) {
       if (engine.running) {
         throw new Error(`Engine ${engine._id} isn't stopped?`);
       }
@@ -85,6 +89,11 @@ export const stop = mutation({
 export const resume = mutation({
   handler: async (ctx) => {
     const { worldStatus, engine } = await getDefaultWorld(ctx.db);
+    if (worldStatus.status === 'awaitingSetup') {
+      throw new ConvexError(
+        'World is awaiting setup: choose the world language and create the first meat admin first',
+      );
+    }
     if (worldStatus.status === 'running') {
       if (!engine.running) {
         throw new Error(`Engine ${engine._id} isn't running?`);
