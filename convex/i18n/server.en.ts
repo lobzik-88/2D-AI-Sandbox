@@ -507,4 +507,8 @@ export const serverEn: Record<string, string> = {
   'Кто-то': 'Someone',
   '{name} сломал(а) мельницу — в жернова попали камни. Не суйте в мельницу камни! Горожане могут восстановить её на стройке за 500 (молоток, палки, камни или золото) ({when}).':
     '{name} broke the mill — stones got into the millstones. Do not put stones into the mill! The citizens can restore it at the construction site for 500 (hammer, sticks, stones or gold) ({when}).',
+  'Мельница сломана — её нужно восстановить на стройке': 'The mill is broken — it must be restored at the construction site',
+  'Неверное количество камней': 'Invalid number of stones',
+  'Нет камней': 'No stones',
+  'Загружает камни в мельницу': 'Loading stones into the mill',
 };

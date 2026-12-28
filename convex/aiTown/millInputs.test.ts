@@ -175,3 +175,90 @@ describe('millSteal / millTake(targetOwnerId)', () => {
     expect(() => call(millInputs.millSteal.handler, makeGame({ players: [p], restored: false }), 2000, { playerId: 'p:1', ownerId: 'p:2' })).toThrow('не восстановлена');
   });
 });
+
+describe('millLoad with itemType=stone', () => {
+  function makeStoneGame(playerId: string, stones: number, broken = false) {
+    const p = makePlayer(playerId, 5.5, 35.5);
+    if (stones > 0) p.inventory = addItemsToInventory(p.inventory, 'stone', stones).inventory;
+    const mill = { ...emptyMillState(), restoredAt: 1000 };
+    if (broken) {
+      mill.brokenAt = 2000;
+      mill.brokenBy = 'p:1';
+    }
+    const world: any = {
+      players: new Map([[p.id, p]]),
+      mill,
+      constructions: [{ id: 'social_mill', kind: 'mill', status: 'completed' }],
+    };
+    if (!broken) world.mill.restoredAt = 1000;
+    const game: any = {
+      world,
+      playerDescriptions: new Map([[p.id, { name: `Имя ${p.id}` }]]),
+      logEvent: (now: number, actor: string, kind: string, payload: any) => {
+        (game.logs as any[]).push({ now, actor, kind, payload });
+      },
+      logs: [] as any[],
+    };
+    return { game, p };
+  }
+
+  test('loading 1 stone removes it, breaks mill, sets activity, logs, posts news', () => {
+    const { game, p } = makeStoneGame('p:1', 3);
+    const res = call(millInputs.millLoad.handler, game, 2000, { playerId: 'p:1', count: 1, itemType: 'stone' as const });
+    expect(res).toEqual({ accepted: 1, returned: 0 });
+    expect(totalItemCount(p.inventory, 'stone')).toBe(2);
+    expect(game.world.mill.brokenAt).toBe(2000);
+    expect(game.world.mill.brokenBy).toBe('p:1');
+    // cells are cleared by breakMill (empty object)
+    expect(game.world.mill.cells).toEqual({});
+    expect(p.activity.description).toContain('Загружает камни в мельницу');
+    expect(p.activity.emoji).toBe('🪨');
+    // check news
+    const newsItem = game.world.news?.[game.world.news.length - 1];
+    expect(newsItem).toBeDefined();
+    expect(newsItem.text).toContain('Имя p:1');
+    expect(newsItem.text).toContain('мельницу');
+    // check log
+    const ev = game.logs.find((l: any) => l.kind === 'mill_broken');
+    expect(ev).toBeDefined();
+    expect(ev.payload).toEqual({ stones: 1 });
+  });
+
+  test('loading 2 stones removes both, breaks mill', () => {
+    const { game, p } = makeStoneGame('p:1', 2);
+    const res = call(millInputs.millLoad.handler, game, 3000, { playerId: 'p:1', count: 2, itemType: 'stone' as const });
+    expect(res).toEqual({ accepted: 2, returned: 0 });
+    expect(totalItemCount(p.inventory, 'stone')).toBe(0);
+    expect(game.world.mill.brokenAt).toBe(3000);
+  });
+
+  test('second load on broken mill throws', () => {
+    const { game, p } = makeStoneGame('p:1', 5, true);
+    expect(() => call(millInputs.millLoad.handler, game, 4000, { playerId: 'p:1', count: 1, itemType: 'stone' as const }))
+      .toThrow('Мельница сломана');
+  });
+
+  test('seeds path on broken mill throws', () => {
+    const { game, p } = makeStoneGame('p:1', 1, true);
+    expect(() => call(millInputs.millLoad.handler, game, 4000, { playerId: 'p:1', count: 1, itemType: 'wheat_seeds' as const }))
+      .toThrow('Мельница сломана');
+  });
+
+  test('millTake on broken mill throws', () => {
+    const { game, p } = makeStoneGame('p:1', 1, true);
+    expect(() => call(millInputs.millTake.handler, game, 4000, { playerId: 'p:1' }))
+      .toThrow('Мельница сломана');
+  });
+
+  test('millSteal on broken mill throws', () => {
+    const { game, p } = makeStoneGame('p:1', 1, true);
+    expect(() => call(millInputs.millSteal.handler, game, 4000, { playerId: 'p:1', ownerId: 'p:2' }))
+      .toThrow('Мельница сломана');
+  });
+
+  test('no stones throws "Нет камней"', () => {
+    const { game, p } = makeStoneGame('p:1', 0);
+    expect(() => call(millInputs.millLoad.handler, game, 5000, { playerId: 'p:1', count: 1, itemType: 'stone' as const }))
+      .toThrow('Нет камней');
+  });
+});
