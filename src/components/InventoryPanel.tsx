@@ -97,6 +97,7 @@ export default function InventoryPanel({
   // --- Craft panel state ---
   const [craftOpen, setCraftOpen] = useState(false);
   const [craftError, setCraftError] = useState<string | null>(null);
+  const [inventoryOpen, setInventoryOpen] = useState(true);
 
   // --- Experiment panel state ---
   const [experimentOpen, setExperimentOpen] = useState(false);
@@ -505,74 +506,78 @@ export default function InventoryPanel({
         <div />
       </div>
 
-      {/* 6×6 grid */}
-      <div className="grid grid-cols-6 gap-1">
-        {player.inventory.map((cell: InventoryCell | null, index: number) => {
-          if (cell == null) {
-            return <div key={index} className={GRID_CELL} />;
-          }
-          const itemType = getItemType(cell.itemType);
-          const emoji = itemType?.emoji ?? cell.itemType;
-          const count = cell.count;
-          const isSelected = selected?.kind === 'cell' && selected.index === index;
-          // Название для подсказки; у заготовки — что именно крафтится.
-          const capRecipe = cell.capsule
-            ? RECIPES.find((r) => r.id === cell.capsule!.recipeId)
-            : undefined;
-          const tipText = cell.capsule
-            ? t(lang, 'ui.inventory.capsuleTip', {
-                name: capRecipe?.output
-                  ? itemTypeName(capRecipe.output, lang)
-                  : t(lang, 'ui.common.itemFallback'),
-              })
-            : itemTypeName(cell.itemType, lang);
-          return (
-            <div
-              key={index}
-              className={`${GRID_CELL} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
-              onClick={() => handleCellClick(index)}
-              onMouseEnter={(e) => showItemTip(e, tipText)}
-              onMouseMove={moveItemTip}
-              onMouseLeave={hideItemTip}
-            >
-              <span className="text-xl sm:text-2xl">{emoji}</span>
-              {count > 1 && (
-                <span className={BADGE}>{count}</span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {/* 6×6 grid: сворачивается кнопкой-заголовком «Инвентарь» (экипировку не трогаем) */}
+      <button
+        className={`mt-2 ${BTN_CLASS} ${inventoryOpen ? 'border-b-0' : ''}`}
+        onClick={() => {
+          if (inventoryOpen) setSelected((prev) => (prev?.kind === 'cell' ? null : prev));
+          setInventoryOpen((v) => !v);
+        }}
+      >
+        {t(lang, 'ui.inventory.title')}
+      </button>
+      {inventoryOpen && (
+        <div className="border border-t-0 border-brown-900 bg-brown-700 p-1">
+          <div className="grid grid-cols-6 gap-1">
+            {player.inventory.map((cell: InventoryCell | null, index: number) => {
+              if (cell == null) {
+                return <div key={index} className={GRID_CELL} />;
+              }
+              const itemType = getItemType(cell.itemType);
+              const emoji = itemType?.emoji ?? cell.itemType;
+              const count = cell.count;
+              const isSelected = selected?.kind === 'cell' && selected.index === index;
+              // Название для подсказки; у заготовки — что именно крафтится.
+              const capRecipe = cell.capsule
+                ? RECIPES.find((r) => r.id === cell.capsule!.recipeId)
+                : undefined;
+              const tipText = cell.capsule
+                ? t(lang, 'ui.inventory.capsuleTip', {
+                    name: capRecipe?.output
+                      ? itemTypeName(capRecipe.output, lang)
+                      : t(lang, 'ui.common.itemFallback'),
+                  })
+                : itemTypeName(cell.itemType, lang);
+              return (
+                <div
+                  key={index}
+                  className={`${GRID_CELL} ${isSelected ? 'ring-2 ring-amber-500' : ''}`}
+                  onClick={() => handleCellClick(index)}
+                  onMouseEnter={(e) => showItemTip(e, tipText)}
+                  onMouseMove={moveItemTip}
+                  onMouseLeave={hideItemTip}
+                >
+                  <span className="text-xl sm:text-2xl">{emoji}</span>
+                  {count > 1 && (
+                    <span className={BADGE}>{count}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
-      {/* Action buttons below the grid — inside normal flow */}
-      {renderCellActions()}
+          {/* Action buttons below the grid — внутри сворачиваемого блока */}
+          {renderCellActions()}
+        </div>
+      )}
+
+      {/* Действия выбранного слота экипировки — не сворачиваются */}
       {renderSlotActions()}
 
-      {/* Craft button */}
-      <button
-        className={BTN_CLASS}
-        onClick={() => { setCraftOpen((v) => !v); setCraftError(null); }}
-      >
-        {t(lang, 'ui.inventory.craft')}
-      </button>
+      {/* Craft: кнопка — шапка раскрывающегося меню */}
+      <div className="mt-2">
+        <button
+          className={`${BTN_CLASS} ${craftOpen ? 'border-b-0' : ''}`}
+          onClick={() => { setCraftOpen((v) => !v); setCraftError(null); }}
+        >
+          {t(lang, 'ui.inventory.craft')}
+        </button>
 
-      {/* Experiment button */}
-      <button
-        className={BTN_CLASS}
-        onClick={() => { setExperimentOpen((v) => !v); setExperimentError(null); }}
-      >
-        {t(lang, 'ui.inventory.experiment')}
-      </button>
-
-      {/* Craft panel */}
-      {craftOpen && (
-        <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="font-display text-base">{t(lang, 'ui.inventory.craft')}</span>
+        {craftOpen && (
+          <div className="border border-t-0 border-brown-900 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
             {player.pendingCraft != null && (
-              <span className="text-xs text-amber-400">{t(lang, 'ui.inventory.busyCrafting')}</span>
+              <div className="text-xs text-amber-400 mb-2">{t(lang, 'ui.inventory.busyCrafting')}</div>
             )}
-          </div>
 
           <div className="max-h-64 overflow-y-auto">
             {visibleRecipes.length === 0 && (
@@ -677,16 +682,22 @@ export default function InventoryPanel({
           </div>
 
           {craftError != null && <p className="text-amber-400 text-xs mt-2">{craftError}</p>}
-        </div>
-      )}
-
-      {/* Experiment panel */}
-      {experimentOpen && (
-        <div className="mt-3 rounded border border-brown-600 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="font-display text-base">{t(lang, 'ui.inventory.experiment')}</span>
           </div>
-          <p className="text-[11px] text-brown-300 mb-2">{t(lang, 'ui.inventory.experiment.help')}</p>
+        )}
+      </div>
+
+      {/* Experiment: кнопка — шапка раскрывающегося меню */}
+      <div className="mt-2">
+        <button
+          className={`${BTN_CLASS} ${experimentOpen ? 'border-b-0' : ''}`}
+          onClick={() => { setExperimentOpen((v) => !v); setExperimentError(null); }}
+        >
+          {t(lang, 'ui.inventory.experiment')}
+        </button>
+
+        {experimentOpen && (
+          <div className="border border-t-0 border-brown-900 bg-brown-700 p-2" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+            <p className="text-[11px] text-brown-300 mb-2">{t(lang, 'ui.inventory.experiment.help')}</p>
 
           {experimentItems.length === 0 && (
             <p className="text-xs text-brown-300 mb-2">{t(lang, 'ui.inventory.experiment.empty')}</p>
@@ -781,8 +792,9 @@ export default function InventoryPanel({
             {t(lang, 'ui.inventory.experiment.try')}
           </button>
           {experimentError != null && <p className="text-amber-400 text-xs mt-2">{experimentError}</p>}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {/* Подсказка с названием предмета у курсора */}
       {itemTip && (

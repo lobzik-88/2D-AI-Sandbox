@@ -241,6 +241,7 @@ export const ru = {
   'ui.inventory.capsuleTip': 'Заготовка: {name}',
   'ui.inventory.craft': 'Крафт',
   'ui.inventory.experiment': 'Эксперимент',
+  'ui.inventory.title': 'Инвентарь',
   'ui.inventory.busyCrafting': 'Вы заняты крафтом',
   'ui.inventory.noRecipes': 'Ты пока не знаешь ни одного рецепта. Попробуй поэкспериментировать.',
   'ui.inventory.upgradeTag': '(улучш.)',

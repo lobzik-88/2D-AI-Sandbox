@@ -241,6 +241,7 @@ export const en: Record<keyof typeof ru, string> = {
   'ui.inventory.capsuleTip': 'In progress: {name}',
   'ui.inventory.craft': 'Craft',
   'ui.inventory.experiment': 'Experiment',
+  'ui.inventory.title': 'Inventory',
   'ui.inventory.busyCrafting': 'You are busy crafting',
   'ui.inventory.noRecipes': 'You don\'t know any recipes yet. Try experimenting.',
   'ui.inventory.upgradeTag': '(upgrade)',
