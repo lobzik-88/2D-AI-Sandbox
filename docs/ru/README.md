@@ -34,7 +34,7 @@
 - **маршрутизация LLM** (опциональные chat-профили на персонажа через `LLM_AGENT_PROFILES`: id или имя → provider/url/model/`apiKeyEnv`; для решений NPC и реплик в разговоре, память/embeddings общие; неизвестный персонаж → общий chat) и `MAX_PARALLEL_DECISIONS` (по умолчанию 1; поднимать до 4–6 для облачной модели или локального сервера с несколькими слотами);
 - **регистрация персонажа** (кнопка «Создать персонаж»: имя, логин, PIN 4 цифры; уникальность имени и логина; профиль и `p:id` сохраняются за аккаунтом), логин-аккаунты, пауза не тикает таймерами, мягкая авто-пауза при отказе LLM, голод перенастроен (тик 12 мин, еда ×2), КД рыбных мест (2 рыбы подряд → 10 мин).
 
-Тесты: **83 сьюта / 1838 тестов**. Устройство мира (карта, зоны, магазины, вода, каменоломня, дома, механики) — [WORLD.md](WORLD.md). Планы — [ROADMAP.md](ROADMAP.md).
+Тесты: **83 сьюта / 1839 тестов**. Устройство мира (карта, зоны, магазины, вода, каменоломня, дома, механики) — [WORLD.md](WORLD.md). Планы — [ROADMAP.md](ROADMAP.md).
 
 ## Что уже есть
 
@@ -55,7 +55,7 @@
 - **Карта и здания:** таверна вместо палатки (x42.9–48.1, y5.25–10, блокеры x43–47×y7–9), weapon_shop, ветряная мельница (2–7×28–33, восстановлена и работает), ратуша (52–54×17–18, колокольня), доски объявлений; здания — слой 3 (перекрывают персонажей), клик по зданиям и курсор-рука — нативными слушателями `hitRect`. Правка карты без вайпа мира: `data/gentle.js`/`data/zones.ts` → `convex dev --once` → `testing:stop` → `admin:refreshMap` (и `admin:refreshShops`/`admin:refreshMineNodes` при необходимости) → `testing:resume` → F5 (подробно — docs/WORLD.md).
 - **Хроника симуляции:** `scripts/chronicle.py` собирает из событий/памяти markdown-главы без LLM (мысли, действия, системные вехи, сводки разговоров) — см. [CHRONICLE.md](CHRONICLE.md).
 - **Фиксы спайка:** работа по LAN без secure-context (`src/uuid.ts`), idle-таймаут 15 мин с обновлением `lastInput`, `admin.resetWorld`, русские промпты/профили/UI, синхронизация таймеров UI с серверным временем.
-- **Обвязка:** Convex-бэкенд в Docker (self-hosted), Vite-фронт, тесты движка (jest, **83 сьюта / 1838 тестов**), админ-хелперы карты/мира (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` для правок на паузе.
+- **Обвязка:** Convex-бэкенд в Docker (self-hosted), Vite-фронт, тесты движка (jest, **83 сьюта / 1839 тестов**), админ-хелперы карты/мира (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` для правок на паузе.
 
 ## Известные ограничения (v1.02b)
 

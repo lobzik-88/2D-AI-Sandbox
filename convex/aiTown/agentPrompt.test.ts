@@ -114,6 +114,14 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('"type":"trade_cancel"');
   });
 
+  it('forbids the gift receiver to guess/thank for the item before the actual gift memory', () => {
+    expect(prompt).toContain('не угадывай предмет');
+    expect(prompt).toContain('подарок ещё НЕ передан');
+    const en = buildSystemPrompt(makePerception(), undefined, 'en');
+    expect(en).toContain('do not guess the gift item');
+    expect(en).toContain('the gift has NOT been given yet');
+  });
+
   it('contains Russian language requirement for record_thought', () => {
     expect(prompt).toMatch(/русск|Russian/i);
   });
