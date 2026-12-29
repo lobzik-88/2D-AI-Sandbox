@@ -12,7 +12,7 @@ import { GameId } from '../../convex/aiTown/ids';
 import { ITEM_TYPES, itemTypeName } from '../../convex/aiTown/itemTypes';
 import { localizedCastDescription, localizedCastName } from '../../data/characters';
 import { ServerGame } from '../hooks/serverGame';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { serverNow } from '../serverClock.ts';
 import { t } from '../../convex/i18n';
 import { useLocale } from '../locale';
@@ -45,13 +45,20 @@ export default function PlayerDetails({
   const humanTokenIdentifier = useQuery(api.world.userStatus, { worldId, token: getPlayerToken() });
   // All hooks must run unconditionally, before any early return (React rules of hooks).
   const [tradeErr, setTradeErr] = useState<string | null>(null);
+  const [dismissedConversationId, setDismissedConversationId] = useState<string | null>(null);
   const openTradeMutation = useMutation(api.world.humanOpenTrade);
 
   const players = [...game.world.players.values()];
   const humanPlayer = players.find((p) => p.human === humanTokenIdentifier);
   const humanConversation = humanPlayer ? game.world.playerConversation(humanPlayer) : undefined;
-  // Always select the other player if we're in a conversation with them.
-  if (humanPlayer && humanConversation) {
+  // Always select the other player if we're in a conversation with them,
+  // but let the user close the dialog (X) while waiting/participating:
+  // otherwise the forced selection makes the close button do nothing (29.12.2026).
+  useEffect(() => {
+    setDismissedConversationId((cur) => (humanConversation && cur === humanConversation.id ? cur : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [humanConversation?.id]);
+  if (humanPlayer && humanConversation && humanConversation.id !== dismissedConversationId) {
     const otherPlayerIds = [...humanConversation.participants.keys()].filter(
       (p) => p !== humanPlayer.id,
     );
@@ -144,7 +151,7 @@ export default function PlayerDetails({
     );
   };
   const onLeaveConversation = async () => {
-    if (!humanPlayer || !inConversationWithMe || !humanConversation) {
+    if (!humanPlayer || !humanConversation) {
       return;
     }
     await toastOnError(
@@ -184,8 +191,13 @@ export default function PlayerDetails({
         <a
           className="button text-white shadow-solid text-2xl cursor-pointer pointer-events-auto"
           onClick={() => {
+            // Закрытие окна: отклоняем входящий инвайт или отменяем/покидаем
+            // незавершённый разговор; иначе PlayerDetails снова откроет собеседника.
+            if (humanConversation) setDismissedConversationId(humanConversation.id);
             if (haveInvite) {
               onRejectInvite();
+            } else if (humanConversation) {
+              onLeaveConversation();
             }
             setSelectedElement(undefined);
           }}
