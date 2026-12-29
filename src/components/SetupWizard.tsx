@@ -3,7 +3,8 @@ import { useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import { t, type Locale } from '../../convex/i18n';
-import { setPlayerToken } from '../playerToken';
+import LoginModal from './LoginModal.tsx';
+import { getPlayerToken, setPlayerToken } from '../playerToken';
 
 const PANEL_CLASS =
   'relative bg-brown-800 text-brown-100 border border-brown-900 rounded-lg p-5 font-body';
@@ -24,6 +25,10 @@ export default function SetupWizard() {
   const createWorld = useMutation(api.worldLifecycle.setupWorld);
   const joinWorld = useMutation(api.world.joinWorld);
   const worldStatus = useQuery(api.world.defaultWorldStatus);
+  const playerToken = getPlayerToken() || '';
+  const me = useQuery(api.accounts.me, { token: playerToken });
+  const existingAdmin = me?.role === 'meatAdmin';
+  const meatUser = me?.role === 'meatUser';
   const [selectedLang, setSelectedLang] = useState<Locale>(() => {
     try {
       if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')) {
@@ -43,12 +48,14 @@ export default function SetupWizard() {
   const lang = selectedLang;
   const normalizedLogin = login.trim().toLowerCase();
   const nameLen = name.trim().replace(/\s+/g, ' ').length;
-  const canSubmit =
-    !busy &&
-    nameLen >= 2 &&
-    nameLen <= 24 &&
-    LOGIN_RE.test(normalizedLogin) &&
-    pin.length === 4;
+  const canSubmit = existingAdmin
+    ? !busy
+    : !busy &&
+      !meatUser &&
+      nameLen >= 2 &&
+      nameLen <= 24 &&
+      LOGIN_RE.test(normalizedLogin) &&
+      pin.length === 4;
 
   const switchLang = (next: Locale) => {
     if (busy) return;
@@ -56,17 +63,23 @@ export default function SetupWizard() {
     setError(null);
   };
 
+  const openLogin = () => {
+    window.dispatchEvent(new Event('ai-town-open-login'));
+  };
+
   const submit = async () => {
     if (!canSubmit) return;
     setError(null);
     setBusy(true);
     try {
-      const res = await createWorld({
-        lang: selectedLang,
-        name: name.trim(),
-        login: normalizedLogin,
-        pin: pin.trim(),
-      });
+      const res = existingAdmin
+        ? await createWorld({ lang: selectedLang, token: playerToken })
+        : await createWorld({
+            lang: selectedLang,
+            name: name.trim(),
+            login: normalizedLogin,
+            pin: pin.trim(),
+          });
       if (res?.token) {
         setPlayerToken(res.token);
         // Из чистого старта сразу вступаем в созданный мир тем же join, что и кнопка «Войти».
@@ -93,13 +106,19 @@ export default function SetupWizard() {
     if (e.key === 'Enter') void submit();
   };
 
+  if (me === undefined) {
+    return <main className="relative flex min-h-screen flex-col items-center justify-center font-body game-background" />;
+  }
+
   return (
     <main className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-y-auto p-4 font-body game-background">
       <div className={`${PANEL_CLASS} w-[460px] max-w-[95vw]`} role="dialog" aria-modal="true">
         <h1 className="font-display text-2xl sm:text-3xl tracking-wider mb-1">
           {t(lang, 'ui.setup.title')}
         </h1>
-        <p className="text-xs text-brown-300 mb-4">{t(lang, 'ui.setup.subtitle')}</p>
+        <p className="text-xs text-brown-300 mb-4">
+          {t(lang, existingAdmin ? 'ui.setup.recreateSubtitle' : 'ui.setup.subtitle')}
+        </p>
 
         <div className="mb-4">
           <p className="text-xs mb-1">{t(lang, 'ui.setup.langTitle')}</p>
@@ -134,61 +153,88 @@ export default function SetupWizard() {
           <p className="text-[11px] text-brown-300 mt-1">{t(lang, 'ui.setup.langHint')}</p>
         </div>
 
-        <p className="text-xs text-amber-300 mb-3">{t(lang, 'ui.setup.adminHint')}</p>
+        {existingAdmin ? (
+          <p className="text-xs text-amber-300 mb-3">{t(lang, 'ui.setup.adminHint')}</p>
+        ) : meatUser ? (
+          <p className="text-xs text-amber-300 mb-3">{t(lang, 'ui.setup.adminOnly')}</p>
+        ) : (
+          <p className="text-xs text-amber-300 mb-3">{t(lang, 'ui.setup.adminHint')}</p>
+        )}
 
-        <div className="flex flex-col gap-3">
-          <label className="text-xs">
-            <span className="block mb-1">{t(lang, 'ui.setup.nameLabel')}</span>
-            <input
-              className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="nickname"
-              maxLength={24}
-              placeholder={t(lang, 'ui.setup.namePlaceholder')}
-              onKeyDown={onEnter}
-              disabled={busy}
-            />
-          </label>
-          <label className="text-xs">
-            <span className="block mb-1">{t(lang, 'ui.setup.loginLabel')}</span>
-            <input
-              className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
-              value={login}
-              onChange={(e) => setLogin(e.target.value)}
-              autoComplete="username"
-              maxLength={16}
-              placeholder={t(lang, 'ui.setup.loginPlaceholder')}
-              onKeyDown={onEnter}
-              disabled={busy}
-            />
-          </label>
-          <label className="text-xs">
-            <span className="block mb-1">{t(lang, 'ui.setup.pinLabel')}</span>
-            <input
-              className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none tracking-widest"
-              type="password"
-              inputMode="numeric"
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              autoComplete="new-password"
-              maxLength={4}
-              placeholder="••••"
-              onKeyDown={onEnter}
-              disabled={busy}
-            />
-          </label>
-          {error && <p className="text-xs text-amber-400">{error}</p>}
-          <button
-            type="button"
-            className={`${BTN_CLASS} mt-1 ${!canSubmit ? 'opacity-50 cursor-not-allowed' : ''}`}
-            disabled={!canSubmit}
-            onClick={() => void submit()}
-          >
-            {busy ? t(lang, 'ui.setup.creating') : t(lang, 'ui.setup.submit')}
-          </button>
-        </div>
+        {!existingAdmin && !meatUser && (
+          <div className="flex flex-col gap-3">
+            <label className="text-xs">
+              <span className="block mb-1">{t(lang, 'ui.setup.nameLabel')}</span>
+              <input
+                className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="nickname"
+                maxLength={24}
+                placeholder={t(lang, 'ui.setup.namePlaceholder')}
+                onKeyDown={onEnter}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-xs">
+              <span className="block mb-1">{t(lang, 'ui.setup.loginLabel')}</span>
+              <input
+                className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                autoComplete="username"
+                maxLength={16}
+                placeholder={t(lang, 'ui.setup.loginPlaceholder')}
+                onKeyDown={onEnter}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-xs">
+              <span className="block mb-1">{t(lang, 'ui.setup.pinLabel')}</span>
+              <input
+                className="w-full bg-brown-900 border border-brown-700 text-brown-100 p-2 text-base rounded outline-none tracking-widest"
+                type="password"
+                inputMode="numeric"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                autoComplete="new-password"
+                maxLength={4}
+                placeholder="••••"
+                onKeyDown={onEnter}
+                disabled={busy}
+              />
+            </label>
+          </div>
+        )}
+
+        {error && <p className="text-xs text-amber-400 mt-2">{error}</p>}
+
+        {!meatUser && (
+          <div className="mt-3">
+            <button
+              type="button"
+              className={`${BTN_CLASS} w-full ${!canSubmit ? 'opacity-50 cursor-not-allowed' : ''}`}
+              disabled={!canSubmit}
+              onClick={() => void submit()}
+            >
+              {busy ? t(lang, 'ui.setup.creating') : t(lang, 'ui.setup.submit')}
+            </button>
+          </div>
+        )}
+
+        {!existingAdmin && (
+          <div className="mt-3 text-center">
+            <button
+              type="button"
+              className="text-xs underline text-brown-200 hover:text-white cursor-pointer"
+              onClick={openLogin}
+            >
+              {t(lang, 'ui.setup.loginExisting')}
+            </button>
+          </div>
+        )}
       </div>
+      <LoginModal />
     </main>
   );
 }

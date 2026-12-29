@@ -17,6 +17,7 @@ import {
   accountNameKey,
   hashAccountPin,
   newAccountSessionToken,
+  resolveAccountRole,
   validateAccountLogin,
   validateAccountName,
   validateAccountPin,
@@ -155,9 +156,12 @@ export const setupState = query({
 export const setupWorld = mutation({
   args: {
     lang: v.union(v.literal('ru'), v.literal('en')),
-    name: v.string(),
-    login: v.string(),
-    pin: v.string(),
+    name: v.optional(v.string()),
+    login: v.optional(v.string()),
+    pin: v.optional(v.string()),
+    // Если передан — мир создаёт уже залогиненный мясной админ (после вайпа):
+    // аккаунт не пересоздаётся, выбирается только язык и запускается новый мир.
+    token: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const lang: Locale = args.lang;
@@ -168,35 +172,66 @@ export const setupWorld = mutation({
     if (!isAwaitingSetup(worldStatus.status)) {
       throw new ConvexError(stFor(lang, 'Мир уже настроен'));
     }
-    const profile = validateSetupProfile(args, lang);
-    if (!profile.ok) throw new ConvexError(profile.error);
-    const { login, name, pin } = profile;
 
     const accounts = (ctx.db as any).query('playerAccounts');
-    const existingByLogin = await accounts
-      .withIndex('login', (q: any) => q.eq('login', login))
-      .unique();
-    if (existingByLogin) {
-      throw new ConvexError(stFor(lang, 'Логин уже занят'));
-    }
-    const allAccounts: any[] = await accounts.collect();
-    const descriptions: any[] = await (ctx.db as any).query('playerDescriptions').collect();
-    if (hasAccountNameConflict(allAccounts, descriptions, name)) {
-      throw new ConvexError(stFor(lang, 'Имя уже занято'));
-    }
+    let sessionToken: string;
+    let login: string;
+    let name: string;
 
-    const now = Date.now();
-    const pinHash = await hashAccountPin(login, pin);
-    const sessionToken = newAccountSessionToken(login);
-    await ctx.db.insert('playerAccounts' as any, {
-      login,
-      pinHash,
-      sessionToken,
-      name,
-      role: 'meatAdmin',
-      createdAt: now,
-      updatedAt: now,
-    } as any);
+    if (args.token) {
+      // Повторный запуск после вайпа: аккаунт мясного админа сохранён.
+      const admin = await requireMeatAdmin(ctx, args.token, lang);
+      sessionToken = args.token;
+      login = admin.login;
+      name = admin.login;
+    } else {
+      // Первичная настройка: новый админ создаётся только если его ещё нет.
+      const allAccounts: any[] = await accounts.collect();
+      const hasAdmin = allAccounts.some(
+        (a: any) => resolveAccountRole(a, allAccounts) === 'meatAdmin',
+      );
+      if (hasAdmin) {
+        throw new ConvexError(
+          stFor(lang, 'Мир уже настроен — войдите как мясной админ и выберите язык'),
+        );
+      }
+      const profile = validateSetupProfile(
+        {
+          name: args.name ?? '',
+          login: args.login ?? '',
+          pin: args.pin ?? '',
+        },
+        lang,
+      );
+      if (!profile.ok) throw new ConvexError(profile.error);
+      login = profile.login;
+      name = profile.name;
+      const pin = profile.pin;
+
+      const existingByLogin = await accounts
+        .withIndex('login', (q: any) => q.eq('login', login))
+        .unique();
+      if (existingByLogin) {
+        throw new ConvexError(stFor(lang, 'Логин уже занят'));
+      }
+      const descriptions: any[] = await (ctx.db as any).query('playerDescriptions').collect();
+      if (hasAccountNameConflict(allAccounts, descriptions, name)) {
+        throw new ConvexError(stFor(lang, 'Имя уже занято'));
+      }
+
+      const now = Date.now();
+      const pinHash = await hashAccountPin(login, pin);
+      sessionToken = newAccountSessionToken(login);
+      await ctx.db.insert('playerAccounts' as any, {
+        login,
+        pinHash,
+        sessionToken,
+        name,
+        role: 'meatAdmin',
+        createdAt: now,
+        updatedAt: now,
+      } as any);
+    }
 
     // Сначала язык мира: createAgent ниже возьмёт карточки на этом языке.
     await ctx.db.patch(worldStatus.worldId, { locale: lang } as any);
@@ -233,8 +268,6 @@ export const WIPE_OLD_TABLES: TableNames[] = [
   'memories',
   'memoryEmbeddings',
   'inputs',
-  'playerDescriptions',
-  'agentDescriptions',
 ];
 
 /** Сколько документов читаем/удаляем в одной транзакции (лимит Convex — 4096 чтений). */
@@ -252,9 +285,10 @@ export function accountWipePatch(now: number): Record<string, unknown> {
 
 /**
  * Вайп мира (только мясной админ): остановить движок, сбросить мир в чистое
- * состояние, сохранив аккаунты (мясной админ и мясные игроки не пересоздаются —
- * у них сбрасывается только прогресс/персонаж). Тяжёлые таблицы чистятся
- * батчами в `wipeWorldStep`, затем каст создаётся заново и мир сам стартует.
+ * состояние `awaitingSetup`, сохранив аккаунты (мясной админ остаётся залогинен,
+ * у всех аккаунтов сбрасывается только прогресс/персонаж). Тяжёлые таблицы
+ * чистятся батчами в `wipeWorldStep`; язык нового мира и его запуск — через
+ * мастер настройки (`setupWorld`), уже под тем же админом.
  */
 export const wipeWorld = mutation({
   args: { token: v.string() },
@@ -267,7 +301,7 @@ export const wipeWorld = mutation({
     const lang = worldLang(world);
     await requireMeatAdmin(ctx, args.token, lang);
 
-    if (worldStatus.pauseReason === 'wipeInProgress') {
+    if (worldStatus.status === 'awaitingSetup') {
       return { ok: true as const };
     }
 
@@ -286,16 +320,29 @@ export const wipeWorld = mutation({
     });
 
     const now = Date.now();
-    const locale: Locale = world?.locale === 'en' ? 'en' : 'ru';
-    // Мир — в чистые поля; язык мира сохраняем, чтобы вайп не требовал мастера заново.
-    await ctx.db.patch(worldStatus.worldId, freshWorldDoc(locale) as any);
+    // Мир — в чистые поля без locale: администратор выберет язык в мастере.
+    await ctx.db.patch(worldStatus.worldId, freshWorldDoc() as any);
     await ctx.db.patch(worldStatus._id, {
-      status: 'stoppedByDeveloper',
+      status: 'awaitingSetup',
       pausedAt: undefined,
-      pauseReason: 'wipeInProgress',
+      pauseReason: undefined,
       llmFailures: undefined,
       llmFailuresWindowStart: undefined,
     });
+
+    // Описания старого мира — сразу (их единицы), чтобы мастер не смешал их с новыми.
+    for (const doc of await ctx.db
+      .query('playerDescriptions')
+      .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
+      .collect()) {
+      await ctx.db.delete(doc._id);
+    }
+    for (const doc of await ctx.db
+      .query('agentDescriptions')
+      .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
+      .collect()) {
+      await ctx.db.delete(doc._id);
+    }
 
     // Аккаунты остаются; сбрасываем только прогресс/персонажа (как у мясных игроков).
     const accounts = await ctx.db.query('playerAccounts').collect();
@@ -315,8 +362,9 @@ export const wipeWorld = mutation({
 });
 
 /**
- * Батч-очистка старых таблиц вайпа + финальный запуск свежего мира.
- * Каждый вызов читает не больше WIPE_BATCH_SIZE документов — никакого лимита 4096.
+ * Батч-очистка старых таблиц вайпа. Каждый вызов читает не больше
+ * WIPE_BATCH_SIZE документов — никакого лимита 4096. Мир после чистки остаётся
+ * в `awaitingSetup` и ждёт `setupWorld` от залогиненного мясного админа.
  */
 export const wipeWorldStep = internalMutation({
   args: {
@@ -326,48 +374,26 @@ export const wipeWorldStep = internalMutation({
     cursor: v.union(v.string(), v.null()),
   },
   handler: async (ctx, args) => {
-    if (args.tableIndex < WIPE_OLD_TABLES.length) {
-      const tableName = WIPE_OLD_TABLES[args.tableIndex];
-      const page = await ctx.db
-        .query(tableName)
-        .withIndex('by_creation_time', (q) => q.lt('_creationTime', args.wipeAt))
-        .paginate({ cursor: args.cursor, numItems: WIPE_BATCH_SIZE });
-      for (const row of page.page) {
-        await ctx.db.delete(row._id);
-      }
-      if (!page.isDone) {
-        await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
-          ...args,
-          cursor: page.continueCursor,
-        });
-      } else {
-        await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
-          ...args,
-          tableIndex: args.tableIndex + 1,
-          cursor: null,
-        });
-      }
-      return;
+    if (args.tableIndex >= WIPE_OLD_TABLES.length) return;
+    const tableName = WIPE_OLD_TABLES[args.tableIndex];
+    const page = await ctx.db
+      .query(tableName)
+      .withIndex('by_creation_time', (q) => q.lt('_creationTime', args.wipeAt))
+      .paginate({ cursor: args.cursor, numItems: WIPE_BATCH_SIZE });
+    for (const row of page.page) {
+      await ctx.db.delete(row._id);
     }
-
-    // Все старые таблицы вычищены — создаём каст заново и запускаем движок.
-    const worldStatus = await ctx.db
-      .query('worldStatus')
-      .withIndex('worldId', (q) => q.eq('worldId', args.worldId))
-      .unique();
-    if (!worldStatus) {
-      throw new ConvexError(stFor('ru', 'Мир не найден'));
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
+        ...args,
+        cursor: page.continueCursor,
+      });
+    } else if (args.tableIndex + 1 < WIPE_OLD_TABLES.length) {
+      await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
+        ...args,
+        tableIndex: args.tableIndex + 1,
+        cursor: null,
+      });
     }
-    for (let i = 0; i < Descriptions.length; i++) {
-      await insertInput(ctx, args.worldId, 'createAgent', { descriptionIndex: i });
-    }
-    await ctx.db.patch(worldStatus._id, {
-      status: 'running',
-      pausedAt: undefined,
-      pauseReason: undefined,
-      llmFailures: undefined,
-      llmFailuresWindowStart: undefined,
-    });
-    await startEngine(ctx, args.worldId);
   },
 });

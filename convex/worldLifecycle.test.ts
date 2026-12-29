@@ -129,7 +129,7 @@ describe('wipeWorld helpers', () => {
     expect(WIPE_OLD_TABLES).not.toContain('playerAccounts');
     expect(WIPE_OLD_TABLES).not.toContain('worlds');
     expect(WIPE_OLD_TABLES).not.toContain('worldStatus');
-    for (const table of ['events', 'messages', 'memories', 'memoryEmbeddings', 'inputs', 'playerDescriptions', 'agentDescriptions']) {
+    for (const table of ['events', 'messages', 'memories', 'memoryEmbeddings', 'inputs']) {
       expect(WIPE_OLD_TABLES).toContain(table);
     }
     expect(WIPE_BATCH_SIZE).toBeLessThan(4096);
