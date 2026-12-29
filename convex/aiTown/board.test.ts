@@ -6,6 +6,7 @@ import {
   activeBoards,
   installedBoardIds,
   boardAtOrActiveTile,
+  boardAtTile,
   allBoardDef,
   boardDef,
   boardActiveTiles,
@@ -373,6 +374,12 @@ describe('boards registry: new social-work boards', () => {
     expect(boardAtOrActiveTile(10, 36, true, [])).toBeUndefined();
     expect(boardAtOrActiveTile(10, 36, true, ['board:2'])?.board.id).toBe('board:2');
     expect(boardAtOrActiveTile(10, 35, true, ['board:2'])?.kind).toBe('board');
+    // 29.12.2026: ховер/клик только по самому тайлу доски; активные тайлы — обычная земля
+    expect(boardAtTile(10, 35, true, ['board:2'])?.id).toBe('board:2');
+    expect(boardAtTile(10, 36, true, ['board:2'])).toBeUndefined();
+    expect(boardAtTile(11, 35, true, ['board:2'])).toBeUndefined();
+    expect(boardAtTile(12, 12)?.id).toBe('board:0');
+    expect(boardAtTile(12, 13)).toBeUndefined();
     expect(allBoardDef('board:2', true, ['board:2']).id).toBe('board:2');
     expect(allBoardDef('board:2', true, []).id).toBe('board:0');
     expect(boardDef('board:3', ['board:3']).id).toBe('board:3');

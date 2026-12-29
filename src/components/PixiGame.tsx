@@ -26,7 +26,7 @@ import { findZoneAt, ZONES } from '../../data/zones.ts';
 import { ForageLayer } from './ForageLayer.tsx';
 import { AppleTreeLayer } from './AppleTreeLayer.tsx';
 import { CAMPFIRE } from '../../convex/constants.ts';
-import { activeBoards, boardAtOrActiveTile, installedBoardIds, isTownHallCompleted } from '../../convex/aiTown/board';
+import { activeBoards, boardAtTile, installedBoardIds, isTownHallCompleted } from '../../convex/aiTown/board';
 import { constructionPercent } from '../../convex/aiTown/construction';
 import { isCompletedFunctionalSite } from '../../convex/aiTown/construction';
 import { ConstructionLayer } from './ConstructionLayer.tsx';
@@ -126,15 +126,15 @@ export const PixiGame = (props: {
       props.onMillClick?.();
       return;
     }
-    // Boards: click on the board tile or one of its 5 active tiles. The board opens when the
-    // character stands on one of those active tiles (same check as the server-side note actions).
+    // Boards: только сам тайл доски — ховер/клик-шорткат издалека; 5 активных тайлов вокруг
+    // обычная земля (клик = идти туда), стоя на них открывается контекстная кнопка доски.
     const townHallDone = isTownHallCompleted(props.game.world.constructions);
     const installedBoards = installedBoardIds(props.game.world.constructions);
-    const boardHit = boardAtOrActiveTile(roundedTiles.x, roundedTiles.y, townHallDone, installedBoards);
+    const boardHit = boardAtTile(roundedTiles.x, roundedTiles.y, townHallDone, installedBoards);
     if (boardHit) {
-      // Клик по доске/её активному тайлу открывает предпросмотр (как у лавки и ратуши):
+      // Клик по тайлу доски открывает предпросмотр (как у лавки и ратуши):
       // издалека — кнопка «Читать объявления», она ведёт персонажа к доске.
-      props.onBoardClick?.(boardHit.board.id);
+      props.onBoardClick?.(boardHit.id);
       return;
     }
     // Construction site footprint: клик открывает панель-предпросмотр (как у лавки) из любого места.
@@ -220,7 +220,7 @@ export const PixiGame = (props: {
     const hitBoard = (wp: { x: number; y: number }) => {
       const tx = Math.floor(wp.x / t);
       const ty = Math.floor(wp.y / t);
-      return boardAtOrActiveTile(
+      return boardAtTile(
         tx,
         ty,
         isTownHallCompleted(props.game.world.constructions),
@@ -275,9 +275,9 @@ export const PixiGame = (props: {
         return {
           pointer: true,
           tip: {
-            x: boardHit.board.x * t + t / 2,
-            y: boardHit.board.y * t - 4,
-            text: boardHit.board.staticText ? tr(lang, 'ui.game.board.townHallSite') : tr(lang, 'ui.game.act.board'),
+            x: boardHit.x * t + t / 2,
+            y: boardHit.y * t - 4,
+            text: boardHit.staticText ? tr(lang, 'ui.game.board.townHallSite') : tr(lang, 'ui.game.act.board'),
           },
         };
       }

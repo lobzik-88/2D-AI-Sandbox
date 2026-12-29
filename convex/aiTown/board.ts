@@ -177,6 +177,22 @@ export function boardAtOrActiveTile(
   return undefined;
 }
 
+/**
+ * Только сам тайл доски (29.12.2026, владелец): ховер/клик-шорткат издалека
+ * срабатывают только на непроходимом тайле доски; 5 активных тайлов вокруг —
+ * обычная земля, клик по ним = идти туда.
+ */
+export function boardAtTile(
+  tileX: number,
+  tileY: number,
+  townHallCompleted = false,
+  installedIds: readonly string[] = [],
+): BoardDef | undefined {
+  return boardsFor(townHallCompleted, installedIds).find(
+    (board) => board.x === tileX && board.y === tileY,
+  );
+}
+
 export function allBoardDef(
   boardId: string | undefined,
   townHallCompleted = false,
