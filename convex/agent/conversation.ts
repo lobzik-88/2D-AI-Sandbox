@@ -111,7 +111,16 @@ export async function startConversationMessage(
     (m) => m.data.type === 'conversation' && m.data.playerIds.includes(otherPlayerId),
   );
   const prompt = [`You are ${player.name}, starting a conversation with ${otherPlayer.name}.`];
-  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes, lang));
+  // Если NPC подошёл сразу после записи мысли (record_thought → talk), старт разговора
+  // должен следовать этому намерению, а не только карточке/остаточному плану.
+  const now = Date.now();
+  const intent =
+    agent?.lastThought &&
+    typeof agent.lastThoughtAt === 'number' &&
+    now - agent.lastThoughtAt <= 5 * 60 * 1000
+      ? agent.lastThought.trim()
+      : '';
+  prompt.push(...agentPrompts(player, otherPlayer, agent, otherAgent ?? null, notes, lang, intent));
   prompt.push('Start the conversation in character, 1–3 sentences, grounded in what is happening now.');
   prompt.push(...previousConversationPrompt(otherPlayer, lastConversation));
   prompt.push(...untrustedMemoryInstructions(memories));
@@ -267,6 +276,7 @@ export function agentPrompts(
   otherAgent: { identity: string; plan: string } | null,
   notes: ConversationNote[] = [],
   lang: Locale = currentLocale(),
+  intent: string = '',
 ): string[] {
   const prompt = [];
   if (agent) {
@@ -275,6 +285,15 @@ export function agentPrompts(
     prompt.push(stFor(lang, 'Ты играешь персонажа: {id}', { id: agent.identity }));
     if (agent.plan && agent.plan.trim()) {
       prompt.push(stFor(lang, 'Твоя цель: {plan}', { plan: agent.plan.trim() }));
+    }
+    if (intent.trim()) {
+      prompt.push(
+        stFor(
+          lang,
+          'Ты только что подумал(а): «{thought}». Начни разговор именно с этим намерением — скажи или спроси то, о чём думал(а), не уходи в сторону.',
+          { thought: intent.trim() },
+        ),
+      );
     }
   }
   if (otherAgent) {

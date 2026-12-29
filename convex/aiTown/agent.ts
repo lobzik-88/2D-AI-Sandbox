@@ -187,9 +187,11 @@ export class Agent {
   lastActionError?: string;
   approach?: string;
   lastBoardReadAt?: number;
+  lastThought?: string;
+  lastThoughtAt?: number;
 
   constructor(serialized: SerializedAgent) {
-    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId, talkedWith: talkedWithStr, lastActionError, approach, lastBoardReadAt } = serialized;
+    const { id, lastConversation, lastInviteAttempt, inProgressOperation, plan, seenItems, lastSighting, lastAlertedItemId, talkedWith: talkedWithStr, lastActionError, approach, lastBoardReadAt, lastThought, lastThoughtAt } = serialized;
     const playerId = parseGameId('players', serialized.playerId);
     this.id = parseGameId('agents', id);
     this.playerId = playerId;
@@ -207,6 +209,8 @@ export class Agent {
     this.lastActionError = lastActionError;
     this.approach = approach;
     this.lastBoardReadAt = lastBoardReadAt;
+    this.lastThought = lastThought;
+    this.lastThoughtAt = lastThoughtAt;
     try {
       this.talkedWith = typeof talkedWithStr === 'string' ? JSON.parse(talkedWithStr) : {};
       if (typeof this.talkedWith !== 'object' || this.talkedWith === null || Array.isArray(this.talkedWith)) {
@@ -599,6 +603,10 @@ export class Agent {
               emoji: '💭',
               until: now + 5000,
             };
+            // Сохраняем мысль: если следующим действием будет talk, старт разговора
+            // должен опираться на неё, а не только на карточку/остаток плана (29.12.2026).
+            this.lastThought = action.text.trim();
+            this.lastThoughtAt = now;
             // Мысль → память (26.12.2026, аудит): гипотезы («попробую два камня») переживают таймаут.
             if (typeof (game as any).scheduleOperation === 'function' && action.text && action.text.trim()) {
               (game as any).scheduleOperation('agentRememberThought', {
@@ -957,6 +965,8 @@ export class Agent {
       lastActionError: this.lastActionError,
       approach: this.approach,
       lastBoardReadAt: this.lastBoardReadAt,
+      lastThought: this.lastThought,
+      lastThoughtAt: this.lastThoughtAt,
     };
   }
 }
@@ -982,6 +992,8 @@ export const serializedAgent = {
   lastActionError: v.optional(v.string()),
   approach: v.optional(v.string()),
   lastBoardReadAt: v.optional(v.number()),
+  lastThought: v.optional(v.string()),
+  lastThoughtAt: v.optional(v.number()),
 };
 export type SerializedAgent = ObjectType<typeof serializedAgent>;
 

@@ -474,6 +474,7 @@ export const serverEn: Record<string, string> = {
   'ничего не надето': 'nothing worn',
   'Снаружи у {name}: {worn}; у пояса — {purse}.': 'On {name}: {worn}; at the belt — {purse}.',
   'Сейчас: золото {gold}, в кармане: {items}.{activity}{board}{hunger}': 'Now: gold {gold}, in your pocket: {items}.{activity}{board}{hunger}',
+  'Ты только что подумал(а): «{thought}». Начни разговор именно с этим намерением — скажи или спроси то, о чём думал(а), не уходи в сторону.': 'You have just thought: "{thought}". Start the conversation with exactly this intention — say or ask what you were thinking about, do not steer to something else.',
   'Ты играешь персонажа: {id}': 'You are playing a character: {id}',
   'Твоя цель: {plan}': 'Your goal: {plan}',
   'Собеседник: {id}': 'Conversation partner: {id}',

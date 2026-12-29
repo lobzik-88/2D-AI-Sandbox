@@ -1065,3 +1065,8 @@ A normal `craft` by an already known recipe did not notify neighbors.
 ## 29.12.2026: fix construction stalling at 99% with 1 gold left
 
 - After the payable-base migration rounded `progressMs` up by a fraction of a millisecond, the last stored gold unit had less than one unit of progress left (`remaining < workPerItem`), so `maxByProgress` was 0 and `tickConstruction` accumulated `carryMs` forever — the town hall stuck at 99% with `storage.gold = 1`. Fix: when progress remains and storage is non-empty, `maxByProgress` is at least 1, so the final partial unit is consumed and `completeIfToolsReady` clamps progress to `durationMs`. Test added; backfill now floors progress. Full suite 83 / 1845, tsc 0, build ok.
+
+## 29.12.2026: conversation opener follows the decision thought (record_thought → talk)
+
+- Bug: an NPC decided `[record_thought, talk, ...]` (e.g. Купер: «Ратуша достроена. Нужно узнать рецепт муки от Гриши...»), approached, and started an unrelated conversation. `startConversationMessage` only got identity + residual plan + last two board notes + semantic memories; the fresh thought was lost. Also `buildConversationContext` injects the last two board notes, amplifying Амели's "ива/тёплый камень" notes in every dialogue (logged in backlog).
+- Fix: `Agent` now stores `lastThought` + `lastThoughtAt` on `record_thought` (serialized optional fields); `queryPromptData` exposes them; `startConversationMessage` passes the thought to `agentPrompts` when it is ≤ 5 minutes old; the prompt says: `Ты только что подумал(а): «…». Начни разговор именно с этим намерением — скажи или спроси то, о чём думал(а), не уходи в сторону.` (EN translation added). Test in `conversation.test.ts`; full suite 83 / 1846, tsc 0, build ok.

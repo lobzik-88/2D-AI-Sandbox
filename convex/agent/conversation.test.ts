@@ -64,6 +64,20 @@ describe('talk prompt: one-sentence persona + grounded context', () => {
     expect(expired).not.toContain('Занятие');
   });
 
+  test('recent decision thought becomes the conversation opening intent', () => {
+    const prompt = agentPrompts(
+      player,
+      { name: 'Скарлетт' },
+      { identity: 'Отец Кэлл — тихий священник с кризисом веры.', plan: 'ИСКАТЬ НАДЕЖДУ' },
+      { identity: 'Скарлетт — обаятельная и расчётливая искательница выгоды.', plan: 'КУПИТЬ ДОМ' },
+      notes,
+      'ru',
+      'Ратуша достроена. Нужно узнать рецепт муки от Гриши и проголосовать за название города.',
+    ).join('\n');
+    expect(prompt).toContain('Ты только что подумал(а): «Ратуша достроена.');
+    expect(prompt).toContain('Начни разговор именно с этим намерением');
+  });
+
   test('core persona and active goal are included for both speakers', () => {
     const prompt = agentPrompts(
       player,
