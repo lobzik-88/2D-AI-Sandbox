@@ -159,7 +159,7 @@ ${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов, слово ≤75 символов; это доска объявлений для любых коротких сообщений другим: наблюдение, просьба, новость, совет, рецепт, объявление; максимум 12 активных; живёт 10 минут; автор и время видны другим)
 {"type":"read_note","noteId":"<id записки из boards[].notes>"} — прочитать записку у доски (NPC сам дойдёт до ближайшей доски; запись в память/activity; после read_note isNew сбрасывается)
 {"type":"remove_note","noteId":"<id записки из boards[].notes>"} — снять записку с доски (можно любую — свою или чужую; NPC сам дойдёт до доски)
-{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore; у палки hungerRestore −1 — съесть её можно, но голод усилится на 1: горькая и не питательная); есть можно когда угодно${votingAction}${constructionAction}${landsAction}
+{"type":"eat","itemType":"<id съедобного из self.inventoryInfo>"} — съесть 1 шт. еды из кармана (поднимает голод на hungerRestore); есть можно когда угодно${votingAction}${constructionAction}${landsAction}
 
 Rules:
 - A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.

@@ -237,11 +237,6 @@ export default function InventoryPanel({
     const itemType = getItemType(cell.itemType);
     const canEquip = itemType?.equipSlot != null;
     const canEat = isEdibleItem(cell.itemType);
-    const eatTitle = !canEat
-      ? t(lang, 'ui.inventory.notEdible')
-      : (itemType?.hungerRestore ?? 0) < 0
-        ? t(lang, 'ui.inventory.eatStick')
-        : t(lang, 'ui.inventory.eatOne');
 
     return (
       <div className="mt-3 grid grid-cols-2 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
@@ -266,7 +261,7 @@ export default function InventoryPanel({
             return eatItem({ worldId, itemType: cell.itemType, token: getPlayerToken() });
           }) : undefined}
           disabled={!canEat}
-          title={eatTitle}
+          title={!canEat ? t(lang, 'ui.inventory.notEdible') : t(lang, 'ui.inventory.eatOne')}
         >
           {t(lang, 'ui.inventory.eat')}
         </button>

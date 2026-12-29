@@ -157,7 +157,7 @@ describe('hunger model (das-118)', () => {
     expect(r.self.needs?.hunger).toEqual({ value: 4, max: 9, label: 'голоден' });
     expect(r.self.inventoryInfo.find((i) => i.itemType === 'bread')?.hungerRestore).toBe(6);
     expect(r.self.inventoryInfo.find((i) => i.itemType === 'stone')?.hungerRestore).toBeUndefined();
-    expect(r.self.inventoryInfo.find((i) => i.itemType === 'stick')?.hungerRestore).toBe(-1);
+    expect(r.self.inventoryInfo.find((i) => i.itemType === 'stick')?.hungerRestore).toBeUndefined();
     p.hunger = 8;
     expect(buildPerception({ map, players: [p], items: [], selfId: 'p:1' }).self.needs?.hunger.label).toBe('сыт');
   });
@@ -187,7 +187,7 @@ describe('hunger model (das-118)', () => {
         ...base.self,
         inventoryInfo: [
           ...base.self.inventoryInfo,
-          { itemType: 'stick', name: 'Палка', description: '', hungerRestore: -1 },
+          { itemType: 'stick', name: 'Палка', description: 'Крепкая палка' }, // питательность скрыта
         ],
       },
     } as unknown as AgentPerception;
@@ -209,6 +209,7 @@ describe('hunger model (das-118)', () => {
     expect(prompt).toContain('"type":"eat"');
     expect(prompt).toContain('self.needs');
     expect(prompt).toContain('hungerRestore');
+    expect(prompt).not.toContain('у палки hungerRestore');
     const msgs = buildDecisionMessages(base);
     expect(msgs[1].content).toContain('needsHints');
     expect(msgs[1].content).toContain('Ты голоден');

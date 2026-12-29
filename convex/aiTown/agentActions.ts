@@ -2,7 +2,7 @@ import { ACTIVITIES, type ActivityRequirement } from '../constants';
 import type { Locale } from '../i18n';
 import { stFor } from '../i18n/server';
 import type { AgentPerception } from './perception';
-import { EQUIPMENT_SLOTS, getItemType } from './itemTypes';
+import { EQUIPMENT_SLOTS, getItemType, isEdibleItem } from './itemTypes';
 import { canGather } from './forage';
 import { validateNoteText, BOARD_MAX_NOTES } from './board';
 import { shopByZone, canSellToShop, shopDef, buyPrice } from './shop';
@@ -873,7 +873,7 @@ export function validateAgentAction(
 
     case 'eat': {
       const it = (perception.self.inventoryInfo ?? []).find((i) => i.itemType === action.itemType);
-      if (!it || (it.hungerRestore ?? 0) === 0) {
+      if (!it || !isEdibleItem(action.itemType)) {
         return s(s('eat: в карманах нет «{item}» (или это несъедобно)'), { item: action.itemType });
       }
       return undefined;

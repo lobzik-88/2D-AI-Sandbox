@@ -129,7 +129,7 @@ ${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready
 {"type":"post_note","text":"..."} — post a note on the nearest board (≤50 words, a word ≤75 characters; it is a bulletin board for any short messages to others: an observation, a request, news, advice, a recipe, an announcement; at most 12 active; lives 10 minutes; the author and time are visible to others)
 {"type":"read_note","noteId":"<note id from boards[].notes>"} — read a note at the board (the NPC walks to the nearest board on their own; recorded to memory/activity; after read_note isNew resets)
 {"type":"remove_note","noteId":"<note id from boards[].notes>"} — take a note off the board (any note — your own or someone else's; the NPC walks to the board on their own)
-{"type":"eat","itemType":"<id of an edible item from self.inventoryInfo>"} — eat 1 food item from your pocket (raises hunger by hungerRestore; a stick has hungerRestore −1 — you can eat it, but it makes you hungrier by 1: bitter and not filling); you can eat at any time${votingAction}${constructionAction}${landsAction}
+{"type":"eat","itemType":"<id of an edible item from self.inventoryInfo>"} — eat 1 food item from your pocket (raises hunger by hungerRestore); you can eat at any time${votingAction}${constructionAction}${landsAction}
 
 Rules:
 - A plan is validated against the single current snapshot before execution. Actions run one by one, but every action in the plan must already be valid now. Do not put dependent steps in the same plan (e.g. buy an item then eat that same item; craft then equip its result; accept a trade then use the received item) — split dependent steps into separate decisions. Independent actions may be grouped.
