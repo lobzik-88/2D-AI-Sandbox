@@ -503,6 +503,7 @@ export const serverEn: Record<string, string> = {
   'Это общая яблоня — сорви яблоко сам': 'This is a shared apple tree — pick the apple yourself',
   'Мир не найден — запустите init': 'World not found — run init',
   'Мир уже настроен': 'The world is already set up',
+  'Мир уже настроен — войдите как мясной админ и выберите язык': 'The world is already set up — sign in as the meat admin and choose the language',
   'Движок мира не найден': 'World engine not found',
   'Кто-то': 'Someone',
   '{name} сломал(а) мельницу — в жернова попали камни. Не суйте в мельницу камни! Горожане могут восстановить её на стройке за 500 (молоток, палки, камни или золото) ({when}).':
