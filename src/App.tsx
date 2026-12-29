@@ -23,7 +23,7 @@ import LanguageToggle from './components/buttons/LanguageToggle.tsx';
 import WorldMenu from './components/WorldMenu.tsx';
 import WorldMenuButton from './components/buttons/WorldMenuButton.tsx';
 import SetupWizard from './components/SetupWizard.tsx';
-import { clearPlayerToken, getPlayerToken } from './playerToken.ts';
+import { getPlayerToken } from './playerToken.ts';
 import { useConvex, useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '../convex/_generated/api';
@@ -92,7 +92,6 @@ export default function Home() {
     setWorldMenuBusy(true);
     try {
       await wipeWorld({ token });
-      clearPlayerToken();
       setWorldMenuOpen(false);
     } catch (e) {
       toast.error(exportErrorMessage(e) || t(lang, 'ui.worldMenu.wipeFailed'));

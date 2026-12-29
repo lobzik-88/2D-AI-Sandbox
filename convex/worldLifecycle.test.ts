@@ -1,10 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  accountWipePatch,
   buildSetupState,
   freshWorldDoc,
   hasAccountNameConflict,
   isAwaitingSetup,
   validateSetupProfile,
+  WIPE_BATCH_SIZE,
+  WIPE_OLD_TABLES,
 } from './worldLifecycle';
 import { SHOP_DEFS } from './aiTown/shop';
 import { PLOT_POSITIONS, GATHER_NODES } from './aiTown/forage';
@@ -104,5 +107,38 @@ describe('hasAccountNameConflict', () => {
     expect(hasAccountNameConflict([], [{ name: 'John' }], '  JOHN ')).toBe(true);
     expect(hasAccountNameConflict([{ name: 'Пётр' }], [{ name: 'John' }], 'Иван')).toBe(false);
     expect(hasAccountNameConflict(null, undefined, 'Иван')).toBe(false);
+  });
+});
+
+describe('wipeWorld helpers', () => {
+  it('resets character progress but keeps account credentials, role and session', () => {
+    const patch = accountWipePatch(123456);
+    expect(patch).toEqual({
+      profile: undefined,
+      playerId: undefined,
+      legacyToken: undefined,
+      updatedAt: 123456,
+    });
+    expect(patch.login).toBeUndefined();
+    expect(patch.pinHash).toBeUndefined();
+    expect(patch.role).toBeUndefined();
+    expect(patch.sessionToken).toBeUndefined();
+  });
+
+  it('cleans progress tables in bounded batches and never deletes accounts', () => {
+    expect(WIPE_OLD_TABLES).not.toContain('playerAccounts');
+    expect(WIPE_OLD_TABLES).not.toContain('worlds');
+    expect(WIPE_OLD_TABLES).not.toContain('worldStatus');
+    for (const table of ['events', 'messages', 'memories', 'memoryEmbeddings', 'inputs', 'playerDescriptions', 'agentDescriptions']) {
+      expect(WIPE_OLD_TABLES).toContain(table);
+    }
+    expect(WIPE_BATCH_SIZE).toBeLessThan(4096);
+  });
+
+  it('fresh world mill is unrestored (no restoredAt leak before town hall)', () => {
+    const doc = freshWorldDoc('ru');
+    expect(doc.mill).toEqual({ cells: {}, totalFlourMilled: 0 });
+    expect(doc.mill?.restoredAt).toBeUndefined();
+    expect(doc.constructions?.map((s) => s.id)).toEqual(['town_hall']);
   });
 });

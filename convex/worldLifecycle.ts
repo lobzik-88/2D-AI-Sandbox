@@ -1,5 +1,7 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query, type DatabaseReader, type MutationCtx } from './_generated/server';
+import { internal } from './_generated/api';
+import { TableNames } from './_generated/dataModel';
+import { internalMutation, mutation, query, type DatabaseReader, type MutationCtx } from './_generated/server';
 import { Descriptions } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
 import { startEngine, stopEngine } from './aiTown/main';
@@ -132,13 +134,6 @@ async function findDefaultWorldStatus(db: DatabaseReader) {
     .first();
 }
 
-async function deleteAll(ctx: MutationCtx, docs: ReadonlyArray<{ _id: any }>): Promise<number> {
-  for (const doc of docs) {
-    await ctx.db.delete(doc._id);
-  }
-  return docs.length;
-}
-
 /** Состояние мира для экрана первичной настройки (язык + первый мясной админ). */
 export const setupState = query({
   args: {},
@@ -225,10 +220,41 @@ export const setupWorld = mutation({
 });
 
 /**
+ * Таблицы прогресса мира, которые вайп очищает батчами (см. wipeWorldStep).
+ * Аккаунты (playerAccounts) НЕ входят: креды/роль/сессия остаются, сбрасывается только прогресс.
+ */
+export const WIPE_OLD_TABLES: TableNames[] = [
+  'archivedPlayers',
+  'archivedConversations',
+  'archivedAgents',
+  'participatedTogether',
+  'messages',
+  'events',
+  'memories',
+  'memoryEmbeddings',
+  'inputs',
+  'playerDescriptions',
+  'agentDescriptions',
+];
+
+/** Сколько документов читаем/удаляем в одной транзакции (лимит Convex — 4096 чтений). */
+export const WIPE_BATCH_SIZE = 150;
+
+/** Что сбрасываем аккаунту при вайпе: прогресс/привязку к персонажу, но не логин/PIN/роль/сессию. */
+export function accountWipePatch(now: number): Record<string, unknown> {
+  return {
+    profile: undefined,
+    playerId: undefined,
+    legacyToken: undefined,
+    updatedAt: now,
+  };
+}
+
+/**
  * Вайп мира (только мясной админ): остановить движок, сбросить мир в чистое
- * состояние (как после `init`) и удалить все аккаунты, описания, события, память,
- * сообщения, инпуты и архивы. Мир возвращается в `awaitingSetup` и не тикает
- * до следующего `setupWorld`.
+ * состояние, сохранив аккаунты (мясной админ и мясные игроки не пересоздаются —
+ * у них сбрасывается только прогресс/персонаж). Тяжёлые таблицы чистятся
+ * батчами в `wipeWorldStep`, затем каст создаётся заново и мир сам стартует.
  */
 export const wipeWorld = mutation({
   args: { token: v.string() },
@@ -240,6 +266,10 @@ export const wipeWorld = mutation({
     const world = await ctx.db.get(worldStatus.worldId);
     const lang = worldLang(world);
     await requireMeatAdmin(ctx, args.token, lang);
+
+    if (worldStatus.pauseReason === 'wipeInProgress') {
+      return { ok: true as const };
+    }
 
     const engine = await ctx.db.get(worldStatus.engineId);
     if (!engine) {
@@ -254,103 +284,90 @@ export const wipeWorld = mutation({
       running: false,
       generationNumber: engine.generationNumber + 1,
     });
+
+    const now = Date.now();
+    const locale: Locale = world?.locale === 'en' ? 'en' : 'ru';
+    // Мир — в чистые поля; язык мира сохраняем, чтобы вайп не требовал мастера заново.
+    await ctx.db.patch(worldStatus.worldId, freshWorldDoc(locale) as any);
     await ctx.db.patch(worldStatus._id, {
-      status: 'awaitingSetup',
+      status: 'stoppedByDeveloper',
+      pausedAt: undefined,
+      pauseReason: 'wipeInProgress',
+      llmFailures: undefined,
+      llmFailuresWindowStart: undefined,
+    });
+
+    // Аккаунты остаются; сбрасываем только прогресс/персонажа (как у мясных игроков).
+    const accounts = await ctx.db.query('playerAccounts').collect();
+    for (const account of accounts) {
+      await ctx.db.patch(account._id, accountWipePatch(now) as any);
+    }
+
+    await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
+      worldId: worldStatus.worldId,
+      wipeAt: now,
+      tableIndex: 0,
+      cursor: null,
+    });
+
+    return { ok: true as const };
+  },
+});
+
+/**
+ * Батч-очистка старых таблиц вайпа + финальный запуск свежего мира.
+ * Каждый вызов читает не больше WIPE_BATCH_SIZE документов — никакого лимита 4096.
+ */
+export const wipeWorldStep = internalMutation({
+  args: {
+    worldId: v.id('worlds'),
+    wipeAt: v.number(),
+    tableIndex: v.number(),
+    cursor: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    if (args.tableIndex < WIPE_OLD_TABLES.length) {
+      const tableName = WIPE_OLD_TABLES[args.tableIndex];
+      const page = await ctx.db
+        .query(tableName)
+        .withIndex('by_creation_time', (q) => q.lt('_creationTime', args.wipeAt))
+        .paginate({ cursor: args.cursor, numItems: WIPE_BATCH_SIZE });
+      for (const row of page.page) {
+        await ctx.db.delete(row._id);
+      }
+      if (!page.isDone) {
+        await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
+          ...args,
+          cursor: page.continueCursor,
+        });
+      } else {
+        await ctx.scheduler.runAfter(0, internal.worldLifecycle.wipeWorldStep, {
+          ...args,
+          tableIndex: args.tableIndex + 1,
+          cursor: null,
+        });
+      }
+      return;
+    }
+
+    // Все старые таблицы вычищены — создаём каст заново и запускаем движок.
+    const worldStatus = await ctx.db
+      .query('worldStatus')
+      .withIndex('worldId', (q) => q.eq('worldId', args.worldId))
+      .unique();
+    if (!worldStatus) {
+      throw new ConvexError(stFor('ru', 'Мир не найден'));
+    }
+    for (let i = 0; i < Descriptions.length; i++) {
+      await insertInput(ctx, args.worldId, 'createAgent', { descriptionIndex: i });
+    }
+    await ctx.db.patch(worldStatus._id, {
+      status: 'running',
       pausedAt: undefined,
       pauseReason: undefined,
       llmFailures: undefined,
       llmFailuresWindowStart: undefined,
     });
-
-    // Мир — в те же чистые поля, что создаёт init (locale не выбран).
-    await ctx.db.patch(worldStatus.worldId, freshWorldDoc() as any);
-
-    // Аккаунты.
-    const accounts = await ctx.db.query('playerAccounts').collect();
-    await deleteAll(ctx, accounts);
-
-    // Описания этого мира.
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('playerDescriptions')
-        .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('agentDescriptions')
-        .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-
-    // События и архивы этого мира.
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('events')
-        .withIndex('by_world_time', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('archivedPlayers')
-        .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('archivedConversations')
-        .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('archivedAgents')
-        .withIndex('worldId', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('participatedTogether')
-        .withIndex('edge', (q) => q.eq('worldId', worldStatus.worldId))
-        .collect(),
-    );
-
-    // Сообщения этого мира (и старые без worldId — они тоже про этот мир).
-    const messages = await ctx.db.query('messages').collect();
-    for (const message of messages) {
-      if (!message.worldId || message.worldId === worldStatus.worldId) {
-        await ctx.db.delete(message._id);
-      }
-    }
-
-    // Память и её эмбеддинги (у memories нет worldId — мир один).
-    const memories = await ctx.db.query('memories').collect();
-    for (const memory of memories) {
-      if (memory.embeddingId) {
-        const embedding = await ctx.db.get(memory.embeddingId);
-        if (embedding) await ctx.db.delete(embedding._id);
-      }
-      await ctx.db.delete(memory._id);
-    }
-    const remainingEmbeddings = await ctx.db.query('memoryEmbeddings').collect();
-    await deleteAll(ctx, remainingEmbeddings);
-
-    // Очередь инпутов этого движка.
-    await deleteAll(
-      ctx,
-      await ctx.db
-        .query('inputs')
-        .withIndex('byInputNumber', (q) => q.eq('engineId', worldStatus.engineId))
-        .collect(),
-    );
-
-    return { ok: true as const };
+    await startEngine(ctx, args.worldId);
   },
 });

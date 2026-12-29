@@ -332,7 +332,7 @@ export const en: Record<keyof typeof ru, string> = {
   'ui.worldMenu.languageRu': 'Russian',
   'ui.worldMenu.languageEn': 'English',
   'ui.worldMenu.wipe': 'Wipe world',
-  'ui.worldMenu.wipeWarning': 'The world will be reset: AI players, buildings, items and progress will be gone. After the wipe the world stays paused until the world language is chosen and the first meat admin is created.',
+  'ui.worldMenu.wipeWarning': 'The world will be reset: AI players, buildings, items and progress will be gone. Accounts survive (the meat admin and players are not recreated), character progress is reset; the world recreates its cast and resumes on its own.',
   'ui.worldMenu.wipeConfirm': 'Confirm wipe',
   'ui.worldMenu.cancel': 'Cancel',
   'ui.worldMenu.exportContent': 'Download content by chapters (.md)',
