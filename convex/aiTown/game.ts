@@ -31,7 +31,7 @@ import {
 import { ensurePrivateGardenPlots, pruneRetiredGardenPlots } from './house';
 import { advanceAppleTrees, ensureAppleTrees } from './apples';
 import { appendNews, cityNameVoteStartedNewsText, createNewsItem, mechanicUnlockedNewsText, millRestoredNewsText, townHallCompletedNewsText, formatMoscowDateTime } from './news';
-import { movePlayer, stopPlayer, blocked } from './movement';
+import { movePlayer, stopPlayer, blocked, findFreeAdjacentTile } from './movement';
 import {
   socialWorkSitesForMechanic,
   createSocialWorkSite,
@@ -593,23 +593,10 @@ export class Game extends AbstractGame {
             this.logEvent(now, inv.fromId, 'trade_created', { tradeId: trade.id, aId: inv.fromId, bId: inv.toId });
             continue;
           }
-          // Walk to a FREE tile next to the partner: the partner's own tile is blocked by the
-          // collision check, so targeting it directly made both players stand still forever.
-          const freeNeighbor = (partnerPos: { x: number; y: number }, claimantId: any) => {
-            const px = Math.floor(partnerPos.x);
-            const py = Math.floor(partnerPos.y);
-            const cands = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-            for (const [dx, dy] of cands) {
-              const tx = px + dx;
-              const ty = py + dy;
-              if (tx < 0 || ty < 0 || tx >= this.worldMap.width || ty >= this.worldMap.height) continue;
-              if (blocked(this, now, { x: tx + 0.5, y: ty + 0.5 }, claimantId)) continue;
-              return { x: tx, y: ty };
-            }
-            return { x: px, y: py };
-          };
-          const targetA = freeNeighbor(b.position, a.id);
-          const targetB = freeNeighbor(a.position, b.id);
+          // Walk to a FREE grid point next to the partner (checked at the grid point,
+          // not the tile center — see findFreeAdjacentTile).
+          const targetA = findFreeAdjacentTile(this, now, b.position, a.id);
+          const targetB = findFreeAdjacentTile(this, now, a.position, b.id);
           const staleA = !a.pathfinding || Math.abs(a.pathfinding.destination.x - targetA.x) >= 1 || Math.abs(a.pathfinding.destination.y - targetA.y) >= 1;
           const staleB = !b.pathfinding || Math.abs(b.pathfinding.destination.x - targetB.x) >= 1 || Math.abs(b.pathfinding.destination.y - targetB.y) >= 1;
           try {

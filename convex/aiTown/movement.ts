@@ -164,6 +164,30 @@ export function findRoute(game: Game, now: number, player: Player, destination: 
   return { path: compressPath(densePath), newDestination };
 }
 
+// A free grid tile adjacent to the partner for a trade meeting.
+// Collision must be checked at the integer grid point (the pathfinding destination),
+// not at the tile center: if the partner stands near the edge of a neighboring tile,
+// the tile center looks free while the grid point is inside COLLISION_THRESHOLD, so
+// findRoute falls back to another destination and the invite walker resets it forever.
+export function findFreeAdjacentTile(
+  game: Game,
+  now: number,
+  partnerPos: Point,
+  claimantId: GameId<'players'>,
+): Point {
+  const px = Math.floor(partnerPos.x);
+  const py = Math.floor(partnerPos.y);
+  const cands = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (const [dx, dy] of cands) {
+    const tx = px + dx;
+    const ty = py + dy;
+    if (tx < 0 || ty < 0 || tx >= game.worldMap.width || ty >= game.worldMap.height) continue;
+    if (blocked(game, now, { x: tx, y: ty }, claimantId)) continue;
+    return { x: tx, y: ty };
+  }
+  return { x: px, y: py };
+}
+
 export function blocked(game: Game, now: number, pos: Point, playerId?: GameId<'players'>) {
   const otherPositions = [...game.world.players.values()]
     .filter((p) => p.id !== playerId)
