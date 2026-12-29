@@ -78,10 +78,50 @@ describe('agentApproach', () => {
       },
     };
     const far = playerAt(0, 35);
+    // 29.12.2026: кандидаты включают диагонали (они в радиусе 1.5); ближайший свободный — диагональный.
     expect(approachForAction(game as any, far, { type: 'gather_node', nodeId: 'node:3' }))
-      .toEqual({ x: 1, y: 38 });
+      .toEqual({ x: 0, y: 38 });
     expect(approachForAction(game as any, far, { type: 'gather_node', nodeId: 'node:4' }))
-      .toEqual({ x: 2, y: 38 });
+      .toEqual({ x: 1, y: 38 });
+  });
+
+  it('gather_node tree: штатный подход занят человеком → свободный диагональный тайл (46,37), с него уже в радиусе', () => {
+    const blocker = new Player({
+      id: 'p:2',
+      position: { x: 46, y: 36 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      lastInput: 0,
+    } as any);
+    const blockedLayer: any = [];
+    blockedLayer[45] = [];
+    blockedLayer[45][36] = 1; // тайл дерева непроходим
+    const game = {
+      worldMap: { getZoneAt: () => undefined, objectTiles: [blockedLayer] },
+      world: {
+        nodes: [{ id: 'node:0', kind: 'tree', x: 45, y: 36 }],
+        players: new Map([['p:2', blocker]]),
+      },
+    };
+    const far = new Player({
+      id: 'p:1',
+      position: { x: 48, y: 38 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      lastInput: 0,
+    } as any);
+    expect(approachForAction(game as any, far, { type: 'gather_node', nodeId: 'node:0' }))
+      .toEqual({ x: 46, y: 37 });
+    // Стоя на диагонали (√2 ≈ 1.414 ≤ 1.5), NPC уже может добывать — подход не нужен.
+    const diag = new Player({
+      id: 'p:1',
+      position: { x: 46, y: 37 },
+      facing: { dx: 1, dy: 0 },
+      speed: 0,
+      lastInput: 0,
+    } as any);
+    expect(approachForAction(game as any, diag, { type: 'gather_node', nodeId: 'node:0' }))
+      .toBeUndefined();
   });
 
   it('fish approaches nearest fishing approach only when not near a fishing spot', () => {

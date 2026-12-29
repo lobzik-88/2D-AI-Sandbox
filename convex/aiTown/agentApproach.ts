@@ -129,7 +129,8 @@ export function approachForAction(
       const node = (game?.world?.nodes ?? []).find((n: any) => n.id === action.nodeId);
       if (!node) return undefined;
       const d = distance(player.position, { x: node.x + 0.5, y: node.y + 0.5 });
-      if (d <= 1.4) return undefined;
+      // Добыча разрешена на расстоянии ≤1.5 (itemInputs.distToTile > 1.5), в т.ч. с диагонального тайла (√2≈1.414).
+      if (d <= 1.5) return undefined;
       const occupied = (x: number, y: number): boolean => {
         for (const p of game?.world?.players?.values?.() ?? []) {
           if (p.id === player.id) continue;
@@ -147,8 +148,11 @@ export function approachForAction(
       const hasCustomApproach = legacy.x !== node.x || legacy.y !== node.y;
       if (hasCustomApproach && !occupied(legacy.x, legacy.y)) return legacy;
       // Камень/узел на своём тайле: стоим на самом тайле или рядом (в радиусе
-      // действия ≤1.4), выбирая ближайший свободный проходимый тайл — иначе
+      // действия ≤1.5), выбирая ближайший свободный проходимый тайл — иначе
       // pathfinding падает «Failed to route», когда тайл занят другим игроком.
+      // Для деревьев (kind='tree', единственный штатный подход 46,y) при занятом
+      // подходе нужны и диагональные тайлы (46,y±1): с них центр дерева в радиусе √2≤1.5,
+      // поэтому NPC может собирать ветки, даже если человек стоит на 46,y (29.12.2026).
       const candidates = [
         legacy,
         { x: node.x, y: node.y },
@@ -156,6 +160,10 @@ export function approachForAction(
         { x: node.x - 1, y: node.y },
         { x: node.x, y: node.y + 1 },
         { x: node.x, y: node.y - 1 },
+        { x: node.x + 1, y: node.y + 1 },
+        { x: node.x + 1, y: node.y - 1 },
+        { x: node.x - 1, y: node.y + 1 },
+        { x: node.x - 1, y: node.y - 1 },
       ].filter((c, i, arr) =>
         arr.findIndex((o) => o.x === c.x && o.y === c.y) === i &&
         !occupied(c.x, c.y) &&
