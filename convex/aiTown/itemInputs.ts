@@ -8,7 +8,7 @@ import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
 import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
-import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, describeExperimentItems, experimentNearMiss, handToolOk, handToolMissingError, craftDurationMs, stationBlockingError } from './crafting';
+import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, describeExperimentItems, experimentNearMiss, experimentDiscoveryMessage, handToolOk, handToolMissingError, craftDurationMs, stationBlockingError } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
 import { enqueueTasks as appendTasks } from './playerQueue';
 import type { PlayerTask } from './playerQueue';
@@ -1006,7 +1006,7 @@ export const itemInputs = {
       // leave a hint in the character's activity so both the human UI (via humanExperiment precheck) and
       // AI agents (next perception self.activity) see what to do.
       const homeCook = isHomeCookingAvailable(game.world as any, player.id, player.position);
-      const plan = planExperiment(args.items, player.inventory, player.equipment, player.position, homeCook);
+      const plan = planExperiment(args.items, player.inventory, player.equipment, player.position, homeCook, currentLocale(), player.knownRecipes ?? []);
       if (!plan.ok) {
         if (plan.kind === 'hint') {
           player.activity = {
@@ -1064,6 +1064,7 @@ export const itemInputs = {
         return null;
       }
 
+      const wasKnown = (player.knownRecipes ?? []).includes(recipe.id);
       const dur = craftDurationMs(recipe, player.equipment, { homeCook });
       const placed = placeCapsule(consumeCraftInputs(player.inventory, recipe), newCapsule(recipe, dur / 1000));
       if (placed.cellIndex < 0) {
@@ -1072,8 +1073,10 @@ export const itemInputs = {
       player.inventory = placed.inventory;
       player.pendingCraft = { recipeId: recipe.id, cellIndex: placed.cellIndex, startedAt: now };
       player.knownRecipes = Array.from(new Set([...(player.knownRecipes ?? []), recipe.id]));
+      const discoveryMessage = !wasKnown ? experimentDiscoveryMessage(recipe) : undefined;
+      const craftLabel = st(st(st(st('Крафтит: {item}'))), { item: itemTypeName(recipe.output, currentLocale()) });
       player.activity = {
-        description: st(st(st(st('Крафтит: {item}'))), { item: itemTypeName(recipe.output, currentLocale()) }),
+        description: discoveryMessage ? `${craftLabel} — ${discoveryMessage}` : craftLabel,
         emoji: '🛠️',
         until: now + dur / (player.hungerSpeedMult?.() ?? 1),
       };
@@ -1082,6 +1085,9 @@ export const itemInputs = {
         recipeId: recipe.id,
         items: args.items,
         durationMs: dur,
+        discovered: !wasKnown,
+        ...(discoveryMessage ? { message: discoveryMessage } : {}),
+        ...(plan.overshoot ? { overshoot: plan.overshoot } : {}),
       });
 
       return null;

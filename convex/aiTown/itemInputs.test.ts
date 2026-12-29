@@ -1327,6 +1327,27 @@ describe('experiment', () => {
     expect(hasItemInGrid(player, 'stone', 2)).toBe(true);
     expect(hasItemInGrid(player, 'stick', 2)).toBe(true);
   });
+
+  it('overshoot: stick×1 + stone×3 → hammer_1, лишние 2 камня остаются, рецепт открыт с объяснением', () => {
+    const game = makeExperimentGame();
+    const player = game.world.players.get('p:1')!;
+    fillCell(player, 0, 'stick', 1);
+    fillCell(player, 1, 'stone', 3);
+    const now = 1_000_000;
+    const result = experiment.handler(game, now, {
+      playerId: 'p:1',
+      items: [{ itemType: 'stick', count: 1 }, { itemType: 'stone', count: 3 }],
+    });
+    expect(result).toBeNull();
+    expect(player.pendingCraft?.recipeId).toBe('hammer_1');
+    expect(player.knownRecipes).toContain('hammer_1');
+    expect(hasItemInGrid(player, 'stick', 1)).toBe(false);
+    expect(hasItemInGrid(player, 'stone', 2)).toBe(true); // 2 камня вернулись
+    expect(player.activity?.emoji).toBe('🛠️');
+    expect(player.activity?.description).toContain('Крафтит');
+    expect(player.activity?.description).toContain('вы открыли его рецепт');
+    expect(player.activity?.description).toContain('палка 1 + камень 1');
+  });
 });
 
 describe('craft — interruption and continuation for every recipe class', () => {
@@ -2218,6 +2239,9 @@ describe('experiment: состав в ошибке, «почти» и наблю
   it('«Почти» тоже запоминается; «Не хватает материалов» и прочие ошибки — НЕТ (таксономия, 27.12.2026)', () => {
     const game = makeExpGame();
     const player = game.world.players.get('p:1')!;
+    // С 29.12.2026 перебор +1 у НЕизвестного рецепта — успех (overshoot); near-miss остаётся
+    // для уже известного рецепта (overshoot ищет только неизвестные).
+    player.knownRecipes = ['hammer_1'];
     fillCell(player, 0, 'stone', 1);
     fillCell(player, 1, 'stick', 2);
     expect(() =>
@@ -2250,6 +2274,7 @@ describe('experiment: состав в ошибке, «почти» и наблю
   it('near-miss: «один предмет в наборе лишний» + состав', () => {
     const game = makeExpGame();
     const player = game.world.players.get('p:1')!;
+    player.knownRecipes = ['hammer_1']; // уже известный рецепт — перебор не открывает заново
     fillCell(player, 0, 'stone', 1);
     fillCell(player, 1, 'stick', 2);
     expect(() =>

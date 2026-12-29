@@ -1339,7 +1339,7 @@ export const humanExperiment = mutation({
       throw new ConvexError(stFor(lang, 'Некорректные материалы'));
     }
     const homeCook = isHomeCookingAvailable(world as any, human.id, (human as any).position);
-    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, (human as any).position, homeCook);
+    const plan = planExperiment(args.items, ((human as any).inventory ?? []) as any, ((human as any).equipment ?? {}) as any, (human as any).position, homeCook, lang, ((human as any).knownRecipes ?? []) as string[]);
     if (!plan.ok) {
       throw new ConvexError(plan.message);
     }

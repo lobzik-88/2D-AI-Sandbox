@@ -1011,3 +1011,13 @@ A normal `craft` by an already known recipe did not notify neighbors.
 - `knownRecipes` of neighbors still does not grow — only the observation text in memory (+ force into the prompt for 2 h).
 - Tests: `itemInputs.test.ts` — the existing case now ticks until completion; a new case "normal craft:
   a neighbor without the recipe receives the observation, one who knows — does not". 74 suites / 1700 tests.
+
+## 29.12.2026: experiment overshoot — nearest unknown recipe with a small surplus
+
+- **Rule (owner's decision):** if `experiment` gets no exact recipe match, it may still succeed for an **unknown** recipe (`knownRecipes` does not contain it) when:
+  1. the set of item **types** offered is exactly equal to the recipe's input types (no foreign types — `stone×2 + stick×2 + rope×2` never yields `hammer_1`);
+  2. every offered type count is ≥ the recipe's need and the total surplus is **≤ 2 items** (`MAX_EXPERIMENT_OVERSHOOT = 2`);
+  3. recipe requirements are satisfied (tool in hand, base item, campfire/home station, no existing capsule).
+- **Selection:** fewer surplus items first → cheaper recipe input cost (`recipeInputCost`, sum of `ITEM_TYPES[].value`, cheapest wins) → earlier in `RECIPES` on equal price. Example `stone×2 + stick×2 + rope×2` with a hammer: `fishing_rod_2` is rejected (surplus 3); `hoe_2` and `hammer_2` tie at surplus 2 and cost 60 → `hoe_2` (first in `RECIPES`), returning `stone×1 + rope×1`. `stick×1 + stone×3` → `hammer_1`, returning `stone×2`.
+- **Extras are returned:** only `recipe.inputs` are consumed by `consumeCraftInputs`; the surplus stays in the inventory. Capsule/craft time and all requirements still apply. Overshoot never applies to `craft` — only to `experiment` and only to unknown recipes (near-miss hints/failedExperiments keep working for known recipes).
+- **Message & events:** successful discovery adds the recipe to `knownRecipes`, logs `experiment_success` with `discovered`, `message` (localized via `experimentDiscoveryMessage`: "You made {output} — you have learned its recipe ({items})") and `overshoot`; `activity` shows `Крафтит: … — <message>`. Prompt (RU/EN) mentions the small overshoot rule. Files: `convex/aiTown/crafting.ts`, `itemInputs.ts`, `agentPrompt.ts`, `agentPromptEn.ts`, `convex/world.ts`, `convex/i18n/server.en.ts`; tests in `crafting.test.ts` / `itemInputs.test.ts`.

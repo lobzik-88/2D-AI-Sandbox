@@ -34,7 +34,7 @@ Working prototype **v1.02b** (release 28.12.2026; meat admin entry, clean start,
 - **LLM routing** (optional per-character chat profiles via `LLM_AGENT_PROFILES`: character id or name → provider/url/model/`apiKeyEnv`; used for NPC decisions and conversation replies, memory/embeddings stay shared; unknown character falls back to the shared chat) and `MAX_PARALLEL_DECISIONS` (default 1; raise to 4–6 for a cloud model or a local multi-slot server);
 - **character registration** ("Create character" button: name, login, 4-digit PIN; unique name and login; the profile and `p:id` stay with the account), login accounts, a pause does not tick timers, soft auto-pause when the LLM fails, hunger retuned (tick 12 min, food ×2), fishing-spot cooldown (2 fish in a row → 10 min).
 
-Tests: **83 suites / 1825 tests**. World structure (map, zones, shops, water, quarry, houses, mechanics) — [docs/WORLD.md](docs/WORLD.md). Plans — [docs/ROADMAP.md](docs/ROADMAP.md).
+Tests: **83 suites / 1833 tests**. World structure (map, zones, shops, water, quarry, houses, mechanics) — [docs/WORLD.md](docs/WORLD.md). Plans — [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What is already there
 
@@ -55,7 +55,7 @@ Tests: **83 suites / 1825 tests**. World structure (map, zones, shops, water, qu
 - **Map and buildings:** a tavern instead of the tent (x42.9–48.1, y5.25–10, blockers x43–47×y7–9), weapon_shop, the windmill (2–7×28–33, restored and working), the town hall (52–54×17–18, bell tower), bulletin boards; buildings are on layer 3 (they cover characters), clicking buildings and the hand cursor are native `hitRect` listeners. Editing the map without wiping the world: `data/gentle.js`/`data/zones.ts` → `convex dev --once` → `testing:stop` → `admin:refreshMap` (and `admin:refreshShops`/`admin:refreshMineNodes` if needed) → `testing:resume` → F5 (details — docs/WORLD.md).
 - **Simulation chronicle:** `scripts/chronicle.py` builds markdown chapters from events/memory without an LLM (thoughts, actions, system milestones, conversation summaries) — see [docs/CHRONICLE.md](docs/CHRONICLE.md).
 - **Spike fixes:** working over LAN without secure context (`src/uuid.ts`), a 15-min idle timeout refreshing `lastInput`, `admin.resetWorld`, Russian prompts/profiles/UI, UI timer sync with server time.
-- **Tooling:** Convex backend in Docker (self-hosted), Vite frontend, engine tests (jest, **83 suites / 1825 tests**), admin helpers for the map/world (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` for edits while paused.
+- **Tooling:** Convex backend in Docker (self-hosted), Vite frontend, engine tests (jest, **83 suites / 1833 tests**), admin helpers for the map/world (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` for edits while paused.
 
 ## Known limitations (v1.02b)
 

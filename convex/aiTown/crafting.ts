@@ -118,7 +118,7 @@ export function experimentBlockingHint(
 }
 
 export type ExperimentPlan =
-  | { ok: true; recipe: CraftRecipe }
+  | { ok: true; recipe: CraftRecipe; overshoot?: CraftInput[] }
   | { ok: false; kind: 'no_recipe' | 'hint' | 'materials'; message: string };
 
 /** Имя предмета в строчном виде для текстов («камень», «палка»). */
@@ -180,9 +180,45 @@ export function experimentNearMiss(
 export function planExperiment(
   items: { itemType: string; count: number }[], inv: Inventory, equipment: Equipment,
   position?: { x: number; y: number }, homeCook = false, lang: Locale = currentLocale(),
+  knownRecipes: readonly string[] = [],
 ): ExperimentPlan {
   const matches = findRecipesByInputs(items);
   if (matches.length === 0) {
+    // Нет точного совпадения — пробуем «эксперимент с перебором» (29.12.2026, владелец):
+    // только неизвестные рецепты, тот же набор типов, избыток ≤ MAX_EXPERIMENT_OVERSHOOT.
+    for (const it of normalizeItems(items)) {
+      const have = totalItemCount(inv, it.itemType);
+      if (have < it.count) {
+        return {
+          ok: false,
+          kind: 'materials',
+          message: stFor(lang, 'Не хватает материалов: {item} {need}, у тебя {have}', {
+            item: itemDisplayName(it.itemType, lang),
+            need: it.count,
+            have,
+          }),
+        };
+      }
+    }
+    const candidates = findOvershootRecipes(items, knownRecipes);
+    let firstOvershootHint: string | null = null;
+    for (const cand of candidates) {
+      const hint = experimentBlockingHint(cand.recipe, inv, equipment, position, homeCook, lang);
+      if (hint != null) {
+        if (firstOvershootHint == null) firstOvershootHint = hint;
+        continue;
+      }
+      if (findCapsuleCellByOutput(inv, cand.recipe.output) >= 0) {
+        if (firstOvershootHint == null) {
+          firstOvershootHint = stFor(lang, 'Уже есть заготовка этого предмета — продолжи крафт');
+        }
+        continue;
+      }
+      return { ok: true, recipe: cand.recipe, overshoot: cand.leftover };
+    }
+    if (firstOvershootHint != null) {
+      return { ok: false, kind: 'hint', message: firstOvershootHint };
+    }
     return { ok: false, kind: 'no_recipe', message: stFor(lang, 'Из этого ничего не выходит') };
   }
   let firstHint: string | null = null;
@@ -216,6 +252,76 @@ export function planExperiment(
     kind: 'hint',
     message: firstHint ?? stFor(lang, 'Возьмите в руку нож или молоток и попробуйте снова'),
   };
+}
+
+/** Максимальный перебор в эксперименте: лишних предметов тех же типов не больше 2. */
+export const MAX_EXPERIMENT_OVERSHOOT = 2;
+
+export interface ExperimentOvershootCandidate {
+  recipe: CraftRecipe;
+  /** Что вернётся в инвентарь: offered − recipe.inputs. */
+  leftover: CraftInput[];
+  surplus: number;
+  cost: number;
+}
+
+/** Стоимость состава рецепта по value предметов (для тай-брейка «самый дешёвый»). */
+export function recipeInputCost(recipe: CraftRecipe): number {
+  return recipe.inputs.reduce(
+    (sum, it) => sum + (getItemType(it.itemType)?.value ?? 0) * it.count,
+    0,
+  );
+}
+
+/**
+ * Кандидаты на «эксперимент с перебором» (29.12.2026, владелец):
+ *  - только НЕизвестные рецепты (knownRecipes);
+ *  - набор типов предложенных предметов должен точно совпадать с набором типов рецепта;
+ *  - по каждому типу предложено ≥ чем нужно, а суммарный избыток ≤ MAX_EXPERIMENT_OVERSHOOT;
+ *  - порядок: меньше избыток → дешевле состав (value) → раньше в RECIPES.
+ * Пустой leftover (точное совпадение) сюда не попадает — это обычный exact-match.
+ */
+export function findOvershootRecipes(
+  items: { itemType: string; count: number }[],
+  knownRecipes: readonly string[] = [],
+): ExperimentOvershootCandidate[] {
+  const offered = normalizeItems(items);
+  if (offered.length === 0) return [];
+  const offeredMap = new Map(offered.map((i) => [i.itemType, i.count] as const));
+  const offeredTypes = offered.map((i) => i.itemType).sort().join(',');
+  const out: Array<ExperimentOvershootCandidate & { idx: number }> = [];
+  RECIPES.forEach((recipe, idx) => {
+    if (knownRecipes.includes(recipe.id)) return;
+    const need = normalizeItems(recipe.inputs);
+    if (need.map((i) => i.itemType).sort().join(',') !== offeredTypes) return;
+    const needMap = new Map(need.map((i) => [i.itemType, i.count] as const));
+    let surplus = 0;
+    const leftover: CraftInput[] = [];
+    for (const [itemType, have] of offeredMap) {
+      const want = needMap.get(itemType) ?? 0;
+      if (have < want) return; // нехватка — не перебор
+      if (have > want) {
+        surplus += have - want;
+        leftover.push({ itemType, count: have - want });
+      }
+    }
+    if (leftover.length === 0) return;
+    if (surplus > MAX_EXPERIMENT_OVERSHOOT) return;
+    out.push({ recipe, leftover, surplus, cost: recipeInputCost(recipe), idx });
+  });
+  out.sort((a, b) => a.surplus - b.surplus || a.cost - b.cost || a.idx - b.idx);
+  return out.map(({ recipe, leftover, surplus, cost }) => ({ recipe, leftover, surplus, cost }));
+}
+
+/** Понятное объяснение открытого рецепта (29.12.2026, владелец). */
+export function experimentDiscoveryMessage(
+  recipe: CraftRecipe,
+  lang: Locale = currentLocale(),
+): string {
+  return stFor(lang, 'Получился {output} — вы открыли его рецепт ({items})', {
+    output: itemDisplayName(recipe.output, lang),
+    items: describeExperimentItems(recipe.inputs, lang),
+  });
 }
 
 export const RECIPES: CraftRecipe[] = [

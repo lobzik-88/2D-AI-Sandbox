@@ -17,9 +17,12 @@ import {
   findCapsuleCellByOutput,
   findRecipeByInputs,
   findRecipesByInputs,
+  findOvershootRecipes,
   planExperiment,
   describeExperimentItems,
   experimentNearMiss,
+  experimentDiscoveryMessage,
+  MAX_EXPERIMENT_OVERSHOOT,
   handToolOk,
   craftDurationMs,
   CAMPFIRE_STATION_ERROR,
@@ -1084,5 +1087,94 @@ describe('experiment: состав в тексте и градиент «поч�
       expect(res.message).toContain('Не хватает материалов');
       expect(res.message).toContain('камень 2, у тебя 1');
     }
+  });
+});
+
+describe('experiment overshoot — перебор материалов (29.12.2026)', () => {
+  const fill = (cells: any[]): Inventory => [...cells, ...Array(INVENTORY_SIZE - cells.length).fill(null)];
+
+  it('stick×1 + stone×3 → hammer_1, leftover stone×2 (кейс Купера)', () => {
+    const items = [{ itemType: 'stick', count: 1 }, { itemType: 'stone', count: 3 }];
+    const res = planExperiment(items, fill(items), {}, undefined, false, 'ru', []);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.recipe.id).toBe('hammer_1');
+      expect(res.overshoot).toEqual([{ itemType: 'stone', count: 2 }]);
+    }
+    const cands = findOvershootRecipes(items, []);
+    expect(cands.map((c) => c.recipe.id)).toEqual(['hammer_1']);
+    expect(cands[0].surplus).toBe(MAX_EXPERIMENT_OVERSHOOT);
+  });
+
+  it('overshoot works only for unknown recipes: known hammer_1 → no_recipe', () => {
+    const items = [{ itemType: 'stick', count: 1 }, { itemType: 'stone', count: 3 }];
+    const res = planExperiment(items, fill(items), {}, undefined, false, 'ru', ['hammer_1']);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.kind).toBe('no_recipe');
+  });
+
+  it('2+2+2 с молотком в руке: ничья по избытку 2 и цене 60 → первый по списку RECIPES hoe_2 (раньше hammer_2)', () => {
+    const items = [
+      { itemType: 'stone', count: 2 },
+      { itemType: 'stick', count: 2 },
+      { itemType: 'rope', count: 2 },
+    ];
+    const res = planExperiment(items, fill([...items, { itemType: 'hammer_1', count: 1 }]), { rightHand: 'hammer_1' }, undefined, false, 'ru', []);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.recipe.id).toBe('hoe_2');
+      expect(new Map((res.overshoot ?? []).map((i) => [i.itemType, i.count])))
+        .toEqual(new Map([['stone', 1], ['rope', 1]]));
+    }
+    const ids = findOvershootRecipes(items, []).map((c) => c.recipe.id);
+    expect(ids).toEqual(['hoe_2', 'hammer_2']);
+    expect(ids).not.toContain('fishing_rod_2'); // избыток 3 > 2
+  });
+
+  it('2+2+2 без молотка в руке → подсказка про молоток, рецепт не открыт', () => {
+    const items = [
+      { itemType: 'stone', count: 2 },
+      { itemType: 'stick', count: 2 },
+      { itemType: 'rope', count: 2 },
+    ];
+    const res = planExperiment(items, fill(items), {}, undefined, false, 'ru', []);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('hint');
+      expect(res.message).toContain('молоток');
+    }
+  });
+
+  it('равная цена → первый по списку RECIPES: rope×2 → upgrade_hammer (раньше upgrade_stone_knife)', () => {
+    const inv = fill([
+      { itemType: 'rope', count: 2 },
+      { itemType: 'hammer_1', count: 1 },
+      { itemType: 'stone_knife_1', count: 1 },
+    ]);
+    const res = planExperiment([{ itemType: 'rope', count: 2 }], inv, { rightHand: 'hammer_1' }, undefined, false, 'ru', []);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.recipe.id).toBe('upgrade_hammer');
+      expect(res.overshoot).toEqual([{ itemType: 'rope', count: 1 }]);
+    }
+  });
+
+  it('избыток > 2 или лишний тип → не перебор', () => {
+    const tooMany = [{ itemType: 'stick', count: 1 }, { itemType: 'stone', count: 10 }];
+    const res = planExperiment(tooMany, fill(tooMany), {}, undefined, false, 'ru', []);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.kind).toBe('no_recipe');
+    // лишний тип верёвки не даёт hammer_1
+    const extraType = [
+      { itemType: 'stone', count: 2 }, { itemType: 'stick', count: 2 }, { itemType: 'rope', count: 2 },
+    ];
+    expect(findOvershootRecipes(extraType, []).map((c) => c.recipe.id)).not.toContain('hammer_1');
+  });
+
+  it('сообщение об открытии рецепта понятное', () => {
+    const msg = experimentDiscoveryMessage(getRecipe('hammer_1')!, 'ru');
+    expect(msg).toContain('молоток');
+    expect(msg).toContain('рецепт');
+    expect(msg).toContain('палка 1 + камень 1');
   });
 });
