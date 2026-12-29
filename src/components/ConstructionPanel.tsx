@@ -15,6 +15,8 @@ import {
   CONSTRUCTION_STICK_VALUE,
   CONSTRUCTION_STONE_VALUE,
   constructionToolsStatus,
+  constructionToolsValue,
+  constructionPayableValue,
   isCompletedFunctionalSite,
 } from '../../convex/aiTown/construction.ts';
 import { getItemType, itemTypeName } from '../../convex/aiTown/itemTypes.ts';
@@ -245,6 +247,11 @@ export default function ConstructionPanel({
     }
     return n;
   };
+  // Для сдачи предметов стройке учитываем и то, что в руках (экипировано).
+  const countTool = (itemType: string): number => {
+    const eq = ((human as any)?.equipment ?? {}) as Record<string, string | undefined>;
+    return countItem(itemType) + Object.values(eq).filter((v) => v === itemType).length;
+  };
   const haveSticks = countItem('stick');
   const haveStones = countItem('stone');
   const haveGold = human?.gold ?? 0;
@@ -256,8 +263,11 @@ export default function ConstructionPanel({
   const needSticks = Math.max(0, quotas.sticks - accepted.sticks);
   const needStones = Math.max(0, quotas.stones - accepted.stones);
   const needGold = constructionCapacityLeft(site);
-  const paidValue = Math.max(0, site.cost - needGold);
+  const toolsValue = constructionToolsValue(site);
+  const payableCost = constructionPayableValue(site);
+  const paidValue = Math.max(0, payableCost - needGold);
   // Предметные требования стройки (владелец, 27.12.2026): молотки/ножи/верёвки.
+  // 29.12.2026: их номинал входит в цену и вычитается из доли золота/ресурсов.
   const toolsStatus = constructionToolsStatus(site);
   const toolsMissing = toolsStatus.filter((t) => t.have < t.need);
   const totals = site.contributions.reduce(
@@ -813,10 +823,7 @@ export default function ConstructionPanel({
                   <span className="font-semibold">
                     {t(lang, 'ui.construction.costStonesQuota', { n: quotas.stones })}
                   </span>
-                  {t(lang, 'ui.construction.costTail', { cost: site.cost })}
-                </div>
-                <div className="text-brown-300 mt-1">
-                  {t(lang, 'ui.construction.paidLine', { paid: paidValue, cost: site.cost, need: needGold })}
+                  {t(lang, 'ui.construction.costTail', { cost: payableCost })}
                 </div>
                 {toolsStatus.length > 0 && (
                   <div className="text-amber-200 mt-1">
@@ -826,11 +833,19 @@ export default function ConstructionPanel({
                       .join(', ')}
                   </div>
                 )}
+                {toolsStatus.length > 0 && (
+                  <div className="text-brown-300 mt-1">
+                    {t(lang, 'ui.construction.toolsCreditLine', { value: toolsValue, payable: payableCost })}
+                  </div>
+                )}
+                <div className="text-brown-300 mt-1">
+                  {t(lang, 'ui.construction.paidLine', { paid: paidValue, cost: payableCost, need: needGold })}
+                </div>
               </div>
             )}
 
             {/* Need / remaining */}
-            <div className="grid grid-cols-3 gap-2 mb-3 text-xs">
+            <div className={`grid ${toolsStatus.length > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 mb-3 text-xs`}>
               <div className="rounded border border-brown-700 bg-brown-700 p-2">
                 <div className="text-brown-300">{t(lang, 'ui.construction.leftSticks')}</div>
                 <div className="text-base font-semibold">🪵 {needSticks}</div>
@@ -843,6 +858,16 @@ export default function ConstructionPanel({
                 <div className="text-brown-300">{t(lang, 'ui.construction.leftValue')}</div>
                 <div className="text-base font-semibold">🪙 {needGold}</div>
               </div>
+              {toolsStatus.length > 0 && (
+                <div className="rounded border border-amber-700 bg-brown-700 p-2">
+                  <div className="text-brown-300">{t(lang, 'ui.construction.leftTools')}</div>
+                  <div className="text-base font-semibold">
+                    {toolsStatus
+                      .map((tl) => `${tl.label} ${Math.min(tl.have, tl.need)}/${tl.need}`)
+                      .join(', ')}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Storage */}
@@ -934,7 +959,7 @@ export default function ConstructionPanel({
                       <div className="mt-3 rounded border border-amber-700 bg-brown-700 p-2 text-xs">
                         <div className="font-semibold mb-1">{t(lang, 'ui.construction.toolsMissingTitle')}</div>
                         {toolsMissing.map((tl) => {
-                          const pick = tl.itemTypes.find((it) => countItem(it) > 0);
+                          const pick = tl.itemTypes.find((it) => countTool(it) > 0);
                           return (
                             <div key={tl.label} className="flex items-center justify-between gap-2 mb-1">
                               <span>
@@ -976,7 +1001,14 @@ export default function ConstructionPanel({
                 {[...site.contributions]
                   .map((c) => ({
                     ...c,
-                    value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
+                    value:
+                      c.sticks * CONSTRUCTION_STICK_VALUE +
+                      c.stones * CONSTRUCTION_STONE_VALUE +
+                      c.gold +
+                      Object.entries((c as any).tools ?? {}).reduce(
+                        (sum, [it, n]) => sum + (getItemType(it)?.value ?? 0) * Number(n ?? 0),
+                        0,
+                      ),
                   }))
                   .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, lang === 'ru' ? 'ru' : 'en') || a.playerId.localeCompare(b.playerId))
                   .map((c, index) => (
@@ -991,7 +1023,18 @@ export default function ConstructionPanel({
                       {c.sticks > 0 && <>{t(lang, 'ui.construction.ledgerSticks', { n: c.sticks })} </>}
                       {c.stones > 0 && <>{t(lang, 'ui.construction.ledgerStones', { n: c.stones })} </>}
                       {c.gold > 0 && <>{t(lang, 'ui.construction.ledgerGold', { n: c.gold })}</>}
-                      {c.sticks === 0 && c.stones === 0 && c.gold === 0 && '—'}
+                      {Object.entries(((c as any).tools ?? {}) as Record<string, number>)
+                        .filter(([, n]) => n > 0)
+                        .map(([it, n]) => {
+                          const info = getItemType(it);
+                          return (
+                            <span key={it} className="ml-1">
+                              {info?.emoji ?? '⚒'} {itemTypeName(it, lang)} ×{n}
+                            </span>
+                          );
+                        })}
+                      {c.sticks === 0 && c.stones === 0 && c.gold === 0 &&
+                        Object.values(((c as any).tools ?? {}) as Record<string, number>).every((n) => !n) && '—'}
                     </span>
                   </div>
                 ))}

@@ -13,6 +13,7 @@ import { hashAccountPin, profileFromPlayer, validateAccountLogin, validateAccoun
 import { HUNGER_MAX } from './constants';
 import { closeBallot, createBallot, createCityNameBallot, emptyVoting, VOTE_QUESTION_MAX, type VotingState } from './aiTown/voting';
 import { appendNews, createNewsItem, mechanicUnlockedNewsText, NEWS_MAX_TEXT } from './aiTown/news';
+import { constructionAcceptedTotals, constructionPayableValue, CONSTRUCTION_STICK_VALUE, CONSTRUCTION_STONE_VALUE } from './aiTown/construction';
 import { defaultLands } from './aiTown/lands';
 import { mechanicsFromVoting, mergeMechanics, inferMechanicFromLabel } from './aiTown/mechanics';
 import { Descriptions, DescriptionsEn } from '../data/characters';
@@ -1218,5 +1219,92 @@ export const postCreatorNote = mutation({
     const world = await ctx.db.get(worldId);
     if (!world) throw new Error('Мир не найден');
     return await insertInput(ctx, worldId, 'creatorNote', { text: args.text });
+  },
+});
+
+
+/**
+ * Разовый бэкфилл после 29.12.2026 (владелец): молотки/ножи/верёвки входят в цену
+ * стройки и вычитаются из золотой/ресурсной части; сданные предметы пишутся в
+ * публичный журнал вкладов. События build_deposit_tools до этого фикса уже есть,
+ * поэтому восстанавливаем tools в contributions и пересчитываем progressMs под
+ * constructionPayableValue. Запускать при остановленном движке (testing:stop).
+ */
+export const backfillConstructionTools = mutation({
+  args: { worldId: v.id('worlds') },
+  handler: async (ctx, args) => {
+    const world = await ctx.db.get(args.worldId);
+    if (!world) throw new Error(`Invalid world ID: ${args.worldId}`);
+    const events = await ctx.db
+      .query('events')
+      .withIndex('by_world_time', (q) => q.eq('worldId', args.worldId))
+      .collect();
+    const toolsBySite = new Map<string, Map<string, Record<string, number>>>();
+    for (const e of events) {
+      if (e.kind !== 'build_deposit_tools') continue;
+      let payload: any;
+      try { payload = JSON.parse(e.payload); } catch { continue; }
+      const siteId = payload?.siteId;
+      if (!siteId || !Array.isArray(payload.items)) continue;
+      let byPlayer = toolsBySite.get(siteId);
+      if (!byPlayer) { byPlayer = new Map(); toolsBySite.set(siteId, byPlayer); }
+      const tools = byPlayer.get(e.actor) ?? {};
+      for (const it of payload.items) {
+        if (it && typeof it.itemType === 'string' && Number(it.count) > 0) {
+          tools[it.itemType] = (tools[it.itemType] ?? 0) + Math.floor(it.count);
+        }
+      }
+      byPlayer.set(e.actor, tools);
+    }
+    let updatedSites = 0;
+    const constructions = ((world.constructions ?? []) as any[]).map((raw) => {
+      const site = JSON.parse(JSON.stringify(raw)) as any;
+      const byPlayer = toolsBySite.get(site.id);
+      if (byPlayer) {
+        for (const [playerId, tools] of byPlayer) {
+          const existing = (site.contributions ?? []).find((c: any) => c.playerId === playerId);
+          if (existing) {
+            existing.tools = { ...tools };
+          } else {
+            site.contributions = site.contributions ?? [];
+            site.contributions.push({
+              playerId,
+              name: playerId,
+              sticks: 0,
+              stones: 0,
+              gold: 0,
+              tools: { ...tools },
+            });
+          }
+        }
+      }
+      if (site.status === 'building') {
+        const t = constructionAcceptedTotals(site);
+        const acceptedValue =
+          t.sticks * CONSTRUCTION_STICK_VALUE + t.stones * CONSTRUCTION_STONE_VALUE + t.gold;
+        const storageValue =
+          (site.storage?.sticks ?? 0) * CONSTRUCTION_STICK_VALUE +
+          (site.storage?.stones ?? 0) * CONSTRUCTION_STONE_VALUE +
+          (site.storage?.gold ?? 0);
+        const consumed = Math.max(0, acceptedValue - storageValue);
+        const payable = constructionPayableValue(site);
+        if (payable > 0 && site.durationMs > 0) {
+          const before = site.progressMs ?? 0;
+          site.progressMs = Math.min(site.durationMs, Math.round((consumed / payable) * site.durationMs));
+          if (site.progressMs !== before) updatedSites++;
+        }
+      }
+      return site;
+    });
+    await ctx.db.patch(args.worldId, { constructions });
+    return {
+      ok: true,
+      sites: constructions.length,
+      updatedSites,
+      toolContributors: Array.from(toolsBySite.entries()).map(([siteId, m]) => ({
+        siteId,
+        players: Array.from(m.keys()),
+      })),
+    };
   },
 });

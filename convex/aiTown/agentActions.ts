@@ -947,7 +947,10 @@ export function validateAgentAction(
             return s(s('build_deposit: стройке не нужен «{item}» — нужны: {labels}'), { item: it.itemType, labels: reqs.map((r: { label: string }) => s(r.label)).join(', ') });
           }
           if ((inv[it.itemType] ?? 0) <= 0) {
-            return s(s('build_deposit: нет предмета «{item}» в инвентаре{suffix}'), { item: it.itemType, suffix: missing ? s(s(' (нужно сдать: {list})'), { list: missing }) : '' });
+            const equipped = (perception.self.equipment ?? []).filter((e) => e.itemType === it.itemType).length;
+            if (equipped <= 0) {
+              return s(s('build_deposit: нет предмета «{item}» в инвентаре или в руках{suffix}'), { item: it.itemType, suffix: missing ? s(s(' (нужно сдать: {list})'), { list: missing }) : '' });
+            }
           }
         }
       }

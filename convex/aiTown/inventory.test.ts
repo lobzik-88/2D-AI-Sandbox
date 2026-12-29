@@ -13,6 +13,8 @@ import {
   CAPSULE_ITEM_TYPE,
   findCapsuleCell,
   placeCapsule,
+  equipmentItemCount,
+  removeItemFromEquipment,
 } from './inventory';
 import { DEFAULT_STACK_LIMIT } from './itemTypes';
 
@@ -709,5 +711,22 @@ describe('дефрагментация стаков при переполнен�
     for (let i = 0; i < 36; i++) inv[i] = { itemType: 'bread', count: 10 };
     const r = addItemsToInventory(inv, 'rope', 1);
     expect(r.added).toBe(0);
+  });
+});
+
+
+describe('экипировка при сдаче предметов стройке (29.12.2026)', () => {
+  it('equipmentItemCount считает предметы в руках', () => {
+    expect(equipmentItemCount({ leftHand: 'hammer_1', rightHand: 'hammer_1' }, 'hammer_1')).toBe(2);
+    expect(equipmentItemCount({ leftHand: 'hammer_1', rightHand: 'stick' }, 'hammer_2')).toBe(0);
+    expect(equipmentItemCount(undefined, 'hammer_1')).toBe(0);
+  });
+
+  it('removeItemFromEquipment снимает только нужное количество', () => {
+    const eq = { leftHand: 'hammer_1', rightHand: 'hammer_1', hat: 'hat' };
+    const r = removeItemFromEquipment(eq, 'hammer_1', 1);
+    expect(r.removed).toBe(1);
+    expect(equipmentItemCount(r.equipment, 'hammer_1')).toBe(1);
+    expect(r.equipment.hat).toBe('hat');
   });
 });

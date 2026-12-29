@@ -449,6 +449,7 @@ export const serverEn: Record<string, string> = {
   'build_deposit: нечего вносить — в наличии палок {sticks}, камней {stones}, золота {gold}': 'build_deposit: nothing to contribute — you have {sticks} sticks, {stones} stones, {gold} gold',
   'build_deposit: стройке не нужен «{item}» — нужны: {labels}': 'build_deposit: the construction does not need "{item}" — it needs: {labels}',
   'build_deposit: нет предмета «{item}» в инвентаре{suffix}': 'build_deposit: no "{item}" in the inventory{suffix}',
+  'build_deposit: нет предмета «{item}» в инвентаре или в руках{suffix}': 'build_deposit: no "{item}" in the inventory or hands{suffix}',
   ' (нужно сдать: {list})': ' (must hand over: {list})',
   'buy_land: не хватает золота — нужно {need}, есть {have}': 'buy_land: not enough gold — need {need}, have {have}',
   'shop: "{item}" не продаётся в лавке (qty>0 — покупка только из shops[].items[])': 'shop: "{item}" is not sold here (qty>0 — buying is only from shops[].items[])',

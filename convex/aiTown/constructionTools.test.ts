@@ -8,6 +8,9 @@ import {
   constructionToolsSatisfied,
   constructionToolsMissingText,
   isConstructionCompleted,
+  constructionCapacityLeft,
+  constructionPayableValue,
+  constructionToolsValue,
 } from './construction';
 import { SOCIAL_WORKS, createSocialWorkSite, socialWorkSitesForMechanic } from './socialWorks';
 import { buildPerception } from './perception';
@@ -38,7 +41,7 @@ describe('предметные требования стройки (владел
   it('ратуша на 100% без молотков НЕ завершается; после сдачи молотков — завершается', () => {
     const site = createTownHallSite();
     depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, NOW);
-    tickConstruction(site, NOW + 30 * MIN);
+    tickConstruction(site, NOW + 30 * MIN + 1000);
     expect(site.progressMs).toBe(site.durationMs);
     expect(site.status).toBe('building'); // ждёт предметы
     expect(isConstructionCompleted(site)).toBe(false);
@@ -87,6 +90,28 @@ describe('предметные требования стройки (владел
     const empty = depositConstructionTools(createTownHallSite(), { id: 'p:1' }, [{ itemType: 'hammer_1', count: 1 }], NOW, {});
     expect(empty.ok).toBe(false);
     if (!empty.ok) expect(empty.error).toContain('нет в инвентаре');
+  });
+
+  it('требуемые предметы входят в цену и вычитаются из золотой/ресурсной части', () => {
+    const hall = createTownHallSite();
+    expect(constructionToolsValue(hall)).toBe(240); // 3 × hammer_1(80)
+    expect(constructionPayableValue(hall)).toBe(4760);
+    expect(constructionCapacityLeft(hall)).toBe(4760);
+
+    const board = createSocialWorkSite(SOCIAL_WORKS[0]);
+    expect(constructionToolsValue(board)).toBe(40); // knife_1(40)
+    expect(constructionPayableValue(board)).toBe(460);
+
+    const mill = createSocialWorkSite(SOCIAL_WORKS[2]);
+    expect(constructionToolsValue(mill)).toBe(150); // 5 × rope(30)
+    expect(constructionPayableValue(mill)).toBe(2350);
+  });
+
+  it('журнал вкладов хранит сданные предметы за игроком', () => {
+    const site = createTownHallSite();
+    depositConstructionTools(site, { id: 'p:6', name: 'М. Купер' }, [{ itemType: 'hammer_1', count: 2 }], NOW, { hammer_1: 2 });
+    const contrib = site.contributions.find((c) => c.playerId === 'p:6');
+    expect(contrib).toMatchObject({ name: 'М. Купер', sticks: 0, stones: 0, gold: 0, tools: { hammer_1: 2 } });
   });
 
   it('общественные стройки: доскам нужен нож (1), мельнице — 5 верёвок', () => {

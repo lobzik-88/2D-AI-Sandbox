@@ -153,9 +153,9 @@ describe('isSocialWorkId', () => {
 // ── treasuryGoldToPay ─────────────────────────────────────────────────────
 
 describe('treasuryGoldToPay', () => {
-  it('returns full cost when council has enough', () => {
-    const site = createSocialWorkSite(SOCIAL_WORKS[0]); // cost 500
-    expect(treasuryGoldToPay(site, 1000)).toBe(500);
+  it('returns payable cost when council has enough (500 - 40 knife credit = 460)', () => {
+    const site = createSocialWorkSite(SOCIAL_WORKS[0]); // cost 500, knife 40
+    expect(treasuryGoldToPay(site, 1000)).toBe(460);
   });
 
   it('returns council gold when insufficient', () => {
@@ -166,7 +166,7 @@ describe('treasuryGoldToPay', () => {
   it('returns 0 when site already fully paid', () => {
     const site = createSocialWorkSite(SOCIAL_WORKS[0]);
     // Pretend already paid by adding a contribution directly
-    site.contributions.push({ playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 500 });
+    site.contributions.push({ playerId: 'treasury', name: 'Казна', sticks: 0, stones: 0, gold: 460 });
     expect(treasuryGoldToPay(site, 1000)).toBe(0);
   });
 
@@ -193,16 +193,16 @@ describe('applyTreasuryPayment', () => {
     expect(c.sticks).toBe(0);
     expect(c.stones).toBe(0);
     expect(result.site.startedAt).toBe(1000);
-    // capacity left should be 200 (500 - 300)
-    expect(constructionCapacityLeft(site)).toBe(200);
+    // capacity left should be 160 (payable 460 - 300)
+    expect(constructionCapacityLeft(site)).toBe(160);
   });
 
-  it('full payment: site fully funded', () => {
-    const site = createSocialWorkSite(SOCIAL_WORKS[0]); // cost 500
+  it('full payment: site fully funded (pays payable 460, keeps 40 in treasury)', () => {
+    const site = createSocialWorkSite(SOCIAL_WORKS[0]); // cost 500, knife 40
     const result = applyTreasuryPayment(site, 500, 1000);
-    expect(result.spentGold).toBe(500);
-    expect(result.remainingCouncilGold).toBe(0);
-    expect(result.site.storage.gold).toBe(500);
+    expect(result.spentGold).toBe(460);
+    expect(result.remainingCouncilGold).toBe(40);
+    expect(result.site.storage.gold).toBe(460);
     expect(constructionCapacityLeft(site)).toBe(0);
   });
 
@@ -224,16 +224,16 @@ describe('applyTreasuryPayment', () => {
     expect(result2.site.storage.gold).toBe(400);
   });
 
-  it('mill partial treasury: 1500 remaining after partial player deposit', () => {
-    const site = createSocialWorkSite(SOCIAL_WORKS[2]); // cost 2500
+  it('mill partial treasury: 1350 remaining after partial player deposit (2500 - 5 ropes 150)', () => {
+    const site = createSocialWorkSite(SOCIAL_WORKS[2]); // cost 2500, ropes 150
     // First, a player deposits some gold
     depositConstruction(site, { id: 'p:1', name: 'Игрок' }, { gold: 1000 }, 500);
-    expect(constructionCapacityLeft(site)).toBe(1500);
-    // Treasury pays the remaining 1500
+    expect(constructionCapacityLeft(site)).toBe(1350);
+    // Treasury pays the remaining 1350
     const result = applyTreasuryPayment(site, 5000, 1000);
-    expect(result.spentGold).toBe(1500);
-    expect(result.remainingCouncilGold).toBe(3500);
-    expect(result.site.storage.gold).toBe(2500);
+    expect(result.spentGold).toBe(1350);
+    expect(result.remainingCouncilGold).toBe(3650);
+    expect(result.site.storage.gold).toBe(2350);
     expect(constructionCapacityLeft(site)).toBe(0);
   });
 
@@ -252,19 +252,19 @@ describe('construction capacity not exceeded by treasury', () => {
     const site = createSocialWorkSite(SOCIAL_WORKS[0]); // cost 500
     // First treasury pays 300
     applyTreasuryPayment(site, 300, 1000);
-    // Capacity should be 200 (500 - 300)
-    expect(constructionCapacityLeft(site)).toBe(200);
-    // Second treasury pays 200 more
+    // Capacity should be 160 (payable 460 - 300)
+    expect(constructionCapacityLeft(site)).toBe(160);
+    // Second treasury pays 160 more (capped by capacity)
     const result2 = applyTreasuryPayment(site, 200, 700);
-    expect(result2.spentGold).toBe(200);
+    expect(result2.spentGold).toBe(160);
     expect(constructionCapacityLeft(site)).toBe(0);
   });
 
   it('treasury overpay does not exceed capacity', () => {
     const site = createSocialWorkSite(SOCIAL_WORKS[0]);
-    applyTreasuryPayment(site, 1000, 1000); // request more than cost
+    applyTreasuryPayment(site, 1000, 1000); // request more than payable
     expect(constructionCapacityLeft(site)).toBe(0);
-    expect(site.storage.gold).toBe(500); // capped at cost
+    expect(site.storage.gold).toBe(460); // capped at payable (500 - 40 knife)
   });
 });
 

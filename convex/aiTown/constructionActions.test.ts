@@ -66,6 +66,23 @@ describe('itemInputs.buildDeposit', () => {
     expect(game.logEvents[1].payload.amount).toBe(10);
   });
 
+  it('сдаёт молоток из рук (экипированный), пишет вклад в журнал и снимает из руки', () => {
+    const game = makeGame();
+    const site = game._site;
+    game._player.equipment = { rightHand: 'hammer_1' };
+    const res = buildDeposit.handler(game, 10000, {
+      playerId: 'p:1',
+      siteId: 'town_hall',
+      items: [{ itemType: 'hammer_1', count: 1 }],
+    });
+    expect(res).toBeNull();
+    expect(site.toolsDelivered).toEqual({ hammer_1: 1 });
+    expect(game._player.equipment.rightHand).toBeUndefined();
+    const contrib = site.contributions.find((c) => c.playerId === 'p:1');
+    expect(contrib?.tools).toEqual({ hammer_1: 1 });
+    expect(game.logEvents.some((e) => e.kind === 'build_deposit_tools')).toBe(true);
+  });
+
   it('10% только с золота, накопительно; палки/камни не облагаются', () => {
     const game = makeGame();
     const site = game._site;
@@ -85,8 +102,8 @@ describe('itemInputs.buildDeposit', () => {
     const game = makeGame();
     const site = game._site;
     // Заполняем склад так, чтобы до конца осталось 10 золота (палки и камни уже внесены).
-    depositConstruction(site, { id: 'p:2' }, { sticks: 125, stones: 125, gold: 2490 }, 1000);
-    expect(site.storage.gold).toBe(2490);
+    depositConstruction(site, { id: 'p:2' }, { sticks: 125, stones: 125, gold: 2250 }, 1000);
+    expect(site.storage.gold).toBe(2250);
     game._player.gold = 12;
     const res = buildDeposit.handler(game, 2000, { playerId: 'p:1', siteId: 'town_hall', sticks: 3, stones: 2, gold: 12 });
     expect(res).toBeNull();
@@ -94,7 +111,7 @@ describe('itemInputs.buildDeposit', () => {
     expect(game._player.gold).toBe(2);
     expect(game._player.inventory.filter((c: any) => c?.itemType === 'stick')[0]?.count).toBe(3);
     expect(game._player.inventory.filter((c: any) => c?.itemType === 'stone')[0]?.count).toBe(2);
-    expect(site.storage.gold).toBe(2500);
+    expect(site.storage.gold).toBe(2260);
     expect(game._player.activity?.description).toContain('Принято: золота 10');
     expect(game._player.activity?.description).toContain('Возвращено: палок 3, камней 2, золота 2');
   });
@@ -185,7 +202,7 @@ describe('perception + AI: construction site data and build_deposit', () => {
     const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
     expect(r.constructions).toHaveLength(1);
     expect(r.constructions![0]).toMatchObject({ id: 'town_hall', status: 'building', progressPct: 0, canContribute: true, inReach: true });
-    expect(r.constructions![0].remainingValue).toBe(5000);
+    expect(r.constructions![0].remainingValue).toBe(4760);
     expect(r.constructions![0].canStillContribute).toEqual({ sticks: 125, stones: 125 });
     expect(r.constructions![0].spent).toEqual({ sticks: 0, stones: 0, gold: 0 });
     expect(r.constructions![0].spentValue).toBe(0);
@@ -215,16 +232,16 @@ describe('perception + AI: construction site data and build_deposit', () => {
     const site = createTownHallSite();
     depositConstruction(site, { id: 'p:1', name: 'Гриша' }, { gold: 1000 }, 1000);
     tickConstruction(site, 1000);
-    tickConstruction(site, 1000 + 360_000); // 1000 золота = 360 000 мс работы = 20% ратуши
+    tickConstruction(site, 1000 + 378_200); // 1000 золота = 21% от payable 4760
     const self = new Player({ id: 'p:10', lastInput: 0, position: { x: 2.5, y: 39.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 27 });
     const r = buildPerception({ map, players: [self], items: [], selfId: 'p:10', constructions: [site] });
     const c = r.constructions![0];
-    expect(c.progressPct).toBe(20);
+    expect(c.progressPct).toBe(21);
     expect(c.accepted).toEqual({ sticks: 0, stones: 0, gold: 1000 });
     expect(c.storage).toEqual({ sticks: 0, stones: 0, gold: 0 });
     expect(c.spent).toEqual({ sticks: 0, stones: 0, gold: 1000 });
     expect(c.spentValue).toBe(1000);
-    expect(c.remainingValue).toBe(4000);
+    expect(c.remainingValue).toBe(3760);
     expect(c.contributions![0]).toMatchObject({ name: 'Гриша', gold: 1000, rank: 1, value: 1000 });
     const prompt = buildSystemPrompt(r);
     expect(prompt).toContain('кто сколько ДАЛ стройке');
@@ -366,7 +383,7 @@ describe('perception + AI: construction site data and build_deposit', () => {
     const self = new Player({ id: 'p:1', lastInput: 0, position: { x: 52.5, y: 19.5 }, facing: { dx: 1, dy: 0 }, speed: 0, gold: 0 });
     const site = createTownHallSite();
     depositConstruction(site, { id: 'p:1' }, { gold: 5000 }, 1000);
-    tickConstruction(site, 1000 + 15 * 60 * 1000);
+    tickConstruction(site, 1000 + 15 * 60 * 1000 + 1000);
     const r = buildPerception({ map, players: [self], items: [], selfId: 'p:1', constructions: [site] });
     expect(r.constructions![0].progressPct).toBe(50);
     expect(constructionPercent(site)).toBe(50);

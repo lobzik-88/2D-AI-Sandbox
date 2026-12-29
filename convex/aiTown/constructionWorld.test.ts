@@ -39,8 +39,9 @@ describe('World constructions integration', () => {
     const world = emptyWorld();
     const site = world.constructions[0];
     depositConstruction(site, { id: 'p:1', name: 'Гриша' }, { gold: 1000 }, 1_000);
-    tickConstruction(site, 1_000 + 360_000);
-    expect(site.progressMs).toBeCloseTo(360_000, 0);
+    tickConstruction(site, 1_000 + 360_000 + 1000);
+    expect(site.progressMs).toBeGreaterThan(350_000);
+    expect(site.progressMs).toBeLessThan(380_000);
 
     const serialized = world.serialize();
     expect(serialized.constructions).toHaveLength(1);

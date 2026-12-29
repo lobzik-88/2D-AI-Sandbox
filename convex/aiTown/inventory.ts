@@ -77,6 +77,39 @@ export function totalItemCount(inv: Inventory, itemType: string): number {
   return total;
 }
 
+/** Количество надетых/взятых в руки предметов данного типа (leftHand/rightHand и др. слоты). */
+export function equipmentItemCount(
+  equipment: Record<string, string | undefined> | null | undefined,
+  itemType: string,
+): number {
+  if (!equipment) return 0;
+  let n = 0;
+  for (const value of Object.values(equipment)) {
+    if (value === itemType) n++;
+  }
+  return n;
+}
+
+/** Снять до count предметов данного типа с экипировки (из рук), не трогая инвентарь. */
+export function removeItemFromEquipment(
+  equipment: Record<string, string | undefined> | null | undefined,
+  itemType: string,
+  count: number = 1,
+): { equipment: Record<string, string | undefined>; removed: number } {
+  const next: Record<string, string | undefined> = { ...(equipment ?? {}) };
+  let left = Math.max(0, Math.floor(count));
+  let removed = 0;
+  for (const slot of Object.keys(next)) {
+    if (left <= 0) break;
+    if (next[slot] === itemType) {
+      delete next[slot];
+      left--;
+      removed++;
+    }
+  }
+  return { equipment: next, removed };
+}
+
 export function canFitItems(inv: Inventory, itemType: string, count: number = 1): boolean {
   const newInv = addItemsToInventory(inv, itemType, count);
   return newInv.added === count;

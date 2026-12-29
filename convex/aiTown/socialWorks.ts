@@ -189,7 +189,8 @@ export function isSocialWorkId(id: string): boolean {
  * Returns min(remaining cost, council gold). Never negative.
  */
 export function treasuryGoldToPay(site: ConstructionSite, councilGold: number): number {
-  const remaining = Math.max(0, site.cost - constructionAcceptedTotals(site).gold);
+  // Цена к оплате золотом — за вычетом номинала требуемых предметов (они входят в цену).
+  const remaining = constructionCapacityLeft(site);
   return Math.min(Math.max(0, remaining), Math.max(0, Math.floor(councilGold)));
 }
 
@@ -203,7 +204,7 @@ export function applyTreasuryPayment(
   councilGold: number,
   now: number,
 ): { site: ConstructionSite; spentGold: number; remainingCouncilGold: number } {
-  const remainingCost = Math.max(0, site.cost - constructionAcceptedTotals(site).gold);
+  const remainingCost = constructionCapacityLeft(site);
   if (remainingCost <= 0) {
     return { site, spentGold: 0, remainingCouncilGold: councilGold };
   }

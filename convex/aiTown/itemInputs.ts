@@ -6,7 +6,7 @@ import { getItemType , itemTypeName, isEdibleItem } from './itemTypes';
 import { playerId, parseGameId } from './ids';
 import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
-import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount } from './inventory';
+import { addItemsToInventory, removeItemsFromInventory, equipFromCell, unequipSlot, INVENTORY_SIZE, totalItemCount, equipmentItemCount, removeItemFromEquipment } from './inventory';
 import { CAPSULE_ITEM_TYPE, findCapsuleCell, placeCapsule, type CapsuleData } from './inventory';
 import { getRecipe, canStartCraft, canContinueCraft, consumeCraftInputs, newCapsule, hammerGradeInHand, bakeCraftProgress, preferUpgradeRecipe, findCapsuleCellByOutput, findRecipeByInputs, planExperiment, describeExperimentItems, experimentNearMiss, experimentDiscoveryMessage, handToolOk, handToolMissingError, craftDurationMs, stationBlockingError } from './crafting';
 import { EQUIPMENT_SLOTS } from './itemTypes';
@@ -1815,13 +1815,26 @@ export const itemInputs = {
       // Предметные требования стройки (молотки/ножи/верёвки; владелец, 27.12.2026).
       if (items.length > 0) {
         const availableItems: Record<string, number> = {};
-        for (const it of items) availableItems[it.itemType] = totalItemCount(player.inventory, it.itemType);
+        for (const it of items) {
+          // Молоток/нож может быть в руке (экипирован) — его тоже можно сдать стройке.
+          availableItems[it.itemType] =
+            totalItemCount(player.inventory, it.itemType) + equipmentItemCount(player.equipment, it.itemType);
+        }
         const tres = depositConstructionTools(site, { id: player.id, name }, items, now, availableItems);
         if (!tres.ok) {
           throw new Error(tres.error);
         }
         for (const a of tres.accepted) {
-          player.inventory = removeItemsFromInventory(player.inventory, a.itemType, a.count).inventory;
+          // Сначала списываем из инвентаря; остаток — снимаем с рук.
+          let left = a.count;
+          const fromInv = removeItemsFromInventory(player.inventory, a.itemType, left);
+          player.inventory = fromInv.inventory;
+          left -= fromInv.removed;
+          if (left > 0 && player.equipment) {
+            const fromEq = removeItemFromEquipment(player.equipment, a.itemType, left);
+            player.equipment = fromEq.equipment as any;
+            left -= fromEq.removed;
+          }
         }
         lastMessage = lastMessage ? `${lastMessage} ${tres.message}` : tres.message;
         if ((game as any).logEvent) {

@@ -202,7 +202,9 @@ export interface PerceptionConstruction {
     sticks: number;
     stones: number;
     gold: number;
-    /** Ценность вклада в золотом эквиваленте: палка/камень = 10, золото = 1. */
+    /** Сданные предметы по требованию (молотки/ножи/верёвки): itemType → количество. */
+    tools?: Record<string, number>;
+    /** Ценность вклада в золотом эквиваленте: палка/камень = 10, золото = 1, предметы по item.value. */
     value: number;
     /** Место в публичном журнале, 1 = лидер. */
     rank: number;
@@ -586,7 +588,14 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
       : [...site.contributions]
           .map((c) => ({
             ...c,
-            value: c.sticks * CONSTRUCTION_STICK_VALUE + c.stones * CONSTRUCTION_STONE_VALUE + c.gold,
+            value:
+              c.sticks * CONSTRUCTION_STICK_VALUE +
+              c.stones * CONSTRUCTION_STONE_VALUE +
+              c.gold +
+              Object.entries((c as any).tools ?? {}).reduce(
+                (sum, [it, n]) => sum + (getItemType(it)?.value ?? 0) * Number(n ?? 0),
+                0,
+              ),
           }))
           .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, lang === 'en' ? 'en' : 'ru') || a.playerId.localeCompare(b.playerId))
           .map((c, index) => ({
@@ -595,6 +604,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
             sticks: c.sticks,
             stones: c.stones,
             gold: c.gold,
+            ...((c as any).tools ? { tools: (c as any).tools } : {}),
             value: c.value,
             rank: index + 1,
             isSelf: c.playerId === self!.id,

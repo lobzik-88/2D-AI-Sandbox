@@ -6,7 +6,7 @@ import { internal } from './_generated/api';
 import { characters } from '../data/characters';
 import { insertInput } from './aiTown/insertInput';
 import { getRecipe, planExperiment, canStartCraft, canContinueCraft, findCapsuleCellByOutput, handToolOk, handToolMissingError, preferUpgradeRecipe, stationBlockingError } from './aiTown/crafting';
-import { INVENTORY_SIZE, totalItemCount } from './aiTown/inventory';
+import { INVENTORY_SIZE, totalItemCount, equipmentItemCount } from './aiTown/inventory';
 import { DEFAULT_NAME, ENGINE_ACTION_DURATION, WORLD_HEARTBEAT_INTERVAL } from './constants';
 import { shouldStopInactiveWorld } from './aiTown/idlePolicy';
 import { boardDef, boardsFor, isOnBoardActiveTile, boardApproachTile, isTownHallCompleted, installedBoardIds } from './aiTown/board';
@@ -762,7 +762,11 @@ export const humanBuildDeposit = mutation({
     let itemsAccepted: { itemType: string; count: number }[] = [];
     if (items.length > 0) {
       const availItems: Record<string, number> = {};
-      for (const it of items) availItems[it.itemType] = countItem(it.itemType);
+      for (const it of items) {
+        // Молоток/нож в руке тоже можно сдать стройке.
+        availItems[it.itemType] =
+          countItem(it.itemType) + equipmentItemCount((human as any).equipment, it.itemType);
+      }
       const tres = depositConstructionTools(clone, { id: human.id, name: stFor(lang, 'Игрок') }, items, Date.now(), availItems);
       if (!tres.ok) throw new ConvexError(tres.error);
       itemsAccepted = tres.accepted;

@@ -217,17 +217,17 @@ describe('socialWorks tick: site creation, treasury funding, completion hooks', 
 
     // Top up treasury
     game.world.council.gold = 200;
-    // Second tick — pays remaining 350 (limited by 200 in treasury)
+    // Second tick — pays 200 more (limited by treasury); board payable is 460 (500 - 40 knife)
     addSocialWorkSitesForUnlocked(game, NOW + 2 * TICK);
     expect(game.world.council.gold).toBe(0);
     expect(west.storage.gold).toBe(350);
 
     // Top up more
     game.world.council.gold = 200;
-    // Third tick — pays remaining 150
+    // Third tick — west takes its remaining 110, the second board gets 90
     addSocialWorkSitesForUnlocked(game, NOW + 3 * TICK);
-    expect(west.storage.gold).toBe(500);
-    expect(game.world.constructions[1].storage.gold).toBe(50);
+    expect(west.storage.gold).toBe(460);
+    expect(game.world.constructions[1].storage.gold).toBe(90);
     expect(game.world.council.gold).toBe(0);
   });
 

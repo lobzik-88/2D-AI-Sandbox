@@ -98,6 +98,8 @@ export const constructionContributionValidator = v.object({
   sticks: v.number(),
   stones: v.number(),
   gold: v.number(),
+  /** Сданные предметы по требованию (молотки/ножи/верёвки): itemType → количество. */
+  tools: v.optional(v.record(v.string(), v.number())),
 });
 export type ConstructionContribution = Infer<typeof constructionContributionValidator>;
 
@@ -196,12 +198,36 @@ export function constructionAcceptedTotals(site: ConstructionSite): Construction
   return totals;
 }
 
-/** Сколько ещё стоимости (в золотом эквиваленте) можно внести в склад. */
+/** Стоимость единицы предметного требования — минимальная среди допустимых типов
+ *  (hammer_1=80, knife_1=40, верёвка=30). Владелец 29.12.2026: требуемый инвентарь
+ *  входит в цену стройки и вычитается из доли золота, чтобы не завышать цену. */
+export function constructionToolUnitValue(req: ConstructionToolRequirement): number {
+  const values = req.itemTypes
+    .map((t) => getItemType(t)?.value ?? 0)
+    .filter((v) => v > 0);
+  return values.length > 0 ? Math.min(...values) : 0;
+}
+
+/** Стоимость всех предметных требований стройки (номинал по минимальному тарифу). */
+export function constructionToolsValue(site: ConstructionSite): number {
+  return (site.toolsRequired ?? []).reduce(
+    (sum, req) => sum + constructionToolUnitValue(req) * req.count,
+    0,
+  );
+}
+
+/** Денежно-ресурсная часть цены: цена минус номинал требуемых предметов. */
+export function constructionPayableValue(site: ConstructionSite): number {
+  return Math.max(0, site.cost - constructionToolsValue(site));
+}
+
+/** Сколько ещё стоимости (в золотом эквиваленте) можно внести в склад/стройку.
+ *  Предметы из toolsRequired уже зачтены в цену (constructionPayableValue). */
 export function constructionCapacityLeft(site: ConstructionSite): number {
   const t = constructionAcceptedTotals(site);
   const acceptedValue =
     t.sticks * CONSTRUCTION_STICK_VALUE + t.stones * CONSTRUCTION_STONE_VALUE + t.gold;
-  return Math.max(0, site.cost - acceptedValue);
+  return Math.max(0, constructionPayableValue(site) - acceptedValue);
 }
 
 export function constructionProgressRatio(site: ConstructionSite): number {
@@ -332,8 +358,11 @@ export function isCompletedFunctionalSite(site: { kind?: string; status?: string
 
 /** Работа в мс прогресса за один предмет/монету (без множителя скорости). */
 export function workMsPerUnit(site: ConstructionSite, value: number): number {
-  if (site.cost <= 0) return 0;
-  return (value / site.cost) * site.durationMs;
+  // Работа считается по оплачиваемой части цены (цена минус номинал предметов):
+  // 30 минут при полной оплате деньгами и без ускорения; сданные предметы — оплата, не работа.
+  const base = constructionPayableValue(site);
+  if (base <= 0) return 0;
+  return (value / base) * site.durationMs;
 }
 
 function completeConstruction(site: ConstructionSite, now: number): void {
@@ -825,6 +854,27 @@ export function depositConstructionTools(
   for (const a of acceptedList) delivered[a.itemType] = (delivered[a.itemType] ?? 0) + a.count;
   site.toolsDelivered = delivered;
   if (site.startedAt === undefined) site.startedAt = now;
+
+
+  // Журнал вкладов: фиксируем сданные предметы за игроком (для публичного списка).
+  const contribution = site.contributions.find((c) => c.playerId === player.id);
+  if (contribution) {
+    const tools = { ...(contribution.tools ?? {}) };
+    for (const a of acceptedList) tools[a.itemType] = (tools[a.itemType] ?? 0) + a.count;
+    contribution.tools = tools;
+    if (player.name) contribution.name = player.name;
+  } else {
+    const tools: Record<string, number> = {};
+    for (const a of acceptedList) tools[a.itemType] = (tools[a.itemType] ?? 0) + a.count;
+    site.contributions.push({
+      playerId: player.id,
+      name: player.name ?? player.id,
+      sticks: 0,
+      stones: 0,
+      gold: 0,
+      tools,
+    });
+  }
 
   const finished = completeIfToolsReady(site, now);
   const acceptedText = acceptedList
