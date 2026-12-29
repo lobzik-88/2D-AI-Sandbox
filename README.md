@@ -21,7 +21,7 @@ The project grew out of a spike on a fork of [AI Town](https://github.com/a16z-i
 
 ## Status
 
-Working prototype **v1.02b** (release 28.12.2026; meat admin entry, clean start, run exports, English localization, decision thinking): a world of **6 NPCs + a human player**, Russian and English localization (the language is a property of the world, `world.locale`; new worlds start in English), a local LLM behind an OpenAI-compatible proxy. Working:
+Working prototype **v1.1b** (release 29.12.2026; per-character LLM profiles and parallel decisions, mill repair, wipe v2, experiment overshoot, eat stick, construction tools credit, board/conversation/trade fixes): a world of **6 NPCs + a human player**, Russian and English localization (the language is a property of the world, `world.locale`; new worlds start in English), a local LLM behind an OpenAI-compatible proxy. Working:
 
 - inventory v2, 12 zones, NPC perception and planning, two shops — the shop and the tavern, item catalog v3, crafting v2 (tools, sharpened stick, flour, pies; stations — campfire and home kitchen);
 - **private house plots** (7 plots 700–1000, houses 850/1500/2100, construction 10 min with a full storage, 10% tax on gold to the treasury, house zone with `kitchen`/`garden`/`bed`/`chest` features, home kitchen ×0.7, 2 private garden beds and a private apple tree, crop theft with a visible activity);
@@ -57,11 +57,12 @@ Tests: **84 suites / 1848 tests**. World structure (map, zones, shops, water, qu
 - **Spike fixes:** working over LAN without secure context (`src/uuid.ts`), a 15-min idle timeout refreshing `lastInput`, `admin.resetWorld`, Russian prompts/profiles/UI, UI timer sync with server time.
 - **Tooling:** Convex backend in Docker (self-hosted), Vite frontend, engine tests (jest, **84 suites / 1848 tests**), admin helpers for the map/world (`admin:refreshMap`, `admin:refreshShops`, `admin:refreshMineNodes`, `admin:setVoteEndsAt`, `admin:startCityNameVote`, `admin:setBoardsBuiltAt`), `testing:stop`/`testing:resume` for edits while paused.
 
-## Known limitations (v1.02b)
+## Known limitations (v1.1b)
 
 - **Motivation through need works — but not equally on every model.** Since v1.0b public construction requires items (town hall — 3 hammers, boards — 1 stone knife, windmill — 5 ropes; the shop stocks 3 ropes), and the signs and the town-hall board have hooks in their texts ("after the town hall is built…"). Result on 27.12.2026 over equal 2.29 h: **DeepSeek (`deepseek-chat`)** — `hammer_1` on the 7th minute, 5 crafts, town hall 36.9%; **GLM-4.5-Flash** — 3 discoveries (`stone_knife_1` ×2, `hammer_1`), 21 crafts, town hall 22.4%; **Qwen3.6-35B-A3B** — 0 discoveries in the daytime run (the same Qwen in the morning: 2 `hammer_1` discoveries on the 81st minute, town hall 28.0%). Without need NPCs still do not explore; not every model gets as far as experimenting. Full tables are in the v1.01b release notes and `docs/ROADMAP.md`.
 - **`setup.sh` does not install dependencies** (Node ≥ 22, Docker + compose, git, curl, python3) — it only checks them; the list and example commands are in "Installing on a clean machine".
 - **Hunger v1** (stage 8 is frozen): no stamina, health or rest.
+- **Visual and usability rough edges remain** — v1.1b is a gameplay release; UI polish is stage 11. Conversation context also includes the last two board notes: heavy note spam can dominate NPC dialogue (in the backlog).
 - **LLM providers:** when the model is unavailable (quota, timeout) the world is put on automatic pause (`LLM unavailable — …`) — normal behaviour, not a breakage.
 - Real time and UI polish are stage 11, still ahead.
 
