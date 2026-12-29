@@ -329,6 +329,19 @@ describe('tickConstruction — 30 min money, 22.5 min full resources, 26.25 min 
     expect(Math.abs((site.completedAt! - NOW) - totalTime)).toBeLessThan(3000);
   });
 
+  it('не залипает на 99% с 1 золотым: последний золотой доедается при дробном остатке прогресса', () => {
+    const site = createTownHallSite();
+    deliverTownHallTools(site, NOW);
+    site.storage = { sticks: 0, stones: 0, gold: 1 };
+    site.progressMs = site.durationMs - 100; // меньше стоимости одного золотого (378 мс)
+    site.lastTickAt = NOW;
+    site.carryMs = 0;
+    tickConstruction(site, NOW + 1000);
+    expect(site.status).toBe('completed');
+    expect(site.progressMs).toBe(site.durationMs);
+    expect(site.storage.gold).toBe(0);
+  });
+
   it('money deposited first starts the timer, later resources preempt remaining money', () => {
     const site = createTownHallSite();
     depositConstruction(site, { id: 'p:1' }, { gold: 500 }, NOW);

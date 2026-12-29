@@ -434,10 +434,16 @@ export function tickConstruction(site: ConstructionSite, now: number): void {
       break;
     }
 
-    const maxByProgress = Math.max(
+    let maxByProgress = Math.max(
       0,
       Math.floor((site.durationMs - site.progressMs) / workPerItem + 1e-9),
     );
+    // Последняя единица склада при дробном остатке прогресса (например, после
+    // округления миграции/пересчёта): остаток < workPerItem, но > 0 — доедаем её,
+    // иначе стройка залипает на 99% с 1 золотым (29.12.2026).
+    if (maxByProgress === 0 && items > 0 && site.progressMs < site.durationMs - 1e-6) {
+      maxByProgress = 1;
+    }
     const n = Math.min(items, Math.floor(timeLeft / realPerItem), maxByProgress);
     if (n > 0) {
       site.storage[phase.key] = items - n;

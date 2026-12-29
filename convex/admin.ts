@@ -1290,7 +1290,7 @@ export const backfillConstructionTools = mutation({
         const payable = constructionPayableValue(site);
         if (payable > 0 && site.durationMs > 0) {
           const before = site.progressMs ?? 0;
-          site.progressMs = Math.min(site.durationMs, Math.round((consumed / payable) * site.durationMs));
+          site.progressMs = Math.min(site.durationMs, Math.floor((consumed / payable) * site.durationMs));
           if (site.progressMs !== before) updatedSites++;
         }
       }
