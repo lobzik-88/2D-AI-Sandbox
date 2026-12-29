@@ -59,7 +59,7 @@ export const ITEM_TYPES: ItemType[] = [
   { id: 'outfit', name: t('ru', 'item.outfit.name'), kind: 'gear', emoji: '👕', description: t('ru', 'item.outfit.desc'), value: 80, equipSlot: 'outfit' },
   { id: 'sandals', name: t('ru', 'item.sandals.name'), kind: 'gear', emoji: '🩴', description: t('ru', 'item.sandals.desc'), value: 40, equipSlot: 'sandals', statModifiers: { speed: 0.15 } },
   { id: 'mittens', name: t('ru', 'item.mittens.name'), kind: 'gear', emoji: '🧤', description: t('ru', 'item.mittens.desc'), value: 40, equipSlot: 'mittens' },
-  { id: 'stick', name: t('ru', 'item.stick.name'), kind: 'material', emoji: '🌿', description: t('ru', 'item.stick.desc'), value: 10, equipSlot: 'rightHand' },
+  { id: 'stick', name: t('ru', 'item.stick.name'), kind: 'material', emoji: '🌿', description: t('ru', 'item.stick.desc'), value: 10, equipSlot: 'rightHand', hungerRestore: -1 },
   { id: 'rope', name: t('ru', 'item.rope.name'), kind: 'material', emoji: '🪢', description: t('ru', 'item.rope.desc'), value: 30 },
   { id: 'coin', name: t('ru', 'item.coin.name'), kind: 'treasure', emoji: '🪙', description: t('ru', 'item.coin.desc'), value: 10, stackLimit: 100 },
   { id: 'hammer_1', name: t('ru', 'item.hammer_1.name'), kind: 'tool', emoji: '🔨', description: t('ru', 'item.hammer_1.desc'), value: 80, grade: 1, equipSlot: 'rightHand' },
@@ -76,6 +76,16 @@ export const ITEM_TYPES: ItemType[] = [
 
 export function getItemType(id: string): ItemType | undefined {
   return ITEM_TYPES.find((item) => item.id === id);
+}
+
+/**
+ * Съедобное = ненулевой hungerRestore: обычная еда > 0, палка −1 (29.12.2026, владелец:
+ * «сберовская нейронка хочет есть палки»). Нули и отсутствие поля — несъедобное.
+ */
+export function isEdibleItem(itemType: string | undefined): boolean {
+  if (!itemType) return false;
+  const restore = getItemType(itemType)?.hungerRestore;
+  return typeof restore === 'number' && restore !== 0;
 }
 
 /** Localized item name; falls back to the base (Russian) catalog then the id. */

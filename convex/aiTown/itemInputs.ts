@@ -1,8 +1,8 @@
 import { safeSlice } from '../util/text';
 import { currentLocale } from '../i18n';
-import { st } from '../i18n/server';
+import { st, stFor } from '../i18n/server';
 import { v } from 'convex/values';
-import { getItemType , itemTypeName } from './itemTypes';
+import { getItemType , itemTypeName, isEdibleItem } from './itemTypes';
 import { playerId, parseGameId } from './ids';
 import { exchangeItems } from './shop';
 import { distance } from '../util/geometry';
@@ -1589,18 +1589,19 @@ export const itemInputs = {
       }
       assertNotCrafting(player);
       const inv: any[] = player.inventory ?? [];
-      const edible = (t: string | undefined): boolean => {
-        if (!t) return false;
-        return (getItemType(t)?.hungerRestore ?? 0) > 0;
-      };
+      // Явно выбранный предмет: съедобно всё с ненулевым hungerRestore (включая палку −1).
+      // Автоподбор без itemType ест только нормальную еду (> 0), чтобы палка не съедалась случайно.
+      const edibleExplicit = (t: string | undefined): boolean => isEdibleItem(t);
+      const edibleAuto = (t: string | undefined): boolean =>
+        !!t && (getItemType(t)?.hungerRestore ?? 0) > 0;
       let cellIndex = -1;
       if (args.itemType) {
-        cellIndex = inv.findIndex((c) => c && c.itemType === args.itemType && edible(c.itemType));
+        cellIndex = inv.findIndex((c) => c && c.itemType === args.itemType && edibleExplicit(c.itemType));
         if (cellIndex < 0) {
           throw new Error(st(st(st('Нечего есть: «{item}» нет в карманах или это несъедобно')), { item: args.itemType }));
         }
       } else {
-        cellIndex = inv.findIndex((c) => c && edible(c.itemType));
+        cellIndex = inv.findIndex((c) => c && edibleAuto(c.itemType));
         if (cellIndex < 0) {
           throw new Error(st(st('Нечего есть: в карманах нет еды')));
         }
@@ -1613,10 +1614,19 @@ export const itemInputs = {
       if (cell.count <= 1) nextInv[cellIndex] = null;
       else nextInv[cellIndex] = { ...cell, count: cell.count - 1 };
       player.inventory = nextInv;
-      const hungerAfter = Math.min(HUNGER_MAX, hungerBefore + restore);
+      const hungerAfter = Math.max(0, Math.min(HUNGER_MAX, hungerBefore + restore));
       player.hunger = hungerAfter;
+      const yuckMessage = restore < 0
+        ? stFor(currentLocale(), 'Какая гадость! Горькая и совсем не питательная.')
+        : undefined;
+      if (yuckMessage) {
+        player.activity = { description: yuckMessage, emoji: '🤢', until: now + 10_000 };
+      }
       if ((game as any).logEvent) {
-        (game as any).logEvent(now, player.id, 'ate', { itemType, hungerBefore, hungerAfter });
+        (game as any).logEvent(now, player.id, 'ate', {
+          itemType, hungerBefore, hungerAfter,
+          ...(yuckMessage ? { message: yuckMessage } : {}),
+        });
       }
       return null;
     },

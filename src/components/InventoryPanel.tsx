@@ -4,7 +4,8 @@ import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
 import { GameId } from '../../convex/aiTown/ids';
-import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot, itemTypeName, slotName } from '../../convex/aiTown/itemTypes';
+import { getItemType, EQUIPMENT_SLOTS, EquipmentSlot, itemTypeName, slotName, isEdibleItem } from '../../convex/aiTown/itemTypes';
+import { toast } from 'react-toastify';
 import { ServerGame } from '../hooks/serverGame';
 import type { Player } from '../../convex/aiTown/player';
 import type { InventoryCell } from '../../convex/aiTown/inventory';
@@ -235,7 +236,12 @@ export default function InventoryPanel({
     if (!cell) return null;
     const itemType = getItemType(cell.itemType);
     const canEquip = itemType?.equipSlot != null;
-    const canEat = (itemType?.hungerRestore ?? 0) > 0;
+    const canEat = isEdibleItem(cell.itemType);
+    const eatTitle = !canEat
+      ? t(lang, 'ui.inventory.notEdible')
+      : (itemType?.hungerRestore ?? 0) < 0
+        ? t(lang, 'ui.inventory.eatStick')
+        : t(lang, 'ui.inventory.eatOne');
 
     return (
       <div className="mt-3 grid grid-cols-2 gap-1" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
@@ -255,9 +261,12 @@ export default function InventoryPanel({
         </button>
         <button
           className={`${BTN_CLASS} ${canEat ? '' : `${BTN_DISABLED}`}`}
-          onClick={canEat ? action(() => eatItem({ worldId, itemType: cell.itemType, token: getPlayerToken() })) : undefined}
+          onClick={canEat ? action(() => {
+            if ((itemType?.hungerRestore ?? 0) < 0) toast.info(t(lang, 'ui.inventory.stickYuck'));
+            return eatItem({ worldId, itemType: cell.itemType, token: getPlayerToken() });
+          }) : undefined}
           disabled={!canEat}
-          title={!canEat ? t(lang, 'ui.inventory.notEdible') : t(lang, 'ui.inventory.eatOne')}
+          title={eatTitle}
         >
           {t(lang, 'ui.inventory.eat')}
         </button>

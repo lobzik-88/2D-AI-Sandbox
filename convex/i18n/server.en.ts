@@ -505,6 +505,7 @@ export const serverEn: Record<string, string> = {
   'Мир уже настроен': 'The world is already set up',
   'Мир уже настроен — войдите как мясной админ и выберите язык': 'The world is already set up — sign in as the meat admin and choose the language',
   'Получился {output} — вы открыли его рецепт ({items})': 'You made {output} — you have learned its recipe ({items})',
+  'Какая гадость! Горькая и совсем не питательная.': 'Ugh, what a nasty thing! Bitter and not filling at all.',
   'Движок мира не найден': 'World engine not found',
   'Кто-то': 'Someone',
   '{name} сломал(а) мельницу — в жернова попали камни. Не суйте в мельницу камни! Горожане могут восстановить её на стройке за 500 (молоток, палки, камни или золото) ({when}).':

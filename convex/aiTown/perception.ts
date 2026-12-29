@@ -481,7 +481,7 @@ export function buildPerception(params: PerceptionParams): AgentPerception {
         itemType,
         name: itemTypeName(itemType, lang),
         description: itemTypeDescription(itemType, lang),
-        ...(info.hungerRestore && info.hungerRestore > 0 ? { hungerRestore: info.hungerRestore } : {}),
+        ...(typeof info.hungerRestore === 'number' && info.hungerRestore !== 0 ? { hungerRestore: info.hungerRestore } : {}),
         ...(info.equipSlot ? { equipSlot: info.equipSlot } : {}),
       });
     }

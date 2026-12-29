@@ -31,6 +31,7 @@ describe('hunger model (das-118)', () => {
     expect(getItemType('flour')?.hungerRestore).toBe(2);
     expect(getItemType('stone')?.hungerRestore).toBeUndefined();
     expect(getItemType('water')?.hungerRestore).toBeUndefined();
+    expect(getItemType('stick')?.hungerRestore).toBe(-1);
   });
 
   it('Player defaults, clamp, serialize roundtrip and hungerSpeedMult', () => {
@@ -100,6 +101,48 @@ describe('hunger model (das-118)', () => {
     expect(() => itemInputs.eat.handler(d.game, 1000, { playerId: 'p:1', itemType: 'bread' })).toThrow('Нечего есть');
   });
 
+  it('eat stick (29.12.2026): −1 голод с клампом 0, activity «Какая гадость…», событие с message; автоподбор палку не ест', () => {
+    const mk = (cells: any[], hunger = 6) => {
+      const p = player({ hunger });
+      p.inventory = p.inventory.map((c, i) => (cells[i] ? cells[i] : c));
+      const events: any[] = [];
+      const game: any = {
+        world: { players: new Map([[p.id, p]]), items: [] },
+        worldMap: { getZoneAt: () => undefined },
+        logEvent: (...args: any[]) => events.push(args),
+      };
+      return { p, game, events };
+    };
+    const a = mk([{ itemType: 'stick', count: 2 }], 5);
+    const now = 1_000_000;
+    itemInputs.eat.handler(a.game, now, { playerId: 'p:1', itemType: 'stick' });
+    expect(a.p.hunger).toBe(4);
+    expect((a.p.inventory[0] as any).count).toBe(1);
+    expect(a.p.activity?.emoji).toBe('🤢');
+    expect(a.p.activity?.description).toContain('Какая гадость');
+    expect(a.p.activity?.until).toBe(now + 10_000);
+    expect(a.events[0][2]).toBe('ate');
+    expect(a.events[0][3]).toMatchObject({ itemType: 'stick', hungerBefore: 5, hungerAfter: 4 });
+    expect(a.events[0][3].message).toContain('Какая гадость');
+
+    // кламп на нуле: голод не уходит в минус
+    const b = mk([{ itemType: 'stick', count: 1 }], 0);
+    itemInputs.eat.handler(b.game, 1000, { playerId: 'p:1', itemType: 'stick' });
+    expect(b.p.hunger).toBe(0);
+    expect(b.p.inventory[0]).toBeNull();
+
+    // автоподбор без itemType ест только нормальную еду, палка остаётся
+    const c = mk([{ itemType: 'stick', count: 1 }, { itemType: 'bread', count: 1 }], 5);
+    itemInputs.eat.handler(c.game, 1000, { playerId: 'p:1' });
+    expect(c.p.hunger).toBe(9);
+    expect(c.p.inventory[0]).not.toBeNull();
+    expect(c.p.inventory[1]).toBeNull();
+
+    // если в карманах только палка, автоподбор говорит «Нечего есть»
+    const e = mk([{ itemType: 'stick', count: 1 }], 5);
+    expect(() => itemInputs.eat.handler(e.game, 1000, { playerId: 'p:1' })).toThrow('Нечего есть');
+  });
+
   it('perception exposes hunger needs label and hungerRestore in inventoryInfo', () => {
     const map = new WorldMap({
       width: 60, height: 40, tileSetUrl: '', tileSetDimX: 1, tileSetDimY: 1, tileDim: 16,
@@ -108,11 +151,13 @@ describe('hunger model (das-118)', () => {
     const inv = emptyInventory();
     inv[0] = { itemType: 'bread', count: 2 } as any;
     inv[1] = { itemType: 'stone', count: 1 } as any;
+    inv[2] = { itemType: 'stick', count: 1 } as any;
     const p = player({ inventory: inv, hunger: 4 });
     const r = buildPerception({ map, players: [p], items: [], selfId: 'p:1' });
     expect(r.self.needs?.hunger).toEqual({ value: 4, max: 9, label: 'голоден' });
     expect(r.self.inventoryInfo.find((i) => i.itemType === 'bread')?.hungerRestore).toBe(6);
     expect(r.self.inventoryInfo.find((i) => i.itemType === 'stone')?.hungerRestore).toBeUndefined();
+    expect(r.self.inventoryInfo.find((i) => i.itemType === 'stick')?.hungerRestore).toBe(-1);
     p.hunger = 8;
     expect(buildPerception({ map, players: [p], items: [], selfId: 'p:1' }).self.needs?.hunger.label).toBe('сыт');
   });
@@ -136,6 +181,17 @@ describe('hunger model (das-118)', () => {
     } as unknown as AgentPerception;
     expect(validateAgentAction({ type: 'eat', itemType: 'bread' }, base)).toBeUndefined();
     expect(validateAgentAction({ type: 'eat', itemType: 'stone' }, base)).toContain('в карманах нет');
+    const baseWithStick = {
+      ...base,
+      self: {
+        ...base.self,
+        inventoryInfo: [
+          ...base.self.inventoryInfo,
+          { itemType: 'stick', name: 'Палка', description: '', hungerRestore: -1 },
+        ],
+      },
+    } as unknown as AgentPerception;
+    expect(validateAgentAction({ type: 'eat', itemType: 'stick' }, baseWithStick)).toBeUndefined();
     expect(parseStoredPlan(serializePlan([{ type: 'eat', itemType: 'bread' }]))).toEqual([{ type: 'eat', itemType: 'bread' }]);
 
     expect(needsHints({ hunger: { value: 9 } })).toEqual([]);

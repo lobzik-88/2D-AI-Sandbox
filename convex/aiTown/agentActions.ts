@@ -873,7 +873,7 @@ export function validateAgentAction(
 
     case 'eat': {
       const it = (perception.self.inventoryInfo ?? []).find((i) => i.itemType === action.itemType);
-      if (!it || (it.hungerRestore ?? 0) <= 0) {
+      if (!it || (it.hungerRestore ?? 0) === 0) {
         return s(s('eat: в карманах нет «{item}» (или это несъедобно)'), { item: action.itemType });
       }
       return undefined;
