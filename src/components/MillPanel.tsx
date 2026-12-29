@@ -46,6 +46,7 @@ export default function MillPanel({
   const millTake = useMutation(api.world.humanMillTake);
   const millSteal = useMutation(api.world.humanMillSteal);
   const millApproach = useMutation(api.world.humanApproachMill);
+  const [loadKind, setLoadKind] = useState<'seeds' | 'stone'>('seeds');
   const [seedCount, setSeedCount] = useState('1');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -58,6 +59,7 @@ export default function MillPanel({
     setMessage(null);
     setError(null);
     setBusy(null);
+    setLoadKind('seeds');
     setSeedCount('1');
   }, [open]);
 
@@ -83,6 +85,8 @@ export default function MillPanel({
   const myCell = myId ? mill.cells?.[myId] ?? { seeds: 0, flour: 0, progressMs: 0 } : { seeds: 0, flour: 0, progressMs: 0 };
   const inReach = human ? isNearMill(human.position) : false;
   const seedsInBag = countItem(human, 'wheat_seeds');
+  const stonesInBag = countItem(human, 'stone');
+  const brokenAt = (game.world as any).mill?.brokenAt ?? null;
   const otherCells = Object.entries(mill.cells ?? {})
     .filter(([ownerId, cell]: [string, any]) => ownerId !== myId && (cell?.flour ?? 0) > 0)
     .map(([ownerId, cell]: [string, any]) => ({
@@ -124,13 +128,13 @@ export default function MillPanel({
               </button>
             </div>
 
-            {!restored && (
+            {(brokenAt != null) && (
               <div className="mb-3 rounded border border-amber-700 bg-brown-700 p-3 text-sm text-amber-200">
-                {t(lang, 'ui.mill.notRestored')}
+                {t(lang, 'ui.mill.broken')}
               </div>
             )}
 
-            {restored && !inReach && (
+            {restored && brokenAt == null && !inReach && (
               <div className="mb-3 rounded border border-brown-700 bg-brown-700 p-3 text-sm">
                 <div className="text-brown-300 mb-2">{t(lang, 'ui.mill.approachHint')}</div>
                 <button
@@ -162,31 +166,46 @@ export default function MillPanel({
 
             <div className="mb-3">
               <div className="flex items-center gap-2 mb-2">
+                <span className="text-xs text-brown-300">{t(lang, 'ui.mill.loadKind')}</span>
+                <button
+                  className={`${BTN_CLASS} text-sm py-1 px-3 ${loadKind === 'seeds' ? 'bg-amber-600 hover:bg-amber-500' : ''}`}
+                  onClick={() => { setLoadKind('seeds'); setSeedCount('1'); }}
+                >
+                  {t(lang, 'ui.mill.seeds')}
+                </button>
+                <button
+                  className={`${BTN_CLASS} text-sm py-1 px-3 ${loadKind === 'stone' ? 'bg-amber-600 hover:bg-amber-500' : ''}`}
+                  onClick={() => { setLoadKind('stone'); setSeedCount('1'); }}
+                >
+                  {t(lang, 'ui.mill.stones')}
+                </button>
+              </div>
+              <div className="flex items-center gap-2 mb-2">
                 <label className="text-xs text-brown-300">
-                  {t(lang, 'ui.mill.seedsInBag', { seeds: seedsInBag })}
+                  {t(lang, loadKind === 'seeds' ? 'ui.mill.seedsInBag' : 'ui.mill.stonesInBag', loadKind === 'seeds' ? { seeds: seedsInBag } : { stones: stonesInBag })}
                   <input
                     type="number"
                     min={1}
-                    max={Math.max(1, seedsInBag)}
+                    max={Math.max(1, loadKind === 'seeds' ? seedsInBag : stonesInBag)}
                     value={seedCount}
                     onChange={(e) => setSeedCount(e.target.value)}
                     className="ml-2 w-20 bg-brown-900 border border-brown-700 text-brown-100 p-1 text-sm rounded outline-none"
                   />
                 </label>
                 <button
-                  className={`${BTN_CLASS} text-sm py-1 px-3 ${!restored || !inReach || !human || seedsInBag <= 0 || !!busy ? 'opacity-50' : ''}`}
-                  disabled={!restored || !inReach || !human || seedsInBag <= 0 || !!busy}
+                  className={`${BTN_CLASS} text-sm py-1 px-3 ${!restored || !inReach || !human || (loadKind === 'seeds' ? seedsInBag : stonesInBag) <= 0 || !!busy ? 'opacity-50' : ''}`}
+                  disabled={!restored || !inReach || !human || (loadKind === 'seeds' ? seedsInBag : stonesInBag) <= 0 || !!busy}
                   onClick={() => {
                     const n = Number(seedCount);
                     if (!Number.isInteger(n) || n <= 0) {
-                      setError(t(lang, 'ui.mill.invalidCount'));
+                      setError(t(lang, loadKind === 'seeds' ? 'ui.mill.invalidCount' : 'ui.mill.invalidStoneCount'));
                       return;
                     }
-                    const count = Math.min(n, seedsInBag);
-                    run('load', () => millLoad({ worldId, token, count }), t(lang, 'ui.mill.loaded', { n: count }));
+                    const count = Math.min(n, loadKind === 'seeds' ? seedsInBag : stonesInBag);
+                    run('load', () => millLoad({ worldId, token, count, ...(loadKind === 'stone' ? { itemType: 'stone' } : {}) }), loadKind === 'seeds' ? t(lang, 'ui.mill.loaded', { n: count }) : t(lang, 'ui.mill.loadedStones', { n: count }));
                   }}
                 >
-                  {busy === 'load' ? t(lang, 'ui.mill.loading') : t(lang, 'ui.mill.load')}
+                  {busy === 'load' ? t(lang, 'ui.mill.loading') : (loadKind === 'seeds' ? t(lang, 'ui.mill.load') : t(lang, 'ui.mill.loadStones'))}
                 </button>
               </div>
               <button
