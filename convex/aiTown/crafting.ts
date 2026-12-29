@@ -122,7 +122,7 @@ export type ExperimentPlan =
   | { ok: false; kind: 'no_recipe' | 'hint' | 'materials'; message: string };
 
 /** Имя предмета в строчном виде для текстов («камень», «палка»). */
-function itemDisplayName(itemType: string, lang: Locale = currentLocale()): string {
+export function itemDisplayName(itemType: string, lang: Locale = currentLocale()): string {
   const nm = itemTypeName(itemType, lang);
   return nm.charAt(0).toLowerCase() + nm.slice(1);
 }
@@ -135,6 +135,48 @@ export function describeExperimentItems(
   return normalizeItems(items)
     .map((i) => `${itemDisplayName(i.itemType, lang)} ${i.count}`)
     .join(' + ');
+}
+
+/**
+ * «stick×1 (палка 1) + stone×1 (камень 1)» — точный состав с itemType (29.12.2026, владелец:
+ * «в наблюдение добавлять itemType — обязательно!»).
+ */
+export function describeExperimentItemsDetailed(
+  items: { itemType: string; count: number }[],
+  lang: Locale = currentLocale(),
+): string {
+  return normalizeItems(items)
+    .map((i) => `${i.itemType}×${i.count} (${itemDisplayName(i.itemType, lang)} ${i.count})`)
+    .join(' + ');
+}
+
+/**
+ * «чем и как» делается рецепт: инструмент в руке / станция / голыми руками (29.12.2026, владелец).
+ * Используется в наблюдениях соседям и в описании известных рецептов — только факты, без подсказок.
+ */
+export function describeRecipeRequirement(
+  recipe: CraftRecipe,
+  lang: Locale = currentLocale(),
+): string {
+  const parts: string[] = [];
+  if (recipe.station === 'campfire') {
+    parts.push(stFor(lang, 'нужна станция: костёр (45,11) или кухня дома'));
+  }
+  if (recipe.needsKnife) {
+    parts.push(stFor(lang, 'нужен нож в руке (stone_knife_1 или stone_knife_2)'));
+  }
+  if (recipe.needsHammer) {
+    parts.push(stFor(lang, 'нужен молоток в руке (hammer_1 или hammer_2)'));
+  }
+  if (recipe.needsHandTool && recipe.needsHandTool.length > 0) {
+    const sep = lang === 'en' ? ' or ' : ' или ';
+    const tools = recipe.needsHandTool
+      .map((id) => `${id} (${itemDisplayName(id, lang)})`)
+      .join(sep);
+    parts.push(stFor(lang, 'нужен инструмент в руке: {tools}', { tools }));
+  }
+  if (parts.length === 0) return stFor(lang, 'голыми руками');
+  return parts.join('; ');
 }
 
 /**

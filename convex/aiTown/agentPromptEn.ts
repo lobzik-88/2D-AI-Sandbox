@@ -6,7 +6,7 @@
 import type { AgentPerception } from './perception';
 import { ACTIVITIES } from '../constants';
 import { activityAvailable } from './agentActions';
-import { getRecipe } from './crafting';
+import { getRecipe, describeRecipeRequirement } from './crafting';
 import { itemTypeName } from './itemTypes';
 import { stFor } from '../i18n/server';
 import type { Locale } from '../i18n';
@@ -17,7 +17,7 @@ function describeKnownRecipeEn(id: string, lang: Locale): string {
   const nm = (t: string) => itemTypeName(t, lang).toLowerCase();
   const parts = r.inputs.map((i) => `${nm(i.itemType)} ${i.count}`).join(' + ');
   const base = r.method === 'upgrade' && r.baseItem ? `, base: ${nm(r.baseItem)}` : '';
-  return `${id}: ${parts}${base}`;
+  return `${id}: ${parts}${base}; ${describeRecipeRequirement(r, lang)}`;
 }
 
 export function buildSystemPromptEn(
@@ -115,7 +115,7 @@ Actions:
 {"type":"trade_cancel","tradeId":"<id from myTrades>"}
 {"type":"trade_accept","inviteId":"<id from tradeInvites>"} — accept an incoming trade/gift invite (the partner walks over) / {"type":"trade_decline","inviteId":"<id from tradeInvites>"} — decline politely
 {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — qty>0: buy from shops[].items (buyPrice, stock, canAfford); qty<0: sell from shops[].buys (sellPrice, youHave, canSell)
-{"type":"craft","recipeId":"<id from self.knownRecipes or self.capsules>"} — start/continue: start a new work in progress by a known recipe (self.knownRecipes) or continue one already started (self.capsules); the tool must already be in your hand; pies — at the campfire (≤2 tiles) or in your home zone with the kitchen feature (faster ×0.7)
+{"type":"craft","recipeId":"<id from self.knownRecipes or self.capsules>"} — start/continue: start a new work in progress by a known recipe (self.knownRecipes) or continue one already started (self.capsules); if the recipe needs a tool, it must already be in your hand; pies — at the campfire (≤2 tiles) or in your home zone with the kitchen feature (faster ×0.7)
 {"type":"plant_seed","plotId":"<id from visible.plots>","seedType":"wheat|flax"} — empty plot; seedType — from plantable (if only one kind is there, it may be omitted); a stick or hoe in hand speeds planting up, a hammer slows it down
 {"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot
 {"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot (only your own or a shared one: canHarvest=true)
@@ -123,7 +123,7 @@ Actions:
 ${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); trees and bushes can be gathered bare-handed (a stick or knife is faster; a comfortable stone knife gives 3 sticks at once); stone — only with a stick or hammer in hand (a hammer yields more stone); at hunger 1 or below gathering sticks and twigs is unavailable — eat first (eat)
 {"type":"fish"} — from a bank ≤2 tiles from a landmark of kind fishing (possible empty-handed; a stick raises the chance, a sharpened stick is better, a fishing rod is best; a hammer does not help fishing; if the spot has fishingOnCooldown=true — the fish have left, do not try to fish here, wait for fishingReadyInSec or go to another spot)
 {"type":"collect_water"} — right beside water
-{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory (items — a non-empty array, e.g. [{"itemType":"stick","count":1}]); tool (knife/hammer) must be equipped first; pies and other station recipes — at the campfire (landmark campfire, 45,11, ≤2 tiles) or in your home zone with kitchen (faster); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a work in progress already exists, use craft to continue it; a small overshoot (up to 2 extra items of the same types) also works — extras are returned and the unknown recipe is learned
+{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory (items — a non-empty array, e.g. [{"itemType":"stick","count":1}]); a tool (knife/hammer) is needed only for recipes that require it, and then it must already be equipped in hand; simple recipes work bare-handed; pies and other station recipes — at the campfire (landmark campfire, 45,11, ≤2 tiles) or in your home zone with kitchen (faster); a correct recipe succeeds when its requirements are met; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a work in progress already exists, use craft to continue it; a small overshoot (up to 2 extra items of the same types) also works — extras are returned and the unknown recipe is learned
 {"type":"talk","playerId":"<id from visible.agents>"}
 {"type":"talk_accept"} — accept an incoming conversation invite from conversationInvite (walk over and talk) / {"type":"talk_decline"} — politely decline the incoming conversation invite
 {"type":"post_note","text":"..."} — post a note on the nearest board (≤50 words, a word ≤75 characters; it is a bulletin board for any short messages to others: an observation, a request, news, advice, a recipe, an announcement; at most 12 active; lives 10 minutes; the author and time are visible to others)

@@ -2318,7 +2318,7 @@ describe('experiment: состав в ошибке, «почти» и наблю
     expect(ops[0].args).toEqual({
       agentId: 'a:2',
       playerId: 'p:2',
-      description: '🎉 Гриша сложил(а) палка 1 + камень 1 — получился каменный молоток.',
+      description: '🎉 Гриша сложил(а) stick×1 (палка 1) + stone×1 (камень 1) — получился hammer_1 (каменный молоток); голыми руками.',
     });
     expect(other.knownRecipes).toEqual([]);
   });
@@ -2349,7 +2349,7 @@ describe('experiment: состав в ошибке, «почти» и наблю
     expect(ops).toHaveLength(0); // пока не готово — тишина
     player.tick(game as any, 60_000);
     expect(ops).toHaveLength(1);
-    expect(ops[0].args.description).toBe('🎉 Гриша сложил(а) палка 1 + камень 1 — получился каменный молоток.');
+    expect(ops[0].args.description).toBe('🎉 Гриша сложил(а) stick×1 (палка 1) + stone×1 (камень 1) — получился hammer_1 (каменный молоток); голыми руками.');
 
     // Сосед уже знает рецепт → не уведомляем
     other.knownRecipes = ['hammer_1'];

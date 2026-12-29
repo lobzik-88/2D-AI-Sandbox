@@ -10,7 +10,7 @@ import { itemTypeName } from './itemTypes';
 import { buildSystemPromptEn } from './agentPromptEn';
 import { activityAvailable } from './agentActions';
 import { HUNGER_START } from '../constants';
-import { getRecipe } from './crafting';
+import { getRecipe, describeRecipeRequirement } from './crafting';
 import { getItemType } from './itemTypes';
 
 /** «hammer_1: камень 1 + палка 1» — состав известного рецепта в промпт (26.12.2026, аудит). */
@@ -20,7 +20,7 @@ function describeKnownRecipe(id: string, lang: Locale = 'ru'): string {
   const nm = (t: string) => itemTypeName(t, lang).toLowerCase();
   const parts = r.inputs.map((i) => `${nm(i.itemType)} ${i.count}`).join(' + ');
   const base = r.method === 'upgrade' && r.baseItem ? stFor(lang, ', база: {name}', { name: nm(r.baseItem) }) : '';
-  return `${id}: ${parts}${base}`;
+  return `${id}: ${parts}${base}; ${describeRecipeRequirement(r, lang)}`;
 }
 
 /** Подсказки по голоду для промпта: молчим на 6–9; ниже 6 (5 — предупреждение, ≤4 — штраф), обморок на 0. */
@@ -145,7 +145,7 @@ Actions:
 {"type":"trade_cancel","tradeId":"<id from myTrades>"}
 {"type":"trade_accept","inviteId":"<id from tradeInvites>"} — accept an incoming trade/gift invite (partner walks over) / {"type":"trade_decline","inviteId":"<id from tradeInvites>"} — decline politely
 {"type":"shop","lines":[{"itemType":"<type>","qty":N}]} — qty>0: buy from shops[].items (buyPrice, stock, canAfford); qty<0: sell from shops[].buys (sellPrice, youHave, canSell)
-{"type":"craft","recipeId":"<id из self.knownRecipes или self.capsules>"} — start/continue: по известному рецепту (self.knownRecipes) начать новую заготовку или продолжить уже начатую (self.capsules); инструмент должен быть уже в руке; пироги — у костра (≤2 тайлов) или в зоне своего дома с признаком kitchen (быстрее ×0.7)
+{"type":"craft","recipeId":"<id из self.knownRecipes или self.capsules>"} — start/continue: по известному рецепту (self.knownRecipes) начать новую заготовку или продолжить уже начатую (self.capsules); если рецепту нужен инструмент — он должен быть уже в руке; пироги — у костра (≤2 тайлов) или в зоне своего дома с признаком kitchen (быстрее ×0.7)
 {"type":"plant_seed","plotId":"<id from visible.plots>","seedType":"wheat|flax"} — empty plot; seedType — из plantable (если там только один вид, можно опустить); палка или мотыга в руке ускоряют посадку, молоток замедляет
 {"type":"water_plot","plotId":"<id from visible.plots>"} — planted plot
 {"type":"harvest_plot","plotId":"<id from visible.plots>"} — ripe plot (только своя или общая: canHarvest=true)
@@ -153,7 +153,7 @@ Actions:
 ${millAction}{"type":"gather_node","nodeId":"<id from visible.nodes>"} — ready node (only gather_node collects nodes); деревья и кусты можно голыми руками (палка или нож быстрее; Удобный каменный нож даёт 3 палки за раз); камень — только палкой или молотком в руке (молоток даёт больше камня); при голоде 1 и ниже сбор палок и веток недоступен — сначала поешь (eat)
 {"type":"fish"} — from a bank ≤2 tiles from a landmark kind fishing (можно с пустыми руками; палка повышает шанс, заострённая палка лучше, удочка — лучший вариант; молоток для рыбалки не помощник; если у спота fishingOnCooldown=true — рыба ушла, не пытайся рыбачить здесь, дождись fishingReadyInSec или иди на другой спот)
 {"type":"collect_water"} — right beside water
-{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory (items — непустой массив, например [{"itemType":"stick","count":1}]); tool (knife/hammer) must be equipped first; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe always succeeds; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it; a small overshoot (up to 2 extra items of the same types) also works — extras are returned and the unknown recipe is learned
+{"type":"experiment","items":[{"itemType":"<type>","count":N}]} — materials only from self.inventory (items — непустой массив, например [{"itemType":"stick","count":1}]); инструмент (нож/молоток) нужен только для рецептов, где он требуется, и тогда должен быть уже в руке; простые рецепты — голыми руками; пироги и другие станционные рецепты — у костра (landmark campfire, 45,11, ≤2 тайлов) или в зоне своего дома с kitchen (быстрее); a correct recipe succeeds when its requirements are met; if self.activity hints to equip a tool, get a base item, or go to the campfire (45,11) — do that and retry; if it says a capsule already exists, use craft to continue it; a small overshoot (up to 2 extra items of the same types) also works — extras are returned and the unknown recipe is learned
 {"type":"talk","playerId":"<id from visible.agents>"}
 {"type":"talk_accept"} — accept incoming conversation invite from conversationInvite (walk over and talk) / {"type":"talk_decline"} — politely decline the incoming conversation invite
 {"type":"post_note","text":"..."} — повесить записку на ближайшую доску (≤50 слов, слово ≤75 символов; это доска объявлений для любых коротких сообщений другим: наблюдение, просьба, новость, совет, рецепт, объявление; максимум 12 активных; живёт 10 минут; автор и время видны другим)

@@ -20,6 +20,8 @@ import {
   findOvershootRecipes,
   planExperiment,
   describeExperimentItems,
+  describeExperimentItemsDetailed,
+  describeRecipeRequirement,
   experimentNearMiss,
   experimentDiscoveryMessage,
   MAX_EXPERIMENT_OVERSHOOT,
@@ -1176,5 +1178,33 @@ describe('experiment overshoot — перебор материалов (29.12.20
     expect(msg).toContain('молоток');
     expect(msg).toContain('рецепт');
     expect(msg).toContain('палка 1 + камень 1');
+  });
+});
+
+describe('наблюдение соседям: itemType и «чем и как» (29.12.2026)', () => {
+  it('describeExperimentItemsDetailed: точный состав с itemType', () => {
+    expect(describeExperimentItemsDetailed([
+      { itemType: 'stone', count: 1 }, { itemType: 'stick', count: 1 },
+    ])).toBe('stick×1 (палка 1) + stone×1 (камень 1)');
+  });
+  it('describeRecipeRequirement: голыми руками / нож / молоток / инструмент / станция', () => {
+    expect(describeRecipeRequirement(getRecipe('hammer_1')!, 'ru')).toBe('голыми руками');
+    expect(describeRecipeRequirement(getRecipe('stone_knife_1')!, 'ru')).toBe('голыми руками');
+    expect(describeRecipeRequirement(getRecipe('rope')!, 'ru')).toBe('голыми руками');
+    expect(describeRecipeRequirement(getRecipe('sharpened_stick:full')!, 'ru'))
+      .toBe('нужен нож в руке (stone_knife_1 или stone_knife_2)');
+    expect(describeRecipeRequirement(getRecipe('fishing_rod_2')!, 'ru'))
+      .toBe('нужен молоток в руке (hammer_1 или hammer_2)');
+    expect(describeRecipeRequirement(getRecipe('upgrade_stone_knife')!, 'ru'))
+      .toBe('нужен молоток в руке (hammer_1 или hammer_2)');
+    expect(describeRecipeRequirement(getRecipe('flour')!, 'ru'))
+      .toContain('нужен инструмент в руке: hammer_1 (каменный молоток) или hammer_2');
+    expect(describeRecipeRequirement(getRecipe('apple_pie')!, 'ru'))
+      .toBe('нужна станция: костёр (45,11) или кухня дома');
+  });
+  it('describeRecipeRequirement EN', () => {
+    expect(describeRecipeRequirement(getRecipe('hammer_1')!, 'en')).toBe('bare-handed');
+    expect(describeRecipeRequirement(getRecipe('apple_pie')!, 'en'))
+      .toBe('needs a station: campfire (45,11) or home kitchen');
   });
 });

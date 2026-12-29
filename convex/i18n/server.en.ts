@@ -506,6 +506,13 @@ export const serverEn: Record<string, string> = {
   'Мир уже настроен — войдите как мясной админ и выберите язык': 'The world is already set up — sign in as the meat admin and choose the language',
   'Получился {output} — вы открыли его рецепт ({items})': 'You made {output} — you have learned its recipe ({items})',
   'Какая гадость! Горькая и совсем не питательная.': 'Ugh, what a nasty thing! Bitter and not filling at all.',
+  'нужна станция: костёр (45,11) или кухня дома': 'needs a station: campfire (45,11) or home kitchen',
+  'нужен нож в руке (stone_knife_1 или stone_knife_2)': 'needs a knife in hand (stone_knife_1 or stone_knife_2)',
+  'нужен молоток в руке (hammer_1 или hammer_2)': 'needs a hammer in hand (hammer_1 or hammer_2)',
+  'нужен инструмент в руке: {tools}': 'needs a tool in hand: {tools}',
+  'голыми руками': 'bare-handed',
+  '🎉 {who} сложил(а) {items} — получился {output}; {how}.': '🎉 {who} put together {items} — got {output}; {how}.',
+  '🎉 {who} улучшил(а) {items} — получился {output}; {how}.': '🎉 {who} upgraded {items} — got {output}; {how}.',
   'Движок мира не найден': 'World engine not found',
   'Кто-то': 'Someone',
   '{name} сломал(а) мельницу — в жернова попали камни. Не суйте в мельницу камни! Горожане могут восстановить её на стройке за 500 (молоток, палки, камни или золото) ({when}).':
