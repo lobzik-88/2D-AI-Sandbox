@@ -517,7 +517,7 @@ export default function InventoryPanel({
         {t(lang, 'ui.inventory.title')}
       </button>
       {inventoryOpen && (
-        <div className="border border-t-0 border-brown-900 bg-brown-700 p-1">
+        <div className="border border-t-0 border-brown-900 bg-brown-800 p-1">
           <div className="grid grid-cols-6 gap-1">
             {player.inventory.map((cell: InventoryCell | null, index: number) => {
               if (cell == null) {
