@@ -48,6 +48,10 @@ written permission of the rightsholder. Requests: [GitHub Issues](https://github
   licensed: the licenses cover only code and materials. Common geographic
   names are not rights of the project and are not part of the license documents.
 - The apple tree sprite (`public/assets/spritesheets/apple_tree.png`) comes from Pixel Village Pack v1 by lazydev (CC0 1.0, https://lazydev.dev).
+- Third-party map/UI assets added 31.12.2026 (all licenses stored next to the files):
+  - **Kenney Tiny Farm** — CC0 1.0, https://kenney.nl/assets/tiny-farm — selected plot/crop sprites in `public/assets/third-party/kenney_tiny-farm/` (`License.txt`).
+  - **Pixel Trees — 10 Free Pixel Art Trees** by Riclmbr — CC0 1.0, https://riclmbr.itch.io/pixel-trees-10-free-pixel-art-trees — `public/assets/third-party/pixel_trees/home_apple_tree.png` (`LICENSE.txt`).
+  - **Twemoji** 72×72 PNG graphics — CC-BY 4.0, https://github.com/jdecked/twemoji — selected icons in `public/assets/emoji/`; attribution: "Twemoji graphics © Twitter, Inc. and other contributors, licensed under CC-BY 4.0"; license text in `licenses/twemoji-CC-BY-4.0.txt`.
 - When adding new files to the repository: if a file does not exist in upstream AI Town,
   it belongs to section 2 (PolyForm Noncommercial 1.0.0) and should be added to
   `licenses/polyform-files.txt`; when syncing with upstream, re-check both lists.

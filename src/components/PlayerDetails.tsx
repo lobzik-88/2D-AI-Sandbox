@@ -1,3 +1,4 @@
+import { EmojiIcon } from './ItemEmoji.tsx';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { Id } from '../../convex/_generated/dataModel';
@@ -362,7 +363,7 @@ export default function PlayerDetails({
                 const name = itemTypeName(cell.itemType, lang);
                 return (
                   <li key={cell.itemType} className="leading-tight">
-                    {emoji} {name} ×{cell.count}
+                    <EmojiIcon emoji={emoji} /> {name} ×{cell.count}
                   </li>
                 );
               })}

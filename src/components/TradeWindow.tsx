@@ -1,3 +1,4 @@
+import { EmojiIcon } from './ItemEmoji.tsx';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Id } from '../../convex/_generated/dataModel';
@@ -369,7 +370,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
             return (
               <div key={itemType} className="flex items-center justify-between text-sm">
                 <span>
-                  {info?.emoji ?? ''} {itemTypeName(itemType, lang)}
+                  <EmojiIcon emoji={info?.emoji} /> {itemTypeName(itemType, lang)}
                 </span>
                 <span className="flex items-center gap-1">
                   <button
@@ -438,7 +439,7 @@ export default function TradeWindow({ worldId, game }: TradeWindowProps) {
             return (
               <div key={idx} className="flex items-center justify-between text-sm">
                 <span>
-                  {info?.emoji ?? ''} {itemTypeName(it.itemType, lang)}
+                  <EmojiIcon emoji={info?.emoji} /> {itemTypeName(it.itemType, lang)}
                 </span>
                 <span className="text-gray-300">×{it.count}</span>
               </div>

@@ -1,3 +1,4 @@
+import { EmojiIcon } from './ItemEmoji.tsx';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation } from 'convex/react';
 import { ConvexError } from 'convex/values';
@@ -339,7 +340,7 @@ export default function InventoryPanel({
           className={`${SLOT_FLEX} ${SLOT_SIZE} opacity-40`}
           title={slotName(slot, lang)}
         >
-          <span className="text-lg sm:text-xl">{info?.emoji ?? ''}</span>
+          <EmojiIcon emoji={info?.emoji} className="inline-block h-6 w-6 object-contain" />
         </div>
       );
     }
@@ -357,9 +358,10 @@ export default function InventoryPanel({
         title={slotName(slot, lang)}
         onClick={() => handleSlotClick(slot)}
       >
-        <span className="text-lg sm:text-xl">
-          {hasItem ? (equipped?.emoji ?? equippedItemType) : (info?.emoji ?? '')}
-        </span>
+        <EmojiIcon
+          emoji={hasItem ? (equipped?.emoji ?? equippedItemType) : info?.emoji}
+          className="inline-block h-6 w-6 object-contain"
+        />
       </div>
     );
   };
@@ -381,7 +383,7 @@ export default function InventoryPanel({
           onClick={(e: React.MouseEvent) => e.stopPropagation()}
         >
           <div className="text-sm font-semibold mb-2 flex items-center gap-1">
-            <span>{getItemType(selectedGroundItem.type)?.emoji ?? '?'}</span>
+            <EmojiIcon emoji={getItemType(selectedGroundItem.type)?.emoji ?? '?'} />
             <span>{itemTypeName(selectedGroundItem.type, lang)}</span>
           </div>
           <div className="flex gap-1">
@@ -547,7 +549,7 @@ export default function InventoryPanel({
                   onMouseMove={moveItemTip}
                   onMouseLeave={hideItemTip}
                 >
-                  <span className="text-xl sm:text-2xl">{emoji}</span>
+                  <EmojiIcon emoji={emoji} className="inline-block h-7 w-7 object-contain" />
                   {count > 1 && (
                     <span className={BADGE}>{count}</span>
                   )}
@@ -619,7 +621,7 @@ export default function InventoryPanel({
                 <div key={recipe.id} className="flex items-start gap-2 mb-1 pb-1 border-b border-brown-600 last:border-0">
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold flex items-center gap-1">
-                      <span>{outputType?.emoji ?? recipe.output}</span>
+                      <EmojiIcon emoji={outputType?.emoji ?? recipe.output} />
                       <span>{itemTypeName(recipe.output, lang)}</span>
                       {isUpgrade && <span className="text-xs text-brown-300">{t(lang, 'ui.inventory.upgradeTag')}</span>}
                     </div>
@@ -635,7 +637,7 @@ export default function InventoryPanel({
                             key={inp.itemType}
                             className={`${have < need ? 'text-amber-400' : ''}`}
                           >
-                            {inpType?.emoji ?? inp.itemType} {have}/{need}
+                            <EmojiIcon emoji={inpType?.emoji ?? inp.itemType} /> {have}/{need}
                             {recipe.needsHammer && !hammerInHand ? t(lang, 'ui.inventory.hammerInHand') : ''}
                           </span>
                         );
@@ -709,7 +711,7 @@ export default function InventoryPanel({
               <div key={it.itemType} className="flex items-center gap-2 mb-1 pb-1 border-b border-brown-600 last:border-0">
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold flex items-center gap-1">
-                    <span>{itType?.emoji ?? it.itemType}</span>
+                    <EmojiIcon emoji={itType?.emoji ?? it.itemType} />
                     <span>{itemTypeName(it.itemType, lang)}</span>
                   </div>
                 </div>

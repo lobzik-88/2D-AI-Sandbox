@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from '@pixi/react';
+import { Container, Graphics, Sprite, Text } from '@pixi/react';
 import { TextStyle } from 'pixi.js';
 import { plotStage, nodeReady, GROW_MS, type NodeKind } from '../../convex/aiTown/forage.ts';
 import { liveCraftProgressMs } from '../../convex/aiTown/crafting.ts';
@@ -8,15 +8,19 @@ import type { Player } from '../../convex/aiTown/player.ts';
 import { serverNow } from '../serverClock.ts';
 import { t } from '../../convex/i18n';
 import { useLocale } from '../locale.ts';
+import { emojiAssetUrl } from '../emojiAssets.ts';
 
 const VIEWPORT_RADIUS = 12;
 const BAR_HEIGHT = 5;
 
-const PLOT_EMOJI: Record<string, string> = {
-  empty: '\u{1F7EB}',
-  planted: '\u{1F331}',
-  growing: '\u{1F33F}',
-  ripe: '\u{1F33E}',
+// Map sprites from CC0 packs (Kenney Tiny Farm / Twemoji PNGs) so the map works
+// without system emoji fonts (Windows 7 / Yandex Browser).
+const FARM_DIR = '/ai-town/assets/third-party/kenney_tiny-farm/';
+const PLOT_SOIL = `${FARM_DIR}soil.png`;
+const CROP_STAGE_SUFFIX: Record<'planted' | 'growing' | 'ripe', string> = {
+  planted: 'seed',
+  growing: 'grow',
+  ripe: 'ripe',
 };
 
 const NODE_EMOJI: Record<string, string> = {
@@ -76,6 +80,9 @@ export function ForageLayer({
     spriteX: number;
     spriteY: number;
     emoji: string;
+    icon?: string;
+    overlay?: string;
+    iconScale?: number;
     alpha: number;
     progress?: {
       ratio: number;
@@ -106,7 +113,11 @@ export function ForageLayer({
       };
     }
 
-    const emoji = PLOT_EMOJI[stage] ?? PLOT_EMOJI.empty;
+    const crop = (plot.crop ?? 'wheat') as 'wheat' | 'flax';
+    const overlay =
+      stage === 'empty'
+        ? undefined
+        : `${FARM_DIR}${crop}_${CROP_STAGE_SUFFIX[stage]}.png`;
 
     childData.push({
       type: 'plot',
@@ -115,10 +126,13 @@ export function ForageLayer({
       spriteX: worldX,
       spriteY: worldY,
       alpha: 1,
-      emoji,
+      emoji: '',
+      icon: PLOT_SOIL,
+      overlay,
+      iconScale: 2,
       progress,
       action: stage === 'planted' && !progress ? 'water' : undefined,
-      text: stage === 'planted' && !progress ? '\u{1F4A7}' : progress ? formatSec(progress.remainingMs / 1000, lang) : undefined,
+      text: progress ? formatSec(progress.remainingMs / 1000, lang) : undefined,
       onClick: onPlotClick ? () => onPlotClick(plot.id, worldX, worldY) : undefined,
     });
   }
@@ -132,6 +146,7 @@ export function ForageLayer({
     const ready = nodeReady(node, now);
     const alpha = ready ? 1 : 0.4;
     const emoji = NODE_EMOJI[node.kind as NodeKind] ?? NODE_EMOJI.bush;
+    const icon = emojiAssetUrl(emoji);
 
     let progress: ChildData['progress'] | undefined;
     if (!ready && node.depletedUntil && node.depletedUntil > now) {
@@ -148,7 +163,9 @@ export function ForageLayer({
       spriteX: worldX,
       spriteY: worldY,
       alpha,
-      emoji,
+      emoji: icon ? '' : emoji,
+      icon,
+      iconScale: 0.42,
       progress,
       action: ready ? 'gather' : undefined,
       text: progress ? formatSec(progress.remainingMs / 1000, lang) : undefined,
@@ -241,8 +258,29 @@ export function ForageLayer({
               />
             </>
           )}
-          {/* emoji (markers for plots/nodes; the character's activity emoji is drawn by Character.tsx) */}
-          {d.emoji !== '' && (
+          {/* plot soil base / node icon (local PNG assets; no system emoji font needed) */}
+          {d.icon && (
+            <Sprite
+              image={d.icon}
+              anchor={{ x: 0.5, y: 0.5 }}
+              x={d.spriteX}
+              y={d.spriteY}
+              scale={d.iconScale ?? 1}
+              eventMode={d.onClick ? 'static' : 'none'}
+              {...(d.onClick ? { pointerdown: (e: any) => { e.stopPropagation(); d.onClick?.(); } } : {})}
+            />
+          )}
+          {d.overlay && (
+            <Sprite
+              image={d.overlay}
+              anchor={{ x: 0.5, y: 0.5 }}
+              x={d.spriteX}
+              y={d.spriteY}
+              scale={d.iconScale ?? 1}
+              eventMode="none"
+            />
+          )}
+          {!d.icon && d.emoji !== '' && (
             <Text
               text={d.emoji}
               style={new TextStyle({ fontSize: 24 })}

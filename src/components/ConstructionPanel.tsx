@@ -1,3 +1,4 @@
+import { EmojiIcon } from './ItemEmoji.tsx';
 import { useEffect, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -1029,7 +1030,7 @@ export default function ConstructionPanel({
                           const info = getItemType(it);
                           return (
                             <span key={it} className="ml-1">
-                              {info?.emoji ?? '⚒'} {itemTypeName(it, lang)} ×{n}
+                              <EmojiIcon emoji={info?.emoji ?? '⚒'} /> {itemTypeName(it, lang)} ×{n}
                             </span>
                           );
                         })}

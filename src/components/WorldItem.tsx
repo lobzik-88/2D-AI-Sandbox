@@ -1,6 +1,7 @@
-import { Container, Text } from '@pixi/react';
+import { Container, Sprite, Text } from '@pixi/react';
 import { TextStyle } from 'pixi.js';
 import { getItemType } from '../../convex/aiTown/itemTypes';
+import { emojiAssetUrl } from '../emojiAssets.ts';
 
 const badgeStyle = new TextStyle({ fontSize: 24, fill: 0xffffff });
 
@@ -15,6 +16,7 @@ export const WorldItem = ({
 }) => {
   const itemType = getItemType(item.type);
   const emoji = itemType?.emoji ?? '?';
+  const iconUrl = emojiAssetUrl(emoji);
   const count = item.count ?? 1;
   const showBadge = count > 1;
   const x = item.position.x * tileDim + tileDim / 2;
@@ -32,7 +34,11 @@ export const WorldItem = ({
         onClick?.({ id: item.id, type: item.type, position: { x: item.position.x, y: item.position.y } });
       }}
     >
-      <Text text={emoji} anchor={{ x: 0.5, y: 0.5 }} />
+      {iconUrl ? (
+        <Sprite image={iconUrl} anchor={{ x: 0.5, y: 0.5 }} width={26} height={26} />
+      ) : (
+        <Text text={emoji} anchor={{ x: 0.5, y: 0.5 }} />
+      )}
       {showBadge && (
         <Text
           text={`${count}`}

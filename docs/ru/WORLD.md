@@ -1081,3 +1081,12 @@ initialStock, buys {types, kinds, capsules}}`. Функции: `buyPrice(itemTyp
 
 - Баг: встречный ходок по принятому приглашению обмена/подарка идёт на свободный тайл рядом с партнёром. `freeNeighbor` проверял столкновение в центре тайла `(tx+0.5, ty+0.5)`, а путь строится по целым узлам `(tx, ty)` и проверяет столкновение в узле. Если партнёр стоял у края тайла (Гриша x=46.7536), центр выглядел свободным, а узел был в 0.246 < `COLLISION_THRESHOLD` 0.75 от партнёра: `findRoute` откатывался на другой пункт, а stale-проверка приглашения каждый тик возвращала путь к заблокированному тайлу — оба навсегда застывали в `needsPath`.
 - Фикс: экспортированная `findFreeAdjacentTile` в `movement.ts` проверяет `blocked(this, now, {x: tx, y: ty}, claimantId)` в узле сетки; `game.ts` использует её для обоих ходоков. Тесты в `tradeMeetingTile.test.ts`; полный прогон 84 / 1848, `tsc` 0, build ок. Застрявшее приглашение ожило после деплоя.
+
+## 31.12.2026: ассеты вместо эмодзи для Win7 (грядки, домашние яблони, иконки предметов)
+
+- Проблема: Windows 7 + Yandex Browser не имеют современных эмодзи — грядки/яблони/одежда/верёвка рисовались квадратами. Эмодзи-пак не помогает; перешли на локальные PNG.
+- Грядки (`ForageLayer`): Kenney Tiny Farm (CC0) — `public/assets/third-party/kenney_tiny-farm/soil.png` (прозрачная грядка) + оверлеи `wheat_seed/grow/ripe.png`, `flax_seed/grow/ripe.png`; 16×16 → 32px (scale 2), клики/прогресс сохранены.
+- Деревья: публичная яблоня остаётся тайлами базовой карты, `AppleTreeLayer` её больше не дублирует и не рисует emoji-бейдж; домашние яблони — Pixel Trees `home_apple_tree.png` (CC0, Riclmbr), масштаб 0.65, бейдж количества — Twemoji-иконка яблока + число.
+- Иконки предметов/одежды/верёвки: `src/emojiAssets.ts` + `ItemEmoji.tsx`; 29 PNG Twemoji 72×72 (CC-BY 4.0, attribution в NOTICE.md и licenses/twemoji-CC-BY-4.0.txt) в `public/assets/emoji/`; заменены InventoryPanel, PlayerDetails, ShopPopup, TradeWindow, ConstructionPanel, WorldItem. Узлы добычи (`ForageLayer`) — Twemoji PNG (дерево/куст/камень).
+- Лицензии: NOTICE.md / docs/ru/NOTICE.md (Kenney Tiny Farm CC0, Pixel Trees CC0, Twemoji CC-BY 4.0); исходники всех паков скачаны в `/home/hermes/asset-inbox` (и `~/asset-inbox` на Dell).
+- Проверка: tsc 0, build ок; задеплоено на Dell (git pull, Vite HMR).

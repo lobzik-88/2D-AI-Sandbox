@@ -48,6 +48,10 @@
   лицензируются: лицензии покрывают только код и материалы. Общеупотребительные географические
   названия правами проекта не являются и в лицензионные документы не входят.
 - Спрайт яблони (`public/assets/spritesheets/apple_tree.png`) взят из пака Pixel Village Pack v1 by lazydev (CC0 1.0, https://lazydev.dev).
+- Сторонние ассеты карты/UI, добавленные 31.12.2026 (лицензии лежат рядом с файлами):
+  - **Kenney Tiny Farm** — CC0 1.0, https://kenney.nl/assets/tiny-farm — выбранные спрайты грядок/культур в `public/assets/third-party/kenney_tiny-farm/` (`License.txt`).
+  - **Pixel Trees — 10 Free Pixel Art Trees** от Riclmbr — CC0 1.0, https://riclmbr.itch.io/pixel-trees-10-free-pixel-art-trees — `public/assets/third-party/pixel_trees/home_apple_tree.png` (`LICENSE.txt`).
+  - **Twemoji** 72×72 PNG — CC-BY 4.0, https://github.com/jdecked/twemoji — выбранные иконки в `public/assets/emoji/`; атрибуция: "Twemoji graphics © Twitter, Inc. and other contributors, licensed under CC-BY 4.0"; текст лицензии — `licenses/twemoji-CC-BY-4.0.txt`.
 - При добавлении новых файлов в репозиторий: если файл не существует в апстриме AI Town,
   он относится к разделу 2 (PolyForm Noncommercial 1.0.0) и его следует внести в
   `licenses/polyform-files.txt`; при синхронизации с апстримом — сверять оба списка.

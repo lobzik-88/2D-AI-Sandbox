@@ -1,3 +1,4 @@
+import { EmojiIcon } from './ItemEmoji.tsx';
 import { useState, useEffect, useMemo } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
@@ -193,7 +194,7 @@ export default function ShopPopup({
         <div className="text-[11px] leading-tight text-center font-semibold w-full line-clamp-2 overflow-hidden">{name}</div>
         {/* Эмодзи + два ценника через слэш */}
         <div className="flex items-center justify-center gap-1">
-          <span className="text-2xl leading-none">{emoji}</span>
+          <EmojiIcon emoji={emoji} className="inline-block h-7 w-7 object-contain" />
           <span className="text-[10px] text-brown-300">{buyStr}/{sellStr}</span>
         </div>
         {/* Степпер: − [N] + */}
