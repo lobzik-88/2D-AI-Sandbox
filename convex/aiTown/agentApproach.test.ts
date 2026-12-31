@@ -25,6 +25,17 @@ describe('agentApproach', () => {
     })).toBeUndefined();
   });
 
+  it('public apple tree approach stays within pick_apple range (grid-point distance)', () => {
+    const game = {
+      worldMap: { getZoneAt: () => undefined },
+      world: { players: new Map(), appleTrees: [{ id: 'apple_tree_public', x: 20, y: 29, apples: 3 }] },
+    } as any;
+    const p = playerAt(10, 29);
+    expect(
+      approachForAction(game, p, { type: 'pick_apple', treeId: 'apple_tree_public' }),
+    ).toEqual({ x: 20, y: 30 });
+  });
+
   it('shop approach is target approach when outside its zone, undefined inside', () => {
     const game = {
       worldMap: { getZoneAt: () => ({ id: 'garden', kind: 'garden' }) },

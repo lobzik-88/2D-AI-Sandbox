@@ -106,6 +106,12 @@ export function approachForAction(
         }
         return false;
       };
+      // Pathfinding stops at integer grid points, while pick_apple checks distance to the
+      // tree tile CENTRE (<=1.5). A tile that is adjacent centre-to-centre can be 1.58 away
+      // from its grid point (e.g. (19,29) -> (20.5,29.5)), so filter candidates by the
+      // actual grid-point distance; otherwise NPCs pick (19,29), get "Слишком далеко" and loop.
+      const inReachAtGridPoint = (c: { x: number; y: number }) =>
+        distance({ x: c.x, y: c.y }, { x: tree.x + 0.5, y: tree.y + 0.5 }) <= 1.5;
       const candidates = (tree.ownerId
         ? [
             { x: tree.x, y: tree.y },
@@ -114,7 +120,7 @@ export function approachForAction(
             { x: tree.x + 1, y: tree.y + 1 },
           ]
         : PUBLIC_APPLE_TREE_APPROACHES.map((c) => ({ x: c.x, y: c.y }))
-      ).filter((c) => !occupied(c.x, c.y));
+      ).filter((c) => inReachAtGridPoint(c) && !occupied(c.x, c.y));
       if (candidates.length === 0) {
         return tree.ownerId ? { x: tree.x, y: tree.y } : { x: PUBLIC_APPLE_TREE_APPROACH.x, y: PUBLIC_APPLE_TREE_APPROACH.y };
       }
